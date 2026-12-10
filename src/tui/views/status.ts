@@ -81,7 +81,8 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
         ? [[{ text: "core is older than this UI", style: { fg: "warn" } }], [{ text: "wisp restart", style: { fg: "textMute" } }]]
         : [];
     case "notice":
-      return state.notice && state.notice.until > state.now ? [[{ text: state.notice.text, style: { fg: state.notice.role } }]] : [];
+      if (!state.notice || state.notice.until <= state.now) return [];
+      return [[{ text: state.notice.text, style: { fg: state.notice.role } }], ...(state.notice.detail ? [[{ text: state.notice.detail, style: { fg: "textMute" } }]] : [])];
     case "help":
       return [[{ text: `${state.settings.keys.help[0] ?? ""} keys`, style: { fg: "textMute" } }]];
   }

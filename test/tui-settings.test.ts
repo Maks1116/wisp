@@ -72,7 +72,7 @@ test("unknown keys and bad values are reported and left at their defaults", () =
   expect(settings.keys.send).toEqual(["enter"]);
 });
 
-test("a broken file says what is wrong and gives the defaults; a missing one is quiet", () => {
+test("a broken file says what is wrong and gives the defaults. A missing one is quiet", () => {
   using dir = tempDir();
   const path = join(dir.path, "wisp", "config.toml");
   expect(load(path).problems).toEqual([]);
@@ -80,7 +80,7 @@ test("a broken file says what is wrong and gives the defaults; a missing one is 
   writeFileSync(path, "[theme.colors\nwarn = ");
   const { settings, problems } = load(path);
   expect(problems).toHaveLength(1);
-  expect(problems[0]).toContain("using defaults");
+  expect(problems[0]).toContain("so the defaults apply");
   expect(settings.colors.warn).toBe(DEFAULTS.theme.colors.warn);
 });
 

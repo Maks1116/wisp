@@ -41,20 +41,20 @@ export type State = {
   home: string;
   sessions: SessionInfo[];
   views: Map<SessionId, SessionView>;
-  /** The session shown; undefined shows a new one, created in `newCwd` when the first prompt is sent. */
+  /** The session shown. Undefined shows a new one, created in `newCwd` when the first prompt is sent. */
   open?: SessionId;
   newCwd: string;
   editor: Editor;
   sidebar: boolean;
   help: boolean;
   connection: Connection;
-  notice?: { text: string; role: string; until: number };
+  notice?: { text: string; role: string; until: number; detail?: string };
   quitArmed?: number;
   now: number;
   graphics: Graphics;
   /** The latest usage limits per backend, as the core pushed them. */
   limits: Record<string, LimitWindow[]>;
-  /** The first sidebar row shown once the wheel moved it; undefined keeps the open session in view. */
+  /** The first sidebar row shown once the wheel moved it. Undefined keeps the open session in view. */
   sidebarTop?: number;
   helpTop: number;
   /** The right-click menu, while open: it takes every key and click. */
@@ -170,16 +170,17 @@ export function ordered(sessions: SessionInfo[]): { cwd: string; sessions: Sessi
   return [...groups].map(([cwd, sessions]) => ({ cwd, sessions }));
 }
 
-export function notice(state: State, text: string, role = "textDim", ms = 4000) {
-  state.notice = { text, role, until: state.now + ms };
+/** A short message in the status line, with an optional `detail` shown dim after it. */
+export function notice(state: State, text: string, role = "textDim", ms = 4000, detail?: string) {
+  state.notice = { text, role, until: state.now + ms, ...(detail ? { detail } : {}) };
 }
 
-/** The session's title; "" until the core or a person titles it. */
+/** The session's title, or "" until the core or a person titles it. */
 export function titleOf(state: State, info: SessionInfo): string {
   return info.title || state.views.get(info.id)?.transcript.title || "";
 }
 
-/** New settings from a reloaded file; a changed `sidebarShown` applies at once. */
+/** New settings from a reloaded file. A changed `sidebarShown` applies at once. */
 export function applySettings(state: State, settings: Settings) {
   if (settings.layout.sidebarShown !== state.settings.layout.sidebarShown) state.sidebar = settings.layout.sidebarShown;
   state.settings = settings;

@@ -23,7 +23,7 @@ exports[`expanded Write: the path, then the content as a code block, unescaped, 
 
 
 ──────────────────────────────────────────────────────────────────────────────────────────
- › a turn is running; escape cancels it
+ › escape cancels the running turn
   opus-4-5    ⠋ working   ~/x"
 `;
 
@@ -103,11 +103,11 @@ exports[`expanded Bash: the command as code, output capped with a way to see the
 
 
 ──────────────────────────────────────────────────────────────────────────────────────────
- › a turn is running; escape cancels it
+ › escape cancels the running turn
   opus-4-5    ⠋ working   ~/x"
 `;
 
-exports[`expanded unknown tool: fields as name and value, no JSON quoting; then the result 1`] = `
+exports[`expanded unknown tool: fields as name and value, no JSON quoting. Then the result 1`] = `
 "  ada  go
 
  ▼ Fetch example.com
@@ -130,7 +130,7 @@ exports[`expanded unknown tool: fields as name and value, no JSON quoting; then 
 
 
 ──────────────────────────────────────────────────────────────────────────────────────────
- › a turn is running; escape cancels it
+ › escape cancels the running turn
   opus-4-5    ⠋ working   ~/x"
 `;
 

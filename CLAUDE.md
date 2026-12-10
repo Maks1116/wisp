@@ -1,8 +1,8 @@
 # wisp
 
 A harness for coding agents: one core that owns sessions and agents, and clients that attach
-to it. Several agents per session and several people per core are what the design is for;
-build them when their turn comes, not before.
+to it. Several agents per session and several people per core are what the design is for.
+Build them when their turn comes, not before.
 
 TypeScript on Bun. No Node, no build step: `bun run`, `bun test`.
 
@@ -20,6 +20,17 @@ TypeScript on Bun. No Node, no build step: `bun run`, `bun test`.
   generated-by line.
 - **Tests run with `bun test`** and never call a real model. A real turn is run by hand
   (`WISP_REAL=1`), and only when asked.
+
+## Writing
+
+These hold for everything a person reads: interface text, messages, errors, kb entries, comments,
+commit messages.
+
+- No em dashes.
+- No lists of three in a sentence for rhythm ("fast, simple and clean"). Say the one thing, or
+  the things that are actually there.
+- No semicolon joining two sentences. Write two sentences.
+- No Unicode dots (`·`, `•`) as separators. Use spaces.
 
 ## Knowledge base
 
@@ -52,7 +63,7 @@ Code says what it does. `kb/` says why, in entries someone can look up from a li
   measured. If you had to dig for a reason that had no entry, write it before you move on.
 - **`bun kb check`** fails on an anchor that no longer resolves. It runs in `bun test`, so a
   rename either carries its entries along or breaks the build.
-- When a decision changes, rewrite its entry. Entries describe the code as it is; git has
+- When a decision changes, rewrite its entry. Entries describe the code as it is. Git has
   the past.
 
 ## Look

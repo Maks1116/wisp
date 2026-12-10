@@ -19,7 +19,7 @@ exports[`right-click on a tool call: its actions with their keys, keyboard and l
                            │  opus-4-5    ~/x"
 `;
 
-exports[`rename from a session's menu or F2: edited in its row; enter saves, escape drops 1`] = `
+exports[`rename from a session's menu or F2: edited in its row. Enter saves, escape drops 1`] = `
 " x                         │  ada  list it
  ▌ tidy up                 │
                            │ ▶ Bash: ls -la   3 lines

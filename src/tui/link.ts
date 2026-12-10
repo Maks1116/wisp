@@ -6,7 +6,7 @@ import { applySession, applyUpdate, notice, viewOf, type Effect, type State } fr
 
 export type LinkOptions = {
   connect(): Promise<Connection>;
-  /** The session to open first; otherwise the newest in the current folder. */
+  /** The session to open first. Otherwise the newest in the current folder. */
   session?: SessionId;
   changed(): void;
 };

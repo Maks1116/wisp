@@ -2,7 +2,7 @@
 anchors: [src/core/claude.ts#claudeDriver]
 date: 2026-12-10
 ---
-# Context use comes from the last request; the window from `modelUsage`
+# Context use comes from the last request, the window from `modelUsage`
 
 After each completed turn the driver records `agent_context`: `usedTokens` is input + cache
 read + cache write of the last main-thread `message_start` (the prompt as last sent), and

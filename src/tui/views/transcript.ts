@@ -11,7 +11,7 @@ import { cost, pill, seconds, spinner, tokens } from "./parts.ts";
 import { gap, kindOf, type Kind } from "./spacing.ts";
 import { questionBlock, toolRows, type Question } from "./tool.ts";
 
-/** `target` is what a left click toggles; `menu` is what a right click offers actions for. */
+/** `target` is what a left click toggles. `menu` is what a right click offers actions for. */
 export type Row = { line: Line; target?: string; menu?: Target; image?: Box & { row: number } };
 
 export type Ctx = {
@@ -43,7 +43,7 @@ export function memo(item: object, key: string, settings: Settings, make: () => 
   return rows;
 }
 
-/** Every row of a session's transcript at `width` cells; the pane shows a window of them. */
+/** Every row of a session's transcript at `width` cells. The pane shows a window of them. */
 export function transcriptRows(t: Transcript, ctx: Ctx, width: number): Row[] {
   const rows: Row[] = [];
   t.turns.forEach((turn, n) => {

@@ -29,7 +29,7 @@ export type EventBody =
   | { type: "session_titled"; title: string }
   | { type: "agent_added"; agent: AgentId; backend: string }
   | { type: "agent_state"; agent: AgentId; state: AgentState; message?: string }
-  /** The model the agent runs on, as the backend names it; recorded when known and when it changes. */
+  /** The model the agent runs on, as the backend names it. Recorded when known and when it changes. */
   | { type: "agent_model"; agent: AgentId; model: string }
   | { type: "prompt"; agent: AgentId; text: string }
   | { type: "thinking"; agent: AgentId; id: string; text: string; parent?: CallId }
@@ -76,7 +76,7 @@ export type EventBody =
 
 /**
  * `idle`: no process, nothing wrong. `starting` → `ready` ⇄ `working`. `needs_login`: the
- * agent's own sign-in is missing; `message` says what to run. `failed`: it died; `message`
+ * agent's own sign-in is missing. `message` says what to run. `failed`: it died. `message`
  * says why.
  */
 export type AgentState = "idle" | "starting" | "ready" | "working" | "needs_login" | "failed";
@@ -85,7 +85,7 @@ export type EndReason = "completed" | "cancelled" | "refused" | "max_tokens" | "
 
 export type Choice = { id: string; label: string; kind: "allow" | "allow_always" | "reject" };
 
-/** A picture a tool produced, stored beside the log; `path` is absolute on the core's machine. */
+/** A picture a tool produced, stored beside the log. `path` is absolute on the core's machine. */
 export type Image = { path: string; mime: string; width?: number; height?: number };
 
 export type Usage = {
@@ -128,7 +128,7 @@ export type CoreMessage =
   | { type: "event"; session: SessionId; event: Event }
   /** A session was created or its listing changed. Sent to every client, attached or not. */
   | { type: "session"; session: SessionInfo }
-  /** The account's usage limits as the backend last reported them. Sent to every client; never stored. */
+  /** The account's usage limits as the backend last reported them. Sent to every client and never stored. */
   | { type: "limits"; backend: string; windows: LimitWindow[] }
   /**
    * Text as it is written, never stored. The finished `message` or `thinking` with the same

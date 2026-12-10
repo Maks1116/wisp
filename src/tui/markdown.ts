@@ -221,7 +221,7 @@ function table(rows: string[][], max: number, g: MarkdownGlyphs, base: Style): L
   return [line(spans[0]!, true), rule, ...spans.slice(1).map((r) => line(r, false))].map((l) => trimEnd(l.filter((s) => s.text)));
 }
 
-/** Lines behind a thin rule, a language label first if there is one; long lines wrap at `max`. */
+/** Lines behind a thin rule, a language label first if there is one. Long lines wrap at `max`. */
 export function codeBlock(lines: string[], lang: string, max: number, g: Pick<MarkdownGlyphs, "codeRule">, fg = "text"): Line[] {
   const rule: Span = { text: g.codeRule + " ", style: { fg: "border" } };
   const out: Line[] = lang ? [[rule, { text: lang, style: { fg: "textMute" } }]] : [];

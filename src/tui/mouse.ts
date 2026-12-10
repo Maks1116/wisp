@@ -34,7 +34,7 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     const { rows, top } = transcriptWindow(state, g);
     return rows[top + m.y - g.pane.y];
   };
-  /** Text items answer only over their text (and two cells after it); list rows across the pane. */
+  /** Text items answer only over their text (and two cells after it). List rows answer across the pane. */
   const paneTarget = () => {
     const row = paneRow();
     if (!row?.menu) return undefined;

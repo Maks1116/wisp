@@ -10,7 +10,7 @@ import { type Ctx, type Push, type Row } from "./transcript.ts";
 
 export type Question = Item & { kind: "question" };
 
-/** A tool call's line, its open question or answer mark, and when expanded its input and output; not its children. */
+/** A tool call's line, its open question or answer mark, and when expanded its input and output. The caller lays out its children. */
 export function toolRows(item: Item & { kind: "tool" }, ctx: Ctx, width: number, prefix: Span[], rows: Row[]) {
   const { glyphs, layout } = ctx.settings;
   const inner = width - textWidth(prefix.map((s) => s.text).join(""));

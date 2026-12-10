@@ -111,7 +111,7 @@ test("an expanded result is capped before it is formatted", () => {
   expect(rows).toContain("  … 99970 more lines");
 });
 
-test("a paste split across slow reads stays one paste; its newlines never send", () => {
+test("a paste split across slow reads stays one paste. Its newlines never send", () => {
   const r = reader();
   expect(r.feed("ab\x1b[200~first line\nsec")).toEqual([
     { type: "key", key: key("a", { text: "a" }) },
@@ -142,7 +142,7 @@ test("graphics detection follows the documented replies", () => {
   expect(graphicsSupport([], "xterm-kitty")).toBe(false);
 });
 
-test("a rewritten image is a new image; images out of view are freed and sent again on return", () => {
+test("a rewritten image is a new image. Images out of view are freed and sent again on return", () => {
   const dir = mkdtempSync(join(tmpdir(), "wisp-img-"));
   const path = join(dir, "a.png");
   const png = (w: number) => {

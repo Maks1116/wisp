@@ -104,7 +104,7 @@ test("an open question is a warn block with its keys, and the prompt box shows t
   expect(state.editor.text).toBe("");
 });
 
-test("a narrow terminal drops the sidebar and wraps to the pane; a tiny one says so", () => {
+test("a narrow terminal drops the sidebar and wraps to the pane. A tiny one says so", () => {
   const state = testState(40, 14);
   opened(state, session("s1", `${HOME}/Projects/wisp`, "narrow", 1));
   feed(state, "s1", [
@@ -215,7 +215,7 @@ function ownersTurn(rejectBash: boolean) {
   return state;
 }
 
-test("spacing: calls in a run sit together, text and the end line are set apart; answers fold into their calls", () => {
+test("spacing: calls in a run sit together, text and the end line are set apart. Answers fold into their calls", () => {
   const s = shot(ownersTurn(false));
   expect(s.text).toMatchSnapshot();
   const rows = s.grid.rows().map((r) => r.slice(29).trimEnd());
@@ -243,7 +243,7 @@ test("a rejected call reads as rejected by the person, in warn, not as a failure
   expect(s.text).not.toContain("doesn't want");
 });
 
-test("an open question sits right under its call; a withdrawn one is a dim word on the call", () => {
+test("an open question sits right under its call. A withdrawn one is a dim word on the call", () => {
   const state = testState(110, 20);
   opened(state, session("s1", `${HOME}/x`, "q", 1));
   feed(state, "s1", [
@@ -267,7 +267,7 @@ test("an open question sits right under its call; a withdrawn one is a dim word 
   expect(shot(state).text).toContain("Bash: rm -rf build   withdrawn");
 });
 
-test("summaries: a table by tool name, the first line otherwise, capped; failures keep their first line", async () => {
+test("summaries: a table by tool name, the first line otherwise, capped. Failures keep their first line", async () => {
   const { summary } = await import("../src/tui/summaries.ts");
   const g = { plus: "+", minus: "−", times: "×" };
   expect(summary("Write", {}, "File created successfully at: /x", g)).toBe("");

@@ -3,7 +3,7 @@ import { QUERY } from "./kitty.ts";
 
 const CSI = "\x1b[";
 
-/** Alternate screen, hidden cursor, no autowrap, bracketed paste, SGR mouse; then the queries, DA1 last. */
+/** Alternate screen, hidden cursor, no autowrap, bracketed paste, SGR mouse. Then the queries, DA1 last. */
 export const ENTER = `${CSI}?1049h${CSI}?25l${CSI}?7l${CSI}?2004h${CSI}?1000h${CSI}?1006h${CSI}?u${QUERY}${CSI}16t${CSI}c`;
 export const PUSH_KEYS = `${CSI}>1u`;
 export const POP_KEYS = `${CSI}<u`;

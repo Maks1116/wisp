@@ -12,10 +12,10 @@ export const LIMITS: LimitWindow[] = [
 
 /**
  * Scripted by the prompt's text:
- * `hello` streams "Hello" in two deltas; `write` asks to write hello.txt and obeys the answer;
- * `nested` runs a subagent tool; `hang` streams then waits for cancel; `die` dies mid-turn; `count N` says
- * N messages; `image` returns a PNG from a tool; `context` reports context use; `limits` reports limits;
- * `denied` has a tool call refused by a rule; `titled X` answers and then suggests the title X.
+ * `hello` streams "Hello" in two deltas. `write` asks to write hello.txt and obeys the answer.
+ * `nested` runs a subagent tool. `hang` streams then waits for cancel. `die` dies mid-turn. `count N` says
+ * N messages. `image` returns a PNG from a tool. `context` reports context use. `limits` reports limits.
+ * `denied` has a tool call refused by a rule. `titled X` answers and then suggests the title X.
  */
 export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx: DriverContext } {
   let started = false;

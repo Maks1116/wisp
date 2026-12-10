@@ -1,4 +1,4 @@
-/** Width and height from a PNG, JPEG, GIF or WebP header; undefined for anything else or damaged. */
+/** Width and height from a PNG, JPEG, GIF or WebP header. Undefined for anything else or damaged. */
 export function imageSize(b: Uint8Array): { width: number; height: number } | undefined {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const ascii = (at: number, text: string) => b.length >= at + text.length && [...text].every((c, i) => b[at + i] === c.charCodeAt(0));

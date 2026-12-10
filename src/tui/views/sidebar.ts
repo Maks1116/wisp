@@ -8,7 +8,7 @@ import { folderName, spinner } from "./parts.ts";
 /** `cursor`: the column of the text cursor, on the row whose title is being edited. */
 export type SidebarRow = { line: Line; session?: SessionId | null; cursor?: number };
 
-/** One line per session under its folder's name; `session: null` is the new, unsent session. */
+/** One line per session under its folder's name. `session: null` is the new, unsent session. */
 export function sidebarRows(state: State, width: number): SidebarRow[] {
   const { glyphs, strings } = state.settings;
   const rows: SidebarRow[] = [];

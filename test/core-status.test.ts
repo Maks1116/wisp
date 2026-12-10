@@ -47,7 +47,7 @@ test("every client is told when a session is created and when its state or waiti
   expect(b.statuses[0]).toMatchObject({ type: "session", session: { id: session.id, cwd: dir.path } });
 });
 
-test("a turn that changes no state pushes nothing; messages alone do not count", async () => {
+test("a turn that changes no state pushes nothing. Messages alone do not count", async () => {
   await setup();
   const c = await fake.client();
   const { session } = await c.request({ type: "create_session", cwd: dir.path });

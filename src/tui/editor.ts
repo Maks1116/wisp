@@ -91,7 +91,7 @@ export function deleteToEnd(e: Editor): Editor {
 export type Row = { start: number; end: number; text: string };
 
 /**
- * Wraps the text at `width` cells, by grapheme; returns rows and where the cursor shows in them.
+ * Wraps the text at `width` cells, by grapheme. Returns rows and where the cursor shows in them.
  * Only lines near the cursor are laid out: at least `around` rows on each side of its row.
  */
 export function layout(e: Editor, width: number, around = Infinity): { rows: Row[]; row: number; col: number } {
@@ -118,7 +118,7 @@ export function layout(e: Editor, width: number, around = Infinity): { rows: Row
   return { rows, row, col: mid.col };
 }
 
-/** One line without newlines, from `start` to `end`, wrapped; the cursor's place if it is in it. */
+/** One line without newlines, from `start` to `end`, wrapped, and where the cursor is when it is on that line. */
 function wrapLine(text: string, start: number, end: number, width: number, cursor = -1): { rows: Row[]; row: number; col: number } {
   const rows: Row[] = [];
   let row: Row = { start, end: start, text: "" };
@@ -150,7 +150,7 @@ function wrapLine(text: string, start: number, end: number, width: number, curso
   return { rows, row: found?.row ?? 0, col: found?.col ?? 0 };
 }
 
-/** Moves a visual row up or down keeping the column; undefined at the first or last row. */
+/** Moves a visual row up or down keeping the column. Undefined at the first or last row. */
 export function vertical(e: Editor, width: number, dir: -1 | 1): Editor | undefined {
   const { rows, row, col } = layout(e, width, 1);
   const target = rows[row + dir];

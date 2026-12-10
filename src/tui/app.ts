@@ -19,7 +19,7 @@ const size = () => ({ width: process.stdout.columns || 80, height: process.stdou
 export async function runApp(opts: AppOptions): Promise<void> {
   const loaded = load(opts.configPath);
   const state = initialState(loaded.settings, size(), process.cwd(), homedir());
-  if (loaded.problems.length) notice(state, `config: ${loaded.problems.join("; ")}`, "warn", 15_000);
+  if (loaded.problems.length) notice(state, `config: ${loaded.problems.join(", ")}`, "warn", 15_000);
 
   const term = enterTerminal();
   try {
@@ -104,7 +104,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
   watchConfig(opts.configPath, () => {
     const next = load(opts.configPath);
     applySettings(state, next.settings);
-    notice(state, next.problems.length ? `config: ${next.problems.join("; ")}` : "config reloaded", next.problems.length ? "warn" : "textDim", next.problems.length ? 15_000 : 2000);
+    notice(state, next.problems.length ? `config: ${next.problems.join(", ")}` : "config reloaded", next.problems.length ? "warn" : "textDim", next.problems.length ? 15_000 : 2000);
     prev = null;
     changed();
   });

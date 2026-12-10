@@ -1,4 +1,4 @@
-/** Every setting's default, in one place; `wisp ui --print-defaults` prints this object as TOML. */
+/** Every setting's default, in one place. `wisp ui --print-defaults` prints this object as TOML. */
 export const DEFAULTS = {
   theme: {
     colors: {
@@ -79,7 +79,7 @@ export const DEFAULTS = {
     copyMaxBytes: 1_000_000,
     menuMinWidth: 18,
   },
-  /** What a right-click offers, by what is under the pointer; each row shows the action's key. */
+  /** What a right-click offers, by what is under the pointer. Each row shows the action's key. */
   menu: {
     tool: ["expand", "showAll", "copyInput", "copyOutput"],
     image: ["openFile", "copyPath"],

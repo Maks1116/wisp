@@ -100,8 +100,8 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       if (question) return false;
       const text = state.editor.text;
       if (!text.trim()) return true;
-      if (state.connection.state === "lost") return notice(state, "not connected to the core; your text is kept", "warn"), true;
-      if (running(view)) return notice(state, `a turn is running; ${keys.cancel[0] ?? ""} cancels it`), true;
+      if (state.connection.state === "lost") return notice(state, "not connected to the core", "warn", 4000, "your text is kept"), true;
+      if (running(view)) return notice(state, "a turn is running", "textDim", 4000, `${keys.cancel[0] ?? ""} cancels it`), true;
       effects.push({ kind: "prompt", session: state.open, cwd: state.newCwd, text });
       state.editor = ed.emptyEditor();
       if (view) {
@@ -120,7 +120,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       if (state.quitArmed !== undefined && state.now - state.quitArmed < 1000) effects.push({ kind: "quit" });
       else {
         state.quitArmed = state.now;
-        notice(state, `${keys.quit[0] ?? ""} again to quit; the core and agents keep running`, "textDim", 1000);
+        notice(state, `${keys.quit[0] ?? ""} again to quit`, "textDim", 1000, "the core keeps running");
       }
       return true;
     case "quitIfEmpty":

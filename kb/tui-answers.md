@@ -9,5 +9,5 @@ An open question is the `warn` block directly under the call it asks about (matc
 with a dim title, a withdrawn one `withdrawn`, "always" says so, and a plain allow shows the
 `allowed` glyph, empty by default. **Why:** after answering, the owner's transcript repeated
 each call's title on its own line ("? Write hi.sh   Allow"). A rejection is the person's
-choice, not a tool failure, so it is never `error`; a call a rule denied (`result.denied`)
+choice, not a tool failure, so it is never `error`. A call a rule denied (`result.denied`)
 reads `denied: reason` the same way.

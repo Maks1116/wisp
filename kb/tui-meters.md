@@ -9,7 +9,7 @@ or more left, `warn` from 20%, `error` below. Used grows from the left for conte
 alike (`[layout].meterUsedFirst = false` mirrors both). `meterSpent` sits a step below
 `textMute`, so the used part does not read as part of the dim label beside it. Only windows named in
 `[layout].limits` show, labelled from `limitLabels`. **Why:** the owner read one colour with a
-thinner tail as a single line; colour now carries the meaning, so both parts share a weight.
+thinner tail as a single line. Colour now carries the meaning, so both parts share a weight.
 Backends report windows we do not control (`seven_day_overage_included`), so showing is
 opt-in. `meter` builds a cell list first, so a marker (an auto-compact threshold) is one
 cell overwritten at its fraction.

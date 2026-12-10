@@ -1,6 +1,6 @@
 import { cellWidth, graphemes } from "./text.ts";
 
-/** Colours are role names from the theme; `bg` "none" leaves the terminal's background. */
+/** Colours are role names from the theme. `bg` "none" leaves the terminal's background. */
 export type Style = { fg?: string; bg?: string; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean };
 export type Span = { text: string; style?: Style };
 export type Line = Span[];
@@ -56,7 +56,7 @@ export class Grid {
     this.chars[i] = " ";
   }
 
-  /** Writes text from x, clipped at `end`; returns the column after it. */
+  /** Writes text from x, clipped at `end`. Returns the column after it. */
   put(x: number, y: number, text: string, style?: Style, end = this.width): number {
     const fg = style?.fg ?? "text";
     const bg = style?.bg ?? "none";

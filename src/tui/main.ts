@@ -7,7 +7,7 @@ import { configPath, defaultsToml, load } from "./settings.ts";
 import { applyUpdate, initialState } from "./state.ts";
 import { frame } from "./views/frame.ts";
 
-/** Takes the UI's own flags out of argv; the rest are the shared ones `main.ts` parses. */
+/** Takes the UI's own flags out of argv. The rest are the shared ones `main.ts` parses. */
 export function uiFlags(argv: string[]): { frame?: { width: number; height: number }; ansi: boolean; printDefaults: boolean; rest: string[] } {
   const rest: string[] = [];
   let size: { width: number; height: number } | undefined;
@@ -31,7 +31,7 @@ export type UiArgs = ReturnType<typeof uiFlags> & { socket: string; data: string
 export async function ui(args: UiArgs): Promise<void> {
   if (args.printDefaults) return void process.stdout.write(defaultsToml());
   if (args.frame) return printFrame(args, args.frame);
-  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("wisp ui needs a terminal; use --frame WxH to print one frame");
+  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("wisp ui needs a terminal. Use --frame WxH to print one frame.");
   let first = true;
   await runApp({
     session: args.session,

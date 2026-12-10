@@ -34,7 +34,7 @@ const alive = (pid: number) => {
   }
 };
 
-test("one core per socket: a second exits 3; a stale socket is replaced; stop leaves nothing behind", async () => {
+test("one core per socket: a second exits 3. A stale socket is replaced. Stop leaves nothing behind", async () => {
   using dir = tempDir();
   const socket = join(dir.path, "run", "core.sock");
   const first = wisp(dir.path, "core");

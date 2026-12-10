@@ -35,7 +35,7 @@ test("a torn last line is cut off and the file truncated to the last good line",
   expect(openLog(path).events).toHaveLength(3);
 });
 
-test("a complete but invalid last line is cut off too; one in the middle is an error", () => {
+test("a complete but invalid last line is cut off too. One in the middle is an error", () => {
   using dir = tempDir();
   const path = join(dir.path, "s.jsonl");
   appendFileSync(path, JSON.stringify(event(0)) + "\n{oops\n");

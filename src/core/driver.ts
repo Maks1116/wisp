@@ -11,7 +11,7 @@ export type DriverOutput =
       >
     >
   | { type: "delta"; id: string; kind: "message" | "thinking"; text: string; parent?: CallId }
-  /** A title the backend made up for the conversation; the session decides whether to use it. */
+  /** A title the backend made up for the conversation. The session decides whether to use it. */
   | { type: "title"; title: string }
   /** The account's usage limits as the backend reports them: every window it knows, not stored. */
   | { type: "limits"; windows: LimitWindow[] };
@@ -33,7 +33,7 @@ export type Driver = {
   prompt(text: string): void;
   answer(ask: AskId, choice: string): void;
   cancel(): void;
-  /** Ends the process; nothing is emitted once it resolves. */
+  /** Ends the process. Nothing is emitted once it resolves. */
   stop(): Promise<void>;
 };
 

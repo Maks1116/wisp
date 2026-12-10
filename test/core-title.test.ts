@@ -37,7 +37,7 @@ test("an untitled session takes its first prompt's first line, once", async () =
   await s.close();
 });
 
-test("a long first line is cut at 80 characters; a title given at creation is kept", async () => {
+test("a long first line is cut at 80 characters. A title given at creation is kept", async () => {
   dir = tempDir();
   const s = Session.create("s1", dir.path, "", USER, hooks());
   s.prompt(USER, undefined, "é".repeat(100));

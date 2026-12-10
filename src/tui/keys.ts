@@ -52,7 +52,7 @@ function mods(param: string | undefined): Omit<Key, "name"> {
   return { shift: !!(m & 1), alt: !!(m & 2), ctrl: !!(m & 4), super: !!(m & 8) };
 }
 
-/** Splits terminal input into keys, pastes, mouse events and replies; `rest` is an unfinished sequence. */
+/** Splits terminal input into keys, pastes, mouse events and replies. `rest` is an unfinished sequence. */
 export function decode(data: string, final = false): { inputs: Input[]; rest: string } {
   const inputs: Input[] = [];
   let i = 0;
@@ -199,7 +199,7 @@ const PASTE_END = "\x1b[201~";
 
 /**
  * Reads terminal input chunk by chunk. An unfinished escape sequence waits for `flush` (a lone
- * ESC); a paste waits for its end marker however long that takes, so a slow paste never turns
+ * ESC). A paste waits for its end marker however long that takes, so a slow paste never turns
  * into keystrokes. Past `cap` characters the paste so far is passed on and the rest still counts.
  */
 export function reader(cap = 32 << 20) {

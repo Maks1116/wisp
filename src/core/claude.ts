@@ -10,7 +10,7 @@ export type ClaudeOptions = { keepApiKey: boolean };
 const LOGIN =
   "Claude Code is not signed in. Run `claude` in a terminal, sign in with /login, then send the prompt again.";
 
-/** Set by a Claude Code session for its own children; a core started inside one must not pass them on. */
+/** Set by a Claude Code session for its own children. A core started inside one must not pass them on. */
 export const NESTED = [
   "AI_AGENT",
   "CLAUDECODE",
@@ -212,7 +212,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     }
   }
 
-  /** Claude Code writes its own title into its transcript during the first turn; offer it once it is there. */
+  /** Claude Code writes its own title into its transcript during the first turn. Offer it once it is there. */
   async function suggestTitle(session: string) {
     const info = await getSessionInfo(session, { dir: ctx.cwd }).catch(() => undefined);
     if (info?.customTitle) ctx.emit({ type: "title", title: info.customTitle });

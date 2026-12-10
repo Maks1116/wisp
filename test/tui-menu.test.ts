@@ -56,7 +56,7 @@ test("right-click on a tool call: its actions with their keys, keyboard and lett
   expect(state.menu).toBeUndefined();
 });
 
-test("the menu takes every click: outside closes it without clicking through; it stays on screen", () => {
+test("the menu takes every click: outside closes it without clicking through. It stays on screen", () => {
   const state = withTool();
   const y = rowOf(state, "Bash: ls -la");
   handle(state, click(89, 15, "right"));
@@ -86,7 +86,7 @@ test("the keys overlay takes clicks too: a click closes it and reaches nothing u
   expect(state.open).toBe("s1");
 });
 
-test("a message offers copy text, and copy code on its code block; a prompt offers copy", () => {
+test("a message offers copy text, and copy code on its code block. A prompt offers copy", () => {
   const state = withTool();
   handle(state, click(colOf(state, "Run this") + 2, rowOf(state, "Run this"), "right"));
   expect(state.menu?.items.map((i) => i.label)).toEqual(["copy text"]);
@@ -99,7 +99,7 @@ test("a message offers copy text, and copy code on its code block; a prompt offe
   expect(handle(state, press("enter"))).toEqual([{ kind: "copy", text: "list it" }]);
 });
 
-test("empty space offers new session, the sidebar and the keys; a copy too large says so", () => {
+test("empty space offers new session, the sidebar and the keys. A copy too large says so", () => {
   const state = withTool(90, 16, { layout: { copyMaxBytes: 4 } });
   handle(state, click(60, 9, "right"));
   expect(state.menu?.items.map((i) => i.label)).toEqual(["new session", "hide sidebar", "keys"]);
@@ -121,7 +121,7 @@ test("copy actions bind to keys and act on the last item", () => {
   expect(handle(state, press("k", { alt: true }))).toEqual([{ kind: "copy", text: "make all" }]);
 });
 
-test("rename from a session's menu or F2: edited in its row; enter saves, escape drops", () => {
+test("rename from a session's menu or F2: edited in its row. Enter saves, escape drops", () => {
   const state = withTool();
   const y = rowOf(state, "tidy");
   handle(state, click(3, y, "right"));

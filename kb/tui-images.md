@@ -11,5 +11,5 @@ arrives: a file rewritten in place is a new image. One out of view for
 `[layout].imageForgetSeconds`, or the oldest past `imageLimit`, is deleted and re-sent on
 return. An image starts at the title's column, at most `imageMaxRows` (14) by
 `imageMaxCols` (72) cells, and right-click opens it (`xdg-open`) or copies its path. **Why PNG only:** kitty takes raw
-RGB(A) or PNG (`f=100`); other formats would need a decoder, so they keep the one-line
+RGB(A) or PNG (`f=100`). Other formats would need a decoder, so they keep the one-line
 `image W×H  path` fallback. **Why stat:** a path-only id showed a screenshot's first version.

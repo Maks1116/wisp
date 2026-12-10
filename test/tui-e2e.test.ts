@@ -73,7 +73,7 @@ test("type, send, stream, answer, cancel, and open a second session, over the re
   await until((t) => t.includes("thinking forever"), "the hanging turn");
   await type("next one");
   await type("\r");
-  expect(frame(state).grid.text()).toContain("a turn is running; escape cancel");
+  expect(frame(state).grid.text()).toContain("a turn is running   escape cancels it");
   expect(state.editor.text).toBe("next one");
   await type("\x1b[27u");
   await until((t) => t.includes("cancelled") && !t.includes("working"), "the cancelled turn");
@@ -146,7 +146,7 @@ test("context and limits arrive from the core and show as meters", async () => {
   expect(t).not.toContain("…");
 });
 
-test("an image: placeholder cells at its size, sent once, kept across scrolling and resizing; one line without graphics", async () => {
+test("an image: placeholder cells at its size, sent once, kept across scrolling and resizing. One line without graphics", async () => {
   dir = tempDir();
   fake = await startFake(dir.path);
   stops.push(() => fake.core.stop());

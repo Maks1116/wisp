@@ -21,7 +21,7 @@ export function configPath(env = process.env): string {
 
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 
-/** Settings from parsed TOML over the defaults; anything wrong is named in `problems` and left at its default. */
+/** Settings from parsed TOML over the defaults. Anything wrong is named in `problems` and left at its default. */
 export function resolve(raw: unknown): { settings: Settings; problems: string[] } {
   const problems: string[] = [];
   const root = table(raw, "", problems);
@@ -88,7 +88,7 @@ function merge<T extends Record<string, unknown>>(
   return out as T;
 }
 
-/** Reads the file; a missing one is the defaults, a broken one is the defaults and a problem. */
+/** Reads the file. A missing one is the defaults, a broken one is the defaults and a problem. */
 export function load(path = configPath()): { settings: Settings; problems: string[] } {
   if (!existsSync(path)) return resolve({});
   let raw: unknown;
@@ -96,7 +96,7 @@ export function load(path = configPath()): { settings: Settings; problems: strin
     raw = Bun.TOML.parse(readFileSync(path, "utf8"));
   } catch (error) {
     const { settings } = resolve({});
-    return { settings, problems: [`${path}: ${(error as Error).message}; using defaults`] };
+    return { settings, problems: [`${path} could not be read (${(error as Error).message}), so the defaults apply`] };
   }
   return resolve(raw);
 }
@@ -147,7 +147,7 @@ export function defaultsToml(): string {
           : String(v);
   const section = (name: string, t: Record<string, unknown>) => `[${name}]\n${Object.entries(t).map(([k, v]) => `${k} = ${value(v)}`).join("\n")}\n`;
   return [
-    "# wisp ui settings. Every key is optional; a key left out keeps this default.",
+    "# wisp ui settings. Every key is optional. A key left out keeps this default.",
     "# Colours are \"#rrggbb\", or \"none\"/\"default\" for the terminal's own.",
     "",
     section("theme.colors", DEFAULTS.theme.colors),

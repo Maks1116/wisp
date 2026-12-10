@@ -63,7 +63,7 @@ test("expanded Bash: the command as code, output capped with a way to see the re
   expect(shot(failed).grid.roleOf("exit 1")).toBe("error");
 });
 
-test("expanded unknown tool: fields as name and value, no JSON quoting; then the result", () => {
+test("expanded unknown tool: fields as name and value, no JSON quoting. Then the result", () => {
   const s = expanded("WebFetch", "Fetch example.com", { url: "https://example.com", prompt: "Summarise\nbriefly", options: { depth: 2, tags: ["a", "b"] } }, true, "Example Domain.");
   expect(body(s)).toBe(
     ["▼ Fetch example.com", "  url  https://example.com", "  prompt", "    Summarise", "    briefly", "  options", "    depth  2", "    tags", "      1  a", "      2  b", "  Example Domain."].join("\n"),

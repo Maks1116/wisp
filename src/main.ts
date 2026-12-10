@@ -132,8 +132,8 @@ async function say(args: ReturnType<typeof parse>) {
         return;
       case "turn_ended": {
         const u = e.usage;
-        const cost = u?.costUsd === undefined ? "" : ` · $${u.costUsd.toFixed(4)}`;
-        const usage = u ? ` in ${(u.durationMs / 1000).toFixed(1)}s · in ${u.input} out ${u.output} cache read ${u.cacheRead} write ${u.cacheWrite}${cost}` : "";
+        const cost = u?.costUsd === undefined ? "" : `   $${u.costUsd.toFixed(4)}`;
+        const usage = u ? ` in ${(u.durationMs / 1000).toFixed(1)}s   in ${u.input} out ${u.output} cache read ${u.cacheRead} write ${u.cacheWrite}${cost}` : "";
         process.stdout.write(`[${e.reason}${e.message ? ": " + e.message : ""}]${usage}\n`);
         conn.close();
         process.exit(e.reason === "completed" ? 0 : 1);
@@ -193,14 +193,14 @@ async function stop(args: ReturnType<typeof parse>) {
   await conn.closed;
 }
 
-/** Stops the running core, if any, and starts one from the code on disk; refuses while a turn runs unless --force. */
+/** Stops the running core, if any, and starts one from the code on disk. Refuses while a turn runs unless --force. */
 async function restart(args: ReturnType<typeof parse>) {
   const old = await connect(args.socket, "wisp restart").catch(() => undefined);
   if (old) {
     const { sessions } = await old.request({ type: "list_sessions" });
     const busy = sessions.filter((s) => s.agents.some((a) => a.waiting || a.state === "starting" || a.state === "working"));
     if (busy.length && args.flags["--force"] !== true)
-      fail(`wisp: a turn is running in ${busy.map((s) => `${s.id} (${s.title || s.cwd})`).join(", ")}; restart --force stops it`, 1);
+      fail(`wisp: a turn is running in ${busy.map((s) => `${s.id} (${s.title || s.cwd})`).join(", ")}. wisp restart --force stops it.`, 1);
     await old.request({ type: "shutdown" });
     await old.closed;
     for (let waited = 0; existsSync(args.socket); waited += 50) {

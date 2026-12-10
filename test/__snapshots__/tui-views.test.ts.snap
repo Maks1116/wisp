@@ -16,7 +16,7 @@ exports[`empty state: says what to do, and the sidebar offers the new session 1`
                            │                                 No session open.
                            │
                            │          Type a prompt and press enter to start one in ~/Projects/wisp.
-                           │          alt+down and alt+up move between sessions; f1 lists the keys.
+                           │          alt+down and alt+up move between sessions. f1 lists the keys.
                            │
                            │
                            │
@@ -101,7 +101,7 @@ exports[`mid-stream: deltas show as they come, an open fence already renders as 
                            │
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
-                           │ › a turn is running; escape cancels it
+                           │ › escape cancels the running turn
                            │  opus-4-5    ⠋ working   ~/Projects/wisp"
 `;
 
@@ -280,7 +280,7 @@ border@27 warn@29 text@51 warn@59 text@61 warn@76 text@78
 border@27 onAccent/modelOpus@29 warn@42 accent2@62"
 `;
 
-exports[`a narrow terminal drops the sidebar and wraps to the pane; a tiny one says so 1`] = `
+exports[`a narrow terminal drops the sidebar and wraps to the pane. A tiny one says so 1`] = `
 "  ada  explain the renderer in a few
        words please
 
@@ -335,7 +335,7 @@ border@27 accent@29
 border@27 onAccent/modelOpus@29 warn@42 accent2@62"
 `;
 
-exports[`spacing: calls in a run sit together, text and the end line are set apart; answers fold into their calls 1`] = `
+exports[`spacing: calls in a run sit together, text and the end line are set apart. Answers fold into their calls 1`] = `
 " wisp                      │  ada  write hi.sh that prints hi, and run it
  ▌ hi                      │
                            │ I'll write the script and run it.
@@ -389,7 +389,7 @@ exports[`a rejected call reads as rejected by the person, in warn, not as a fail
                            │  opus-4-5    ~/Projects/wisp   $0.0123   6.5k tokens"
 `;
 
-exports[`an open question sits right under its call; a withdrawn one is a dim word on the call 1`] = `
+exports[`an open question sits right under its call. A withdrawn one is a dim word on the call 1`] = `
 " x                         │  ada  two things
  ▌ q ?                     │
                            │ ▶ Edit a.ts   +1 −2

@@ -52,7 +52,7 @@ export type ImageFile = { width?: number; height?: number; stamp: string };
 
 export type Box = { id: number; path: string; cols: number; rows: number };
 
-/** How many cells an image takes to fit `maxCols` by `maxRows`, keeping its shape; undefined if it cannot be shown. */
+/** How many cells an image takes to fit `maxCols` by `maxRows`, keeping its shape. Undefined if it cannot be shown. */
 export function fit(image: Image, g: Graphics, maxCols: number, maxRows: number): Box | undefined {
   if (!g.supported || image.mime !== "image/png") return undefined;
   const file = g.files.get(image);
@@ -101,7 +101,7 @@ export function graphicsReply(body: string): { keys: Record<string, string>; mes
 
 /**
  * Images need the protocol (the `i=31` load answered OK) and Unicode placeholders. A terminal
- * that answers feature queries says whether it has placeholders; one that does not (kitty before
+ * that answers feature queries says whether it has placeholders. One that does not (kitty before
  * 0.50) is trusted only when `TERM` names kitty or ghostty, which have them from 0.28 and 1.0.
  */
 export function graphicsSupport(replies: string[], term: string | undefined): boolean {

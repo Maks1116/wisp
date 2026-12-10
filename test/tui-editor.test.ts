@@ -52,7 +52,7 @@ test("up and down move by visual row, keeping the column", () => {
   expect(ed.vertical(at("abcdefgh", 6), 4, -1)!.cursor).toBe(2);
 });
 
-test("Up at the first line walks this session's earlier prompts; Down comes back to the draft", () => {
+test("Up at the first line walks this session's earlier prompts. Down comes back to the draft", () => {
   const state = testState();
   opened(state, session("s1", state.cwd, "t", 1));
   feed(state, "s1", [
@@ -73,7 +73,7 @@ test("Up at the first line walks this session's earlier prompts; Down comes back
   expect(state.editor.text).toBe("draft");
 });
 
-test("keys edit through the bindings; paste goes in verbatim", () => {
+test("keys edit through the bindings. Paste goes in verbatim", () => {
   const state = testState();
   for (const ch of "hi there") handle(state, { type: "key", key: key(ch, { text: ch }) });
   handle(state, { type: "key", key: key("w", { ctrl: true }) });

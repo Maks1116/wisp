@@ -23,7 +23,7 @@ test("wisp say streams the reply and prints usage", async () => {
   dir = tempDir();
   fake = await startFake(dir.path);
   const { code, out } = await say("hello");
-  expect(out).toBe("Hello\n[completed] in 0.0s · in 3 out 5 cache read 100 write 0 · $0.0010\n");
+  expect(out).toBe("Hello\n[completed] in 0.0s   in 3 out 5 cache read 100 write 0   $0.0010\n");
   expect(code).toBe(0);
   const c = await fake.client();
   expect((await c.request({ type: "list_sessions" })).sessions.map((s) => s.title)).toEqual(["hello"]);

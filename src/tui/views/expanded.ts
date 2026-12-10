@@ -10,7 +10,7 @@ type Out = { line: Line; target?: string }[];
 type Input = Record<string, unknown>;
 type Show = (input: Input, tool: Tool, b: Builder) => void;
 
-/** What an expanded tool call shows, by tool name; a tool not listed shows its fields and result. */
+/** What an expanded tool call shows, by tool name. A tool not listed shows its fields and result. */
 const FORMS: Record<string, Show> = {
   Write: (input, tool, b) => {
     b.dim(str(input.file_path));
@@ -49,7 +49,7 @@ function search(input: Input, tool: Tool, b: Builder) {
   if (tool.result) b.text(tool.result.text, tool.result.ok ? "textDim" : "error");
 }
 
-/** The rows under an expanded call; long parts stop after `[layout].expandLines` unless shown in full. */
+/** The rows under an expanded call. Long parts stop after `[layout].expandLines` unless shown in full. */
 export function expandedRows(tool: Tool, ctx: Ctx, width: number): Out {
   const b = builder(tool, ctx, width);
   const input = typeof tool.input === "object" && tool.input !== null ? (tool.input as Input) : {};

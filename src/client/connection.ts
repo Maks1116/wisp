@@ -35,7 +35,7 @@ export class CoreError extends Error {
 
 export type Connection = {
   welcome: Welcome;
-  /** This client's build (`buildId()`); differs from `welcome.core` when the core runs other code. */
+  /** This client's build (`buildId()`). Differs from `welcome.core` when the core runs other code. */
   build: string;
   request<T extends RequestBody>(body: T): Promise<ResultFor<T["type"]>>;
   /** Events and deltas in the order the core sent them. One reader. */
@@ -163,7 +163,7 @@ export async function connectOrStart(path: string, data: string, command: string
       return await connect(path, client);
     } catch (error) {
       if (error instanceof CoreError || waited > 10_000)
-        throw new Error(`the core did not start; see ${join(data, "core.log")}`, { cause: error });
+        throw new Error(`the core did not start (see ${join(data, "core.log")})`, { cause: error });
     }
   }
 }
