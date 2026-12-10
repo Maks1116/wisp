@@ -1,5 +1,6 @@
 import type { Connection } from "../client/connection.ts";
 import type { SessionId } from "../protocol.ts";
+import { ownBuild } from "./build.ts";
 import { imageFile } from "./kitty.ts";
 import { applySession, applyUpdate, notice, viewOf, type Effect, type State } from "./state.ts";
 
@@ -42,6 +43,8 @@ export function startLink(state: State, opts: LinkOptions) {
     if (failure && state.notice === failure) state.notice = undefined;
     state.connection = { state: "connected" };
     state.me = c.welcome.user;
+    const mine = ownBuild();
+    state.staleCore = mine !== undefined && c.welcome.core !== mine;
     state.limits = { ...c.limits };
     const reader = read(c);
     const pushes = follow(c);
@@ -135,6 +138,7 @@ export function startLink(state: State, opts: LinkOptions) {
           return;
         }
         case "copy":
+        case "openFile":
         case "quit":
           return;
       }

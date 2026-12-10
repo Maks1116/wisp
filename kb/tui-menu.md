@@ -4,7 +4,7 @@ date: 2026-12-10
 ---
 # Right-click offers the same actions as the keys, for what is under the pointer
 
-Rows carry a `menu` target (tool call, message or its code block, prompt, session); `[menu]`
+Rows carry a `menu` target (tool call, image, message or its code block, prompt, session); `[menu]`
 lists the actions per kind, dropping those that do not apply, each row showing its first key.
 The menu is `surface` rows with the selection in `accent`, clamped to the screen; arrows,
 enter, escape and first letters drive it. An open menu or keys overlay takes every click, so

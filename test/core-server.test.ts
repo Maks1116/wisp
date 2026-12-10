@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { CoreError, connect } from "../src/client/connection.ts";
+import { buildId } from "../src/build.ts";
 import { MAX_LINE, PROTOCOL, type Event } from "../src/protocol.ts";
 import { USAGE } from "./support/fake.ts";
 import { isEvent, startFake, tempDir, type FakeCore } from "./support/harness.ts";
@@ -34,7 +35,8 @@ const settled = (c: Awaited<ReturnType<FakeCore["client"]>>, seq: number, state 
 test("a turn: prompt, deltas, message, usage, over the socket", async () => {
   await setup();
   const c = await fake.client();
-  expect(c.welcome).toEqual({ type: "welcome", protocol: PROTOCOL, core: "wisp", user: process.env.USER ?? "unknown" });
+  expect(c.welcome).toEqual({ type: "welcome", protocol: PROTOCOL, core: buildId(), user: process.env.USER ?? "unknown" });
+  expect(c.build).toBe(c.welcome.core);
   expect(statSync(fake.socket).mode & 0o777).toBe(0o600);
   expect(statSync(dirname(fake.socket)).mode & 0o777).toBe(0o700);
   const id = await session(c);

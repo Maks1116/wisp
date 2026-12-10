@@ -76,6 +76,10 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
         return [[{ text: `core lost, retrying${wait ? ` in ${wait}s` : ""}`, style: { fg: "error", bold: true } }]];
       }
       return state.connection.state === "connecting" ? [[{ text: "connecting", style: { fg: "textMute" } }]] : [];
+    case "core":
+      return state.staleCore
+        ? [[{ text: "core is older than this UI", style: { fg: "warn" } }], [{ text: "wisp restart", style: { fg: "textMute" } }]]
+        : [];
     case "notice":
       return state.notice && state.notice.until > state.now ? [[{ text: state.notice.text, style: { fg: state.notice.role } }]] : [];
     case "help":

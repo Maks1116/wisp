@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { AskId, CallId, Choice, EndReason, Image, LimitWindow, Usage } from "../protocol.ts";
 import type { Driver, DriverContext } from "./driver.ts";
+import { imageSize } from "./image.ts";
 
 export type ClaudeOptions = { keepApiKey: boolean };
 
@@ -279,8 +280,9 @@ function resultContent(dir: string, call: CallId, content: unknown): { text: str
 function saveImage(dir: string, call: CallId, n: number, source: { media_type: string; data: string }): Image {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = join(dir, `${call.replace(/[^\w-]/g, "_")}-${n}.${source.media_type.split("/")[1] ?? "bin"}`);
-  writeFileSync(path, Buffer.from(source.data, "base64"), { mode: 0o600 });
-  return { path, mime: source.media_type };
+  const bytes = Buffer.from(source.data, "base64");
+  writeFileSync(path, bytes, { mode: 0o600 });
+  return { path, mime: source.media_type, ...imageSize(bytes) };
 }
 
 /** A short human line for a tool call: `Write hello.txt`, `Bash: ls -la`. */

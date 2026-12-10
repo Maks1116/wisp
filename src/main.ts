@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { connect, connectOrStart, type Update } from "./client/connection.ts";
@@ -11,7 +12,8 @@ const USAGE = `usage:
   wisp core [--data DIR] [--socket PATH] [--keep-api-key]   run the core in the foreground
   wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] <text>
   wisp sessions [--socket PATH]                             list sessions
-  wisp stop [--socket PATH]                                 stop the core`;
+  wisp stop [--socket PATH]                                 stop the core
+  wisp restart [--socket PATH] [--data DIR] [--force]       stop the core and start it again`;
 
 const VALUED = new Set(["--data", "--socket", "--cwd", "--session"]);
 
@@ -21,7 +23,7 @@ function parse(argv: string[]) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (VALUED.has(arg) && i + 1 < argv.length) flags[arg] = argv[++i]!;
-    else if (arg === "--keep-api-key") flags[arg] = true;
+    else if (arg === "--keep-api-key" || arg === "--force") flags[arg] = true;
     else if (arg.startsWith("--")) fail(`unknown option ${arg}\n${USAGE}`);
     else rest.push(arg);
   }
@@ -66,8 +68,7 @@ async function core(args: ReturnType<typeof parse>) {
 async function say(args: ReturnType<typeof parse>) {
   const text = args.rest.join(" ");
   if (!text) fail(USAGE);
-  const command = [process.execPath, import.meta.path, "core", "--data", args.data, "--socket", args.socket];
-  const conn = await connectOrStart(args.socket, args.data, command, "wisp say");
+  const conn = await connectOrStart(args.socket, args.data, coreCommand(args), "wisp say");
   let session = args.flags["--session"] as string | undefined;
   session ??= (await conn.request({ type: "create_session", cwd: resolve((args.flags["--cwd"] as string | undefined) ?? ".") })).session.id;
   await conn.request({ type: "attach", session, from: 0 });
@@ -192,6 +193,30 @@ async function stop(args: ReturnType<typeof parse>) {
   await conn.closed;
 }
 
+/** Stops the running core, if any, and starts one from the code on disk; refuses while a turn runs unless --force. */
+async function restart(args: ReturnType<typeof parse>) {
+  const old = await connect(args.socket, "wisp restart").catch(() => undefined);
+  if (old) {
+    const { sessions } = await old.request({ type: "list_sessions" });
+    const busy = sessions.filter((s) => s.agents.some((a) => a.waiting || a.state === "starting" || a.state === "working"));
+    if (busy.length && args.flags["--force"] !== true)
+      fail(`wisp: a turn is running in ${busy.map((s) => `${s.id} (${s.title || s.cwd})`).join(", ")}; restart --force stops it`, 1);
+    await old.request({ type: "shutdown" });
+    await old.closed;
+    for (let waited = 0; existsSync(args.socket); waited += 50) {
+      if (waited > 10_000) fail(`wisp: the old core did not let go of ${args.socket}`, 1);
+      await Bun.sleep(50);
+    }
+  }
+  const conn = await connectOrStart(args.socket, args.data, coreCommand(args), "wisp restart");
+  process.stdout.write(`core ${old ? `${old.welcome.core} → ` : ""}${conn.welcome.core}\n`);
+  conn.close();
+}
+
+function coreCommand(args: ReturnType<typeof parse>): string[] {
+  return [process.execPath, import.meta.path, "core", "--data", args.data, "--socket", args.socket];
+}
+
 async function ui(argv: string[]) {
   const tui = await import("./tui/main.ts");
   try {
@@ -205,7 +230,7 @@ async function ui(argv: string[]) {
 }
 
 const [command, ...argv] = process.argv.slice(2);
-const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>> = { core, say, sessions, stop };
+const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>> = { core, say, sessions, stop, restart };
 const run = command === undefined ? undefined : commands[command];
 if (command === undefined && !process.stdout.isTTY) process.stdout.write(USAGE + "\n");
 else if (command === undefined || command === "ui" || command.startsWith("--")) await ui(command === undefined || command === "ui" ? argv : [command, ...argv]);

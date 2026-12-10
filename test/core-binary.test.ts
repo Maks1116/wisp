@@ -58,7 +58,7 @@ test("one core per socket: a second exits 3; a stale socket is replaced; stop le
       expect(await third.exited).toBe(0);
       expect(existsSync(socket)).toBe(false);
       expect(alive(third.pid)).toBe(false);
-      expect(await new Response(third.stderr).text()).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z core listening/);
+      expect(await new Response(third.stderr).text()).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z core [0-9a-f]{12} listening/);
     } finally {
       third.kill("SIGKILL");
     }

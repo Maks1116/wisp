@@ -269,7 +269,7 @@ test("an open question sits right under its call; a withdrawn one is a dim word 
 
 test("summaries: a table by tool name, the first line otherwise, capped; failures keep their first line", async () => {
   const { summary } = await import("../src/tui/summaries.ts");
-  const g = { plus: "+", minus: "−" };
+  const g = { plus: "+", minus: "−", times: "×" };
   expect(summary("Write", {}, "File created successfully at: /x", g)).toBe("");
   expect(summary("Edit", { old_string: "a", new_string: "b\nc" }, "updated", g)).toBe("+2 −1");
   expect(summary("Read", {}, "1\ta\n2\tb\n3\tc", g)).toBe("3 lines");

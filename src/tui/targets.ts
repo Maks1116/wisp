@@ -10,6 +10,7 @@ export type Target =
   | { kind: "message"; id: string; code?: number }
   | { kind: "prompt"; seq: number }
   | { kind: "session"; session: SessionId }
+  | { kind: "image"; path: string }
   | { kind: "elsewhere" };
 
 type Tool = Item & { kind: "tool" };
@@ -82,5 +83,6 @@ export function copyText(state: State, action: Action, target: Target): string |
     return action === "copyText" ? message.text : undefined;
   }
   if (target.kind === "prompt" && action === "copyText") return findTurn(view, target.seq)?.prompt;
+  if (target.kind === "image" && action === "copyPath") return target.path;
   return undefined;
 }

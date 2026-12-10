@@ -3,9 +3,9 @@ import type { Item } from "../../client/transcript.ts";
 /** What a transcript row group is, for spacing: `start` is the top of a nested list. */
 export type Kind = "prompt" | "step" | "text" | "block" | "start";
 
-/** An expanded call is a block: it gets the blank rows a run of one-line calls does not. */
+/** An expanded call, or one showing images, is a block: it gets the blank rows a run of one-line calls does not. */
 export function kindOf(item: Item, expanded: Set<string>): Kind {
-  if (item.kind === "tool" && expanded.has(item.call)) return "block";
+  if (item.kind === "tool" && (expanded.has(item.call) || item.result?.images?.length)) return "block";
   return item.kind === "message" ? "text" : item.kind === "question" ? "block" : "step";
 }
 

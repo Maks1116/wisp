@@ -59,6 +59,8 @@ export type State = {
   helpTop: number;
   /** The right-click menu, while open: it takes every key and click. */
   menu?: Menu;
+  /** The core runs another build than this UI: it was started before an update. */
+  staleCore?: boolean;
   /** A session title being edited in its sidebar row. */
   renaming?: { session: SessionId; editor: Editor };
 };
@@ -72,6 +74,7 @@ export type Effect =
   | { kind: "open"; session: SessionId }
   | { kind: "rename"; session: SessionId; title: string }
   | { kind: "copy"; text: string }
+  | { kind: "openFile"; path: string }
   | { kind: "quit" };
 
 export function initialState(settings: Settings, size: State["size"], cwd: string, home: string): State {

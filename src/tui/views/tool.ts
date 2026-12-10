@@ -40,20 +40,21 @@ export function toolRows(item: Item & { kind: "tool" }, ctx: Ctx, width: number,
   else if (result && !open) {
     const text = result.text;
     if (failed) tail(clean(firstLine(text)), "error", layout.failureWidth);
-    else tail([choice?.kind === "allow_always" ? "always allowed" : choice ? glyphs.allowed : "", clean(summary(item.name, item.input, text, glyphs)).trim()].filter(Boolean).join("  "), "textMute", layout.summaryWidth);
+    else tail([choice?.kind === "allow_always" ? "always allowed" : choice ? glyphs.allowed : "", clean(summary(item.name, item.input, text, glyphs, result.images)).trim()].filter(Boolean).join("  "), "textMute", layout.summaryWidth);
   } else if (choice?.kind === "allow_always") tail("always allowed", "textMute", layout.summaryWidth);
   push(head, { target: item.call });
   if (question && question.answer === undefined) questionBlock(question, ctx, inner, push);
   const pad: Span = { text: "  " };
   if (open) for (const row of expandedRows(item, ctx, inner - 2)) push([pad, ...row.line], { target: row.target });
   for (const image of result?.images ?? []) {
-    const box = fit(image, ctx.graphics, inner - 2, layout.imageMaxRows);
+    const menu = { kind: "image" as const, path: image.path };
+    const box = fit(image, ctx.graphics, Math.min(inner - 2, layout.imageMaxCols), layout.imageMaxRows);
     if (!box) {
       const size = image.width && image.height ? `${image.width}${glyphs.times}${image.height}  ` : "";
-      push([pad, { text: truncate(`image ${size}${image.path}`, inner - 2, glyphs.ellipsis), style: { fg: "textMute" } }]);
+      push([pad, { text: truncate(`image ${size}${image.path}`, inner - 2, glyphs.ellipsis), style: { fg: "textMute" } }], { menu });
       continue;
     }
-    for (let row = 0; row < box.rows; row++) push([pad], { image: { ...box, row } });
+    for (let row = 0; row < box.rows; row++) push([pad], { image: { ...box, row }, menu });
   }
 }
 

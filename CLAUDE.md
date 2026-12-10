@@ -14,8 +14,8 @@ TypeScript on Bun. No Node, no build step: `bun run`, `bun test`.
   Ideas go in `kb/ideas.md` as one line each, nothing longer.
 - **Small files, plain code.** No class hierarchies, no dependency without a reason written in
   its kb entry. Prefer Bun's built-ins.
-- **The protocol is `src/protocol.ts`.** Core and clients share it and nothing else. A client
-  never imports from `src/core`.
+- **The protocol is `src/protocol.ts`.** Core and clients share it and `src/build.ts` (the
+  build id) and nothing else. A client never imports from `src/core`.
 - **Commits carry no attribution trailers** (`Co-Authored-By` and the like), and pull requests no
   generated-by line.
 - **Tests run with `bun test`** and never call a real model. A real turn is run by hand

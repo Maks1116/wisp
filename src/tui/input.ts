@@ -59,7 +59,11 @@ export function act(state: State, action: Action, target: Target, effects: Effec
     case "copyOutput":
     case "copyText":
     case "copyCode":
+    case "copyPath":
       return copy(state, action, target, effects);
+    case "openFile":
+      if (target.kind === "image") effects.push({ kind: "openFile", path: target.path });
+      return;
     case "openSession":
       if (target.kind === "session") open(state, target.session, effects);
       return;

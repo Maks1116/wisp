@@ -1,3 +1,5 @@
+import type { Image } from "../protocol.ts";
+
 /**
  * The short text after a finished tool call, by tool name. A tool not listed gets its result's
  * first line; the view caps whatever comes back.
@@ -21,7 +23,14 @@ const SUMMARIES: Record<string, (input: Record<string, unknown>, text: string, g
 
 type Marks = { plus: string; minus: string };
 
-export function summary(tool: string, input: unknown, text: string, g: Marks): string {
+/** Images speak for a result that has them; an empty result says nothing. */
+export function summary(tool: string, input: unknown, text: string, g: Marks & { times: string }, images: Image[] = []): string {
+  if (images.length > 1) return `${images.length} images`;
+  if (images.length === 1) {
+    const { width, height } = images[0]!;
+    return width && height ? `image ${width}${g.times}${height}` : "image";
+  }
+  if (!text.trim()) return "";
   const make = SUMMARIES[tool];
   if (make) return make(typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {}, text, g);
   return lines(text)[0] ?? "";

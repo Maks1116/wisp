@@ -9,6 +9,7 @@ import {
   type RequestBody,
   type Result,
 } from "../protocol.ts";
+import { buildId } from "../build.ts";
 
 export type Update = Extract<CoreMessage, { type: "event" | "delta" }>;
 /** Pushed to every client: a session's summary changed, or the account's limits did. */
@@ -34,6 +35,8 @@ export class CoreError extends Error {
 
 export type Connection = {
   welcome: Welcome;
+  /** This client's build (`buildId()`); differs from `welcome.core` when the core runs other code. */
+  build: string;
   request<T extends RequestBody>(body: T): Promise<ResultFor<T["type"]>>;
   /** Events and deltas in the order the core sent them. One reader. */
   updates: AsyncIterable<Update>;
@@ -124,6 +127,7 @@ export async function connect(path: string, client = "wisp"): Promise<Connection
 
   return {
     welcome,
+    build: buildId(),
     request(body) {
       const id = nextId++;
       return new Promise((resolve, reject) => {

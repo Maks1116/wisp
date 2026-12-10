@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { EventBody } from "../src/protocol.ts";
 import { handle } from "../src/tui/input.ts";
 import { key } from "../src/tui/keys.ts";
+import { PLACEHOLDER } from "../src/tui/kitty.ts";
 import { resolve } from "../src/tui/settings.ts";
 import { osc52 } from "../src/tui/term.ts";
 import { HOME, feed, opened, session, shot, testState } from "./support/tui.ts";
@@ -164,4 +165,49 @@ test("a call denied by a rule reads as denied with the reason, in warn, not as a
   expect(s.grid.roleOf("denied:")).toBe("warn");
   expect(s.grid.roleOf("Bash: rm")).toBe("textDim");
   expect(s.grid.roleOf("▶")).toBe("warn");
+});
+
+test("an image: summarised by its size, indented like expanded content, a blank row after, a menu to open or copy it", () => {
+  const { summary } = require("../src/tui/summaries.ts") as typeof import("../src/tui/summaries.ts");
+  const g = { plus: "+", minus: "−", times: "×" };
+  const png = { path: "/tmp/a.png", mime: "image/png" };
+  expect(summary("Read", {}, "", g, [{ ...png, width: 865, height: 345 }])).toBe("image 865×345");
+  expect(summary("Read", {}, "", g, [png])).toBe("image");
+  expect(summary("Read", {}, "", g, [png, png])).toBe("2 images");
+  for (const tool of ["Read", "Bash", "Grep", "Glob", "Other"]) expect(summary(tool, {}, " \n", g)).toBe("");
+
+  const state = testState(110, 30, { layout: { sidebarShown: false } });
+  opened(state, session("s1", `${HOME}/x`, "x", 1));
+  state.graphics = { supported: true, cell: { width: 9, height: 18 }, files: new WeakMap() };
+  feed(state, "s1", [
+    { type: "prompt", agent: "a1", text: "look" },
+    { type: "tool_call", agent: "a1", call: "c1", name: "Read", title: "Read shot.png", input: { file_path: "/tmp/shot.png" } },
+    { type: "tool_result", agent: "a1", call: "c1", ok: true, text: "", images: [{ path: "/tmp/shot.png", mime: "image/png", width: 1920, height: 1080 }] },
+    { type: "tool_call", agent: "a1", call: "c2", name: "Bash", title: "Bash: ls", input: { command: "ls" } },
+  ]);
+  const rows = shot(state).grid.rows();
+  const head = rows.findIndex((r) => r.includes("Read shot.png"));
+  expect(rows[head]).toContain("▶ Read shot.png   image 1920×1080");
+  const images = rows.map((r, i) => (r.includes(PLACEHOLDER) ? i : -1)).filter((i) => i !== -1);
+  expect(images).toHaveLength(14);
+  expect(images[0]).toBe(head + 1);
+  expect(rows[head + 1]!.indexOf(PLACEHOLDER)).toBe(rows[head]!.indexOf("Read"));
+  expect(rows[images.at(-1)! + 1]!.trim()).toBe("");
+  expect(rows[images.at(-1)! + 2]).toContain("Bash: ls");
+  handle(state, click(10, images[3]!, "right"));
+  expect(state.menu?.items.map((i) => i.label)).toEqual(["open", "copy path"]);
+  expect(handle(state, press("enter"))).toEqual([{ kind: "openFile", path: "/tmp/shot.png" }]);
+  handle(state, click(10, images[3]!, "right"));
+  expect(handle(state, typeText("c"))).toEqual([{ kind: "copy", text: "/tmp/shot.png" }]);
+});
+
+test("a core of another build shows a lasting warning in the status line", () => {
+  const state = testState(110, 10, { layout: { sidebarShown: false } });
+  state.staleCore = true;
+  const s = shot(state);
+  expect(s.line(9)).toContain("core is older than this UI   wisp restart");
+  expect(s.grid.roleOf("core is older")).toBe("warn");
+  const narrow = testState(40, 10, { layout: { sidebarShown: false } });
+  narrow.staleCore = true;
+  expect(shot(narrow).line(9)).toContain("core is older than this UI");
 });

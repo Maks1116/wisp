@@ -19,7 +19,7 @@ export const DEFAULTS = {
       modelSonnet: "#8fbcc9",
       modelHaiku: "#a9c47a",
       modelOther: "#f2c45a",
-      meterSpent: "#7d6150",
+      meterSpent: "#54392b",
     },
     glyphs: {
       rule: "─",
@@ -62,10 +62,11 @@ export const DEFAULTS = {
     sidebarWidth: 28,
     sidebarShown: true,
     statusSpan: "main",
-    status: ["model", "state", "folder", "context", "limits", "cost", "tokens", "connection", "notice"],
-    statusPriority: ["connection", "notice", "state", "model", "context", "limits", "folder", "cost", "tokens", "title", "help"],
+    status: ["model", "state", "folder", "context", "limits", "cost", "tokens", "connection", "core", "notice"],
+    statusPriority: ["connection", "core", "notice", "state", "model", "context", "limits", "folder", "cost", "tokens", "title", "help"],
     promptMaxLines: 10,
-    imageMaxRows: 16,
+    imageMaxRows: 14,
+    imageMaxCols: 72,
     imageLimit: 32,
     imageForgetSeconds: 120,
     wheelLines: 3,
@@ -80,11 +81,12 @@ export const DEFAULTS = {
   /** What a right-click offers, by what is under the pointer; each row shows the action's key. */
   menu: {
     tool: ["expand", "showAll", "copyInput", "copyOutput"],
+    image: ["openFile", "copyPath"],
     message: ["copyText", "copyCode"],
     prompt: ["copyText"],
     session: ["openSession", "rename"],
     elsewhere: ["newSession", "toggleSidebar", "help"],
-  } as Record<"tool" | "message" | "prompt" | "session" | "elsewhere", string[]>,
+  } as Record<"tool" | "image" | "message" | "prompt" | "session" | "elsewhere", string[]>,
   keys: {
     send: ["enter"],
     newline: ["shift+enter", "alt+enter", "ctrl+j"],
@@ -127,10 +129,12 @@ export const DEFAULTS = {
     copyText: [] as string[],
     copyCode: [] as string[],
     openSession: [] as string[],
+    openFile: [] as string[],
+    copyPath: [] as string[],
   },
 };
 
-export const MENU_TARGETS = ["tool", "message", "prompt", "session", "elsewhere"] as const;
+export const MENU_TARGETS = ["tool", "image", "message", "prompt", "session", "elsewhere"] as const;
 export type MenuTarget = (typeof MENU_TARGETS)[number];
 
 export type Action = keyof typeof DEFAULTS.keys;
@@ -141,7 +145,7 @@ export type Layout = Omit<typeof DEFAULTS.layout, "sidebar" | "statusSpan" | "st
   sidebar: "left" | "right";
   statusSpan: "main" | "full"; status: Segment[]; statusPriority: Segment[] };
 
-export const SEGMENTS = ["model", "state", "folder", "title", "context", "limits", "cost", "tokens", "connection", "notice", "help"] as const;
+export const SEGMENTS = ["model", "state", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
 export type Segment = (typeof SEGMENTS)[number];
 
 /** What each action does, for the bindings overlay. */
@@ -187,4 +191,6 @@ export const DESCRIPTIONS: Record<Action, string> = {
   copyText: "copy the last message",
   copyCode: "copy the last message's last code block",
   openSession: "open the session right-clicked",
+  openFile: "open the image right-clicked in its default app",
+  copyPath: "copy the path of the image right-clicked",
 };

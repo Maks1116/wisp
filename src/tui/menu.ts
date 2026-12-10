@@ -12,6 +12,8 @@ const LABELS: Partial<Record<Action, string>> = {
   copyText: "copy text",
   copyCode: "copy code",
   openSession: "open",
+  openFile: "open",
+  copyPath: "copy path",
   rename: "rename",
   newSession: "new session",
   help: "keys",

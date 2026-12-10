@@ -12,6 +12,7 @@ import {
   type SessionId,
 } from "../protocol.ts";
 import type { DriverFactory } from "./driver.ts";
+import { buildId } from "../build.ts";
 import { lockFile } from "./lock.ts";
 import { ensureDir } from "./log.ts";
 import { Session, WispError, logPath, titleFrom, type SessionHooks, type Subscriber } from "./session.ts";
@@ -39,6 +40,7 @@ type Conn = {
 export async function startCore(options: CoreOptions): Promise<Core> {
   const { data, socket: path, note } = options;
   const user = process.env.USER ?? "unknown";
+  const build = buildId();
   const conns = new Set<Conn>();
   const limits = new Map<string, LimitWindow[]>();
   const hooks: SessionHooks = {
@@ -108,7 +110,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     process.umask(umask);
   }
   chmodSync(path, 0o600);
-  note(`core listening on ${path}, data in ${data}, ${sessions.size} sessions`);
+  note(`core ${build} listening on ${path}, data in ${data}, ${sessions.size} sessions`);
 
   function onLine(conn: Conn, line: string) {
     let message: any;
@@ -123,7 +125,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         return refuse(conn, "unsupported", `this core speaks protocol ${PROTOCOL}, not ${message.protocol}`);
       conn.greeted = true;
       note(`client ${String(message.client)} connected`);
-      send(conn, { type: "welcome", protocol: PROTOCOL, core: "wisp", user });
+      send(conn, { type: "welcome", protocol: PROTOCOL, core: build, user });
       for (const [backend, windows] of limits) send(conn, { type: "limits", backend, windows });
       return;
     }
