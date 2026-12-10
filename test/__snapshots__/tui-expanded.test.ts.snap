@@ -1,0 +1,139 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`expanded Write: the path, then the content as a code block, unescaped, no boilerplate 1`] = `
+"  ada  go
+
+ ▼ Write hi.sh
+   /home/ada/hi.sh
+   │ sh
+   │ #!/bin/sh
+   │ echo "hi\\\\there"
+
+ ⠋ working
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────
+ › a turn is running; escape cancels it
+  opus-4-5    ⠋ working   ~/x"
+`;
+
+exports[`expanded Edit: a diff with shared lines as context 1`] = `
+"onAccent/accent2@1 text@7
+
+textMute@1 text@3
+textMute@3
+textDim@5
+error@3
+success@3
+success@3
+textDim@5
+
+accent@1 textMute@3
+
+
+
+
+
+
+
+
+
+
+border@0
+accent@1 textMute@3
+onAccent/modelOpus@1 accent@14 accent2@26"
+`;
+
+exports[`expanded Bash: the command as code, output capped with a way to see the rest 1`] = `
+"  ada  go
+
+ ▼ Bash: seq
+   │ sh
+   │ for i in $(seq 45); do
+   │   echo line $i
+   │ done
+   line 1
+   line 2
+   line 3
+   line 4
+   line 5
+   line 6
+   line 7
+   line 8
+   line 9
+   line 10
+   line 11
+   line 12
+   line 13
+   line 14
+   line 15
+   line 16
+   line 17
+   line 18
+   line 19
+   line 20
+   line 21
+   line 22
+   line 23
+   line 24
+   line 25
+   line 26
+   line 27
+   line 28
+   line 29
+   line 30
+   … 15 more lines
+
+ ⠋ working
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────
+ › a turn is running; escape cancels it
+  opus-4-5    ⠋ working   ~/x"
+`;
+
+exports[`expanded unknown tool: fields as name and value, no JSON quoting; then the result 1`] = `
+"  ada  go
+
+ ▼ Fetch example.com
+   url  https://example.com
+   prompt
+     Summarise
+     briefly
+   options
+     depth  2
+     tags
+       1  a
+       2  b
+   Example Domain.
+
+ ⠋ working
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────
+ › a turn is running; escape cancels it
+  opus-4-5    ⠋ working   ~/x"
+`;
+
+exports[`the state segment says nothing when the agent is ready, and shows work 1`] = `"  opus-4-5    ~/x"`;
+
+exports[`the state segment says nothing when the agent is ready, and shows work 2`] = `"  opus-4-5    ⠋ working   ~/x"`;

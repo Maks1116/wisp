@@ -1,0 +1,213 @@
+#!/usr/bin/env bun
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
+import { connect, connectOrStart, type Update } from "./client/connection.ts";
+import { claudeDriver } from "./core/claude.ts";
+import { AlreadyRunning, startCore } from "./core/server.ts";
+import type { AgentId, Event } from "./protocol.ts";
+
+const USAGE = `usage:
+  wisp [ui] [--socket PATH] [--data DIR] [--session ID] [--frame WxH [--ansi]] [--print-defaults]   the terminal UI
+  wisp core [--data DIR] [--socket PATH] [--keep-api-key]   run the core in the foreground
+  wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] <text>
+  wisp sessions [--socket PATH]                             list sessions
+  wisp stop [--socket PATH]                                 stop the core`;
+
+const VALUED = new Set(["--data", "--socket", "--cwd", "--session"]);
+
+function parse(argv: string[]) {
+  const flags: Record<string, string | true> = {};
+  const rest: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (VALUED.has(arg) && i + 1 < argv.length) flags[arg] = argv[++i]!;
+    else if (arg === "--keep-api-key") flags[arg] = true;
+    else if (arg.startsWith("--")) fail(`unknown option ${arg}\n${USAGE}`);
+    else rest.push(arg);
+  }
+  const socket = (flags["--socket"] as string | undefined) ?? defaultSocket();
+  if (!isAbsolute(socket)) fail("--socket must be an absolute path");
+  const data = resolve((flags["--data"] as string | undefined) ?? join(process.env.XDG_DATA_HOME || join(homedir(), ".local/share"), "wisp"));
+  return { flags, rest, socket, data };
+}
+
+function defaultSocket(): string {
+  const runtime = process.env.XDG_RUNTIME_DIR;
+  return join(runtime ? join(runtime, "wisp") : `/tmp/wisp-${process.getuid!()}`, "core.sock");
+}
+
+function fail(message: string, code = 2): never {
+  process.stderr.write(message + "\n");
+  process.exit(code);
+}
+
+async function core(args: ReturnType<typeof parse>) {
+  const keepApiKey = args.flags["--keep-api-key"] === true;
+  const note = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);
+  try {
+    const running = await startCore({
+      data: args.data,
+      socket: args.socket,
+      note,
+      makeDriver: (backend, ctx) => {
+        if (backend !== "claude") throw new Error(`unknown backend ${backend}`);
+        return claudeDriver(ctx, { keepApiKey });
+      },
+    });
+    for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void running.stop());
+    await running.stopped;
+    process.exit(0);
+  } catch (error) {
+    if (error instanceof AlreadyRunning) fail(error.message, 3);
+    throw error;
+  }
+}
+
+async function say(args: ReturnType<typeof parse>) {
+  const text = args.rest.join(" ");
+  if (!text) fail(USAGE);
+  const command = [process.execPath, import.meta.path, "core", "--data", args.data, "--socket", args.socket];
+  const conn = await connectOrStart(args.socket, args.data, command, "wisp say");
+  let session = args.flags["--session"] as string | undefined;
+  session ??= (await conn.request({ type: "create_session", cwd: resolve((args.flags["--cwd"] as string | undefined) ?? ".") })).session.id;
+  await conn.request({ type: "attach", session, from: 0 });
+  const promptSeq = conn.request({ type: "prompt", session, text }).then((r) => r.seq);
+  process.on("SIGINT", () => conn.request({ type: "cancel", session }).catch(() => process.exit(130)));
+
+  let mine: number | undefined;
+  let agent: AgentId | undefined;
+  const streamed = new Set<string>();
+  const backlog: Update[] = [];
+  let questions = Promise.resolve();
+  promptSeq.then((seq) => {
+    mine = seq;
+    for (const update of backlog.splice(0)) show(update);
+  }, (error) => fail(`wisp: ${error.message}`, 1));
+
+  function show(update: Update) {
+    if (update.type === "delta") {
+      if (update.agent !== agent || update.kind !== "message" || update.parent) return;
+      streamed.add(update.id);
+      process.stdout.write(update.text);
+      return;
+    }
+    const e = update.event;
+    if (e.seq < mine!) return;
+    if (e.type === "prompt") agent = e.agent;
+    if (agent && "agent" in e && e.agent === agent) print(e);
+  }
+
+  function print(e: Event) {
+    switch (e.type) {
+      case "message":
+        if (e.parent) return;
+        process.stdout.write(streamed.has(e.id) ? "\n" : e.text + "\n");
+        return;
+      case "tool_call":
+        process.stdout.write(`- ${e.title}\n`);
+        return;
+      case "tool_result":
+        process.stdout.write(`  ${e.ok ? "ok" : "failed"}${e.text ? ": " + e.text.split("\n")[0]!.slice(0, 100) : ""}\n`);
+        return;
+      case "asked":
+        questions = questions.then(async () => {
+          const kinds: Record<string, string> = { y: "allow", a: "allow_always", n: "reject" };
+          let kind: string | undefined;
+          while (!kind) {
+            process.stdout.write(`? ${e.title} [y]es / [a]lways / [n]o: `);
+            const line = await readLine();
+            if (line === null) {
+              process.stdout.write("\n");
+              return void conn.request({ type: "cancel", session: session!, agent: e.agent }).catch(() => {});
+            }
+            kind = kinds[line.trim().charAt(0).toLowerCase()];
+          }
+          const choice = e.choices.find((c) => c.kind === kind) ?? e.choices.find((c) => c.kind === "reject")!;
+          await conn.request({ type: "answer", session: session!, ask: e.ask, choice: choice.id }).catch(() => {});
+        });
+        return;
+      case "agent_state":
+        if (e.message) process.stderr.write(`${e.state}: ${e.message}\n`);
+        return;
+      case "turn_ended": {
+        const u = e.usage;
+        const cost = u?.costUsd === undefined ? "" : ` · $${u.costUsd.toFixed(4)}`;
+        const usage = u ? ` in ${(u.durationMs / 1000).toFixed(1)}s · in ${u.input} out ${u.output} cache read ${u.cacheRead} write ${u.cacheWrite}${cost}` : "";
+        process.stdout.write(`[${e.reason}${e.message ? ": " + e.message : ""}]${usage}\n`);
+        conn.close();
+        process.exit(e.reason === "completed" ? 0 : 1);
+      }
+    }
+  }
+
+  for await (const update of conn.updates) {
+    if (mine === undefined) backlog.push(update);
+    else show(update);
+  }
+  fail("wisp: the core closed the connection", 1);
+}
+
+const stdin = { listening: false, buffer: "", ended: false, wake: () => {} };
+
+/** The next line typed or piped, or null once input has ended. */
+async function readLine(): Promise<string | null> {
+  if (!stdin.listening) {
+    stdin.listening = true;
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (chunk: string) => {
+      stdin.buffer += chunk;
+      stdin.wake();
+    });
+    process.stdin.on("end", () => {
+      stdin.ended = true;
+      stdin.wake();
+    });
+  }
+  while (true) {
+    const nl = stdin.buffer.indexOf("\n");
+    if (nl !== -1 || (stdin.ended && stdin.buffer)) {
+      const end = nl === -1 ? stdin.buffer.length : nl;
+      const line = stdin.buffer.slice(0, end);
+      stdin.buffer = stdin.buffer.slice(end + 1);
+      return line;
+    }
+    if (stdin.ended) return null;
+    await new Promise<void>((r) => (stdin.wake = r));
+  }
+}
+
+async function sessions(args: ReturnType<typeof parse>) {
+  const conn = await connect(args.socket, "wisp sessions").catch(() => fail("no core is running", 1));
+  const { sessions } = await conn.request({ type: "list_sessions" });
+  for (const s of sessions) {
+    const states = s.agents.map((a) => `${a.agent}:${a.state}`).join(",");
+    process.stdout.write(`${s.id}  ${new Date(s.updatedAt).toISOString()}  ${states}  ${s.cwd}  ${s.title}\n`);
+  }
+  conn.close();
+}
+
+async function stop(args: ReturnType<typeof parse>) {
+  const conn = await connect(args.socket, "wisp stop").catch(() => fail("no core is running", 1));
+  await conn.request({ type: "shutdown" });
+  await conn.closed;
+}
+
+async function ui(argv: string[]) {
+  const tui = await import("./tui/main.ts");
+  try {
+    const flags = tui.uiFlags(argv);
+    const args = parse(flags.rest);
+    const coreCommand = [process.execPath, import.meta.path, "core", "--data", args.data, "--socket", args.socket];
+    await tui.ui({ ...flags, socket: args.socket, data: args.data, session: args.flags["--session"] as string | undefined, coreCommand });
+  } catch (error) {
+    fail(`wisp: ${(error as Error).message}`, 1);
+  }
+}
+
+const [command, ...argv] = process.argv.slice(2);
+const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>> = { core, say, sessions, stop };
+const run = command === undefined ? undefined : commands[command];
+if (command === undefined && !process.stdout.isTTY) process.stdout.write(USAGE + "\n");
+else if (command === undefined || command === "ui" || command.startsWith("--")) await ui(command === undefined || command === "ui" ? argv : [command, ...argv]);
+else if (!run) fail(USAGE);
+else await run(parse(argv));

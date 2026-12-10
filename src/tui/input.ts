@@ -1,0 +1,272 @@
+import type { Item } from "../client/transcript.ts";
+import type { Action } from "./defaults.ts";
+import * as ed from "./editor.ts";
+import { chord, type Input, type Key } from "./keys.ts";
+import { notice, openQuestion, openView, ordered, running, type Effect, type State } from "./state.ts";
+import { geometry, helpLayout, helpPane, transcriptWindow } from "./views/frame.ts";
+import { sidebarRows, sidebarTop } from "./views/sidebar.ts";
+
+/** Applies a key, paste or click to the state and says what the runtime must do. */
+export function handle(state: State, input: Input): Effect[] {
+  if (input.type === "key") return onKey(state, input.key);
+  if (input.type === "paste") {
+    if (!openQuestion(openView(state)) && !state.help) state.editor = ed.insert(state.editor, input.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
+    return [];
+  }
+  if (input.type === "mouse") return onMouse(state, input);
+  return [];
+}
+
+function onKey(state: State, key: Key): Effect[] {
+  if (state.help) {
+    const actions = state.settings.bindings.get(chord(key)) ?? [];
+    const g = geometry(state);
+    const page = Math.max(1, helpLayout(state, helpPane(state, g)).visible - 1);
+    const by = actions.includes("scrollUp") || actions.includes("up") ? -1 : actions.includes("scrollDown") || actions.includes("down") ? 1 : actions.includes("pageUp") ? -page : actions.includes("pageDown") ? page : 0;
+    if (by) scrollHelp(state, by);
+    else state.help = false;
+    return [];
+  }
+  const name = chord(key);
+  const effects: Effect[] = [];
+  for (const action of state.settings.bindings.get(name) ?? []) if (perform(state, action, key, effects)) return effects;
+  if (key.text && !key.ctrl && !key.alt && !key.super && !openQuestion(openView(state))) {
+    state.editor = ed.insert(state.editor, key.text);
+    state.quitArmed = undefined;
+  }
+  return effects;
+}
+
+function perform(state: State, action: Action, key: Key, effects: Effect[]): boolean {
+  const view = openView(state);
+  const question = openQuestion(view);
+  const typing = key.text !== undefined && !key.ctrl && !key.alt;
+  const { keys } = state.settings;
+  if (action !== "quit") state.quitArmed = undefined;
+  switch (action) {
+    case "answerAllow":
+    case "answerAlways":
+    case "answerReject": {
+      if (!question || state.open === undefined) return false;
+      const kind = action === "answerAllow" ? "allow" : action === "answerAlways" ? "allow_always" : "reject";
+      const choice = question.choices.find((c) => c.kind === kind);
+      if (!choice) return typing;
+      effects.push({ kind: "answer", session: state.open, ask: question.ask, choice: choice.id });
+      return true;
+    }
+    case "help":
+      if (typing && state.editor.text) return false;
+      state.help = true;
+      state.helpTop = 0;
+      return true;
+    case "send": {
+      if (question) return false;
+      const text = state.editor.text;
+      if (!text.trim()) return true;
+      if (state.connection.state !== "connected") return notice(state, "not connected to the core; your text is kept", "warn"), true;
+      if (running(view)) return notice(state, `a turn is running; ${keys.cancel[0] ?? ""} cancels it`), true;
+      effects.push({ kind: "prompt", session: state.open, cwd: state.newCwd, text });
+      state.editor = ed.emptyEditor();
+      if (view) {
+        view.history = undefined;
+        view.scroll.follow = true;
+      }
+      return true;
+    }
+    case "cancel":
+      if (running(view) && state.open !== undefined) {
+        effects.push({ kind: "cancel", session: state.open });
+        notice(state, "cancelling");
+      } else state.editor = ed.emptyEditor();
+      return true;
+    case "quit":
+      if (state.quitArmed !== undefined && state.now - state.quitArmed < 1000) effects.push({ kind: "quit" });
+      else {
+        state.quitArmed = state.now;
+        notice(state, `${keys.quit[0] ?? ""} again to quit; the core and agents keep running`, "textDim", 1000);
+      }
+      return true;
+    case "quitIfEmpty":
+      if (state.editor.text) return false;
+      effects.push({ kind: "quit" });
+      return true;
+    case "newSession":
+      state.newCwd = view?.transcript.cwd || state.cwd;
+      state.open = undefined;
+      return true;
+    case "nextSession":
+    case "previousSession": {
+      const ids = ordered(state.sessions).flatMap((g) => g.sessions.map((s) => s.id));
+      if (!ids.length) return true;
+      const at = state.open === undefined ? -1 : ids.indexOf(state.open);
+      const next = ids[(at + (action === "nextSession" ? 1 : ids.length - (at === -1 ? 0 : 1))) % ids.length]!;
+      return open(state, next, effects);
+    }
+    case "toggleSidebar":
+      state.sidebar = !state.sidebar;
+      return true;
+    case "fold": {
+      if (!view) return true;
+      const last = lastParent(view.transcript.turns.flatMap((t) => t.items));
+      if (last) toggle(view.folded, last);
+      return true;
+    }
+    case "expand": {
+      if (!view) return true;
+      const last = lastTool(view.transcript.turns.flatMap((t) => t.items));
+      if (!last) return true;
+      const capped = transcriptWindow(state, geometry(state)).rows.some((r) => r.target === `full:${last}`);
+      if (!view.expanded.has(last)) view.expanded.add(last);
+      else if (capped) view.full.add(last);
+      else {
+        view.expanded.delete(last);
+        view.full.delete(last);
+      }
+      return true;
+    }
+    case "scrollUp":
+    case "scrollDown":
+    case "pageUp":
+    case "pageDown":
+    case "top":
+    case "bottom": {
+      const page = Math.max(1, geometry(state).pane.height - 2);
+      const by = { scrollUp: -1, scrollDown: 1, pageUp: -page, pageDown: page, top: -Infinity, bottom: Infinity }[action];
+      scroll(state, by);
+      return true;
+    }
+  }
+  if (question) return typing;
+  switch (action) {
+    case "newline":
+      state.editor = ed.insert(state.editor, "\n");
+      return true;
+    case "left":
+      return edit(state, ed.left);
+    case "right":
+      return edit(state, ed.right);
+    case "wordLeft":
+      return edit(state, ed.wordLeft);
+    case "wordRight":
+      return edit(state, ed.wordRight);
+    case "lineStart":
+      return edit(state, ed.lineStart);
+    case "lineEnd":
+      return edit(state, ed.lineEnd);
+    case "backspace":
+      return edit(state, ed.backspace);
+    case "deleteChar":
+      return edit(state, ed.del);
+    case "deleteWordBack":
+      return edit(state, ed.deleteWordBack);
+    case "deleteToStart":
+      return edit(state, ed.deleteToStart);
+    case "deleteToEnd":
+      return edit(state, ed.deleteToEnd);
+    case "up":
+    case "down":
+      return vertical(state, action === "up" ? -1 : 1);
+  }
+  return false;
+}
+
+function edit(state: State, op: (e: ed.Editor) => ed.Editor): boolean {
+  state.editor = op(state.editor);
+  return true;
+}
+
+function vertical(state: State, dir: -1 | 1): boolean {
+  const moved = ed.vertical(state.editor, Math.max(1, geometry(state).prompt.width - Bun.stringWidth(state.settings.glyphs.prompt) - 1), dir);
+  if (moved) return edit(state, () => moved);
+  const view = openView(state);
+  if (!view) return true;
+  const prompts = view.transcript.turns.filter((t) => t.by.kind === "user" && t.by.name === state.me).map((t) => t.prompt);
+  const history = view.history ?? { at: prompts.length, draft: state.editor };
+  const at = history.at + dir;
+  if (at < 0 || at > prompts.length) return true;
+  if (at === prompts.length) {
+    state.editor = history.draft;
+    view.history = undefined;
+    return true;
+  }
+  view.history = { at, draft: history.draft };
+  const text = prompts[at]!;
+  state.editor = { text, cursor: dir < 0 ? 0 : text.length };
+  return true;
+}
+
+export function scroll(state: State, by: number) {
+  const view = openView(state);
+  if (!view) return;
+  const { rows, top } = transcriptWindow(state, geometry(state));
+  const bottom = Math.max(0, rows.length - geometry(state).pane.height);
+  const next = Math.max(0, Math.min(bottom, top + by));
+  view.scroll = { follow: next >= bottom, top: next, seen: rows.length };
+}
+
+function open(state: State, session: string, effects: Effect[]): boolean {
+  state.open = session;
+  state.sidebarTop = undefined;
+  effects.push({ kind: "open", session });
+  return true;
+}
+
+function lastParent(items: Item[]): string | undefined {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!;
+    if (item.kind === "tool" && item.children.length) return item.call;
+  }
+  return undefined;
+}
+
+function scrollHelp(state: State, by: number) {
+  const { perColumn, visible } = helpLayout(state, helpPane(state, geometry(state)));
+  state.helpTop = Math.max(0, Math.min(perColumn - visible, state.helpTop + by));
+}
+
+function lastTool(items: Item[]): string | undefined {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!;
+    if (item.kind !== "tool") continue;
+    return lastTool(item.children) ?? item.call;
+  }
+  return undefined;
+}
+
+function toggle(set: Set<string>, id: string) {
+  if (set.has(id)) set.delete(id);
+  else set.add(id);
+}
+
+function onMouse(state: State, m: Extract<Input, { type: "mouse" }>): Effect[] {
+  const g = geometry(state);
+  const inSidebar = g.sidebar && m.x >= g.sidebar.x && m.x < g.sidebar.x + g.sidebar.width && m.y < g.sidebar.height;
+  if (m.button === "wheelUp" || m.button === "wheelDown") {
+    const by = (m.button === "wheelUp" ? -1 : 1) * state.settings.layout.wheelLines;
+    if (state.help) scrollHelp(state, by);
+    else if (inSidebar) {
+      const rows = sidebarRows(state, g.sidebar!.width - 3);
+      const top = state.sidebarTop ?? sidebarTop(rows, state.open, g.sidebar!.height);
+      state.sidebarTop = Math.max(0, Math.min(rows.length - g.sidebar!.height, top + by));
+    } else scroll(state, by);
+    return [];
+  }
+  if (m.button !== "left" || m.release) return [];
+  const effects: Effect[] = [];
+  if (inSidebar) {
+    const rows = sidebarRows(state, g.sidebar!.width - 3);
+    const row = rows[(state.sidebarTop ?? sidebarTop(rows, state.open, g.sidebar!.height)) + m.y];
+    if (row?.session === null) state.open = undefined;
+    else if (row?.session) open(state, row.session, effects);
+    return effects;
+  }
+  const view = openView(state);
+  if (view && m.y >= g.pane.y && m.y < g.pane.y + g.pane.height) {
+    const { rows, top } = transcriptWindow(state, g);
+    const target = rows[top + m.y - g.pane.y]?.target;
+    if (target?.startsWith("fold:")) toggle(view.folded, target.slice(5));
+    else if (target?.startsWith("full:")) view.full.add(target.slice(5));
+    else if (target) toggle(view.expanded, target);
+  }
+  return effects;
+}

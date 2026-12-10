@@ -1,0 +1,12 @@
+---
+anchors: [src/core/server.ts#startCore, src/core/server.ts#claimSocket]
+date: 2026-12-10
+---
+# Who may connect: the socket's file modes, nothing else
+
+Bun's socket API exposes no peer credentials (no `SO_PEERCRED`; bun-types 1.4.5 has only
+`remoteAddress`). So access control is the file system: the socket is bound under `umask 077`
+(never briefly open) and chmod 0600, inside a folder created 0700; a folder owned by another
+user is refused. Linux checks write permission on a socket file at `connect`.
+`welcome.user` is therefore just `$USER` of the core: anyone who can connect is that user.
+**Rules out:** an auth token in `hello` (the file modes already say the same thing).

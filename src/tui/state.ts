@@ -1,0 +1,173 @@
+import type { Update } from "../client/connection.ts";
+import { Transcript, type Item } from "../client/transcript.ts";
+import type { AskId, LimitWindow, SessionId, SessionInfo } from "../protocol.ts";
+import { emptyEditor, type Editor } from "./editor.ts";
+import type { Settings } from "./settings.ts";
+
+export type Scroll = { follow: boolean; top: number; seen: number };
+
+export type SessionView = {
+  transcript: Transcript;
+  lastSeq: number;
+  scroll: Scroll;
+  /** Tool calls and thinking blocks shown in full, by call or block id. */
+  expanded: Set<string>;
+  /** Tool calls whose children (a subagent's steps) are folded away. */
+  folded: Set<string>;
+  /** Expanded tool calls shown in full, past the line cap. */
+  full: Set<string>;
+  /** Where Up has walked to in this session's earlier prompts, and what was typed before. */
+  history?: { at: number; draft: Editor };
+};
+
+export type Graphics = {
+  /** The terminal answered the kitty graphics query with Unicode placeholder support. */
+  supported: boolean;
+  cell: { width: number; height: number };
+  /** Pixel sizes of PNG files, read when an image first arrives. */
+  sizes: Map<string, { width: number; height: number }>;
+};
+
+export type Connection = { state: "connecting" | "connected" | "lost"; retryAt?: number };
+
+export type State = {
+  settings: Settings;
+  size: { width: number; height: number };
+  me: string;
+  cwd: string;
+  home: string;
+  sessions: SessionInfo[];
+  views: Map<SessionId, SessionView>;
+  /** The session shown; undefined shows a new one, created in `newCwd` when the first prompt is sent. */
+  open?: SessionId;
+  newCwd: string;
+  editor: Editor;
+  sidebar: boolean;
+  help: boolean;
+  connection: Connection;
+  notice?: { text: string; role: string; until: number };
+  quitArmed?: number;
+  now: number;
+  graphics: Graphics;
+  /** The latest usage limits per backend, as the core pushed them. */
+  limits: Record<string, LimitWindow[]>;
+  /** The first sidebar row shown once the wheel moved it; undefined keeps the open session in view. */
+  sidebarTop?: number;
+  helpTop: number;
+};
+
+export type Effect =
+  | { kind: "prompt"; session?: SessionId; cwd: string; text: string }
+  | { kind: "cancel"; session: SessionId }
+  | { kind: "answer"; session: SessionId; ask: AskId; choice: string }
+  | { kind: "open"; session: SessionId }
+  | { kind: "quit" };
+
+export function initialState(settings: Settings, size: State["size"], cwd: string, home: string): State {
+  return {
+    settings,
+    size,
+    me: "",
+    cwd,
+    home,
+    sessions: [],
+    views: new Map(),
+    newCwd: cwd,
+    editor: emptyEditor(),
+    sidebar: settings.layout.sidebarShown,
+    help: false,
+    connection: { state: "connecting" },
+    now: Date.now(),
+    graphics: { supported: false, cell: { width: 8, height: 16 }, sizes: new Map() },
+    limits: {},
+    helpTop: 0,
+  };
+}
+
+export function viewOf(state: State, session: SessionId): SessionView {
+  let view = state.views.get(session);
+  if (!view) {
+    view = { transcript: new Transcript(), lastSeq: -1, scroll: { follow: true, top: 0, seen: 0 }, expanded: new Set(), folded: new Set(), full: new Set() };
+    state.views.set(session, view);
+  }
+  return view;
+}
+
+export function openView(state: State): SessionView | undefined {
+  return state.open === undefined ? undefined : state.views.get(state.open);
+}
+
+export function applyUpdate(state: State, session: SessionId, update: Update) {
+  const view = viewOf(state, session);
+  if (update.type === "event") {
+    if (update.event.seq <= view.lastSeq) return;
+    view.lastSeq = update.event.seq;
+  }
+  view.transcript.apply(update);
+}
+
+/** A `session` push: the listing of one session, new or changed. */
+export function applySession(state: State, info: SessionInfo) {
+  const at = state.sessions.findIndex((s) => s.id === info.id);
+  if (at === -1) state.sessions.push(info);
+  else state.sessions[at] = info;
+}
+
+export function running(view: SessionView | undefined): boolean {
+  return !!view?.transcript.turns.some((t) => !t.ended);
+}
+
+/** The first question still waiting for an answer. */
+export function openQuestion(view: SessionView | undefined): (Item & { kind: "question" }) | undefined {
+  for (const turn of view?.transcript.turns ?? []) {
+    if (turn.ended) continue;
+    const found = findQuestion(turn.items);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function findQuestion(items: Item[]): (Item & { kind: "question" }) | undefined {
+  for (const item of items) {
+    if (item.kind === "question" && item.answer === undefined) return item;
+    if (item.kind === "tool") {
+      const inner = findQuestion(item.children);
+      if (inner) return inner;
+    }
+  }
+  return undefined;
+}
+
+export type Mark = "working" | "waiting" | "failed" | "idle";
+
+export function markOf(state: State, info: SessionInfo): Mark {
+  const view = state.views.get(info.id);
+  if (info.agents.some((a) => a.waiting || a.state === "needs_login") || openQuestion(view)) return "waiting";
+  const states = info.agents.map((a) => a.state);
+  if (states.includes("failed")) return "failed";
+  if (states.includes("working") || states.includes("starting") || running(view)) return "working";
+  return "idle";
+}
+
+/** Sessions in the sidebar's order: grouped by folder, newest created first, so a busy session does not jump. */
+export function ordered(sessions: SessionInfo[]): { cwd: string; sessions: SessionInfo[] }[] {
+  const groups = new Map<string, SessionInfo[]>();
+  for (const s of [...sessions].sort((a, b) => b.createdAt - a.createdAt)) groups.set(s.cwd, [...(groups.get(s.cwd) ?? []), s]);
+  return [...groups].map(([cwd, sessions]) => ({ cwd, sessions }));
+}
+
+export function notice(state: State, text: string, role = "textDim", ms = 4000) {
+  state.notice = { text, role, until: state.now + ms };
+}
+
+export function titleOf(state: State, info: SessionInfo): string {
+  if (info.title) return info.title;
+  const prompt = state.views.get(info.id)?.transcript.turns[0]?.prompt;
+  return prompt ? prompt.split("\n")[0]! : "";
+}
+
+/** New settings from a reloaded file; a changed `sidebarShown` applies at once. */
+export function applySettings(state: State, settings: Settings) {
+  if (settings.layout.sidebarShown !== state.settings.layout.sidebarShown) state.sidebar = settings.layout.sidebarShown;
+  state.settings = settings;
+}

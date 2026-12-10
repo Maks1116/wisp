@@ -1,0 +1,168 @@
+import type { Line, Span, Style } from "./grid.ts";
+import { chop, inline, plain, trimEnd, wrap } from "./inline.ts";
+import { clean, pad, width } from "./text.ts";
+
+export type MarkdownGlyphs = { codeRule: string; quoteRule: string; bullet: string; rule: string };
+
+type Block =
+  | { kind: "para"; text: string }
+  | { kind: "heading"; level: number; text: string }
+  | { kind: "code"; lang: string; lines: string[] }
+  | { kind: "quote"; blocks: Block[] }
+  | { kind: "list"; items: { marker: string; blocks: Block[] }[] }
+  | { kind: "table"; rows: string[][] }
+  | { kind: "hr" };
+
+const LIST = /^( {0,3})([-*+]|\d{1,9}[.)])( +|$)(.*)$/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)/;
+const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+function parse(lines: string[]): Block[] {
+  const blocks: Block[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
+    const fence = FENCE.exec(line);
+    if (fence) {
+      const body: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i]!.trim().startsWith(fence[1]!)) body.push(lines[i++]!);
+      i++;
+      blocks.push({ kind: "code", lang: fence[2]!, lines: body });
+      continue;
+    }
+    const heading = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    if (heading) {
+      blocks.push({ kind: "heading", level: heading[1]!.length, text: heading[2]! });
+      i++;
+      continue;
+    }
+    if (/^ {0,3}([-*_])( *\1){2,}\s*$/.test(line)) {
+      blocks.push({ kind: "hr" });
+      i++;
+      continue;
+    }
+    if (/^ {0,3}>/.test(line)) {
+      const inner: string[] = [];
+      while (i < lines.length && /^ {0,3}>/.test(lines[i]!)) inner.push(lines[i++]!.replace(/^ {0,3}> ?/, ""));
+      blocks.push({ kind: "quote", blocks: parse(inner) });
+      continue;
+    }
+    if (line.includes("|") && TABLE_RULE.test(lines[i + 1] ?? "") && lines[i + 1]!.includes("-")) {
+      const rows = [cells(line)];
+      i += 2;
+      while (i < lines.length && lines[i]!.includes("|") && lines[i]!.trim()) rows.push(cells(lines[i++]!));
+      blocks.push({ kind: "table", rows });
+      continue;
+    }
+    const item = LIST.exec(line);
+    if (item) {
+      const items: { marker: string; blocks: Block[] }[] = [];
+      const ordered = /\d/.test(item[2]!);
+      while (i < lines.length) {
+        const m = LIST.exec(lines[i]!);
+        if (!m || /\d/.test(m[2]!) !== ordered) break;
+        const indent = m[1]!.length + m[2]!.length + Math.max(1, m[3]!.length);
+        const body = [m[4]!];
+        i++;
+        while (i < lines.length) {
+          const next = lines[i]!;
+          const lead = /^ */.exec(next)![0].length;
+          if (next.trim() && lead >= indent) body.push(next.slice(indent));
+          else if (!next.trim() && (lines[i + 1] ?? "").startsWith(" ".repeat(indent)) && lines[i + 1]!.trim()) body.push("");
+          else if (next.trim() && lead < indent && !LIST.exec(next) && body.at(-1) && !FENCE.test(next) && !/^ {0,3}(#|>)/.test(next)) body.push(next.trim());
+          else break;
+          i++;
+        }
+        items.push({ marker: /\d/.test(m[2]!) ? m[2]! : "", blocks: parse(body) });
+        if (i < lines.length && !lines[i]!.trim() && LIST.exec(lines[i + 1] ?? "")) i++;
+      }
+      blocks.push({ kind: "list", items });
+      continue;
+    }
+    const para = [line.trim()];
+    i++;
+    while (i < lines.length && lines[i]!.trim() && !FENCE.test(lines[i]!) && !/^ {0,3}(#{1,6}\s|>)/.test(lines[i]!) && !LIST.exec(lines[i]!)) para.push(lines[i++]!.trim());
+    blocks.push({ kind: "para", text: para.join(" ") });
+  }
+  return blocks;
+}
+
+function cells(line: string): string[] {
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+}
+
+/** Markdown to lines no wider than `max` cells. */
+export function markdown(text: string, max: number, glyphs: MarkdownGlyphs, base: Style = {}): Line[] {
+  return render(parse(clean(text).split("\n")), Math.max(max, 4), glyphs, base);
+}
+
+function render(blocks: Block[], max: number, g: MarkdownGlyphs, base: Style, tight = false): Line[] {
+  const out: Line[] = [];
+  blocks.forEach((block, n) => {
+    if (n > 0 && !tight) out.push([]);
+    out.push(...renderBlock(block, max, g, base));
+  });
+  return out;
+}
+
+function renderBlock(block: Block, max: number, g: MarkdownGlyphs, base: Style): Line[] {
+  switch (block.kind) {
+    case "para":
+      return wrap(inline(block.text, base), max);
+    case "heading": {
+      const style: Style = { ...base, bold: true, fg: block.level === 1 ? "accent" : block.level === 2 ? "text" : "textDim" };
+      return wrap(inline(block.text, style), max);
+    }
+    case "hr":
+      return [[{ text: g.rule.repeat(max), style: { fg: "border" } }]];
+    case "code":
+      return codeBlock(block.lines, block.lang, max, g, base.fg ?? "text");
+    case "quote": {
+      const rule: Span = { text: g.quoteRule + " ", style: { fg: "border" } };
+      return render(block.blocks, max - 2, g, { ...base, fg: "textDim" }).map((line) => [rule, ...line]);
+    }
+    case "list": {
+      const out: Line[] = [];
+      const start = Number(block.items[0]!.marker.match(/^\d+/)?.[0] ?? 1);
+      block.items.forEach((item, n) => {
+        const marker = item.marker ? item.marker.replace(/^\d+/, String(start + n)) : g.bullet;
+        const head: Span = { text: marker + " ", style: { fg: "textMute" } };
+        const indent: Span = { text: " ".repeat(width(head.text)) };
+        const body = render(item.blocks, max - width(head.text), g, base, true);
+        (body.length ? body : [[]]).forEach((line, k) => out.push([k === 0 ? head : indent, ...line]));
+      });
+      return out;
+    }
+    case "table":
+      return table(block.rows, max, g, base);
+  }
+}
+
+function table(rows: string[][], max: number, g: MarkdownGlyphs, base: Style): Line[] {
+  const spans = rows.map((r) => r.map((c) => inline(c, base)));
+  const cols = Math.max(...rows.map((r) => r.length));
+  const widths = Array.from({ length: cols }, (_, c) => Math.max(...spans.map((r) => width(plain(r[c] ?? [])))));
+  const total = widths.reduce((a, b) => a + b, 0) + 3 * (cols - 1);
+  if (total > max) return spans.flatMap((r) => wrap(r.flatMap((c, k) => (k ? [{ text: ` ${g.codeRule} `, style: { fg: "border" } }, ...c] : c)), max));
+  const line = (r: Span[][], bold: boolean): Line =>
+    widths.flatMap((w, c) => {
+      const cell = (r[c] ?? []).map((s) => ({ ...s, style: { ...s.style, bold: bold || s.style?.bold } }));
+      const fill: Span = { text: pad("", w - width(plain(r[c] ?? []))) + (c < cols - 1 ? "   " : "") };
+      return [...cell, fill];
+    });
+  const rule: Line = [{ text: widths.map((w) => g.rule.repeat(w)).join(g.rule.repeat(3)), style: { fg: "border" } }];
+  return [line(spans[0]!, true), rule, ...spans.slice(1).map((r) => line(r, false))].map((l) => trimEnd(l.filter((s) => s.text)));
+}
+
+/** Lines behind a thin rule, a language label first if there is one; long lines wrap at `max`. */
+export function codeBlock(lines: string[], lang: string, max: number, g: Pick<MarkdownGlyphs, "codeRule">, fg = "text"): Line[] {
+  const rule: Span = { text: g.codeRule + " ", style: { fg: "border" } };
+  const out: Line[] = lang ? [[rule, { text: lang, style: { fg: "textMute" } }]] : [];
+  for (const line of lines.length ? lines : [""]) for (const piece of chop(line, max - width(rule.text))) out.push([rule, { text: piece, style: { fg } }]);
+  return out;
+}

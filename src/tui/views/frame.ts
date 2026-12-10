@@ -1,0 +1,148 @@
+import { DESCRIPTIONS, type Action } from "../defaults.ts";
+import { Grid, type Line } from "../grid.ts";
+import { idColor, placeholder, type Box } from "../kitty.ts";
+import { openView, type State } from "../state.ts";
+import { truncate } from "../text.ts";
+import { home } from "./parts.ts";
+import { promptBox } from "./prompt.ts";
+import { sidebarRows, sidebarTop } from "./sidebar.ts";
+import { joinRules } from "./rules.ts";
+import { statusLine } from "./status.ts";
+import { transcriptRows, type Row } from "./transcript.ts";
+
+export const MIN_WIDTH = 24;
+export const MIN_HEIGHT = 6;
+
+export type Geometry = {
+  sidebar?: { x: number; width: number; height: number };
+  /** The transcript pane, inside its margins. */
+  pane: { x: number; y: number; width: number; height: number };
+  prompt: { x: number; y: number; width: number; height: number };
+  status: { x: number; y: number; width: number };
+  /** The row of the full-width rule above a full-width status line, when there is one. */
+  statusRule?: number;
+};
+
+export function geometry(state: State): Geometry {
+  const { width, height } = state.size;
+  const { layout } = state.settings;
+  const side = state.sidebar && layout.sidebarWidth > 0 && width >= layout.sidebarWidth + 40 ? layout.sidebarWidth : 0;
+  const mainX = layout.sidebar === "left" ? side : 0;
+  const mainW = width - side;
+  const full = side > 0 && layout.statusSpan === "full";
+  const bottom = full ? height - 2 : height - 1;
+  const promptH = promptBox(state, mainW - 2).lines.length;
+  const promptY = bottom - promptH;
+  return {
+    sidebar: side ? { x: layout.sidebar === "left" ? 0 : width - side, width: side, height: full ? height - 2 : height } : undefined,
+    pane: { x: mainX + 1, y: 0, width: Math.max(1, mainW - 2), height: Math.max(0, promptY - 1) },
+    prompt: { x: mainX + 1, y: promptY, width: mainW - 2, height: promptH },
+    status: full ? { x: 1, y: height - 1, width: width - 2 } : { x: mainX + 1, y: height - 1, width: mainW - 2 },
+    statusRule: full ? height - 2 : undefined,
+  };
+}
+
+export const helpPane = (state: State, g: Geometry) => ({ x: 1, y: 0, width: state.size.width - 2, height: g.pane.height });
+
+/** The transcript rows and the first one shown, following the end unless scrolled away. */
+export function transcriptWindow(state: State, g: Geometry): { rows: Row[]; top: number; newBelow: boolean } {
+  const view = openView(state);
+  if (!view) return { rows: [], top: 0, newBelow: false };
+  const rows = transcriptRows(view.transcript, { settings: state.settings, me: state.me, now: state.now, expanded: view.expanded, folded: view.folded, full: view.full, graphics: state.graphics }, g.pane.width);
+  const bottom = Math.max(0, rows.length - g.pane.height);
+  const top = view.scroll.follow ? bottom : Math.min(view.scroll.top, bottom);
+  return { rows, top, newBelow: !view.scroll.follow && rows.length > view.scroll.seen && top < bottom };
+}
+
+/** The whole screen for this state: what the terminal will show, and the images it uses. */
+export function frame(state: State): { grid: Grid; images: Box[] } {
+  const { width, height } = state.size;
+  const grid = new Grid(width, height);
+  const images = new Map<number, Box>();
+  if (width < MIN_WIDTH || height < MIN_HEIGHT) {
+    grid.put(0, 0, truncate(`wisp needs ${MIN_WIDTH}×${MIN_HEIGHT}`, width), { fg: "textDim" });
+    return { grid, images: [] };
+  }
+  const { glyphs } = state.settings;
+  const g = geometry(state);
+  if (g.sidebar && !state.help) {
+    const rows = sidebarRows(state, g.sidebar.width - 3);
+    const top = state.sidebarTop ?? sidebarTop(rows, state.open, g.sidebar.height);
+    const left = state.settings.layout.sidebar === "left";
+    const textX = left ? g.sidebar.x + 1 : g.sidebar.x + 2;
+    rows.slice(top, top + g.sidebar.height).forEach((r, y) => grid.line(textX, y, r.line, textX + g.sidebar!.width - 3));
+    const ruleX = left ? g.sidebar.x + g.sidebar.width - 1 : g.sidebar.x;
+    for (let y = 0; y < g.sidebar.height; y++) grid.put(ruleX, y, glyphs.ruleVertical, { fg: "border" });
+  }
+  if (state.help) help(state, grid, helpPane(state, g));
+  else if (!openView(state)) empty(state, grid, g);
+  else {
+    const { rows, top, newBelow } = transcriptWindow(state, g);
+    rows.slice(top, top + g.pane.height).forEach((row, y) => {
+      const x = grid.line(g.pane.x, y, row.line, g.pane.x + g.pane.width);
+      if (row.image) {
+        images.set(row.image.id, { id: row.image.id, path: row.image.path, cols: row.image.cols, rows: row.image.rows });
+        for (let col = 0; col < row.image.cols && x + col < g.pane.x + g.pane.width; col++) grid.set(x + col, y, placeholder(row.image.row, col), 1, idColor(row.image.id), "none", 0);
+      }
+    });
+    if (newBelow) {
+      const text = `${glyphs.newBelow} new below`;
+      grid.put(g.pane.x + g.pane.width - Bun.stringWidth(text), g.pane.height - 1, text, { fg: "accent", bold: true });
+    }
+  }
+  const mainX = g.prompt.x - 1;
+  const mainW = g.prompt.width + 2;
+  grid.put(mainX, g.prompt.y - 1, glyphs.rule.repeat(mainW), { fg: "border" });
+  const box = promptBox(state, g.prompt.width);
+  box.lines.forEach((line, y) => grid.line(g.prompt.x, g.prompt.y + y, line, g.prompt.x + g.prompt.width));
+  if (box.cursor && !state.help) grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
+  if (g.statusRule !== undefined) grid.put(0, g.statusRule, glyphs.rule.repeat(width), { fg: "border" });
+  grid.line(g.status.x, g.status.y, statusLine(state, g.status.width), g.status.x + g.status.width);
+  joinRules(grid, glyphs);
+  return { grid, images: [...images.values()] };
+}
+
+function empty(state: State, grid: Grid, g: Geometry) {
+  const { keys } = state.settings;
+  const lines: Line[] = [
+    [{ text: "No session open.", style: { fg: "text", bold: true } }],
+    [],
+    [{ text: `Type a prompt and press ${keys.send[0] ?? "enter"} to start one in ${home(state.newCwd, state.home)}.`, style: { fg: "textDim" } }],
+    [{ text: `${keys.nextSession[0] ?? ""} and ${keys.previousSession[0] ?? ""} move between sessions; ${keys.help[0] ?? ""} lists the keys.`, style: { fg: "textMute" } }],
+  ];
+  const y0 = Math.max(0, Math.floor((g.pane.height - lines.length) / 2));
+  lines.forEach((line, i) => {
+    const text = line.map((s) => s.text).join("");
+    const x = g.pane.x + Math.max(0, Math.floor((g.pane.width - Bun.stringWidth(text)) / 2));
+    if (y0 + i < g.pane.height) grid.line(x, y0 + i, line.map((s) => ({ ...s, text: truncate(s.text, g.pane.width) })), g.pane.x + g.pane.width);
+  });
+}
+
+/** The keys overlay in as many columns as fit at 40 cells or more, scrolled by `helpTop`. */
+export function helpLayout(state: State, pane: Geometry["pane"]) {
+  const entries = Object.entries(state.settings.keys) as [Action, string[]][];
+  const columns = Math.max(1, Math.min(Math.floor(pane.width / 40), Math.ceil(entries.length / Math.max(1, pane.height - 2))));
+  const perColumn = Math.ceil(entries.length / columns);
+  const visible = Math.max(1, pane.height - 2);
+  const top = Math.max(0, Math.min(state.helpTop, perColumn - visible));
+  return { entries, columns, perColumn, visible, top, more: top + visible < perColumn };
+}
+
+function help(state: State, grid: Grid, pane: Geometry["pane"]) {
+  const { glyphs } = state.settings;
+  const { entries, columns, perColumn, visible, top, more } = helpLayout(state, pane);
+  grid.put(pane.x, 0, "Keys", { fg: "text", bold: true });
+  const colWidth = Math.floor(pane.width / columns);
+  const chordWidth = Math.min(Math.max(...entries.map(([, c]) => Bun.stringWidth(c.join("  ")))) + 3, Math.floor(colWidth * 0.5));
+  entries.forEach(([action, chords], i) => {
+    const row = (i % perColumn) - top;
+    if (row < 0 || row >= visible) return;
+    const x = pane.x + Math.floor(i / perColumn) * colWidth;
+    grid.put(x, 2 + row, truncate(chords.join("  "), chordWidth - 2), { fg: "accent2" });
+    grid.put(x + chordWidth, 2 + row, truncate(DESCRIPTIONS[action], colWidth - chordWidth - 2), { fg: "textDim" });
+  });
+  if (more) {
+    const text = `${glyphs.newBelow} more`;
+    grid.put(pane.x + pane.width - Bun.stringWidth(text), 0, text, { fg: "accent" });
+  }
+}

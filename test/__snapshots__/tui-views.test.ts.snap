@@ -1,0 +1,413 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`empty state: says what to do, and the sidebar offers the new session 1`] = `
+" wisp                      │
+ ▌ new session             │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │                                 No session open.
+                           │
+                           │          Type a prompt and press enter to start one in ~/Projects/wisp.
+                           │          alt+down and alt+up move between sessions; f1 lists the keys.
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────────────────────────
+                           │ › enter sends, shift+enter adds a line
+                           │ ~/Projects/wisp"
+`;
+
+exports[`empty state: says what to do, and the sidebar offers the new session 2`] = `
+"textMute@1 border@27
+accent@1 border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27 text@61
+border@27
+border@27 textDim@38
+border@27 textMute@38
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27 accent@29 textMute@31
+border@27 accent2@29"
+`;
+
+exports[`mid-stream: deltas show as they come, an open fence already renders as code 1`] = `
+" wisp                      │  ada  why does the build fail?
+ ▌ fix the build ⠋         │
+                           │ ∴ thinking   2 lines
+                           │ ⠋ Run bun test
+                           │
+                           │ It fails because the linker cannot find it:
+                           │
+                           │ │ sh
+                           │ │ ld: cannot find -lfoo
+                           │
+                           │ ⠋ working
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────────────────────────
+                           │ › a turn is running; escape cancels it
+                           │  opus-4-5    ⠋ working   ~/Projects/wisp"
+`;
+
+exports[`mid-stream: deltas show as they come, an open fence already renders as code 2`] = `
+"textMute@1 border@27 onAccent/accent2@29 text@35
+accent@1 border@27
+border@27 textMute@29
+border@27 accent@29 text@31
+border@27
+border@27 text@29
+border@27
+border@27 textMute@31
+border@27 text@31
+border@27
+border@27 accent@29 textMute@31
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27 accent@29 textMute@31
+border@27 onAccent/modelOpus@29 accent@42 accent2@54"
+`;
+
+exports[`a finished turn: a tool call, a failed call, a nested call, and the end line 1`] = `
+" wisp                      │  ada  tidy up
+ ▌ tidy up                 │
+                           │ ▶ Read src/main.ts   3 lines
+                           │ ▶ Run make   make: *** No targets specified
+                           │ ▶ Agent: look for dead code   Nothing dead.
+                           │ │ ▶ Grep TODO   1 match
+                           │ │
+                           │ │ Nothing dead.
+                           │
+                           │ All tidy. Removed two files.
+                           │
+                           │ 4.2s   6.2k in  340 out   $0.0123
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────────────────────────
+                           │ ›
+                           │  sonnet-4-5    ~/Projects/wisp   $0.0123   6.5k tokens"
+`;
+
+exports[`a finished turn: a tool call, a failed call, a nested call, and the end line 2`] = `
+"textMute@1 border@27 onAccent/accent2@29 text@35
+accent@1 border@27
+border@27 textMute@29 text@31 textMute@50
+border@27 error@29
+border@27 textMute@29 text@31 textMute@59
+border@27 textMute@31 text@33 textMute@45
+border@27
+border@27 text@31
+border@27
+border@27 text@29
+border@27
+border@27 textMute@29
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27 accent@29
+border@27 onAccent/modelSonnet@29 accent2@44 textDim@62 textMute@72"
+`;
+
+exports[`an open question is a warn block with its keys, and the prompt box shows the keys 1`] = `
+" wisp                      │  ada  write hello
+ ▌ write ?                 │
+                           │ ⠋ Write hello.txt
+                           │ │ ? Write hello.txt
+                           │ │ y Allow   a Always allow   n Reject
+                           │
+                           │ ⠋ working
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────────────────────────
+                           │ ? Write hello.txt   y Allow   a Always allow   n Reject
+                           │  opus-4-5    ? waiting for you   ~/Projects/wisp"
+`;
+
+exports[`an open question is a warn block with its keys, and the prompt box shows the keys 2`] = `
+"textMute@1 border@27 onAccent/accent2@29 text@35
+accent@1 warn@9 border@27
+border@27 warn@29 text@31
+border@27 warn@29
+border@27 warn@29 text@33 warn@41 text@43 warn@58 text@60
+border@27
+border@27 accent@29 textMute@31
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27 warn@29 text@51 warn@59 text@61 warn@76 text@78
+border@27 onAccent/modelOpus@29 warn@42 accent2@62"
+`;
+
+exports[`a narrow terminal drops the sidebar and wraps to the pane; a tiny one says so 1`] = `
+"  ada  explain the renderer in a few
+       words please
+
+ It diffs a grid of cells and writes
+ only what changed, inside synchronized
+ output.
+
+ cancelled   4.2s   6.2k in  340 out
+
+
+
+────────────────────────────────────────
+ ›
+  opus-4-5    ~/Projects/wisp   $0.0123"
+`;
+
+exports[`the sidebar: three sessions in two folders, one working, one waiting, the open one active 1`] = `
+" wisp                      │
+ ▌ renderer                │
+ ⠋ kitty images            │
+                           │
+ dotfiles                  │
+ ? theme tweak             │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────────────────────────
+                           │ ›
+                           │  opus-4-5    ? 1 other waiting   ~/Projects/wisp"
+`;
+
+exports[`the sidebar: three sessions in two folders, one working, one waiting, the open one active 2`] = `
+"textMute@1 border@27
+accent@1 border@27
+accent@1 textDim@3 border@27
+border@27
+textMute@1 border@27
+warn@1 border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27 accent@29
+border@27 onAccent/modelOpus@29 warn@42 accent2@62"
+`;
+
+exports[`spacing: calls in a run sit together, text and the end line are set apart; answers fold into their calls 1`] = `
+" wisp                      │  ada  write hi.sh that prints hi, and run it
+ ▌ hi                      │
+                           │ I'll write the script and run it.
+                           │
+                           │ ▶ Write hi.sh
+                           │ ▶ Read hi.sh   2 lines
+                           │ ▶ Bash: chmod +x /home/ada/hi.sh && /home/ada/hi.sh   hi
+                           │
+                           │ Done. The script:
+                           │
+                           │ │ sh
+                           │ │ echo hi
+                           │
+                           │ 4.2s   6.2k in  340 out   $0.0123
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────────────────────────
+                           │ ›
+                           │  opus-4-5    ~/Projects/wisp   $0.0123   6.5k tokens"
+`;
+
+exports[`a rejected call reads as rejected by the person, in warn, not as a failure 1`] = `
+" wisp                      │  ada  write hi.sh that prints hi, and run it
+ ▌ hi                      │
+                           │ I'll write the script and run it.
+                           │
+                           │ ▶ Write hi.sh
+                           │ ▶ Read hi.sh   2 lines
+                           │ ▶ Bash: chmod +x /home/ada/hi.sh && /home/ada/hi.sh   rejected by you
+                           │
+                           │ Done. The script:
+                           │
+                           │ │ sh
+                           │ │ echo hi
+                           │
+                           │ 4.2s   6.2k in  340 out   $0.0123
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────────────────────────
+                           │ ›
+                           │  opus-4-5    ~/Projects/wisp   $0.0123   6.5k tokens"
+`;
+
+exports[`an open question sits right under its call; a withdrawn one is a dim word on the call 1`] = `
+" x                         │  ada  two things
+ ▌ q ?                     │
+                           │ ▶ Edit a.ts   +1 −2
+                           │ ⠋ Bash: rm -rf build
+                           │ │ ? Bash: rm -rf build
+                           │ │ y Allow   a Always allow   n Reject
+                           │
+                           │ ⠋ working
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────────────────────────
+                           │ ? Bash: rm -rf build   y Allow   a Always allow   n Reject
+                           │  opus-4-5    ? waiting for you   ~/x"
+`;

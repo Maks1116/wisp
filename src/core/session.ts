@@ -1,0 +1,292 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type {
+  Actor,
+  AgentId,
+  AgentState,
+  AskId,
+  CallId,
+  Choice,
+  CoreMessage,
+  ErrorCode,
+  Event,
+  EventBody,
+  LimitWindow,
+  SessionId,
+  SessionInfo,
+} from "../protocol.ts";
+import type { Driver, DriverFactory, DriverOutput } from "./driver.ts";
+import { openLog, type Log } from "./log.ts";
+
+export class WispError extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export type Subscriber = (message: CoreMessage) => void;
+
+type Agent = {
+  id: AgentId;
+  backend: string;
+  state: AgentState;
+  model?: string;
+  turn: boolean;
+  asks: Map<AskId, Choice[]>;
+  /** Text streamed for blocks whose finished event has not come yet, by delta id. */
+  partial: Map<string, { kind: "message" | "thinking"; text: string; parent?: CallId }>;
+  driver?: Driver;
+};
+
+export type SessionHooks = {
+  data: string;
+  makeDriver: DriverFactory;
+  note(line: string): void;
+  /** Called once per tick in which the session's `SessionInfo` changed beyond `updatedAt`. */
+  changed?(session: Session): void;
+  limits?(backend: string, windows: LimitWindow[]): void;
+};
+
+const CORE: Actor = { kind: "core" };
+
+export class Session {
+  readonly agents = new Map<AgentId, Agent>();
+  private readonly subscribers = new Set<Subscriber>();
+  private cwd = "";
+  private title = "";
+  private closed = false;
+  private shape = "";
+  private dirty = false;
+
+  private constructor(
+    readonly id: SessionId,
+    private readonly log: Log,
+    private readonly hooks: SessionHooks,
+  ) {
+    for (const event of log.events) this.track(event);
+  }
+
+  static create(id: SessionId, cwd: string, title: string, by: Actor, hooks: SessionHooks): Session {
+    const session = new Session(id, openLog(logPath(hooks.data, id)), hooks);
+    session.record(by, { type: "session_created", cwd, title });
+    session.record(CORE, { type: "agent_added", agent: "a1", backend: "claude" });
+    return session;
+  }
+
+  /** Opens a stored session and closes whatever the core that wrote it left running. */
+  static open(id: SessionId, hooks: SessionHooks): Session {
+    const session = new Session(id, openLog(logPath(hooks.data, id)), hooks);
+    session.settle("the core stopped before this turn ended");
+    return session;
+  }
+
+  get events(): readonly Event[] {
+    return this.log.events;
+  }
+
+  info(): SessionInfo {
+    const events = this.log.events;
+    return {
+      id: this.id,
+      cwd: this.cwd,
+      title: this.title,
+      createdAt: events[0]?.at ?? 0,
+      updatedAt: events.at(-1)?.at ?? 0,
+      agents: [...this.agents.values()].map((a) => ({ agent: a.id, backend: a.backend, state: a.state, waiting: a.asks.size > 0 })),
+    };
+  }
+
+  /** Replays stored events from `from`, then sends live ones. Both happen in one tick, so nothing falls between. */
+  attach(subscriber: Subscriber, from: number): void {
+    if (!Number.isInteger(from) || from < 0 || from > this.log.events.length)
+      throw new WispError("bad_request", `from must be 0..${this.log.events.length}`);
+    for (const event of this.log.events.slice(from)) subscriber({ type: "event", session: this.id, event });
+    this.subscribers.add(subscriber);
+  }
+
+  detach(subscriber: Subscriber): void {
+    this.subscribers.delete(subscriber);
+  }
+
+  prompt(by: Actor, agentId: AgentId | undefined, text: string): number {
+    const agent = this.agent(agentId);
+    if (agent.turn) throw new WispError("turn_running", `${agent.id} is still working`);
+    const event = this.record(by, { type: "prompt", agent: agent.id, text });
+    agent.driver ??= this.startDriver(agent);
+    agent.driver.prompt(text);
+    return event.seq;
+  }
+
+  answer(by: Actor, ask: AskId, choice: string): void {
+    const agent = [...this.agents.values()].find((a) => a.asks.has(ask));
+    if (!agent) throw new WispError("unknown_ask", `no open question ${ask}`);
+    if (!agent.asks.get(ask)!.some((c) => c.id === choice))
+      throw new WispError("bad_request", `${choice} is not a choice of ${ask}`);
+    this.record(by, { type: "answered", agent: agent.id, ask, choice });
+    agent.driver?.answer(ask, choice);
+  }
+
+  cancel(by: Actor, agentId: AgentId | undefined): void {
+    const agent = this.agent(agentId);
+    if (!agent.turn) throw new WispError("no_turn", `${agent.id} has no turn running`);
+    this.record(by, { type: "cancel_requested", agent: agent.id });
+    for (const ask of agent.asks.keys()) this.record(by, { type: "answered", agent: agent.id, ask, choice: null });
+    agent.driver?.cancel();
+  }
+
+  async close(): Promise<void> {
+    const drivers = [...this.agents.values()].flatMap((a) => (a.driver ? [a.driver] : []));
+    await Promise.all(drivers.map((d) => d.stop()));
+    this.settle("the core shut down during this turn");
+    this.closed = true;
+    this.subscribers.clear();
+    this.log.close();
+  }
+
+  private agent(id: AgentId | undefined): Agent {
+    if (id === undefined) {
+      if (this.agents.size !== 1) throw new WispError("bad_request", "this session has several agents: name one");
+      return this.agents.values().next().value!;
+    }
+    const agent = this.agents.get(id);
+    if (!agent) throw new WispError("unknown_agent", `no agent ${id}`);
+    return agent;
+  }
+
+  private startDriver(agent: Agent): Driver {
+    const sidecar = sidecarPath(this.hooks.data, this.id);
+    const resumes: Record<AgentId, string> = existsSync(sidecar) ? JSON.parse(readFileSync(sidecar, "utf8")) : {};
+    return this.hooks.makeDriver(agent.backend, {
+      session: this.id,
+      agent: agent.id,
+      cwd: this.cwd,
+      blobs: join(this.hooks.data, "blobs", this.id),
+      resume: resumes[agent.id],
+      remember: (resume) => {
+        if (resumes[agent.id] === resume) return;
+        resumes[agent.id] = resume;
+        writeFileSync(sidecar, JSON.stringify(resumes), { mode: 0o600 });
+      },
+      emit: (out) => this.fromDriver(agent, out),
+    });
+  }
+
+  private fromDriver(agent: Agent, out: DriverOutput): void {
+    if (this.closed) return;
+    if (out.type === "limits") return this.hooks.limits?.(agent.backend, out.windows);
+    if (out.type === "delta") {
+      const partial = agent.partial.get(out.id) ?? { kind: out.kind, text: "", parent: out.parent };
+      partial.text += out.text;
+      agent.partial.set(out.id, partial);
+      const message: CoreMessage = { ...out, session: this.id, agent: agent.id };
+      for (const subscriber of this.subscribers) subscriber(message);
+      return;
+    }
+    if (out.type === "turn_ended") {
+      if (agent.turn) this.endTurn(agent, { kind: "agent", agent: agent.id }, out);
+      return;
+    }
+    if (out.type === "agent_state" && !isRunning(out.state)) {
+      if (agent.turn) this.endTurn(agent, CORE, { type: "turn_ended", reason: "failed", message: out.message });
+      this.closeAsks(agent);
+    }
+    if (out.type === "agent_model" && out.model === agent.model) return;
+    this.record({ kind: "agent", agent: agent.id }, { ...out, agent: agent.id } as EventBody);
+  }
+
+  /** Records what streamed without a finished block, withdraws open questions, then ends the turn. */
+  private endTurn(agent: Agent, by: Actor, end: Omit<Extract<EventBody, { type: "turn_ended" }>, "agent">): void {
+    for (const [id, { kind, text, parent }] of agent.partial)
+      if (text) this.record({ kind: "agent", agent: agent.id }, { type: kind, agent: agent.id, id, text, parent });
+    agent.partial.clear();
+    this.closeAsks(agent);
+    this.record(by, { ...end, agent: agent.id });
+  }
+
+  private closeAsks(agent: Agent): void {
+    for (const ask of agent.asks.keys()) this.record(CORE, { type: "answered", agent: agent.id, ask, choice: null });
+  }
+
+  /** Records the events that close open questions, turns and running states. */
+  private settle(why: string): void {
+    for (const agent of this.agents.values()) {
+      if (agent.turn) this.endTurn(agent, CORE, { type: "turn_ended", reason: "failed", message: why });
+      this.closeAsks(agent);
+      if (isRunning(agent.state)) this.record(CORE, { type: "agent_state", agent: agent.id, state: "idle" });
+    }
+  }
+
+  /** Tells the hooks, once per tick, that title, agents, a state or a waiting flag changed. */
+  private noticeChange(): void {
+    const info = this.info();
+    const shape = JSON.stringify([info.title, info.agents]);
+    if (shape === this.shape) return;
+    this.shape = shape;
+    if (this.dirty || !this.hooks.changed) return;
+    this.dirty = true;
+    queueMicrotask(() => {
+      this.dirty = false;
+      if (!this.closed) this.hooks.changed!(this);
+    });
+  }
+
+  private record(by: Actor, body: EventBody): Event {
+    const event = { seq: this.log.events.length, at: Date.now(), by, ...body } as Event;
+    this.log.append(event);
+    this.track(event);
+    this.noticeChange();
+    for (const subscriber of this.subscribers) subscriber({ type: "event", session: this.id, event });
+    if (event.type === "turn_ended" || event.type === "agent_state")
+      this.hooks.note(`${this.id} ${event.agent} ${event.type === "turn_ended" ? `turn ${event.reason}` : event.state}${event.message ? `: ${event.message}` : ""}`);
+    return event;
+  }
+
+  private track(event: Event): void {
+    switch (event.type) {
+      case "session_created":
+        this.cwd = event.cwd;
+        this.title = event.title;
+        break;
+      case "agent_added":
+        this.agents.set(event.agent, { id: event.agent, backend: event.backend, state: "idle", turn: false, asks: new Map(), partial: new Map() });
+        break;
+      case "agent_state":
+        this.agents.get(event.agent)!.state = event.state;
+        break;
+      case "agent_model":
+        this.agents.get(event.agent)!.model = event.model;
+        break;
+      case "prompt":
+        this.agents.get(event.agent)!.turn = true;
+        break;
+      case "turn_ended":
+        this.agents.get(event.agent)!.turn = false;
+        break;
+      case "message":
+      case "thinking":
+        this.agents.get(event.agent)!.partial.delete(event.id);
+        break;
+      case "asked":
+        this.agents.get(event.agent)!.asks.set(event.ask, event.choices);
+        break;
+      case "answered":
+        this.agents.get(event.agent)!.asks.delete(event.ask);
+        break;
+    }
+  }
+}
+
+function isRunning(state: AgentState): boolean {
+  return state === "starting" || state === "ready" || state === "working";
+}
+
+export function logPath(data: string, id: SessionId): string {
+  return join(data, "sessions", `${id}.jsonl`);
+}
+
+function sidecarPath(data: string, id: SessionId): string {
+  return join(data, "sessions", `${id}.json`);
+}

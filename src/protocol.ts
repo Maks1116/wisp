@@ -1,0 +1,171 @@
+// The contract between a core and its clients. Types and constants only: no I/O, no imports.
+// Messages are JSON, one per line, UTF-8.
+
+export const PROTOCOL = 1;
+
+/** The largest line either side accepts. A peer that sends more is dropped. */
+export const MAX_LINE = 4 * 1024 * 1024;
+
+export type SessionId = string;
+/** An agent within one session: `a1`, `a2`, … */
+export type AgentId = string;
+/** A tool call, as the agent names it. */
+export type CallId = string;
+/** A question waiting for a person's answer. */
+export type AskId = string;
+
+export type Actor =
+  | { kind: "user"; name: string }
+  | { kind: "agent"; agent: AgentId }
+  | { kind: "core" };
+
+// ── Events: what a session's log holds, in order ────────────────────────────────────────────
+
+export type Event = { seq: number; at: number; by: Actor } & EventBody;
+
+export type EventBody =
+  | { type: "session_created"; cwd: string; title: string }
+  | { type: "agent_added"; agent: AgentId; backend: string }
+  | { type: "agent_state"; agent: AgentId; state: AgentState; message?: string }
+  /** The model the agent runs on, as the backend names it; recorded when known and when it changes. */
+  | { type: "agent_model"; agent: AgentId; model: string }
+  | { type: "prompt"; agent: AgentId; text: string }
+  | { type: "thinking"; agent: AgentId; id: string; text: string; parent?: CallId }
+  | { type: "message"; agent: AgentId; id: string; text: string; parent?: CallId }
+  | {
+      type: "tool_call";
+      agent: AgentId;
+      call: CallId;
+      name: string;
+      title: string;
+      input: unknown;
+      parent?: CallId;
+    }
+  | {
+      type: "tool_result";
+      agent: AgentId;
+      call: CallId;
+      ok: boolean;
+      text: string;
+      images?: Image[];
+    }
+  | {
+      type: "asked";
+      agent: AgentId;
+      ask: AskId;
+      call: CallId;
+      title: string;
+      choices: Choice[];
+    }
+  /** How full the agent's context is, recorded after a turn when the backend tells. */
+  | { type: "agent_context"; agent: AgentId; usedTokens: number; windowTokens: number }
+  /** `choice` is null when the question was withdrawn: the turn was cancelled or the agent died. */
+  | { type: "answered"; agent: AgentId; ask: AskId; choice: string | null }
+  | { type: "cancel_requested"; agent: AgentId }
+  | {
+      type: "turn_ended";
+      agent: AgentId;
+      reason: EndReason;
+      message?: string;
+      usage?: Usage;
+    };
+
+/**
+ * `idle`: no process, nothing wrong. `starting` → `ready` ⇄ `working`. `needs_login`: the
+ * agent's own sign-in is missing; `message` says what to run. `failed`: it died; `message`
+ * says why.
+ */
+export type AgentState = "idle" | "starting" | "ready" | "working" | "needs_login" | "failed";
+
+export type EndReason = "completed" | "cancelled" | "refused" | "max_tokens" | "failed";
+
+export type Choice = { id: string; label: string; kind: "allow" | "allow_always" | "reject" };
+
+/** A picture a tool produced, stored beside the log; `path` is absolute on the core's machine. */
+export type Image = { path: string; mime: string; width?: number; height?: number };
+
+export type Usage = {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  costUsd?: number;
+  durationMs: number;
+};
+
+// ── Client → core ───────────────────────────────────────────────────────────────────────────
+
+/** The first line a client sends. */
+export type Hello = { type: "hello"; protocol: number; client: string };
+
+export type Request = { id: number } & RequestBody;
+
+export type RequestBody =
+  | { type: "list_sessions" }
+  | { type: "create_session"; cwd: string; title?: string }
+  /** Stored events from seq `from` on, then live ones, in order with no gap. The reply follows the stored ones. */
+  | { type: "attach"; session: SessionId; from: number }
+  | { type: "detach"; session: SessionId }
+  /** `agent` may be left out while the session has one agent. Replies with the prompt's seq. */
+  | { type: "prompt"; session: SessionId; agent?: AgentId; text: string }
+  | { type: "answer"; session: SessionId; ask: AskId; choice: string }
+  | { type: "cancel"; session: SessionId; agent?: AgentId }
+  /** Stops every agent and the core. */
+  | { type: "shutdown" };
+
+// ── Core → client ───────────────────────────────────────────────────────────────────────────
+
+export type CoreMessage =
+  /** The answer to `hello`. `user` is who the core takes this connection to be. */
+  | { type: "welcome"; protocol: number; core: string; user: string }
+  | { type: "reply"; id: number; result: Result }
+  | { type: "error"; id?: number; code: ErrorCode; message: string }
+  | { type: "event"; session: SessionId; event: Event }
+  /** A session was created or its listing changed. Sent to every client, attached or not. */
+  | { type: "session"; session: SessionInfo }
+  /** The account's usage limits as the backend last reported them. Sent to every client; never stored. */
+  | { type: "limits"; backend: string; windows: LimitWindow[] }
+  /**
+   * Text as it is written, never stored. The finished `message` or `thinking` with the same
+   * `id` replaces it. A client that attaches mid-block gets only the rest of that block's text.
+   */
+  | {
+      type: "delta";
+      session: SessionId;
+      agent: AgentId;
+      id: string;
+      kind: "message" | "thinking";
+      text: string;
+      parent?: CallId;
+    };
+
+/** `name` is the backend's own, such as `five_hour` or `seven_day`. `resetsAt` is in ms. */
+export type LimitWindow = { name: string; usedPercent: number; resetsAt?: number };
+
+export type Result =
+  | { type: "done" }
+  | { type: "sessions"; sessions: SessionInfo[] }
+  | { type: "session"; session: SessionInfo }
+  | { type: "prompted"; seq: number };
+
+export type SessionInfo = {
+  id: SessionId;
+  cwd: string;
+  title: string;
+  createdAt: number;
+  /** When its last event was recorded. */
+  updatedAt: number;
+  /** `waiting`: it has a question open for a person. */
+  agents: { agent: AgentId; backend: string; state: AgentState; waiting: boolean }[];
+};
+
+export type ErrorCode =
+  | "bad_request"
+  | "unsupported"
+  | "unknown_session"
+  | "unknown_agent"
+  | "unknown_ask"
+  | "turn_running"
+  | "no_turn"
+  | "shutting_down"
+  | "internal";

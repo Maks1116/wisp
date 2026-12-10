@@ -1,0 +1,84 @@
+import type { Segment } from "../defaults.ts";
+import type { Line, Span } from "../grid.ts";
+import { markOf, openQuestion, openView, running, type State } from "../state.ts";
+import { cost, home, joined, meter, modelRole, pill, resetTime, spinner, tokens, windowLabel } from "./parts.ts";
+
+/**
+ * The row under the prompt box: the segments `[layout].status` names, in its order. When they do
+ * not fit, whole groups go, least important segment first by `[layout].statusPriority`.
+ */
+export function statusLine(state: State, width: number): Line {
+  const parts = state.settings.layout.status.map((segment) => ({ segment, groups: segmentGroups(state, segment) }));
+  const priority = state.settings.layout.statusPriority;
+  const rank = (s: Segment) => (priority.includes(s) ? priority.indexOf(s) : priority.length);
+  const size = () => Bun.stringWidth(joined(parts.flatMap((p) => p.groups)).map((s) => s.text).join(""));
+  while (size() > width) {
+    const victim = parts.filter((p) => p.groups.length).sort((a, b) => rank(b.segment) - rank(a.segment))[0];
+    if (!victim) break;
+    victim.groups.pop();
+  }
+  return joined(parts.flatMap((p) => p.groups));
+}
+
+function segmentGroups(state: State, segment: Segment): Span[][] {
+  const { glyphs } = state.settings;
+  const view = openView(state);
+  const agents = view ? Object.values(view.transcript.agents) : [];
+  const agent = agents[0];
+  switch (segment) {
+    case "model":
+      return agent?.model ? [pill(agent.model.replace(/^claude-/, ""), modelRole(agent.model), glyphs)] : [];
+    case "state": {
+      const groups: Span[][] = [];
+      if (openQuestion(view)) groups.push([{ text: `${glyphs.waiting} waiting for you`, style: { fg: "warn", bold: true } }]);
+      else if (running(view)) groups.push([{ text: `${spinner(glyphs, state.now)} working`, style: { fg: "accent" } }]);
+      else if (agent?.state === "failed") groups.push([{ text: "failed", style: { fg: "error" } }]);
+      else if (agent?.state === "needs_login") groups.push([{ text: "needs login", style: { fg: "warn" } }]);
+      else if (agent?.state === "starting") groups.push([{ text: `${spinner(glyphs, state.now)} starting`, style: { fg: "textDim" } }]);
+      const others = state.sessions.filter((info) => info.id !== state.open && markOf(state, info) === "waiting").length;
+      if (others) groups.push([{ text: `${glyphs.waiting} ${others} other${others > 1 ? "s" : ""} waiting`, style: { fg: "warn", bold: true } }]);
+      return groups;
+    }
+    case "folder":
+      return [[{ text: home(view?.transcript.cwd || state.newCwd, state.home), style: { fg: "accent2" } }]];
+    case "title":
+      return view?.transcript.title ? [[{ text: view.transcript.title, style: { fg: "textDim" } }]] : [];
+    case "context": {
+      const c = agent?.context;
+      if (!c || c.windowTokens <= 0) return [];
+      const bar = meter(1 - c.usedTokens / c.windowTokens, glyphs, state.settings.layout.meterUsedFirst);
+      return [[{ text: "ctx ", style: { fg: "textMute" } }, ...bar.spans, { text: ` ${tokens(c.usedTokens)}/${tokens(c.windowTokens)}`, style: { fg: bar.role } }]];
+    }
+    case "limits": {
+      const only = Object.keys(state.limits).length === 1 ? Object.keys(state.limits)[0] : undefined;
+      const backend = agent?.backend ?? only;
+      const { limits, limitLabels } = state.settings.layout;
+      const windows = (backend ? (state.limits[backend] ?? []) : []).filter((w) => limits.includes(w.name));
+      return windows.sort((a, b) => limits.indexOf(a.name) - limits.indexOf(b.name)).map((w) => {
+        const left = Math.max(0, Math.min(100, Math.round(100 - w.usedPercent)));
+        const bar = meter(left / 100, glyphs, state.settings.layout.meterUsedFirst);
+        const group: Span[] = [{ text: `${windowLabel(w.name, limitLabels)} `, style: { fg: "textMute" } }, ...bar.spans, { text: ` ${left}%`, style: { fg: bar.role } }];
+        if (w.resetsAt) group.push({ text: ` ${resetTime(w.resetsAt, state.now)}`, style: { fg: "textMute" } });
+        return group;
+      });
+    }
+    case "cost": {
+      const usd = agents.reduce((sum, a) => sum + (a.usage.costUsd ?? 0), 0);
+      return usd ? [[{ text: cost(usd), style: { fg: "textDim" } }]] : [];
+    }
+    case "tokens": {
+      const n = agents.reduce((sum, a) => sum + a.usage.input + a.usage.output + a.usage.cacheRead + a.usage.cacheWrite, 0);
+      return n ? [[{ text: `${tokens(n)} tokens`, style: { fg: "textMute" } }]] : [];
+    }
+    case "connection":
+      if (state.connection.state === "lost") {
+        const wait = Math.max(0, Math.ceil(((state.connection.retryAt ?? state.now) - state.now) / 1000));
+        return [[{ text: `core lost, retrying${wait ? ` in ${wait}s` : ""}`, style: { fg: "error", bold: true } }]];
+      }
+      return state.connection.state === "connecting" ? [[{ text: "connecting", style: { fg: "textMute" } }]] : [];
+    case "notice":
+      return state.notice && state.notice.until > state.now ? [[{ text: state.notice.text, style: { fg: state.notice.role } }]] : [];
+    case "help":
+      return [[{ text: `${state.settings.keys.help[0] ?? ""} keys`, style: { fg: "textMute" } }]];
+  }
+}

@@ -1,0 +1,79 @@
+# wisp
+
+A harness for coding agents: one core that owns sessions and agents, and clients that attach
+to it. Several agents per session and several people per core are what the design is for;
+build them when their turn comes, not before.
+
+TypeScript on Bun. No Node, no build step: `bun run`, `bun test`.
+
+## Rules
+
+- **Never Electron, Tauri or any other bundled-webview shell.** Faces are a terminal UI and,
+  later, native or browser-served ones.
+- **Build what the current step uses.** No code, type, option or document for a later step.
+  Ideas go in `kb/ideas.md` as one line each, nothing longer.
+- **Small files, plain code.** No class hierarchies, no dependency without a reason written in
+  its kb entry. Prefer Bun's built-ins.
+- **The protocol is `src/protocol.ts`.** Core and clients share it and nothing else. A client
+  never imports from `src/core`.
+- **Tests run with `bun test`** and never call a real model. A real turn is run by hand
+  (`WISP_REAL=1`), and only when asked.
+
+## Knowledge base
+
+Code says what it does. `kb/` says why, in entries someone can look up from a line of code.
+
+- **Comments:** only what the next line needs to be read correctly. Never history, never a
+  reason longer than a line: that is an entry.
+- **An entry** is one file, `kb/<id>.md`, one decision or fact:
+
+  ```markdown
+  ---
+  anchors: [src/core/log.ts#openLog, src/core/log.ts#Log.append]
+  date: 2026-12-10
+  ---
+  # Sessions are one append-only JSON-lines file
+
+  What it is, in a sentence or two. **Why:** the reason. **Rules out:** what was rejected
+  and why, if anything was.
+  ```
+
+  - `anchors` name symbols (`file#name`, `file#Class.method`), never line numbers. A bare
+    `file` anchors the whole file.
+  - At most 15 lines, title included. One that needs more is two entries.
+  - `date` is when the entry was last rewritten.
+- **Lookup:** `bun kb why src/core/log.ts:42` prints the entries anchored to the symbol
+  around that line, then the file's. `bun kb find <words>` searches entries.
+- **No entry means nothing to explain:** the code is the whole story. So write one whenever
+  a reader could reasonably ask "why not the obvious way?": a rejected alternative, a rule
+  from outside (billing, a protocol, an OS), a bug that shaped the code, a number that was
+  measured. If you had to dig for a reason that had no entry, write it before you move on.
+- **`bun kb check`** fails on an anchor that no longer resolves. It runs in `bun test`, so a
+  rename either carries its entries along or breaks the build.
+- When a decision changes, rewrite its entry. Entries describe the code as it is; git has
+  the past.
+
+## Look
+
+**The look is a default, not the product.** Everything below is the owner's personal taste
+(their desktop, Cinder, in `~/dotfiles`) and ships as the default theme. Other people will
+change it, so colours, glyphs, layout and keys are read from the theme and settings, never
+fixed in view code. A view that cannot be restyled without editing it is a bug.
+
+The default:
+
+- Colours come from named roles (`bg`, `surface`, `text`, `textDim`, `textMute`, `accent`,
+  `accent2`, `success`, `warn`, `error`, `info`, `border`), never literals in view code.
+  The default values are Cinder's (`~/dotfiles/theme/current.json`).
+- The terminal UI never paints a background over the whole screen: the terminal is
+  see-through and the desktop shows behind it.
+- Square, flat, thin: `─ │ ━` rules, pills (text on a filled role colour) for state, no
+  rounded box-drawing, no emoji.
+- Separators are plain space (about three), or a thin `│` between groups. No em dashes, no
+  middle dots, no bullets-as-decoration.
+- "Active" is the accent colour plus an underline or a filled block, not a box around it.
+- Three text weights only: `text`, `textDim` for secondary, `textMute` for the rest. One thing
+  per view may be big or bold.
+- Meters are ten cells of `━` filled and `─` empty, coloured by how much is left
+  (`success`, `warn`, `error`), as in the owner's Claude status line.
+- Images go through the kitty graphics protocol.

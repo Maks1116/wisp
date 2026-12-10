@@ -1,0 +1,303 @@
+import type { Socket, UnixSocketListener } from "bun";
+import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
+import { basename, dirname, isAbsolute, join } from "node:path";
+import {
+  MAX_LINE,
+  PROTOCOL,
+  type Actor,
+  type CoreMessage,
+  type LimitWindow,
+  type Request,
+  type Result,
+  type SessionId,
+} from "../protocol.ts";
+import type { DriverFactory } from "./driver.ts";
+import { ensureDir } from "./log.ts";
+import { Session, WispError, logPath, type SessionHooks, type Subscriber } from "./session.ts";
+
+/** Bytes queued for one client past which it is dropped rather than buffered further. */
+export const MAX_BUFFERED = 4 * MAX_LINE;
+
+export type CoreOptions = { data: string; socket: string; makeDriver: DriverFactory; note(line: string): void };
+
+export type Core = { stop(): Promise<void>; stopped: Promise<void> };
+
+export class AlreadyRunning extends Error {}
+
+type Conn = {
+  socket: Socket<Conn>;
+  input: Buffer;
+  output: Buffer[];
+  queued: number;
+  greeted: boolean;
+  closing: boolean;
+  dead: boolean;
+  attached: Map<SessionId, Subscriber>;
+};
+
+export async function startCore(options: CoreOptions): Promise<Core> {
+  const { data, socket: path, note } = options;
+  const user = process.env.USER ?? "unknown";
+  const conns = new Set<Conn>();
+  const limits = new Map<string, LimitWindow[]>();
+  const hooks: SessionHooks = {
+    data,
+    makeDriver: options.makeDriver,
+    note,
+    changed: (session) => broadcast({ type: "session", session: session.info() }),
+    limits(backend, windows) {
+      if (JSON.stringify(limits.get(backend)) === JSON.stringify(windows)) return;
+      limits.set(backend, windows);
+      broadcast({ type: "limits", backend, windows });
+    },
+  };
+  claimSocket(path);
+  if (await answers(path)) throw new AlreadyRunning(`a wisp core is already running on ${path}`);
+  if (existsSync(path)) unlinkSync(path);
+
+  ensureDir(join(data, "sessions"));
+  const sessions = new Map<SessionId, Session>();
+  for (const file of readdirSync(join(data, "sessions"))) {
+    if (!file.endsWith(".jsonl")) continue;
+    const id = file.slice(0, -".jsonl".length);
+    sessions.set(id, Session.open(id, hooks));
+  }
+
+  let stopping: Promise<void> | undefined;
+  let finished!: () => void;
+  const stopped = new Promise<void>((resolve) => (finished = resolve));
+
+  const umask = process.umask(0o077);
+  let listener: UnixSocketListener<Conn>;
+  try {
+    listener = Bun.listen<Conn>({
+      unix: path,
+      socket: {
+        open(socket) {
+          const conn: Conn = { socket, input: Buffer.alloc(0), output: [], queued: 0, greeted: false, closing: false, dead: false, attached: new Map() };
+          socket.data = conn;
+          conns.add(conn);
+        },
+        data(socket, chunk) {
+          const conn = socket.data;
+          conn.input = conn.input.length ? Buffer.concat([conn.input, chunk]) : Buffer.from(chunk);
+          let nl: number;
+          while (!conn.dead && (nl = conn.input.indexOf(10)) !== -1) {
+            if (nl > MAX_LINE) return drop(conn, "sent a line over MAX_LINE");
+            const line = conn.input.subarray(0, nl).toString("utf8");
+            conn.input = conn.input.subarray(nl + 1);
+            onLine(conn, line);
+          }
+          if (conn.input.length > MAX_LINE) drop(conn, "sent a line over MAX_LINE");
+        },
+        drain(socket) {
+          flush(socket.data);
+        },
+        close(socket) {
+          forget(socket.data);
+        },
+        error(socket) {
+          forget(socket.data);
+        },
+      },
+    });
+  } finally {
+    process.umask(umask);
+  }
+  chmodSync(path, 0o600);
+  note(`core listening on ${path}, data in ${data}, ${sessions.size} sessions`);
+
+  function onLine(conn: Conn, line: string) {
+    let message: any;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return send(conn, { type: "error", code: "bad_request", message: "not JSON" });
+    }
+    if (!conn.greeted) {
+      if (message?.type !== "hello") return refuse(conn, "bad_request", "say hello first");
+      if (message.protocol !== PROTOCOL)
+        return refuse(conn, "unsupported", `this core speaks protocol ${PROTOCOL}, not ${message.protocol}`);
+      conn.greeted = true;
+      note(`client ${String(message.client)} connected`);
+      send(conn, { type: "welcome", protocol: PROTOCOL, core: "wisp", user });
+      for (const [backend, windows] of limits) send(conn, { type: "limits", backend, windows });
+      return;
+    }
+    const id = typeof message?.id === "number" ? message.id : undefined;
+    if (id === undefined) return send(conn, { type: "error", code: "bad_request", message: "a request needs a numeric id" });
+    Promise.resolve()
+      .then(() => {
+        if (stopping) throw new WispError("shutting_down", "the core is shutting down");
+        return handle(conn, message as Request);
+      })
+      .then(
+        (result) => send(conn, { type: "reply", id, result }),
+        (error) => {
+          if (error instanceof WispError) return send(conn, { type: "error", id, code: error.code, message: error.message });
+          note(`internal error: ${error?.stack ?? error}`);
+          send(conn, { type: "error", id, code: "internal", message: String(error?.message ?? error) });
+        },
+      )
+      .then(() => {
+        if (message.type === "shutdown") stop();
+      });
+  }
+
+  function handle(conn: Conn, r: Request): Result {
+    const by: Actor = { kind: "user", name: user };
+    const done: Result = { type: "done" };
+    switch (r.type) {
+      case "list_sessions":
+        return { type: "sessions", sessions: [...sessions.values()].map((s) => s.info()).sort((a, b) => b.updatedAt - a.updatedAt) };
+      case "create_session": {
+        need(typeof r.cwd === "string" && isAbsolute(r.cwd) && isDir(r.cwd), "cwd must be an absolute path to a folder");
+        need(r.title === undefined || typeof r.title === "string", "title must be a string");
+        const id = newId();
+        const session = Session.create(id, r.cwd, r.title ?? basename(r.cwd), by, hooks);
+        sessions.set(id, session);
+        note(`session ${id} created in ${r.cwd}`);
+        return { type: "session", session: session.info() };
+      }
+      case "attach": {
+        const session = find(r.session);
+        const previous = conn.attached.get(r.session);
+        if (previous) session.detach(previous);
+        const subscriber: Subscriber = (m) => send(conn, m);
+        session.attach(subscriber, r.from);
+        conn.attached.set(r.session, subscriber);
+        return done;
+      }
+      case "detach": {
+        const session = find(r.session);
+        const subscriber = conn.attached.get(r.session);
+        if (subscriber) session.detach(subscriber);
+        conn.attached.delete(r.session);
+        return done;
+      }
+      case "prompt":
+        need(typeof r.text === "string" && optionalString(r.agent), "prompt needs text");
+        return { type: "prompted", seq: find(r.session).prompt(by, r.agent, r.text) };
+      case "answer":
+        need(typeof r.ask === "string" && typeof r.choice === "string", "answer needs ask and choice");
+        find(r.session).answer(by, r.ask, r.choice);
+        return done;
+      case "cancel":
+        need(optionalString(r.agent), "agent must be a string");
+        find(r.session).cancel(by, r.agent);
+        return done;
+      case "shutdown":
+        return done;
+      default:
+        throw new WispError("bad_request", `unknown request ${(r as { type?: unknown }).type}`);
+    }
+  }
+
+  function find(id: unknown): Session {
+    const session = typeof id === "string" ? sessions.get(id) : undefined;
+    if (!session) throw new WispError("unknown_session", `no session ${String(id)}`);
+    return session;
+  }
+
+  function newId(): SessionId {
+    while (true) {
+      const id = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+      if (!sessions.has(id) && !existsSync(logPath(data, id))) return id;
+    }
+  }
+
+  function broadcast(message: CoreMessage) {
+    for (const conn of conns) if (conn.greeted) send(conn, message);
+  }
+
+  function send(conn: Conn, message: CoreMessage) {
+    if (conn.dead) return;
+    const bytes = Buffer.from(JSON.stringify(message) + "\n");
+    conn.output.push(bytes);
+    conn.queued += bytes.length;
+    if (conn.queued > MAX_BUFFERED) return drop(conn, `fell ${conn.queued} bytes behind`);
+    if (conn.output.length === 1) flush(conn);
+  }
+
+  function flush(conn: Conn) {
+    while (conn.output.length && !conn.dead) {
+      const head = conn.output[0]!;
+      const written = Math.max(conn.socket.write(head), 0);
+      conn.queued -= written;
+      if (written < head.length) {
+        conn.output[0] = head.subarray(written);
+        return;
+      }
+      conn.output.shift();
+    }
+    if (conn.closing && !conn.dead) conn.socket.end();
+  }
+
+  function refuse(conn: Conn, code: "bad_request" | "unsupported", message: string) {
+    note(`client refused: ${message}`);
+    send(conn, { type: "error", code, message });
+    conn.closing = true;
+    flush(conn);
+  }
+
+  function drop(conn: Conn, why: string) {
+    note(`client dropped: it ${why}`);
+    conn.socket.terminate();
+    forget(conn);
+  }
+
+  function forget(conn: Conn) {
+    if (conn.dead) return;
+    conn.dead = true;
+    conns.delete(conn);
+    for (const [id, subscriber] of conn.attached) sessions.get(id)?.detach(subscriber);
+  }
+
+  function stop(): Promise<void> {
+    stopping ??= (async () => {
+      note("core shutting down");
+      await Promise.all([...sessions.values()].map((s) => s.close()));
+      for (const conn of conns) {
+        conn.closing = true;
+        flush(conn);
+      }
+      listener.stop();
+      if (existsSync(path)) unlinkSync(path);
+      note("core stopped");
+      finished();
+    })();
+    return stopping;
+  }
+
+  return { stop, stopped };
+}
+
+function need(condition: boolean, message: string): asserts condition {
+  if (!condition) throw new WispError("bad_request", message);
+}
+
+function optionalString(value: unknown): boolean {
+  return value === undefined || typeof value === "string";
+}
+
+function isDir(path: string): boolean {
+  return existsSync(path) && statSync(path).isDirectory();
+}
+
+/** Creates the socket's folder private to this user, and refuses one another user owns. */
+function claimSocket(path: string) {
+  const dir = dirname(path);
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (statSync(dir).uid !== process.getuid!()) throw new Error(`${dir} belongs to another user`);
+}
+
+async function answers(path: string): Promise<boolean> {
+  if (!existsSync(path)) return false;
+  try {
+    const socket = await Bun.connect({ unix: path, socket: { data() {} } });
+    socket.end();
+    return true;
+  } catch {
+    return false;
+  }
+}

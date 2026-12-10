@@ -1,0 +1,161 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`rules join: sidebar left, status in the main column 1`] = `
+" wisp                      │
+ ▌ rules                   │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├────────────────────────────────────────────
+                           │ ›
+                           │  opus-4-5    ~/Projects/wisp"
+`;
+
+exports[`rules join: sidebar left, status in the main column 2`] = `
+"textMute@1 border@27
+accent@1 border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27 accent@29
+border@27 onAccent/modelOpus@29 accent2@42"
+`;
+
+exports[`rules join: sidebar left, status across the width 1`] = `
+" wisp                      │
+ ▌ rules                   │
+                           │
+                           │
+                           │
+                           │
+                           ├────────────────────────────────────────────
+                           │ ›
+───────────────────────────┴────────────────────────────────────────────
+  opus-4-5    ~/Projects/wisp"
+`;
+
+exports[`rules join: sidebar left, status across the width 2`] = `
+"textMute@1 border@27
+accent@1 border@27
+border@27
+border@27
+border@27
+border@27
+border@27
+border@27 accent@29
+border@0
+onAccent/modelOpus@1 accent2@14"
+`;
+
+exports[`rules join: sidebar right, status in the main column 1`] = `
+"                                            │ wisp
+                                            │ ▌ rules
+                                            │
+                                            │
+                                            │
+                                            │
+                                            │
+────────────────────────────────────────────┤
+ ›                                          │
+  opus-4-5    ~/Projects/wisp               │"
+`;
+
+exports[`rules join: sidebar right, status in the main column 2`] = `
+"border@44 textMute@46
+border@44 accent@46
+border@44
+border@44
+border@44
+border@44
+border@44
+border@0
+accent@1 border@44
+onAccent/modelOpus@1 accent2@14 border@44"
+`;
+
+exports[`rules join: sidebar right, status across the width 1`] = `
+"                                            │ wisp
+                                            │ ▌ rules
+                                            │
+                                            │
+                                            │
+                                            │
+────────────────────────────────────────────┤
+ ›                                          │
+────────────────────────────────────────────┴───────────────────────────
+  opus-4-5    ~/Projects/wisp"
+`;
+
+exports[`rules join: sidebar right, status across the width 2`] = `
+"border@44 textMute@46
+border@44 accent@46
+border@44
+border@44
+border@44
+border@44
+border@0
+accent@1 border@44
+border@0
+onAccent/modelOpus@1 accent2@14"
+`;
+
+exports[`rules join: sidebar hidden 1`] = `
+"
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────
+ ›
+  opus-4-5    ~/Projects/wisp"
+`;
+
+exports[`rules join: sidebar hidden 2`] = `
+"
+
+
+
+
+
+
+border@0
+accent@1
+onAccent/modelOpus@1 accent2@14"
+`;
+
+exports[`rules join: sidebar hidden, status across the width 1`] = `
+"
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────
+ ›
+  opus-4-5    ~/Projects/wisp"
+`;
+
+exports[`rules join: sidebar hidden, status across the width 2`] = `
+"
+
+
+
+
+
+
+border@0
+accent@1
+onAccent/modelOpus@1 accent2@14"
+`;
+
+exports[`limit windows: only the listed ones show, with their labels or a short form of the name 1`] = `"  opus-4-5    ~/Projects/wisp   5h ━━━━━━━━━━ 72% 10:00   7d ━━━━━━━━━━ 15% Mon 08:00"`;
+
+exports[`limit windows: only the listed ones show, with their labels or a short form of the name 2`] = `"  opus-4-5    ~/Projects/wisp   5h ━━━━━━━━━━ 72% 10:00   7d ━━━━━━━━━━ 15% Mon 08:00   7d+ ━━━━━━━━━━ 87% Mon 08:00"`;
