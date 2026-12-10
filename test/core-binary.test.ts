@@ -67,6 +67,34 @@ test("one core per socket: a second exits 3; a stale socket is replaced; stop le
   }
 });
 
+test("one core per data folder: a second on another socket exits 3 until the first is gone", async () => {
+  using dir = tempDir();
+  const data = join(dir.path, "data");
+  const core = (socket: string) =>
+    Bun.spawn([process.execPath, MAIN, "core", "--data", data, "--socket", join(dir.path, socket)], { stdout: "pipe", stderr: "pipe" });
+  const first = core("a.sock");
+  try {
+    (await waitForSocket(join(dir.path, "a.sock"))).close();
+    const second = core("b.sock");
+    expect(await second.exited).toBe(3);
+    expect(await new Response(second.stderr).text()).toContain(`(pid ${first.pid}) is already using ${data}`);
+    expect(existsSync(join(dir.path, "b.sock"))).toBe(false);
+
+    first.kill("SIGKILL");
+    await first.exited;
+    const third = core("b.sock");
+    try {
+      const conn = await waitForSocket(join(dir.path, "b.sock"));
+      await conn.request({ type: "shutdown" });
+      expect(await third.exited).toBe(0);
+    } finally {
+      third.kill("SIGKILL");
+    }
+  } finally {
+    first.kill("SIGKILL");
+  }
+});
+
 test("SIGTERM stops the core cleanly", async () => {
   using dir = tempDir();
   const socket = join(dir.path, "run", "core.sock");

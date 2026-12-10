@@ -25,6 +25,8 @@ export type Event = { seq: number; at: number; by: Actor } & EventBody;
 
 export type EventBody =
   | { type: "session_created"; cwd: string; title: string }
+  /** The title changed: set by a person, or by the core from the first prompt. */
+  | { type: "session_titled"; title: string }
   | { type: "agent_added"; agent: AgentId; backend: string }
   | { type: "agent_state"; agent: AgentId; state: AgentState; message?: string }
   /** The model the agent runs on, as the backend names it; recorded when known and when it changes. */
@@ -106,6 +108,7 @@ export type RequestBody =
   /** Stored events from seq `from` on, then live ones, in order with no gap. The reply follows the stored ones. */
   | { type: "attach"; session: SessionId; from: number }
   | { type: "detach"; session: SessionId }
+  | { type: "set_title"; session: SessionId; title: string }
   /** `agent` may be left out while the session has one agent. Replies with the prompt's seq. */
   | { type: "prompt"; session: SessionId; agent?: AgentId; text: string }
   | { type: "answer"; session: SessionId; ask: AskId; choice: string }

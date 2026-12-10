@@ -10,7 +10,21 @@ const LOGIN =
   "Claude Code is not signed in. Run `claude` in a terminal, sign in with /login, then send the prompt again.";
 
 /** Set by a Claude Code session for its own children; a core started inside one must not pass them on. */
-export const NESTED = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"];
+export const NESTED = [
+  "AI_AGENT",
+  "CLAUDECODE",
+  "CLAUDE_CODE_CHILD_NOTES_DIR",
+  "CLAUDE_CODE_CHILD_SESSION",
+  "CLAUDE_CODE_ENTRYPOINT",
+  "CLAUDE_CODE_EXECPATH",
+  "CLAUDE_CODE_MESSAGING_SOCKET",
+  "CLAUDE_CODE_MESSAGING_TOKEN",
+  "CLAUDE_CODE_SESSION_ATTENDED",
+  "CLAUDE_CODE_SESSION_ID",
+  "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS",
+  "CLAUDE_EFFORT",
+  "CLAUDE_PID",
+];
 
 const CHOICES: Choice[] = [
   { id: "allow", label: "Allow", kind: "allow" },

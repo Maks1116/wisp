@@ -83,6 +83,9 @@ export class Transcript {
         if (question) question.answer = e.choice;
         return;
       }
+      case "session_titled":
+        this.title = e.title;
+        return;
     }
     const turn = this.#open(e.agent);
     if (!turn) return;

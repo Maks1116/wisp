@@ -2,14 +2,16 @@
 anchors: [src/core/claude.ts#NESTED, src/core/claude.ts#claudeDriver]
 date: 2026-12-10
 ---
-# A core started inside Claude Code strips CLAUDECODE and CLAUDE_CODE_ENTRYPOINT
+# A core started inside Claude Code drops the parent session's variables
 
-Claude Code exports `CLAUDECODE=1`, `CLAUDE_CODE_ENTRYPOINT` and session variables
-(`CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_MESSAGING_*`, …) to what it
-runs. sdk.d.ts documents none of them. In `sdk.mjs` the SDK sets `CLAUDE_CODE_ENTRYPOINT=sdk-ts`
-only when it is unset, so an inherited value would make the child take itself for the parent's
-kind of session; `CLAUDECODE` is how Claude Code recognizes a nested launch. The driver removes
-these two (`NESTED`) and keeps everything else, user configuration such as
-`CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_USE_BEDROCK` included.
-**Not known:** what the other session variables do in the child; its code is not readable in the
-binary, so they are passed on rather than stripped on a guess.
+`NESTED` lists what Claude Code 2.1.341 sets for its own children. Found by comparing `env`
+under its Bash tool with a clean login shell: `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT=cli`,
+`CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_CHILD_NOTES_DIR`,
+`CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS`,
+`CLAUDE_CODE_EXECPATH`, `CLAUDE_CODE_MESSAGING_SOCKET`/`_TOKEN` (the parent's socket and its
+secret), `CLAUDE_PID`, `CLAUDE_EFFORT` (sdk.d.ts: "exposed to hook commands and Bash") and
+`AI_AGENT`. All describe the parent, so the driver removes them; the SDK then sets
+`CLAUDE_CODE_ENTRYPOINT=sdk-ts`, which it does only when the variable is unset (`sdk.mjs`).
+**Kept:** everything else, user configuration (`CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_USE_BEDROCK`,
+…) included, and `GIT_EDITOR` (Claude Code sets it to `true`, but a person may set it too).
+A new Claude Code version may add variables: compare `env` again when one appears.

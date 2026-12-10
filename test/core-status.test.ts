@@ -41,7 +41,8 @@ test("every client is told when a session is created and when its state or waiti
   await a.request({ type: "answer", session: session.id, ask: "q1", choice: "allow" });
   await a.waitFor(isEvent("agent_state", (e) => e.seq > seq && e.state === "ready"));
   await Bun.sleep(5);
-  expect(shapes(b)).toEqual(["idle", "starting", "working?", "ready"]);
+  expect(shapes(b)).toEqual(["idle", "idle", "starting", "working?", "ready"]);
+  expect(b.statuses.map((s) => s.type === "session" && s.session.title).slice(0, 2)).toEqual(["", "write"]);
   expect(shapes(a)).toEqual(shapes(b));
   expect(b.statuses[0]).toMatchObject({ type: "session", session: { id: session.id, cwd: dir.path } });
 });

@@ -41,7 +41,7 @@ export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx
     }
     emit({ type: "agent_state", state: "working" });
     onCancel = () => end("cancelled");
-    const [word, arg] = text.split(" ");
+    const [word, arg] = text.trim().split(/\s+/);
     switch (word) {
       case "hello":
         emit({ type: "delta", id: `m${n}`, kind: "message", text: "Hel" });

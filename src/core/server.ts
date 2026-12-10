@@ -1,6 +1,6 @@
 import type { Socket, UnixSocketListener } from "bun";
 import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import {
   MAX_LINE,
   PROTOCOL,
@@ -12,8 +12,9 @@ import {
   type SessionId,
 } from "../protocol.ts";
 import type { DriverFactory } from "./driver.ts";
+import { lockFile } from "./lock.ts";
 import { ensureDir } from "./log.ts";
-import { Session, WispError, logPath, type SessionHooks, type Subscriber } from "./session.ts";
+import { Session, WispError, logPath, titleFrom, type SessionHooks, type Subscriber } from "./session.ts";
 
 /** Bytes queued for one client past which it is dropped rather than buffered further. */
 export const MAX_BUFFERED = 4 * MAX_LINE;
@@ -53,9 +54,11 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   };
   claimSocket(path);
   if (await answers(path)) throw new AlreadyRunning(`a wisp core is already running on ${path}`);
-  if (existsSync(path)) unlinkSync(path);
-
   ensureDir(join(data, "sessions"));
+  const lock = lockFile(join(data, "core.lock"));
+  if ("heldBy" in lock) throw new AlreadyRunning(`a wisp core (${lock.heldBy}) is already using ${data}`);
+  const unlock = lock.release;
+  if (existsSync(path)) unlinkSync(path);
   const sessions = new Map<SessionId, Session>();
   for (const file of readdirSync(join(data, "sessions"))) {
     if (!file.endsWith(".jsonl")) continue;
@@ -154,7 +157,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         need(typeof r.cwd === "string" && isAbsolute(r.cwd) && isDir(r.cwd), "cwd must be an absolute path to a folder");
         need(r.title === undefined || typeof r.title === "string", "title must be a string");
         const id = newId();
-        const session = Session.create(id, r.cwd, r.title ?? basename(r.cwd), by, hooks);
+        const session = Session.create(id, r.cwd, titleFrom(r.title ?? ""), by, hooks);
         sessions.set(id, session);
         note(`session ${id} created in ${r.cwd}`);
         return { type: "session", session: session.info() };
@@ -175,6 +178,10 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         conn.attached.delete(r.session);
         return done;
       }
+      case "set_title":
+        need(typeof r.title === "string", "set_title needs a title");
+        find(r.session).setTitle(by, r.title);
+        return done;
       case "prompt":
         need(typeof r.text === "string" && optionalString(r.agent), "prompt needs text");
         return { type: "prompted", seq: find(r.session).prompt(by, r.agent, r.text) };
@@ -263,6 +270,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       }
       listener.stop();
       if (existsSync(path)) unlinkSync(path);
+      unlock();
       note("core stopped");
       finished();
     })();

@@ -57,6 +57,7 @@ export class Session {
   private readonly subscribers = new Set<Subscriber>();
   private cwd = "";
   private title = "";
+  private titled = false;
   private closed = false;
   private shape = "";
   private dirty = false;
@@ -69,6 +70,7 @@ export class Session {
     for (const event of log.events) this.track(event);
   }
 
+  /** An empty `title` means none: the first prompt will give one. */
   static create(id: SessionId, cwd: string, title: string, by: Actor, hooks: SessionHooks): Session {
     const session = new Session(id, openLog(logPath(hooks.data, id)), hooks);
     session.record(by, { type: "session_created", cwd, title });
@@ -115,9 +117,17 @@ export class Session {
     const agent = this.agent(agentId);
     if (agent.turn) throw new WispError("turn_running", `${agent.id} is still working`);
     const event = this.record(by, { type: "prompt", agent: agent.id, text });
+    const title = titleFrom(text);
+    if (!this.titled && title) this.record(CORE, { type: "session_titled", title });
     agent.driver ??= this.startDriver(agent);
     agent.driver.prompt(text);
     return event.seq;
+  }
+
+  setTitle(by: Actor, text: string): void {
+    const title = titleFrom(text);
+    if (!title) throw new WispError("bad_request", "a title needs some text");
+    this.record(by, { type: "session_titled", title });
   }
 
   answer(by: Actor, ask: AskId, choice: string): void {
@@ -166,7 +176,7 @@ export class Session {
       blobs: join(this.hooks.data, "blobs", this.id),
       resume: resumes[agent.id],
       remember: (resume) => {
-        if (resumes[agent.id] === resume) return;
+        if (this.closed || resumes[agent.id] === resume) return;
         resumes[agent.id] = resume;
         writeFileSync(sidecar, JSON.stringify(resumes), { mode: 0o600 });
       },
@@ -249,6 +259,11 @@ export class Session {
       case "session_created":
         this.cwd = event.cwd;
         this.title = event.title;
+        this.titled = event.title !== "";
+        break;
+      case "session_titled":
+        this.title = event.title;
+        this.titled = true;
         break;
       case "agent_added":
         this.agents.set(event.agent, { id: event.agent, backend: event.backend, state: "idle", turn: false, asks: new Map(), partial: new Map() });
@@ -277,6 +292,12 @@ export class Session {
         break;
     }
   }
+}
+
+/** The first non-empty line, trimmed, at most 80 characters. */
+export function titleFrom(text: string): string {
+  const line = text.split("\n").map((l) => l.trim()).find((l) => l) ?? "";
+  return [...line].slice(0, 80).join("");
 }
 
 function isRunning(state: AgentState): boolean {
