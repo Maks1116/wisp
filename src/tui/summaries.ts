@@ -2,10 +2,10 @@
  * The short text after a finished tool call, by tool name. A tool not listed gets its result's
  * first line; the view caps whatever comes back.
  */
-const SUMMARIES: Record<string, (input: Record<string, unknown>, text: string) => string> = {
+const SUMMARIES: Record<string, (input: Record<string, unknown>, text: string, g: Marks) => string> = {
   Write: () => "",
-  Edit: (input) => edits([input]),
-  MultiEdit: (input) => edits(Array.isArray(input.edits) ? input.edits : []),
+  Edit: (input, _, g) => edits([input], g),
+  MultiEdit: (input, _, g) => edits(Array.isArray(input.edits) ? input.edits : [], g),
   Read: (_, text) => count(lines(text).length, "line"),
   Bash: (_, text) => {
     const all = lines(text);
@@ -19,9 +19,11 @@ const SUMMARIES: Record<string, (input: Record<string, unknown>, text: string) =
   Glob: (_, text) => (/^No files found/.test(text) ? "no files" : count(lines(text).length, "file")),
 };
 
-export function summary(tool: string, input: unknown, text: string): string {
+type Marks = { plus: string; minus: string };
+
+export function summary(tool: string, input: unknown, text: string, g: Marks): string {
   const make = SUMMARIES[tool];
-  if (make) return make(typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {}, text);
+  if (make) return make(typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {}, text, g);
   return lines(text)[0] ?? "";
 }
 
@@ -33,7 +35,7 @@ function count(n: number, one: string, many = one + "s"): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-function edits(list: unknown[]): string {
+function edits(list: unknown[], g: Marks): string {
   let added = 0;
   let removed = 0;
   for (const e of list) {
@@ -42,5 +44,5 @@ function edits(list: unknown[]): string {
     removed += old_string ? old_string.split("\n").length : 0;
     added += new_string ? new_string.split("\n").length : 0;
   }
-  return `+${added} −${removed}`;
+  return `${g.plus}${added} ${g.minus}${removed}`;
 }

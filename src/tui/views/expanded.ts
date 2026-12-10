@@ -68,11 +68,29 @@ function builder(tool: Tool, ctx: Ctx, width: number) {
   const { glyphs, layout } = ctx.settings;
   const out: Out = [];
   const full = ctx.full?.has(tool.call);
+  const max = full ? Infinity : layout.expandLines;
+  const more = (n: number) => {
+    if (n > 0) out.push({ line: [{ text: `${glyphs.ellipsis} ${n} more lines`, style: { fg: "textMute" } }], target: `full:${tool.call}` });
+  };
   const capped = (lines: Line[]) => {
-    const max = layout.expandLines;
-    if (full || lines.length <= max) return void out.push(...lines.map((line) => ({ line })));
     out.push(...lines.slice(0, max).map((line) => ({ line })));
-    out.push({ line: [{ text: `${glyphs.ellipsis} ${lines.length - max} more lines`, style: { fg: "textMute" } }], target: `full:${tool.call}` });
+    more(lines.length - max);
+  };
+  /** The first lines of a text before anything is formatted, and how many lines it has. */
+  const head = (text: string) => {
+    const lines: string[] = [];
+    let total = 0;
+    let at = 0;
+    while (at <= text.length) {
+      const end = text.indexOf("\n", at);
+      const stop = end === -1 ? text.length : end;
+      if (total < max) lines.push(text.slice(at, stop));
+      total++;
+      if (end === -1) break;
+      at = end + 1;
+    }
+    while (lines.length && total === lines.length && !lines.at(-1)!.trim()) lines.pop(), total--;
+    return { lines: lines.map(clean), hidden: total - lines.length };
   };
   return {
     out,
@@ -80,11 +98,15 @@ function builder(tool: Tool, ctx: Ctx, width: number) {
       if (text) out.push(...wrap([{ text: clean(text), style: { fg: "textMute" } }], width).map((line) => ({ line })));
     },
     code(text: string, language: string) {
-      capped(codeBlock(clean(text).replace(/\n$/, "").split("\n"), language, width, glyphs));
+      const { lines, hidden } = head(text);
+      out.push(...codeBlock(lines, language, width, glyphs).map((line) => ({ line })));
+      more(hidden);
     },
     text(text: string, fg: string) {
-      const body = clean(text).trimEnd();
-      if (body) capped(body.split("\n").flatMap((raw) => chop(raw, width).map((piece): Line => [{ text: piece, style: { fg } }])));
+      const { lines, hidden } = head(text);
+      if (!lines.some((l) => l.trim())) return;
+      for (const raw of lines) for (const piece of chop(raw, width)) out.push({ line: [{ text: piece, style: { fg } }] });
+      more(hidden);
     },
     markdown(text: string) {
       if (text) capped(markdown(text, width, glyphs, { fg: "textDim" }));

@@ -1,4 +1,4 @@
-import { openSync, readSync, closeSync, readFileSync } from "node:fs";
+import { openSync, readSync, closeSync, readFileSync, statSync } from "node:fs";
 import type { Image } from "../protocol.ts";
 import type { Graphics } from "./state.ts";
 
@@ -33,17 +33,30 @@ export function idColor(id: number): string {
   return "#" + id.toString(16).padStart(6, "0");
 }
 
-/** A stable 24-bit id per file, so a redraw never needs a table of what was sent. */
-export function imageId(path: string): number {
-  return (Number(Bun.hash.crc32(path)) & 0xffffff) || 1;
+/** A 24-bit id per file version (path, size, mtime), so a rewritten file is a new image. */
+export function imageId(path: string, stamp = ""): number {
+  return (Number(Bun.hash.crc32(stamp ? `${path}\0${stamp}` : path)) & 0xffffff) || 1;
 }
+
+/** A PNG's pixel size and version, read once when its tool result arrives. */
+export function imageFile(path: string): ImageFile | undefined {
+  try {
+    const st = statSync(path);
+    return { ...pngSize(path), stamp: `${st.size}:${st.mtimeMs}` };
+  } catch {
+    return undefined;
+  }
+}
+
+export type ImageFile = { width?: number; height?: number; stamp: string };
 
 export type Box = { id: number; path: string; cols: number; rows: number };
 
 /** How many cells an image takes to fit `maxCols` by `maxRows`, keeping its shape; undefined if it cannot be shown. */
 export function fit(image: Image, g: Graphics, maxCols: number, maxRows: number): Box | undefined {
   if (!g.supported || image.mime !== "image/png") return undefined;
-  const size = image.width && image.height ? { width: image.width, height: image.height } : g.sizes.get(image.path);
+  const file = g.files.get(image);
+  const size = image.width && image.height ? { width: image.width, height: image.height } : file?.width && file.height ? { width: file.width, height: file.height } : undefined;
   if (!size) return undefined;
   let cols = Math.min(maxCols, MAX_CELLS, Math.ceil(size.width / g.cell.width));
   let rows = Math.ceil((cols * g.cell.width * size.height) / size.width / g.cell.height);
@@ -51,7 +64,7 @@ export function fit(image: Image, g: Graphics, maxCols: number, maxRows: number)
     rows = Math.min(maxRows, MAX_CELLS);
     cols = Math.max(1, Math.ceil((rows * g.cell.height * size.width) / size.height / g.cell.width));
   }
-  return { id: imageId(image.path), path: image.path, cols, rows: Math.max(1, rows) };
+  return { id: imageId(image.path, file?.stamp), path: image.path, cols, rows: Math.max(1, rows) };
 }
 
 /** Width and height from a PNG's IHDR chunk. */
@@ -71,8 +84,33 @@ export function pngSize(path: string): { width: number; height: number } | undef
 const APC = "\x1b_G";
 const ST = "\x1b\\";
 
-/** Asks whether graphics and Unicode placeholders work; the device-attributes query follows it. */
+/**
+ * Two queries, then device attributes (sent by the caller) to bound the wait: a one-pixel
+ * `a=q` load, answered `_Gi=31;OK` by any terminal with the protocol, and a feature query,
+ * answered `_Gi=32,e=T,U=1;OK` by one that knows feature queries (kitty 0.50+) and placeholders.
+ */
 export const QUERY = `${APC}i=31,s=1,v=1,a=q,t=d,f=24;AAAA${ST}${APC}a=q,i=32,e=T,U=1${ST}`;
+
+/** A reply's keys (any order) and its message: `i=32,e=T,U=1;OK`. */
+export function graphicsReply(body: string): { keys: Record<string, string>; message: string } {
+  const semi = body.indexOf(";");
+  const head = semi === -1 ? body : body.slice(0, semi);
+  const keys = Object.fromEntries(head.split(",").map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]));
+  return { keys, message: semi === -1 ? "" : body.slice(semi + 1) };
+}
+
+/**
+ * Images need the protocol (the `i=31` load answered OK) and Unicode placeholders. A terminal
+ * that answers feature queries says whether it has placeholders; one that does not (kitty before
+ * 0.50) is trusted only when `TERM` names kitty or ghostty, which have them from 0.28 and 1.0.
+ */
+export function graphicsSupport(replies: string[], term: string | undefined): boolean {
+  const parsed = replies.map(graphicsReply);
+  if (!parsed.some((r) => r.keys.i === "31" && r.message === "OK")) return false;
+  const feature = parsed.find((r) => r.keys.i === "32" && r.keys.e === "T");
+  if (feature) return feature.keys.U === "1";
+  return term === "xterm-kitty" || term === "xterm-ghostty";
+}
 
 /** Sends an image once and makes its virtual placement of `cols` by `rows` cells. */
 export function transmit(box: Box, byPath: boolean): string {
@@ -101,19 +139,31 @@ export function remove(id: number): string {
   return `${APC}a=d,d=I,q=2,i=${id}${ST}`;
 }
 
-/** Sends each image once, re-places it when its size in cells changes, and deletes all on leaving. */
+/**
+ * Sends each image once and re-places it when its size in cells changes. An image out of view
+ * for `forgetMs`, or the least recently seen past `limit` live images, is deleted from the
+ * terminal and sent again if it comes back.
+ */
 export function imageSender(byPath: boolean) {
-  const sent = new Map<number, string>();
+  const sent = new Map<number, { shape: string; seen: number }>();
   return {
-    send(boxes: Box[]): string {
+    send(boxes: Box[], now = Date.now(), limit = Infinity, forgetMs = Infinity): string {
       let out = "";
+      const shown = new Set(boxes.map((b) => b.id));
       for (const box of boxes) {
         const shape = `${box.cols}x${box.rows}`;
         const was = sent.get(box.id);
-        if (was === shape) continue;
-        sent.set(box.id, shape);
+        sent.set(box.id, { shape, seen: now });
+        if (was?.shape === shape) continue;
         out += was === undefined ? transmit(box, byPath) : place(box);
       }
+      const idle = [...sent].filter(([id]) => !shown.has(id)).sort((a, b) => a[1].seen - b[1].seen);
+      let over = sent.size - limit;
+      for (const [id, { seen }] of idle)
+        if (over-- > 0 || now - seen > forgetMs) {
+          sent.delete(id);
+          out += remove(id);
+        }
       return out;
     },
     removeAll: () => [...sent.keys()].map(remove).join(""),

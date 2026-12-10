@@ -2,7 +2,10 @@ import type { Update } from "../client/connection.ts";
 import { Transcript, type Item } from "../client/transcript.ts";
 import type { AskId, LimitWindow, SessionId, SessionInfo } from "../protocol.ts";
 import { emptyEditor, type Editor } from "./editor.ts";
+import type { ImageFile } from "./kitty.ts";
 import type { Settings } from "./settings.ts";
+import type { Target } from "./targets.ts";
+import type { Action } from "./defaults.ts";
 
 export type Scroll = { follow: boolean; top: number; seen: number };
 
@@ -24,8 +27,8 @@ export type Graphics = {
   /** The terminal answered the kitty graphics query with Unicode placeholder support. */
   supported: boolean;
   cell: { width: number; height: number };
-  /** Pixel sizes of PNG files, read when an image first arrives. */
-  sizes: Map<string, { width: number; height: number }>;
+  /** Each PNG's pixel size and version (size and mtime), read when its tool result arrives. */
+  files: WeakMap<object, ImageFile>;
 };
 
 export type Connection = { state: "connecting" | "connected" | "lost"; retryAt?: number };
@@ -54,13 +57,21 @@ export type State = {
   /** The first sidebar row shown once the wheel moved it; undefined keeps the open session in view. */
   sidebarTop?: number;
   helpTop: number;
+  /** The right-click menu, while open: it takes every key and click. */
+  menu?: Menu;
+  /** A session title being edited in its sidebar row. */
+  renaming?: { session: SessionId; editor: Editor };
 };
+
+export type Menu = { x: number; y: number; target: Target; items: { action: Action; label: string }[]; selected: number };
 
 export type Effect =
   | { kind: "prompt"; session?: SessionId; cwd: string; text: string }
   | { kind: "cancel"; session: SessionId }
   | { kind: "answer"; session: SessionId; ask: AskId; choice: string }
   | { kind: "open"; session: SessionId }
+  | { kind: "rename"; session: SessionId; title: string }
+  | { kind: "copy"; text: string }
   | { kind: "quit" };
 
 export function initialState(settings: Settings, size: State["size"], cwd: string, home: string): State {
@@ -78,7 +89,7 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
     help: false,
     connection: { state: "connecting" },
     now: Date.now(),
-    graphics: { supported: false, cell: { width: 8, height: 16 }, sizes: new Map() },
+    graphics: { supported: false, cell: { width: 8, height: 16 }, files: new WeakMap() },
     limits: {},
     helpTop: 0,
   };
@@ -160,10 +171,9 @@ export function notice(state: State, text: string, role = "textDim", ms = 4000) 
   state.notice = { text, role, until: state.now + ms };
 }
 
+/** The session's title; "" until the core or a person titles it. */
 export function titleOf(state: State, info: SessionInfo): string {
-  if (info.title) return info.title;
-  const prompt = state.views.get(info.id)?.transcript.turns[0]?.prompt;
-  return prompt ? prompt.split("\n")[0]! : "";
+  return info.title || state.views.get(info.id)?.transcript.title || "";
 }
 
 /** New settings from a reloaded file; a changed `sidebarShown` applies at once. */

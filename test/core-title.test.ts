@@ -91,3 +91,38 @@ test("set_title over the socket pushes the new title, and the transcript follows
   for (const u of c.seen) t.apply(u);
   expect(t.title).toBe("Greeting");
 });
+
+test("a backend's title replaces the automatic one, and a later one replaces it, but never a person's", async () => {
+  dir = tempDir();
+  const s = Session.create("s1", dir.path, "", USER, hooks());
+  s.prompt(USER, undefined, "titled Capital of France");
+  await Bun.sleep(30);
+  s.prompt(USER, undefined, "titled Capital of France");
+  await Bun.sleep(30);
+  s.prompt(USER, undefined, "titled  Paris questions ");
+  await Bun.sleep(30);
+  expect(titles(s)).toEqual([
+    ["core", "titled Capital of France"],
+    ["agent", "Capital of France"],
+    ["agent", "Paris questions"],
+  ]);
+  s.setTitle(USER, "Mine");
+  s.prompt(USER, undefined, "titled Something else");
+  await Bun.sleep(30);
+  expect(s.info().title).toBe("Mine");
+  await s.close();
+  const reopened = Session.open("s1", hooks());
+  reopened.prompt(USER, undefined, "titled After restart");
+  await Bun.sleep(30);
+  expect(reopened.info().title).toBe("Mine");
+  await reopened.close();
+});
+
+test("a title given at creation is never replaced by the backend's", async () => {
+  dir = tempDir();
+  const s = Session.create("s1", dir.path, "Named", USER, hooks());
+  s.prompt(USER, undefined, "titled Other");
+  await Bun.sleep(30);
+  expect(titles(s)).toEqual([]);
+  await s.close();
+});

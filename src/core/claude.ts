@@ -1,4 +1,4 @@
-import { query, type Query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { getSessionInfo, query, type Query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { AskId, CallId, Choice, EndReason, Image, LimitWindow, Usage } from "../protocol.ts";
@@ -47,6 +47,9 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const streaming = new Map<string, string>();
   const blocks = new Map<string, number>();
   const windows = new Map<string, LimitWindow>();
+  const denied = new Map<CallId, string | undefined>();
+  const asked = new Set<CallId>();
+  let claudeSession: string | undefined;
   let context: { model: string; used: number } | undefined;
 
   function start() {
@@ -70,6 +73,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         canUseTool: (name, input, { signal, suggestions, title, toolUseID, suppressAlwaysAllowRule }) =>
           new Promise((resolve) => {
             const ask = crypto.randomUUID();
+            asked.add(toolUseID);
             const settle = (choice: string | null) => {
               asks.delete(ask);
               if (choice === "allow") resolve({ behavior: "allow" });
@@ -113,11 +117,14 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     switch (m.type) {
       case "system":
         if (m.subtype === "init") {
+          claudeSession = m.session_id;
           ctx.remember(m.session_id);
           ctx.emit({ type: "agent_model", model: m.model });
           if (starting) ctx.emit({ type: "agent_state", state: turn ? "working" : "ready" });
           starting = false;
         } else if (m.subtype === "model_refusal_no_fallback") refused = true;
+        else if (m.subtype === "permission_denied" && !asked.has(m.tool_use_id))
+          denied.set(m.tool_use_id, m.decision_reason || m.decision_reason_type);
         return;
       case "stream_event": {
         const e = m.event;
@@ -156,7 +163,12 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       case "user": {
         if (typeof m.message.content === "string") return;
         for (const block of m.message.content)
-          if (block.type === "tool_result") ctx.emit({ type: "tool_result", call: block.tool_use_id, ok: !block.is_error, ...resultContent(ctx.blobs, block.tool_use_id, block.content) });
+          if (block.type === "tool_result") {
+            const call = block.tool_use_id;
+            const marker = denied.has(call) ? { denied: denied.get(call) ? { reason: denied.get(call) } : {} } : {};
+            denied.delete(call);
+            ctx.emit({ type: "tool_result", call, ok: !block.is_error, ...resultContent(ctx.blobs, call, block.content), ...marker });
+          }
         return;
       }
       case "result": {
@@ -171,6 +183,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           durationMs: m.duration_ms,
         };
         blocks.clear();
+        asked.clear();
+        if (claudeSession) void suggestTitle(claudeSession);
         if (!turn) return;
         if (loggedOut) {
           end("failed", LOGIN, usage);
@@ -195,6 +209,12 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         return;
       }
     }
+  }
+
+  /** Claude Code writes its own title into its transcript during the first turn; offer it once it is there. */
+  async function suggestTitle(session: string) {
+    const info = await getSessionInfo(session, { dir: ctx.cwd }).catch(() => undefined);
+    if (info?.customTitle) ctx.emit({ type: "title", title: info.customTitle });
   }
 
   function close() {

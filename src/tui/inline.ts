@@ -10,6 +10,7 @@ export function inline(text: string, base: Style = {}): Span[] {
   let italic = false;
   let strike = false;
   let buf = "";
+  const links = linkFinder(text);
   const flush = () => {
     if (buf) spans.push({ text: buf, style: { ...base, bold: bold || base.bold, italic: italic || base.italic, strike: strike || base.strike } });
     buf = "";
@@ -53,21 +54,21 @@ export function inline(text: string, base: Style = {}): Span[] {
       }
     }
     if (c === "[") {
-      const m = /^\[([^\]]*)\]\(([^)\s]*)\)/.exec(text.slice(i));
+      const m = links.link(i);
       if (m) {
         flush();
-        spans.push(...inline(m[1]!, { ...base, underline: true }));
-        if (m[2] && m[2] !== m[1]) spans.push({ text: ` ${m[2]}`, style: { ...base, fg: "textMute" } });
-        i += m[0].length;
+        spans.push(...inline(m.label, { ...base, underline: true }));
+        if (m.url && m.url !== m.label) spans.push({ text: ` ${m.url}`, style: { ...base, fg: "textMute" } });
+        i = m.end;
         continue;
       }
     }
     if (c === "<") {
-      const m = /^<(https?:\/\/[^>\s]+)>/.exec(text.slice(i));
+      const m = links.auto(i);
       if (m) {
         flush();
-        spans.push({ text: m[1]!, style: { ...base, underline: true } });
-        i += m[0].length;
+        spans.push({ text: m.url, style: { ...base, underline: true } });
+        i = m.end;
         continue;
       }
     }
@@ -76,6 +77,38 @@ export function inline(text: string, base: Style = {}): Span[] {
   }
   flush();
   return spans;
+}
+
+/**
+ * `[label](url)` and `<https://…>` found by scanning forward, each stretch of text read once:
+ * the next `[` and `]` are remembered, and a URL scan stops at `<`, so hostile input stays linear.
+ */
+function linkFinder(text: string) {
+  let close = -2;
+  let open = -2;
+  const urls = new Map<number, number>();
+  const urlEnd = (from: number, stop: string) => {
+    let at = from;
+    while (at < text.length && text[at] !== stop && !/\s/.test(text[at]!) && text[at] !== "<") at++;
+    return at < text.length && text[at] === stop ? at : -1;
+  };
+  return {
+    link(i: number) {
+      if (close !== -1 && close < i) close = text.indexOf("]", i);
+      if (open !== -1 && open <= i) open = text.indexOf("[", i + 1);
+      if (close === -1 || text[close + 1] !== "(" || (open !== -1 && open < close)) return undefined;
+      if (!urls.has(close)) urls.set(close, urlEnd(close + 2, ")"));
+      const end = urls.get(close)!;
+      if (end === -1) return undefined;
+      return { label: text.slice(i + 1, close), url: text.slice(close + 2, end), end: end + 1 };
+    },
+    auto(i: number) {
+      if (!text.startsWith("http://", i + 1) && !text.startsWith("https://", i + 1)) return undefined;
+      const end = urlEnd(i + 1, ">");
+      if (end === -1 || end === i + 1) return undefined;
+      return { url: text.slice(i + 1, end), end: end + 1 };
+    },
+  };
 }
 
 /** Word-wraps spans to `max` cells. Later rows start with `rest`, the first with `first`. */

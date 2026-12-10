@@ -101,3 +101,14 @@ test("a tool result can carry an image stored beside the log", async () => {
   expect(existsSync(image!.path)).toBe(true);
   expect(Buffer.from(await Bun.file(image!.path).bytes()).subarray(1, 4).toString()).toBe("PNG");
 });
+
+test("a call refused by a rule carries denied, and the transcript shows it", async () => {
+  await setup();
+  const c = await fake.client();
+  const { session } = await c.request({ type: "create_session", cwd: dir.path });
+  await c.request({ type: "attach", session: session.id, from: 0 });
+  await turn(c, session.id, "denied");
+  const t = new Transcript();
+  for (const u of c.seen) t.apply(u);
+  expect(t.turns[0]!.items[0]).toMatchObject({ kind: "tool", result: { ok: false, denied: { reason: "Bash(rm:*) is denied" } } });
+});

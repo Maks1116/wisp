@@ -2,15 +2,17 @@ import type { Item, Transcript, Turn } from "../../client/transcript.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import type { Box } from "../kitty.ts";
-import { markdown } from "../markdown.ts";
+import { codeLines, markdown } from "../markdown.ts";
 import type { Settings } from "../settings.ts";
 import type { Graphics } from "../state.ts";
+import type { Target } from "../targets.ts";
 import { clean, truncate, width as textWidth } from "../text.ts";
 import { cost, pill, seconds, spinner, tokens } from "./parts.ts";
 import { gap, kindOf, type Kind } from "./spacing.ts";
 import { questionBlock, toolRows, type Question } from "./tool.ts";
 
-export type Row = { line: Line; target?: string; image?: Box & { row: number } };
+/** `target` is what a left click toggles; `menu` is what a right click offers actions for. */
+export type Row = { line: Line; target?: string; menu?: Target; image?: Box & { row: number } };
 
 export type Ctx = {
   settings: Settings;
@@ -27,14 +29,18 @@ export type Ctx = {
 
 export type Push = (line: Line, extra?: Partial<Row>) => void;
 
-const cache = new WeakMap<object, { key: string; lines: Line[] }>();
+const cache = new WeakMap<object, { key: string; settings: Settings; rows: Row[] }>();
 
-function memo(item: object, key: string, make: () => Line[]): Line[] {
+/**
+ * An item's rows, laid out again only when `key` or the settings change. Streaming text grows
+ * in place, so a key names everything the rows depend on: width, length, open, answer.
+ */
+export function memo(item: object, key: string, settings: Settings, make: () => Row[]): Row[] {
   const hit = cache.get(item);
-  if (hit && hit.key === key) return hit.lines;
-  const lines = make();
-  cache.set(item, { key, lines });
-  return lines;
+  if (hit && hit.key === key && hit.settings === settings) return hit.rows;
+  const rows = make();
+  cache.set(item, { key, settings, rows });
+  return rows;
 }
 
 /** Every row of a session's transcript at `width` cells; the pane shows a window of them. */
@@ -59,8 +65,10 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   const name = turn.by.kind === "user" ? turn.by.name : turn.by.kind === "agent" ? turn.by.agent : "core";
   const head = pill(name, "accent2", glyphs);
   const indent = textWidth(head.map((s) => s.text).join("")) + 1;
-  const prompt = memo(turn, `${width}`, () => wrap([{ text: clean(turn.prompt) }], width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]));
-  for (const line of prompt) rows.push({ line });
+  const prompt = memo(turn, `${width}|${name}`, ctx.settings, () =>
+    wrap([{ text: clean(turn.prompt) }], width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]).map((line): Row => ({ line, menu: { kind: "prompt", seq: turn.seq } })),
+  );
+  rows.push(...prompt);
   const questions = new Map<string, Question>();
   const calls = new Set<string>();
   collect(turn.items, questions, calls);
@@ -71,7 +79,7 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   if (!turn.ended) {
     const what = turn.cancelRequested ? "cancelling" : "working";
     rows.push({ line: [{ text: spinner(glyphs, ctx.now), style: { fg: "accent" } }, { text: ` ${what}`, style: { fg: "textMute" } }] });
-  } else rows.push({ line: endLine(turn, width) });
+  } else rows.push({ line: endLine(turn, width, glyphs) });
 }
 
 function collect(items: Item[], questions: Map<string, Question>, calls: Set<string>) {
@@ -90,12 +98,26 @@ export function itemsRows(items: Item[], ctx: Ctx, width: number, prefix: Span[]
   for (const item of items) {
     const kind = kindOf(item, ctx.expanded);
     if (gap(previous, kind)) rows.push({ line: prefix.length ? [...prefix] : [] });
-    itemRows(item, ctx, width, prefix, rows);
+    const own = memo(item, keyOf(item, ctx, width, prefix), ctx.settings, () => {
+      const out: Row[] = [];
+      itemRows(item, ctx, width, prefix, out);
+      if (item.kind === "tool") for (const row of out) row.menu ??= { kind: "tool", call: item.call };
+      return out;
+    });
+    for (const row of own) rows.push(row);
+    if (item.kind === "tool" && item.children.length) {
+      const nest: Span[] = [...prefix, { text: ctx.settings.glyphs.nestRule + " ", style: { fg: "border" } }];
+      if (!ctx.folded.has(item.call)) itemsRows(item.children, ctx, width, nest, rows, "start");
+      else {
+        const n = item.children.length;
+        rows.push({ line: [...nest, { text: `${ctx.settings.glyphs.collapsed} ${n} step${n === 1 ? "" : "s"}`, style: { fg: "textMute" } }], target: `fold:${item.call}` });
+      }
+    }
     previous = kind;
   }
 }
 
-function endLine(turn: Turn, width: number): Line {
+function endLine(turn: Turn, width: number, glyphs: Settings["glyphs"]): Line {
   const end = turn.ended!;
   const parts: Span[] = [];
   if (end.reason !== "completed") parts.push({ text: end.reason + (end.message ? `: ${clean(end.message)}` : ""), style: { fg: end.reason === "failed" ? "error" : "textDim" } });
@@ -109,10 +131,31 @@ function endLine(turn: Turn, width: number): Line {
   let used = 0;
   return line.map((s) => {
     const room = Math.max(0, width - used);
-    const text = truncate(s.text, room);
+    const text = truncate(s.text, room, glyphs.ellipsis);
     used += textWidth(text);
     return { ...s, text };
   });
+}
+
+/** What an item's own rows depend on besides its identity and the settings. */
+function keyOf(item: Item, ctx: Ctx, width: number, prefix: Span[]): string {
+  const base = `${width}|${prefix.length}`;
+  switch (item.kind) {
+    case "message":
+      return `${base}|${item.text.length}`;
+    case "thinking":
+      return `${base}|${item.text.length}|${ctx.expanded.has(item.id)}`;
+    case "question":
+      return `${base}|${item.answer}`;
+    case "tool": {
+      const r = item.result;
+      const q = ctx.questions?.get(item.call);
+      const g = ctx.graphics;
+      const images = r?.images?.map((i) => g.files.get(i)?.stamp).join() ?? "";
+      const state = r ? `${r.ok}|${r.text.length}|${r.denied?.reason}|${images}` : `${Math.floor(ctx.now / 80)}`;
+      return `${base}|${state}|${ctx.expanded.has(item.call)}|${ctx.full?.has(item.call)}|${q ? `${q.answer}` : "-"}|${g.supported}|${g.cell.width}x${g.cell.height}`;
+    }
+  }
 }
 
 function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row[]) {
@@ -121,11 +164,15 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
   const push: Push = (line, extra = {}) => rows.push({ line: [...prefix, ...line], ...extra });
   switch (item.kind) {
     case "message":
-      for (const line of memo(item, `${inner}`, () => markdown(item.text, inner, glyphs))) push(line);
+      for (const line of markdown(item.text, inner, glyphs)) {
+        const code = codeLines.get(line);
+        push(line, { menu: { kind: "message", id: item.id, ...(code === undefined ? {} : { code }) } });
+      }
       return;
     case "thinking": {
       const open = ctx.expanded.has(item.id);
-      const count = item.text.split("\n").length;
+      let count = 1;
+      for (let at = item.text.indexOf("\n"); at !== -1; at = item.text.indexOf("\n", at + 1)) count++;
       push(
         [
           { text: `${glyphs.thinking} thinking`, style: { fg: "textMute", italic: true } },
@@ -133,7 +180,7 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
         ],
         { target: item.id },
       );
-      if (open) for (const line of memo(item, `${inner}`, () => markdown(item.text, inner - 2, glyphs, { fg: "textMute" }))) push([{ text: "  " }, ...line]);
+      if (open) for (const line of markdown(item.text, inner - 2, glyphs, { fg: "textMute" })) push([{ text: "  " }, ...line]);
       return;
     }
     case "tool":
@@ -141,7 +188,7 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
     case "question": {
       if (item.answer === undefined) return questionBlock(item, ctx, inner, push);
       const label = item.answer === null ? "withdrawn" : (item.choices.find((c) => c.id === item.answer)?.label ?? item.answer);
-      push([{ text: truncate(`${glyphs.question} ${clean(item.title)}`, Math.max(1, inner - textWidth(label) - 3)), style: { fg: "textDim" } }, { text: `   ${label}`, style: { fg: "textMute" } }]);
+      push([{ text: truncate(`${glyphs.question} ${clean(item.title)}`, Math.max(1, inner - textWidth(label) - 3), glyphs.ellipsis), style: { fg: "textDim" } }, { text: `   ${label}`, style: { fg: "textMute" } }]);
       return;
     }
   }

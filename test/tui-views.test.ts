@@ -169,7 +169,7 @@ test("images: a placeholder line without graphics, Unicode placeholders with the
   ]);
   handle(state, { type: "key", key: key("o", { ctrl: true }) });
   expect(shot(state).text).toContain("image 160×64  /tmp/shot.png");
-  state.graphics = { supported: true, cell: { width: 8, height: 16 }, sizes: new Map() };
+  state.graphics = { supported: true, cell: { width: 8, height: 16 }, files: new WeakMap() };
   const s = shot(state);
   const rows = s.grid.rows().filter((r) => r.includes(PLACEHOLDER));
   expect(rows).toHaveLength(4);
@@ -269,15 +269,16 @@ test("an open question sits right under its call; a withdrawn one is a dim word 
 
 test("summaries: a table by tool name, the first line otherwise, capped; failures keep their first line", async () => {
   const { summary } = await import("../src/tui/summaries.ts");
-  expect(summary("Write", {}, "File created successfully at: /x")).toBe("");
-  expect(summary("Edit", { old_string: "a", new_string: "b\nc" }, "updated")).toBe("+2 −1");
-  expect(summary("Read", {}, "1\ta\n2\tb\n3\tc")).toBe("3 lines");
-  expect(summary("Bash", {}, "hi")).toBe("hi");
-  expect(summary("Bash", {}, "a\nb")).toBe("2 lines");
-  expect(summary("Grep", {}, "Found 4 files\na\nb\nc\nd")).toBe("4 files");
-  expect(summary("Grep", {}, "a.ts:1:x\nb.ts:2:y")).toBe("2 matches");
-  expect(summary("Glob", {}, "No files found")).toBe("no files");
-  expect(summary("mcp__thing", {}, "first\nsecond")).toBe("first");
+  const g = { plus: "+", minus: "−" };
+  expect(summary("Write", {}, "File created successfully at: /x", g)).toBe("");
+  expect(summary("Edit", { old_string: "a", new_string: "b\nc" }, "updated", g)).toBe("+2 −1");
+  expect(summary("Read", {}, "1\ta\n2\tb\n3\tc", g)).toBe("3 lines");
+  expect(summary("Bash", {}, "hi", g)).toBe("hi");
+  expect(summary("Bash", {}, "a\nb", g)).toBe("2 lines");
+  expect(summary("Grep", {}, "Found 4 files\na\nb\nc\nd", g)).toBe("4 files");
+  expect(summary("Grep", {}, "a.ts:1:x\nb.ts:2:y", g)).toBe("2 matches");
+  expect(summary("Glob", {}, "No files found", g)).toBe("no files");
+  expect(summary("mcp__thing", {}, "first\nsecond", g)).toBe("first");
   const state = testState(150, 12);
   opened(state, session("s1", `${HOME}/x`, "q", 1));
   feed(state, "s1", [

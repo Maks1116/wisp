@@ -6,6 +6,7 @@ import { truncate } from "../text.ts";
 import { home } from "./parts.ts";
 import { promptBox } from "./prompt.ts";
 import { sidebarRows, sidebarTop } from "./sidebar.ts";
+import { drawMenu } from "./menu.ts";
 import { joinRules } from "./rules.ts";
 import { statusLine } from "./status.ts";
 import { transcriptRows, type Row } from "./transcript.ts";
@@ -60,19 +61,28 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   const grid = new Grid(width, height);
   const images = new Map<number, Box>();
   if (width < MIN_WIDTH || height < MIN_HEIGHT) {
-    grid.put(0, 0, truncate(`wisp needs ${MIN_WIDTH}×${MIN_HEIGHT}`, width), { fg: "textDim" });
+    const { glyphs } = state.settings;
+    grid.put(0, 0, truncate(`wisp needs ${MIN_WIDTH}${glyphs.times}${MIN_HEIGHT}`, width, glyphs.ellipsis), { fg: "textDim" });
     return { grid, images: [] };
   }
   const { glyphs } = state.settings;
   const g = geometry(state);
+  const rules = new Set<number>();
+  const rule = (x: number, y: number, n: number, glyph: string) => {
+    grid.put(x, y, glyph.repeat(n), { fg: "border" });
+    for (let k = 0; k < n; k++) rules.add(y * width + x + k * Bun.stringWidth(glyph));
+  };
   if (g.sidebar && !state.help) {
     const rows = sidebarRows(state, g.sidebar.width - 3);
     const top = state.sidebarTop ?? sidebarTop(rows, state.open, g.sidebar.height);
     const left = state.settings.layout.sidebar === "left";
     const textX = left ? g.sidebar.x + 1 : g.sidebar.x + 2;
-    rows.slice(top, top + g.sidebar.height).forEach((r, y) => grid.line(textX, y, r.line, textX + g.sidebar!.width - 3));
+    rows.slice(top, top + g.sidebar.height).forEach((r, y) => {
+      grid.line(textX, y, r.line, textX + g.sidebar!.width - 3);
+      if (r.cursor !== undefined) grid.cursor = { x: textX + r.cursor, y };
+    });
     const ruleX = left ? g.sidebar.x + g.sidebar.width - 1 : g.sidebar.x;
-    for (let y = 0; y < g.sidebar.height; y++) grid.put(ruleX, y, glyphs.ruleVertical, { fg: "border" });
+    for (let y = 0; y < g.sidebar.height; y++) rule(ruleX, y, 1, glyphs.ruleVertical);
   }
   if (state.help) help(state, grid, helpPane(state, g));
   else if (!openView(state)) empty(state, grid, g);
@@ -92,18 +102,20 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   }
   const mainX = g.prompt.x - 1;
   const mainW = g.prompt.width + 2;
-  grid.put(mainX, g.prompt.y - 1, glyphs.rule.repeat(mainW), { fg: "border" });
+  rule(mainX, g.prompt.y - 1, mainW, glyphs.rule);
   const box = promptBox(state, g.prompt.width);
   box.lines.forEach((line, y) => grid.line(g.prompt.x, g.prompt.y + y, line, g.prompt.x + g.prompt.width));
-  if (box.cursor && !state.help) grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
-  if (g.statusRule !== undefined) grid.put(0, g.statusRule, glyphs.rule.repeat(width), { fg: "border" });
+  if (box.cursor && !state.help && !state.renaming) grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
+  if (g.statusRule !== undefined) rule(0, g.statusRule, width, glyphs.rule);
   grid.line(g.status.x, g.status.y, statusLine(state, g.status.width), g.status.x + g.status.width);
-  joinRules(grid, glyphs);
+  joinRules(grid, glyphs, rules);
+  drawMenu(state, grid);
+  if (state.menu) grid.cursor = null;
   return { grid, images: [...images.values()] };
 }
 
 function empty(state: State, grid: Grid, g: Geometry) {
-  const { keys } = state.settings;
+  const { keys, glyphs } = state.settings;
   const lines: Line[] = [
     [{ text: "No session open.", style: { fg: "text", bold: true } }],
     [],
@@ -114,7 +126,7 @@ function empty(state: State, grid: Grid, g: Geometry) {
   lines.forEach((line, i) => {
     const text = line.map((s) => s.text).join("");
     const x = g.pane.x + Math.max(0, Math.floor((g.pane.width - Bun.stringWidth(text)) / 2));
-    if (y0 + i < g.pane.height) grid.line(x, y0 + i, line.map((s) => ({ ...s, text: truncate(s.text, g.pane.width) })), g.pane.x + g.pane.width);
+    if (y0 + i < g.pane.height) grid.line(x, y0 + i, line.map((s) => ({ ...s, text: truncate(s.text, g.pane.width, glyphs.ellipsis) })), g.pane.x + g.pane.width);
   });
 }
 
@@ -138,8 +150,8 @@ function help(state: State, grid: Grid, pane: Geometry["pane"]) {
     const row = (i % perColumn) - top;
     if (row < 0 || row >= visible) return;
     const x = pane.x + Math.floor(i / perColumn) * colWidth;
-    grid.put(x, 2 + row, truncate(chords.join("  "), chordWidth - 2), { fg: "accent2" });
-    grid.put(x + chordWidth, 2 + row, truncate(DESCRIPTIONS[action], colWidth - chordWidth - 2), { fg: "textDim" });
+    grid.put(x, 2 + row, truncate(chords.join("  "), chordWidth - 2, glyphs.ellipsis), { fg: "accent2" });
+    grid.put(x + chordWidth, 2 + row, truncate(DESCRIPTIONS[action], colWidth - chordWidth - 2, glyphs.ellipsis), { fg: "textDim" });
   });
   if (more) {
     const text = `${glyphs.newBelow} more`;

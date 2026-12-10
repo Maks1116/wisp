@@ -1,16 +1,21 @@
 import type { Item } from "../client/transcript.ts";
 import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
-import { chord, type Input, type Key } from "./keys.ts";
+import { chord, key, type Input, type Key } from "./keys.ts";
+import { copy, menuKey } from "./menu.ts";
+import { onMouse } from "./mouse.ts";
+import { renameKey, startRename } from "./rename.ts";
 import { notice, openQuestion, openView, ordered, running, type Effect, type State } from "./state.ts";
+import { current, type Target } from "./targets.ts";
 import { geometry, helpLayout, helpPane, transcriptWindow } from "./views/frame.ts";
-import { sidebarRows, sidebarTop } from "./views/sidebar.ts";
 
 /** Applies a key, paste or click to the state and says what the runtime must do. */
 export function handle(state: State, input: Input): Effect[] {
   if (input.type === "key") return onKey(state, input.key);
   if (input.type === "paste") {
-    if (!openQuestion(openView(state)) && !state.help) state.editor = ed.insert(state.editor, input.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
+    if (state.menu || state.help) return [];
+    if (state.renaming) state.renaming.editor = ed.insert(state.renaming.editor, input.text.replace(/[\x00-\x1f\x7f]+/g, " "));
+    else if (!openQuestion(openView(state))) state.editor = ed.insert(state.editor, input.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
     return [];
   }
   if (input.type === "mouse") return onMouse(state, input);
@@ -18,6 +23,8 @@ export function handle(state: State, input: Input): Effect[] {
 }
 
 function onKey(state: State, key: Key): Effect[] {
+  if (state.menu) return menuKey(state, key, act);
+  if (state.renaming) return renameKey(state, key);
   if (state.help) {
     const actions = state.settings.bindings.get(chord(key)) ?? [];
     const g = geometry(state);
@@ -35,6 +42,32 @@ function onKey(state: State, key: Key): Effect[] {
     state.quitArmed = undefined;
   }
   return effects;
+}
+
+/** An action on a given target: from a menu row, or from a key with the current item as target. */
+export function act(state: State, action: Action, target: Target, effects: Effect[]) {
+  const view = openView(state);
+  switch (action) {
+    case "expand":
+    case "showAll":
+      if (target.kind !== "tool" || !view) return;
+      if (action === "showAll") view.expanded.add(target.call), view.full.add(target.call);
+      else if (view.expanded.delete(target.call)) view.full.delete(target.call);
+      else view.expanded.add(target.call);
+      return;
+    case "copyInput":
+    case "copyOutput":
+    case "copyText":
+    case "copyCode":
+      return copy(state, action, target, effects);
+    case "openSession":
+      if (target.kind === "session") open(state, target.session, effects);
+      return;
+    case "rename":
+      if (target.kind === "session") startRename(state, target.session);
+      return;
+  }
+  perform(state, action, key(""), effects);
 }
 
 function perform(state: State, action: Action, key: Key, effects: Effect[]): boolean {
@@ -63,7 +96,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       if (question) return false;
       const text = state.editor.text;
       if (!text.trim()) return true;
-      if (state.connection.state !== "connected") return notice(state, "not connected to the core; your text is kept", "warn"), true;
+      if (state.connection.state === "lost") return notice(state, "not connected to the core; your text is kept", "warn"), true;
       if (running(view)) return notice(state, `a turn is running; ${keys.cancel[0] ?? ""} cancels it`), true;
       effects.push({ kind: "prompt", session: state.open, cwd: state.newCwd, text });
       state.editor = ed.emptyEditor();
@@ -104,6 +137,15 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     }
     case "toggleSidebar":
       state.sidebar = !state.sidebar;
+      return true;
+    case "showAll":
+    case "copyInput":
+    case "copyOutput":
+    case "copyText":
+    case "copyCode":
+    case "rename":
+      if (typing && state.editor.text) return false;
+      act(state, action, current(state, action), effects);
       return true;
     case "fold": {
       if (!view) return true;
@@ -204,7 +246,7 @@ export function scroll(state: State, by: number) {
   view.scroll = { follow: next >= bottom, top: next, seen: rows.length };
 }
 
-function open(state: State, session: string, effects: Effect[]): boolean {
+export function open(state: State, session: string, effects: Effect[]): boolean {
   state.open = session;
   state.sidebarTop = undefined;
   effects.push({ kind: "open", session });
@@ -219,7 +261,7 @@ function lastParent(items: Item[]): string | undefined {
   return undefined;
 }
 
-function scrollHelp(state: State, by: number) {
+export function scrollHelp(state: State, by: number) {
   const { perColumn, visible } = helpLayout(state, helpPane(state, geometry(state)));
   state.helpTop = Math.max(0, Math.min(perColumn - visible, state.helpTop + by));
 }
@@ -233,40 +275,7 @@ function lastTool(items: Item[]): string | undefined {
   return undefined;
 }
 
-function toggle(set: Set<string>, id: string) {
+export function toggle(set: Set<string>, id: string) {
   if (set.has(id)) set.delete(id);
   else set.add(id);
-}
-
-function onMouse(state: State, m: Extract<Input, { type: "mouse" }>): Effect[] {
-  const g = geometry(state);
-  const inSidebar = g.sidebar && m.x >= g.sidebar.x && m.x < g.sidebar.x + g.sidebar.width && m.y < g.sidebar.height;
-  if (m.button === "wheelUp" || m.button === "wheelDown") {
-    const by = (m.button === "wheelUp" ? -1 : 1) * state.settings.layout.wheelLines;
-    if (state.help) scrollHelp(state, by);
-    else if (inSidebar) {
-      const rows = sidebarRows(state, g.sidebar!.width - 3);
-      const top = state.sidebarTop ?? sidebarTop(rows, state.open, g.sidebar!.height);
-      state.sidebarTop = Math.max(0, Math.min(rows.length - g.sidebar!.height, top + by));
-    } else scroll(state, by);
-    return [];
-  }
-  if (m.button !== "left" || m.release) return [];
-  const effects: Effect[] = [];
-  if (inSidebar) {
-    const rows = sidebarRows(state, g.sidebar!.width - 3);
-    const row = rows[(state.sidebarTop ?? sidebarTop(rows, state.open, g.sidebar!.height)) + m.y];
-    if (row?.session === null) state.open = undefined;
-    else if (row?.session) open(state, row.session, effects);
-    return effects;
-  }
-  const view = openView(state);
-  if (view && m.y >= g.pane.y && m.y < g.pane.y + g.pane.height) {
-    const { rows, top } = transcriptWindow(state, g);
-    const target = rows[top + m.y - g.pane.y]?.target;
-    if (target?.startsWith("fold:")) toggle(view.folded, target.slice(5));
-    else if (target?.startsWith("full:")) view.full.add(target.slice(5));
-    else if (target) toggle(view.expanded, target);
-  }
-  return effects;
 }

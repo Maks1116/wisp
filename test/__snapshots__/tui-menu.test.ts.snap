@@ -1,0 +1,39 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`right-click on a tool call: its actions with their keys, keyboard and letters, then it closes 1`] = `
+" x                         │  ada  list it
+ ▌ tidy                    │
+                           │ ▶ Bash: ls  expand         ctrl+o
+                           │             show all
+                           │ Run this:   copy command
+                           │             copy output
+                           │ │ sh
+                           │ │ make all
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────
+                           │ ›
+                           │  opus-4-5    ~/x"
+`;
+
+exports[`rename from a session's menu or F2: edited in its row; enter saves, escape drops 1`] = `
+" x                         │  ada  list it
+ ▌ tidy up                 │
+                           │ ▶ Bash: ls -la   3 lines
+                           │
+                           │ Run this:
+                           │
+                           │ │ sh
+                           │ │ make all
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────
+                           │ ›
+                           │  opus-4-5    ~/x"
+`;

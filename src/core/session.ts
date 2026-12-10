@@ -57,7 +57,8 @@ export class Session {
   private readonly subscribers = new Set<Subscriber>();
   private cwd = "";
   private title = "";
-  private titled = false;
+  /** Who gave the current title: a person (at creation or later) is never overridden. */
+  private titledBy: "none" | "person" | "core" | "agent" = "none";
   private closed = false;
   private shape = "";
   private dirty = false;
@@ -118,7 +119,7 @@ export class Session {
     if (agent.turn) throw new WispError("turn_running", `${agent.id} is still working`);
     const event = this.record(by, { type: "prompt", agent: agent.id, text });
     const title = titleFrom(text);
-    if (!this.titled && title) this.record(CORE, { type: "session_titled", title });
+    if (this.titledBy === "none" && title) this.record(CORE, { type: "session_titled", title });
     agent.driver ??= this.startDriver(agent);
     agent.driver.prompt(text);
     return event.seq;
@@ -187,6 +188,12 @@ export class Session {
   private fromDriver(agent: Agent, out: DriverOutput): void {
     if (this.closed) return;
     if (out.type === "limits") return this.hooks.limits?.(agent.backend, out.windows);
+    if (out.type === "title") {
+      const title = titleFrom(out.title);
+      if (title && title !== this.title && this.titledBy !== "person")
+        this.record({ kind: "agent", agent: agent.id }, { type: "session_titled", title });
+      return;
+    }
     if (out.type === "delta") {
       const partial = agent.partial.get(out.id) ?? { kind: out.kind, text: "", parent: out.parent };
       partial.text += out.text;
@@ -259,11 +266,11 @@ export class Session {
       case "session_created":
         this.cwd = event.cwd;
         this.title = event.title;
-        this.titled = event.title !== "";
+        if (event.title) this.titledBy = "person";
         break;
       case "session_titled":
         this.title = event.title;
-        this.titled = true;
+        this.titledBy = event.by.kind === "user" ? "person" : event.by.kind;
         break;
       case "agent_added":
         this.agents.set(event.agent, { id: event.agent, backend: event.backend, state: "idle", turn: false, asks: new Map(), partial: new Map() });

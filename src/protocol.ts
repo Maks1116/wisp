@@ -50,6 +50,8 @@ export type EventBody =
       ok: boolean;
       text: string;
       images?: Image[];
+      /** The backend refused to run the call (a permission rule or mode), with no question asked. */
+      denied?: { reason?: string };
     }
   | {
       type: "asked";

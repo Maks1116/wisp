@@ -1,13 +1,15 @@
 import { existsSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
-import { DEFAULTS, SEGMENTS, type Action, type Glyphs, type Layout } from "./defaults.ts";
+import { DEFAULTS, SEGMENTS, type Action, type Glyphs, type Layout, type MenuTarget, type Strings } from "./defaults.ts";
 import { parseChord } from "./keys.ts";
 
 export type Settings = {
   colors: Record<string, string>;
   glyphs: Glyphs;
+  strings: Strings;
   layout: Layout;
+  menu: Record<MenuTarget, Action[]>;
   keys: Record<Action, string[]>;
   /** Normalised chord to the actions bound to it, in table order. */
   bindings: Map<string, Action[]>;
@@ -23,9 +25,9 @@ const COLOR = /^#[0-9a-fA-F]{6}$/;
 export function resolve(raw: unknown): { settings: Settings; problems: string[] } {
   const problems: string[] = [];
   const root = table(raw, "", problems);
-  for (const k of Object.keys(root)) if (k !== "theme" && k !== "layout" && k !== "keys") problems.push(`unknown key ${k}`);
+  for (const k of Object.keys(root)) if (k !== "theme" && k !== "layout" && k !== "keys" && k !== "menu") problems.push(`unknown key ${k}`);
   const theme = table(root.theme, "theme", problems);
-  for (const k of Object.keys(theme)) if (k !== "colors" && k !== "glyphs") problems.push(`unknown key theme.${k}`);
+  for (const k of Object.keys(theme)) if (k !== "colors" && k !== "glyphs" && k !== "strings") problems.push(`unknown key theme.${k}`);
 
   const colors = merge(DEFAULTS.theme.colors, table(theme.colors, "theme.colors", problems), "theme.colors", problems, (v) =>
     typeof v === "string" && (COLOR.test(v) || v === "none" || v === "default") ? v.toLowerCase() : undefined,
@@ -33,6 +35,7 @@ export function resolve(raw: unknown): { settings: Settings; problems: string[] 
   const glyphs = merge(DEFAULTS.theme.glyphs, table(theme.glyphs, "theme.glyphs", problems), "theme.glyphs", problems, (v, d) =>
     Array.isArray(d) ? (Array.isArray(v) && v.length && v.every((s) => typeof s === "string") ? v : undefined) : typeof v === "string" ? v : undefined,
   ) as Glyphs;
+  const strings = merge(DEFAULTS.theme.strings, table(theme.strings, "theme.strings", problems), "theme.strings", problems, (v) => (typeof v === "string" ? v : undefined));
   const layout = merge(DEFAULTS.layout, table(root.layout, "layout", problems), "layout", problems, (v, d, k) => {
     if (k === "sidebar") return v === "left" || v === "right" ? v : undefined;
     if (k === "statusSpan") return v === "main" || v === "full" ? v : undefined;
@@ -50,9 +53,12 @@ export function resolve(raw: unknown): { settings: Settings; problems: string[] 
     return chords.every((c) => c !== undefined) ? chords : undefined;
   }) as Record<Action, string[]>;
 
+  const menu = merge(DEFAULTS.menu, table(root.menu, "menu", problems), "menu", problems, (v) =>
+    Array.isArray(v) && v.every((a) => typeof a === "string" && a in DEFAULTS.keys) ? v : undefined,
+  ) as Record<MenuTarget, Action[]>;
   const bindings = new Map<string, Action[]>();
   for (const [action, chords] of Object.entries(keys) as [Action, string[]][]) for (const c of chords) bindings.set(c, [...(bindings.get(c) ?? []), action]);
-  return { settings: { colors, glyphs, layout, keys, bindings }, problems };
+  return { settings: { colors, glyphs, strings, layout, menu, keys, bindings }, problems };
 }
 
 function table(value: unknown, path: string, problems: string[]): Record<string, unknown> {
@@ -146,7 +152,9 @@ export function defaultsToml(): string {
     "",
     section("theme.colors", DEFAULTS.theme.colors),
     section("theme.glyphs", DEFAULTS.theme.glyphs),
+    section("theme.strings", DEFAULTS.theme.strings),
     section("layout", DEFAULTS.layout),
     section("keys", DEFAULTS.keys),
+    section("menu", DEFAULTS.menu),
   ].join("\n");
 }

@@ -9,6 +9,11 @@ export const PUSH_KEYS = `${CSI}>1u`;
 export const POP_KEYS = `${CSI}<u`;
 export const LEAVE = `${CSI}?1006l${CSI}?1000l${CSI}?2004l${CSI}?7h${CSI}0m${CSI}?25h${CSI}?1049l`;
 
+/** Puts text on the system clipboard through the terminal (OSC 52). */
+export function osc52(text: string): string {
+  return `\x1b]52;c;${Buffer.from(text).toString("base64")}\x07`;
+}
+
 export type Terminal = {
   write(data: string): void;
   /** Called once the terminal answered the keyboard query. */

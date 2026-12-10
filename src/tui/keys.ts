@@ -194,6 +194,61 @@ function csi(params: string, final: string, inputs: Input[]) {
   if (LETTER[final]) push(LETTER[final]!, parts[1]);
 }
 
+const PASTE_START = "\x1b[200~";
+const PASTE_END = "\x1b[201~";
+
+/**
+ * Reads terminal input chunk by chunk. An unfinished escape sequence waits for `flush` (a lone
+ * ESC); a paste waits for its end marker however long that takes, so a slow paste never turns
+ * into keystrokes. Past `cap` characters the paste so far is passed on and the rest still counts.
+ */
+export function reader(cap = 32 << 20) {
+  let rest = "";
+  let pasting = false;
+  return {
+    feed(chunk: string): Input[] {
+      const out: Input[] = [];
+      let data = rest + chunk;
+      rest = "";
+      while (data) {
+        if (pasting) {
+          const end = data.indexOf(PASTE_END);
+          if (end === -1) {
+            const hold = Math.min(data.length, PASTE_END.length - 1);
+            if (data.length > cap) {
+              out.push({ type: "paste", text: normalize(data.slice(0, data.length - hold)) });
+              rest = data.slice(data.length - hold);
+            } else rest = data;
+            return out;
+          }
+          out.push({ type: "paste", text: normalize(data.slice(0, end)) });
+          pasting = false;
+          data = data.slice(end + PASTE_END.length);
+          continue;
+        }
+        const decoded = decode(data);
+        out.push(...decoded.inputs);
+        if (decoded.rest.startsWith(PASTE_START)) {
+          pasting = true;
+          data = decoded.rest.slice(PASTE_START.length);
+          continue;
+        }
+        rest = decoded.rest;
+        break;
+      }
+      return out;
+    },
+    /** True when a lone ESC or a cut sequence is waiting: the caller flushes it after a pause. */
+    waiting: () => !pasting && rest !== "",
+    flush(): Input[] {
+      if (pasting || !rest) return [];
+      const { inputs } = decode(rest, true);
+      rest = "";
+      return inputs;
+    },
+  };
+}
+
 function normalize(text: string): string {
   return text.replace(/\r\n?/g, "\n");
 }

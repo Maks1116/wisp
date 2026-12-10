@@ -5,10 +5,12 @@ export type Editor = { text: string; cursor: number };
 
 export const emptyEditor = (): Editor => ({ text: "", cursor: 0 });
 
-function bounds(text: string): number[] {
-  const out = [0];
-  let at = 0;
-  for (const g of graphemes(text)) out.push((at += g.length));
+/** Grapheme boundaries near `at`, from a window around it so a long text costs nothing extra. */
+function near(text: string, at: number, span = 256): number[] {
+  const from = Math.max(0, at - span);
+  const out = [from];
+  let pos = from;
+  for (const g of graphemes(text.slice(from, Math.min(text.length, at + span)))) out.push((pos += g.length));
   return out;
 }
 
@@ -19,13 +21,11 @@ export function insert(e: Editor, text: string): Editor {
 }
 
 function prevBound(e: Editor): number {
-  const b = bounds(e.text);
-  return b.findLast((x) => x < e.cursor) ?? 0;
+  return near(e.text, e.cursor).findLast((x) => x < e.cursor) ?? 0;
 }
 
 function nextBound(e: Editor): number {
-  const b = bounds(e.text);
-  return b.find((x) => x > e.cursor) ?? e.text.length;
+  return near(e.text, e.cursor).find((x) => x > e.cursor) ?? e.text.length;
 }
 
 export const left = (e: Editor): Editor => ({ ...e, cursor: prevBound(e) });
@@ -40,8 +40,10 @@ export function del(e: Editor): Editor {
   return { text: e.text.slice(0, e.cursor) + e.text.slice(nextBound(e)), cursor: e.cursor };
 }
 
+const WORD_REACH = 4096;
+
 function wordStart(e: Editor): number {
-  const gs = graphemes(e.text.slice(0, e.cursor));
+  const gs = graphemes(e.text.slice(Math.max(0, e.cursor - WORD_REACH), e.cursor));
   let at = e.cursor;
   while (gs.length && !isWord(gs.at(-1)!)) at -= gs.pop()!.length;
   while (gs.length && isWord(gs.at(-1)!)) at -= gs.pop()!.length;
@@ -49,7 +51,7 @@ function wordStart(e: Editor): number {
 }
 
 function wordEnd(e: Editor): number {
-  const gs = graphemes(e.text.slice(e.cursor));
+  const gs = graphemes(e.text.slice(e.cursor, e.cursor + WORD_REACH));
   let at = e.cursor;
   let i = 0;
   while (i < gs.length && !isWord(gs[i]!)) at += gs[i++]!.length;
@@ -88,30 +90,50 @@ export function deleteToEnd(e: Editor): Editor {
 
 export type Row = { start: number; end: number; text: string };
 
-/** Wraps the text at `width` cells, by grapheme; returns the rows and where the cursor shows. */
-export function layout(e: Editor, width: number): { rows: Row[]; row: number; col: number } {
+/**
+ * Wraps the text at `width` cells, by grapheme; returns rows and where the cursor shows in them.
+ * Only lines near the cursor are laid out: at least `around` rows on each side of its row.
+ */
+export function layout(e: Editor, width: number, around = Infinity): { rows: Row[]; row: number; col: number } {
+  const { text, cursor } = e;
+  const lineStart = (end: number) => (end === 0 ? 0 : text.lastIndexOf("\n", end - 1) + 1);
+  const lineEnd = (start: number) => (text.indexOf("\n", start) + 1 || text.length + 1) - 1;
+  const start = lineStart(cursor);
+  let end = lineEnd(cursor);
+  const mid = wrapLine(text, start, end, width, cursor);
+  const rows = mid.rows;
+  let row = mid.row;
+  for (let s = start; s > 0 && row < around; ) {
+    const ps = lineStart(s - 1);
+    const before = wrapLine(text, ps, s - 1, width).rows;
+    rows.unshift(...before);
+    row += before.length;
+    s = ps;
+  }
+  while (end < text.length && rows.length - 1 - row < around) {
+    const ne = lineEnd(end + 1);
+    rows.push(...wrapLine(text, end + 1, ne, width).rows);
+    end = ne;
+  }
+  return { rows, row, col: mid.col };
+}
+
+/** One line without newlines, from `start` to `end`, wrapped; the cursor's place if it is in it. */
+function wrapLine(text: string, start: number, end: number, width: number, cursor = -1): { rows: Row[]; row: number; col: number } {
   const rows: Row[] = [];
-  let row: Row = { start: 0, end: 0, text: "" };
+  let row: Row = { start, end: start, text: "" };
   let used = 0;
-  let at = 0;
-  let cursor: { row: number; col: number } | undefined;
-  for (const g of graphemes(e.text)) {
-    if (at === e.cursor) cursor ??= { row: rows.length, col: used };
-    if (g === "\n") {
-      row.end = at;
-      rows.push(row);
-      at += 1;
-      row = { start: at, end: at, text: "" };
-      used = 0;
-      continue;
-    }
+  let at = start;
+  let found: { row: number; col: number } | undefined;
+  for (const g of graphemes(text.slice(start, end))) {
+    if (at === cursor) found ??= { row: rows.length, col: used };
     const w = cellWidth(g);
     if (used + w > width && used > 0) {
       row.end = at;
       rows.push(row);
       row = { start: at, end: at, text: "" };
       used = 0;
-      if (at === e.cursor) cursor = { row: rows.length, col: 0 };
+      if (at === cursor) found = { row: rows.length, col: 0 };
     }
     row.text += g;
     used += w;
@@ -119,13 +141,18 @@ export function layout(e: Editor, width: number): { rows: Row[]; row: number; co
   }
   row.end = at;
   rows.push(row);
-  if (!cursor) cursor = used >= width && width > 0 ? (rows.push({ start: at, end: at, text: "" }), { row: rows.length - 1, col: 0 }) : { row: rows.length - 1, col: used };
-  return { rows, ...cursor };
+  if (!found && cursor === end) {
+    if (end === text.length && used >= width && width > 0) {
+      rows.push({ start: at, end: at, text: "" });
+      found = { row: rows.length - 1, col: 0 };
+    } else found = { row: rows.length - 1, col: used };
+  }
+  return { rows, row: found?.row ?? 0, col: found?.col ?? 0 };
 }
 
 /** Moves a visual row up or down keeping the column; undefined at the first or last row. */
 export function vertical(e: Editor, width: number, dir: -1 | 1): Editor | undefined {
-  const { rows, row, col } = layout(e, width);
+  const { rows, row, col } = layout(e, width, 1);
   const target = rows[row + dir];
   if (!target) return undefined;
   let used = 0;

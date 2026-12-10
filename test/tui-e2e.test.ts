@@ -157,7 +157,7 @@ test("an image: placeholder cells at its size, sent once, kept across scrolling 
   const plain = await until((t) => t.includes("image 2×2  "), "the fallback line");
   expect(plain).toContain("▶ Read dot.png");
 
-  state.graphics = { supported: true, cell: { width: 1, height: 1 }, sizes: new Map() };
+  state.graphics = { supported: true, cell: { width: 1, height: 1 }, files: new WeakMap() };
   const sender = imageSender(true);
   const sent: string[] = [];
   const look = () => {

@@ -15,7 +15,41 @@ type Block =
 
 const LIST = /^( {0,3})([-*+]|\d{1,9}[.)])( +|$)(.*)$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)/;
-const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** `|:--|--:|`, the row under a table's header. */
+function tableRule(line: string): boolean {
+  const cells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+  return cells.every((c) => /^:?-+:?$/.test(c.trim()));
+}
+
+/** `## Title ##`: the level and the text, without the closing hashes. Plain loops: no backtracking. */
+function heading(line: string): { level: number; text: string } | undefined {
+  let i = 0;
+  while (i < 3 && line[i] === " ") i++;
+  let level = 0;
+  while (line[i + level] === "#") level++;
+  if (level < 1 || level > 6) return undefined;
+  const rest = line.slice(i + level);
+  if (rest && !/^\s/.test(rest)) return undefined;
+  if (!rest) return undefined;
+  let text = rest.trim();
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "#") end--;
+  if (end === 0 || /\s/.test(text[end - 1]!)) text = text.slice(0, end).trimEnd();
+  return { level, text };
+}
+
+/** `---`, `* * *`, `___`: three or more of one mark, spaces allowed between. */
+function isRule(line: string): boolean {
+  const body = line.trim();
+  if (line.length - line.trimStart().length > 3 || !"-*_".includes(body[0] ?? "x")) return false;
+  let marks = 0;
+  for (const c of body) {
+    if (c === body[0]) marks++;
+    else if (c !== " ") return false;
+  }
+  return marks >= 3;
+}
 
 function parse(lines: string[]): Block[] {
   const blocks: Block[] = [];
@@ -35,13 +69,13 @@ function parse(lines: string[]): Block[] {
       blocks.push({ kind: "code", lang: fence[2]!, lines: body });
       continue;
     }
-    const heading = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
-    if (heading) {
-      blocks.push({ kind: "heading", level: heading[1]!.length, text: heading[2]! });
+    const head = heading(line);
+    if (head) {
+      blocks.push({ kind: "heading", ...head });
       i++;
       continue;
     }
-    if (/^ {0,3}([-*_])( *\1){2,}\s*$/.test(line)) {
+    if (isRule(line)) {
       blocks.push({ kind: "hr" });
       i++;
       continue;
@@ -52,7 +86,7 @@ function parse(lines: string[]): Block[] {
       blocks.push({ kind: "quote", blocks: parse(inner) });
       continue;
     }
-    if (line.includes("|") && TABLE_RULE.test(lines[i + 1] ?? "") && lines[i + 1]!.includes("-")) {
+    if (line.includes("|") && tableRule(lines[i + 1] ?? "") && lines[i + 1]!.includes("-")) {
       const rows = [cells(line)];
       i += 2;
       while (i < lines.length && lines[i]!.includes("|") && lines[i]!.trim()) rows.push(cells(lines[i++]!));
@@ -92,25 +126,49 @@ function parse(lines: string[]): Block[] {
   return blocks;
 }
 
+/** A line wrapped in a quote or list keeps its code block tag. */
+function tagged(from: Line, to: Line): Line {
+  const n = codeLines.get(from);
+  if (n !== undefined) codeLines.set(to, n);
+  return to;
+}
+
 function cells(line: string): string[] {
   return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
 }
 
-/** Markdown to lines no wider than `max` cells. */
-export function markdown(text: string, max: number, glyphs: MarkdownGlyphs, base: Style = {}): Line[] {
-  return render(parse(clean(text).split("\n")), Math.max(max, 4), glyphs, base);
+/** Lines of code blocks, by the block's place among the code blocks of the text. */
+export const codeLines = new WeakMap<Line, number>();
+
+/** Each code block's text, in the order they render. */
+export function codeBlocks(text: string): string[] {
+  const out: string[] = [];
+  const visit = (blocks: Block[]) => {
+    for (const b of blocks) {
+      if (b.kind === "code") out.push(b.lines.join("\n"));
+      else if (b.kind === "quote") visit(b.blocks);
+      else if (b.kind === "list") for (const item of b.items) visit(item.blocks);
+    }
+  };
+  visit(parse(clean(text).split("\n")));
+  return out;
 }
 
-function render(blocks: Block[], max: number, g: MarkdownGlyphs, base: Style, tight = false): Line[] {
+/** Markdown to lines no wider than `max` cells. */
+export function markdown(text: string, max: number, glyphs: MarkdownGlyphs, base: Style = {}): Line[] {
+  return render(parse(clean(text).split("\n")), Math.max(max, 4), glyphs, base, false, { n: 0 });
+}
+
+function render(blocks: Block[], max: number, g: MarkdownGlyphs, base: Style, tight: boolean, codes: { n: number }): Line[] {
   const out: Line[] = [];
   blocks.forEach((block, n) => {
     if (n > 0 && !tight) out.push([]);
-    out.push(...renderBlock(block, max, g, base));
+    out.push(...renderBlock(block, max, g, base, codes));
   });
   return out;
 }
 
-function renderBlock(block: Block, max: number, g: MarkdownGlyphs, base: Style): Line[] {
+function renderBlock(block: Block, max: number, g: MarkdownGlyphs, base: Style, codes: { n: number }): Line[] {
   switch (block.kind) {
     case "para":
       return wrap(inline(block.text, base), max);
@@ -120,11 +178,15 @@ function renderBlock(block: Block, max: number, g: MarkdownGlyphs, base: Style):
     }
     case "hr":
       return [[{ text: g.rule.repeat(max), style: { fg: "border" } }]];
-    case "code":
-      return codeBlock(block.lines, block.lang, max, g, base.fg ?? "text");
+    case "code": {
+      const lines = codeBlock(block.lines, block.lang, max, g, base.fg ?? "text");
+      for (const line of lines) codeLines.set(line, codes.n);
+      codes.n++;
+      return lines;
+    }
     case "quote": {
       const rule: Span = { text: g.quoteRule + " ", style: { fg: "border" } };
-      return render(block.blocks, max - 2, g, { ...base, fg: "textDim" }).map((line) => [rule, ...line]);
+      return render(block.blocks, max - 2, g, { ...base, fg: "textDim" }, false, codes).map((line) => tagged(line, [rule, ...line]));
     }
     case "list": {
       const out: Line[] = [];
@@ -133,8 +195,8 @@ function renderBlock(block: Block, max: number, g: MarkdownGlyphs, base: Style):
         const marker = item.marker ? item.marker.replace(/^\d+/, String(start + n)) : g.bullet;
         const head: Span = { text: marker + " ", style: { fg: "textMute" } };
         const indent: Span = { text: " ".repeat(width(head.text)) };
-        const body = render(item.blocks, max - width(head.text), g, base, true);
-        (body.length ? body : [[]]).forEach((line, k) => out.push([k === 0 ? head : indent, ...line]));
+        const body = render(item.blocks, max - width(head.text), g, base, true, codes);
+        (body.length ? body : [[]]).forEach((line, k) => out.push(tagged(line, [k === 0 ? head : indent, ...line])));
       });
       return out;
     }

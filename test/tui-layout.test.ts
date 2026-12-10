@@ -130,7 +130,7 @@ test("the keys overlay scrolls instead of cutting rows off", () => {
   expect(first.text).not.toContain("delete to end of line");
   for (let i = 0; i < 40; i++) handle(state, { type: "key", key: key("pagedown") });
   const last = shot(state).text;
-  expect(last).toContain("delete to end of line");
+  expect(last).toContain("open the session right-cli");
   expect(last).not.toContain("↓ more");
   expect(state.help).toBe(true);
   handle(state, { type: "key", key: key("x", { text: "x" }) });

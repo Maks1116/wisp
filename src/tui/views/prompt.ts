@@ -15,7 +15,7 @@ export function promptBox(state: State, width: number): { lines: Line[]; cursor?
       return [{ text: chord, style: { fg: "warn", bold: true } }, { text: ` ${c.label}   `, style: { fg: "text" } }];
     });
     const room = width - 2 - textWidth(hints.map((s) => s.text).join(""));
-    const title = room > 8 ? [{ text: truncate(clean(question.title), room - 3) + "   ", style: { fg: "warn" } }] : [];
+    const title = room > 8 ? [{ text: truncate(clean(question.title), room - 3, glyphs.ellipsis) + "   ", style: { fg: "warn" } }] : [];
     return { lines: [[...head, ...title, ...hints]] };
   }
   const lead = textWidth(glyphs.prompt) + 1;
@@ -23,12 +23,12 @@ export function promptBox(state: State, width: number): { lines: Line[]; cursor?
   if (!state.editor.text) {
     const hint = running(view) ? `a turn is running; ${keys.cancel[0] ?? ""} cancels it` : view || state.sessions.length ? "" : `${keys.send[0] ?? ""} sends, ${keys.newline[0] ?? ""} adds a line`;
     return {
-      lines: [[{ text: glyphs.prompt + " ", style: { fg: "accent" } }, { text: truncate(hint, inner), style: { fg: "textMute" } }]],
+      lines: [[{ text: glyphs.prompt + " ", style: { fg: "accent" } }, { text: truncate(hint, inner, glyphs.ellipsis), style: { fg: "textMute" } }]],
       cursor: { x: lead, y: 0 },
     };
   }
-  const { rows, row, col } = layout(state.editor, inner);
   const max = Math.max(1, settings.promptMaxLines);
+  const { rows, row, col } = layout(state.editor, inner, max);
   const top = Math.max(0, Math.min(row - max + 1, rows.length - max));
   const shown = rows.slice(top, top + max);
   const lines = shown.map((r, i): Line => [

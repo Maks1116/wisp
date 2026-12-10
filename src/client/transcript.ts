@@ -9,7 +9,8 @@ export type Item =
       name: string;
       title: string;
       input: unknown;
-      result?: { ok: boolean; text: string; images?: Image[] };
+      /** `denied`: refused by a rule, mode or classifier without asking a person. */
+      result?: { ok: boolean; text: string; images?: Image[]; denied?: { reason?: string } };
       children: Item[];
     }
   | { kind: "question"; ask: AskId; call: CallId; title: string; choices: Choice[]; answer?: string | null };
@@ -106,7 +107,13 @@ export class Transcript {
       }
       case "tool_result": {
         const tool = this.#tools.get(e.call);
-        if (tool) tool.result = e.images ? { ok: e.ok, text: e.text, images: e.images } : { ok: e.ok, text: e.text };
+        if (tool)
+          tool.result = {
+            ok: e.ok,
+            text: e.text,
+            ...(e.images ? { images: e.images } : {}),
+            ...(e.denied ? { denied: e.denied } : {}),
+          };
         return;
       }
       case "asked": {

@@ -45,10 +45,16 @@ export const DEFAULTS = {
       quoteRule: "│",
       bullet: "-",
       ellipsis: "…",
+      times: "×",
+      plus: "+",
+      minus: "−",
       newBelow: "↓",
       pillLeft: "",
       pillRight: "",
       allowed: "",
+    },
+    strings: {
+      untitled: "new session",
     },
   },
   layout: {
@@ -60,6 +66,8 @@ export const DEFAULTS = {
     statusPriority: ["connection", "notice", "state", "model", "context", "limits", "folder", "cost", "tokens", "title", "help"],
     promptMaxLines: 10,
     imageMaxRows: 16,
+    imageLimit: 32,
+    imageForgetSeconds: 120,
     wheelLines: 3,
     meterUsedFirst: true,
     limits: ["five_hour", "seven_day"],
@@ -67,7 +75,16 @@ export const DEFAULTS = {
     summaryWidth: 48,
     failureWidth: 72,
     expandLines: 30,
+    copyMaxBytes: 1_000_000,
   },
+  /** What a right-click offers, by what is under the pointer; each row shows the action's key. */
+  menu: {
+    tool: ["expand", "showAll", "copyInput", "copyOutput"],
+    message: ["copyText", "copyCode"],
+    prompt: ["copyText"],
+    session: ["openSession", "rename"],
+    elsewhere: ["newSession", "toggleSidebar", "help"],
+  } as Record<"tool" | "message" | "prompt" | "session" | "elsewhere", string[]>,
   keys: {
     send: ["enter"],
     newline: ["shift+enter", "alt+enter", "ctrl+j"],
@@ -103,11 +120,22 @@ export const DEFAULTS = {
     deleteWordBack: ["ctrl+w", "alt+backspace", "ctrl+backspace"],
     deleteToStart: ["ctrl+u"],
     deleteToEnd: ["ctrl+k"],
+    rename: ["f2"],
+    showAll: [] as string[],
+    copyInput: [] as string[],
+    copyOutput: [] as string[],
+    copyText: [] as string[],
+    copyCode: [] as string[],
+    openSession: [] as string[],
   },
 };
 
+export const MENU_TARGETS = ["tool", "message", "prompt", "session", "elsewhere"] as const;
+export type MenuTarget = (typeof MENU_TARGETS)[number];
+
 export type Action = keyof typeof DEFAULTS.keys;
 export type Glyphs = typeof DEFAULTS.theme.glyphs;
+export type Strings = typeof DEFAULTS.theme.strings;
 export type Layout = Omit<typeof DEFAULTS.layout, "sidebar" | "statusSpan" | "status" | "statusPriority" | "limits"> & {
   limits: string[];
   sidebar: "left" | "right";
@@ -152,4 +180,11 @@ export const DESCRIPTIONS: Record<Action, string> = {
   deleteWordBack: "delete the word before",
   deleteToStart: "delete to start of line",
   deleteToEnd: "delete to end of line",
+  rename: "rename the open session (or the one right-clicked)",
+  showAll: "show the last tool call in full",
+  copyInput: "copy the last tool call's command, path or input",
+  copyOutput: "copy the last tool call's output",
+  copyText: "copy the last message",
+  copyCode: "copy the last message's last code block",
+  openSession: "open the session right-clicked",
 };

@@ -2,12 +2,12 @@ import { homedir } from "node:os";
 import type { Connection } from "../client/connection.ts";
 import type { Grid } from "./grid.ts";
 import { handle } from "./input.ts";
-import { decode, type Input } from "./keys.ts";
-import { imageSender } from "./kitty.ts";
+import { reader, type Input } from "./keys.ts";
+import { graphicsSupport, imageSender } from "./kitty.ts";
 import { paint } from "./paint.ts";
 import { load, watchConfig } from "./settings.ts";
 import { applySettings, initialState, markOf, notice, openView, running, type State } from "./state.ts";
-import { enterTerminal, type Terminal } from "./term.ts";
+import { enterTerminal, osc52, type Terminal } from "./term.ts";
 import { startLink } from "./link.ts";
 import { frame } from "./views/frame.ts";
 
@@ -33,7 +33,7 @@ export async function runApp(opts: AppOptions): Promise<void> {
 async function run(state: State, term: Terminal, opts: AppOptions) {
   const images = imageSender(!process.env.SSH_CONNECTION && !process.env.SSH_TTY);
   term.onLeave(images.removeAll);
-  let graphicsOk = false;
+  const graphicsReplies: string[] = [];
   let prev: Grid | null = null;
   let scheduled = false;
 
@@ -41,7 +41,8 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     scheduled = false;
     state.now = Date.now();
     const { grid, images: boxes } = frame(state);
-    const out = images.send(boxes) + paint(prev, grid, state.settings.colors);
+    const { imageLimit, imageForgetSeconds } = state.settings.layout;
+    const out = images.send(boxes, state.now, imageLimit, imageForgetSeconds * 1000) + paint(prev, grid, state.settings.colors);
     prev = grid;
     term.write(out);
   }
@@ -65,10 +66,10 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
       case "keyboardFlags":
         return term.pushKeys();
       case "graphics":
-        graphicsOk ||= /^i=32\b/.test(input.reply) && /\bU=1\b/.test(input.reply) && input.reply.endsWith(";OK");
+        graphicsReplies.push(input.reply);
         return;
       case "deviceAttributes":
-        state.graphics.supported = graphicsOk;
+        state.graphics.supported = graphicsSupport(graphicsReplies, process.env.TERM);
         return changed();
       case "cellSize":
         if (input.width > 0 && input.height > 0) state.graphics.cell = { width: input.width, height: input.height };
@@ -77,25 +78,19 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     state.now = Date.now();
     for (const effect of handle(state, input)) {
       if (effect.kind === "quit") return quit();
-      void link.run(effect);
+      if (effect.kind === "copy") term.write(osc52(effect.text));
+      else void link.run(effect);
     }
     changed();
   }
 
-  let rest = "";
+  const incoming = reader();
   let escTimer: Timer | undefined;
   const decoder = new TextDecoder();
   process.stdin.on("data", (chunk: Buffer) => {
     clearTimeout(escTimer);
-    const { inputs, rest: left } = decode(rest + decoder.decode(chunk, { stream: true }));
-    rest = left;
-    for (const input of inputs) apply(input);
-    if (rest)
-      escTimer = setTimeout(() => {
-        const { inputs } = decode(rest, true);
-        rest = "";
-        for (const input of inputs) apply(input);
-      }, 30);
+    for (const each of incoming.feed(decoder.decode(chunk, { stream: true }))) apply(each);
+    if (incoming.waiting()) escTimer = setTimeout(() => incoming.flush().forEach(apply), 30);
   });
   process.stdin.resume();
 

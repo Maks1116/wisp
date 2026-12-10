@@ -1,0 +1,65 @@
+import { act, open, scroll, scrollHelp, toggle } from "./input.ts";
+import type { Input } from "./keys.ts";
+import { menuMouse, openMenu } from "./menu.ts";
+import { openView, type Effect, type State } from "./state.ts";
+import type { Target } from "./targets.ts";
+import { geometry, transcriptWindow } from "./views/frame.ts";
+import { sidebarRows, sidebarTop } from "./views/sidebar.ts";
+
+type Mouse = Extract<Input, { type: "mouse" }>;
+
+/**
+ * A click, wheel or right-click. An open menu or the keys overlay takes every mouse event, so
+ * nothing under it is clicked through.
+ */
+export function onMouse(state: State, m: Mouse): Effect[] {
+  if (state.menu) return menuMouse(state, m, act);
+  const wheel = m.button === "wheelUp" || m.button === "wheelDown";
+  const by = (m.button === "wheelUp" ? -1 : 1) * state.settings.layout.wheelLines;
+  if (state.help) {
+    if (wheel) scrollHelp(state, by);
+    else if (!m.release) state.help = false;
+    return [];
+  }
+  if (state.renaming && !wheel && !m.release) state.renaming = undefined;
+  const g = geometry(state);
+  const inSidebar = g.sidebar && m.x >= g.sidebar.x && m.x < g.sidebar.x + g.sidebar.width && m.y < g.sidebar.height;
+  const sidebarRow = () => {
+    const rows = sidebarRows(state, g.sidebar!.width - 3);
+    return rows[(state.sidebarTop ?? sidebarTop(rows, state.open, g.sidebar!.height)) + m.y];
+  };
+  const paneRow = () => {
+    if (!openView(state) || m.y < g.pane.y || m.y >= g.pane.y + g.pane.height || m.x < g.pane.x - 1) return undefined;
+    const { rows, top } = transcriptWindow(state, g);
+    return rows[top + m.y - g.pane.y];
+  };
+  if (wheel) {
+    if (inSidebar) {
+      const rows = sidebarRows(state, g.sidebar!.width - 3);
+      const top = state.sidebarTop ?? sidebarTop(rows, state.open, g.sidebar!.height);
+      state.sidebarTop = Math.max(0, Math.min(rows.length - g.sidebar!.height, top + by));
+    } else scroll(state, by);
+    return [];
+  }
+  if (m.release) return [];
+  const effects: Effect[] = [];
+  if (m.button === "right") {
+    const session = inSidebar ? sidebarRow()?.session : undefined;
+    const target: Target = session ? { kind: "session", session } : inSidebar ? { kind: "elsewhere" } : (paneRow()?.menu ?? { kind: "elsewhere" });
+    openMenu(state, target, m.x, m.y);
+    return effects;
+  }
+  if (m.button !== "left") return effects;
+  if (inSidebar) {
+    const row = sidebarRow();
+    if (row?.session === null) state.open = undefined;
+    else if (row?.session) open(state, row.session, effects);
+    return effects;
+  }
+  const view = openView(state);
+  const target = paneRow()?.target;
+  if (view && target?.startsWith("fold:")) toggle(view.folded, target.slice(5));
+  else if (view && target?.startsWith("full:")) view.full.add(target.slice(5));
+  else if (view && target) toggle(view.expanded, target);
+  return effects;
+}

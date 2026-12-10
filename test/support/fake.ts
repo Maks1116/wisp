@@ -14,7 +14,8 @@ export const LIMITS: LimitWindow[] = [
  * Scripted by the prompt's text:
  * `hello` streams "Hello" in two deltas; `write` asks to write hello.txt and obeys the answer;
  * `nested` runs a subagent tool; `hang` streams then waits for cancel; `die` dies mid-turn; `count N` says
- * N messages; `image` returns a PNG from a tool; `context` reports context use; `limits` reports limits.
+ * N messages; `image` returns a PNG from a tool; `context` reports context use; `limits` reports limits;
+ * `denied` has a tool call refused by a rule; `titled X` answers and then suggests the title X.
  */
 export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx: DriverContext } {
   let started = false;
@@ -100,6 +101,16 @@ export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx
         emit({ type: "tool_result", call, ok: true, text: "", images: [{ path, mime: "image/png", width: 2, height: 2 }] });
         return end("completed");
       }
+      case "denied": {
+        const call = `c${n}`;
+        emit({ type: "tool_call", call, name: "Bash", title: "Bash: rm -rf build", input: { command: "rm -rf build" } });
+        emit({ type: "tool_result", call, ok: false, text: "Permission to use Bash has been denied.", denied: { reason: "Bash(rm:*) is denied" } });
+        return end("completed");
+      }
+      case "titled":
+        emit({ type: "message", id: `m${n}`, text: "Sure." });
+        end("completed");
+        return emit({ type: "title", title: text.trim().split(/\s+/).slice(1).join(" ") });
       case "context":
         emit({ type: "message", id: `m${n}`, text: "Measured." });
         onCancel = undefined;

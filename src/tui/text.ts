@@ -21,7 +21,7 @@ export function clean(text: string): string {
 }
 
 /** Cuts `text` to at most `max` cells, ending with `ellipsis` when it was cut. */
-export function truncate(text: string, max: number, ellipsis = "…"): string {
+export function truncate(text: string, max: number, ellipsis: string): string {
   if (width(text) <= max) return text;
   const room = max - width(ellipsis);
   let out = "";

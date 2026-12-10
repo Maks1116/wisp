@@ -1,26 +1,28 @@
 import type { SessionId } from "../../protocol.ts";
-import type { Line } from "../grid.ts";
+import type { Editor } from "../editor.ts";
+import type { Line, Span } from "../grid.ts";
 import { markOf, ordered, titleOf, type State } from "../state.ts";
-import { truncate } from "../text.ts";
+import { graphemes, truncate, width as textWidth } from "../text.ts";
 import { folderName, spinner } from "./parts.ts";
 
-export type SidebarRow = { line: Line; session?: SessionId | null };
+/** `cursor`: the column of the text cursor, on the row whose title is being edited. */
+export type SidebarRow = { line: Line; session?: SessionId | null; cursor?: number };
 
 /** One line per session under its folder's name; `session: null` is the new, unsent session. */
 export function sidebarRows(state: State, width: number): SidebarRow[] {
-  const { glyphs } = state.settings;
+  const { glyphs, strings } = state.settings;
   const rows: SidebarRow[] = [];
   const groups = ordered(state.sessions);
   if (state.open === undefined && !groups.some((g) => g.cwd === state.newCwd)) groups.unshift({ cwd: state.newCwd, sessions: [] });
   for (const group of groups) {
     if (rows.length) rows.push({ line: [] });
-    rows.push({ line: [{ text: truncate(folderName(group.cwd, state.home), width), style: { fg: "textMute" } }] });
+    rows.push({ line: [{ text: truncate(folderName(group.cwd, state.home), width, glyphs.ellipsis), style: { fg: "textMute" } }] });
     if (state.open === undefined && group.cwd === state.newCwd)
-      rows.push({ line: [{ text: glyphs.active, style: { fg: "accent" } }, { text: " " + truncate("new session", width - 2), style: { fg: "accent" } }], session: null });
+      rows.push({ line: [{ text: glyphs.active, style: { fg: "accent" } }, { text: " " + truncate(strings.untitled, width - 2, glyphs.ellipsis), style: { fg: "accent" } }], session: null });
     for (const info of group.sessions) {
       const active = info.id === state.open;
       const mark = markOf(state, info);
-      const title = titleOf(state, info) || "untitled";
+      const title = titleOf(state, info);
       const marker = active
         ? { text: glyphs.active, style: { fg: "accent" } }
         : mark === "working"
@@ -30,15 +32,37 @@ export function sidebarRows(state: State, width: number): SidebarRow[] {
             : mark === "failed"
               ? { text: glyphs.failed, style: { fg: "error", bold: true } }
               : { text: " " };
-      const fg = active ? "accent" : mark === "waiting" ? "warn" : mark === "failed" ? "error" : info.title || titleOf(state, info) ? "textDim" : "textMute";
+      const fg = !title ? "textMute" : active ? "accent" : mark === "waiting" ? "warn" : mark === "failed" ? "error" : "textDim";
+      if (state.renaming?.session === info.id) {
+        rows.push({ ...renameRow(state.renaming.editor, marker, width), session: info.id });
+        continue;
+      }
       const tail = active && mark !== "idle" ? (mark === "working" ? spinner(glyphs, state.now) : mark === "waiting" ? glyphs.waiting : glyphs.failed) : "";
       const room = width - 2 - (tail ? 2 : 0);
-      const line: Line = [marker, { text: " " + truncate(title.replace(/\s+/g, " "), room), style: { fg } }];
+      const line: Line = [marker, { text: " " + truncate((title || strings.untitled).replace(/\s+/g, " "), room, glyphs.ellipsis), style: { fg } }];
       if (tail) line.push({ text: " " + tail, style: { fg: mark === "working" ? "accent" : mark === "waiting" ? "warn" : "error" } });
       rows.push({ line, session: info.id });
     }
   }
   return rows;
+}
+
+/** The title being edited: the part around the cursor that fits, underlined, with the cursor in it. */
+function renameRow(editor: Editor, marker: Span, width: number): Omit<SidebarRow, "session"> {
+  const room = Math.max(1, width - 3);
+  const gs = graphemes(editor.text);
+  let at = 0;
+  let index = 0;
+  while (at < editor.cursor && index < gs.length) at += gs[index++]!.length;
+  let start = 0;
+  while (textWidth(gs.slice(start, index).join("")) > room - 1) start++;
+  let end = index;
+  while (end < gs.length && textWidth(gs.slice(start, end + 1).join("")) <= room) end++;
+  const shown = gs.slice(start, end).join("");
+  return {
+    line: [marker, { text: " " }, { text: shown, style: { fg: "text", underline: true } }],
+    cursor: textWidth(marker.text) + 1 + textWidth(gs.slice(start, index).join("")),
+  };
 }
 
 /** The first row shown, so that the open session stays in view. */

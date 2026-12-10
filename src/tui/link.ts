@@ -1,6 +1,6 @@
 import type { Connection } from "../client/connection.ts";
 import type { SessionId } from "../protocol.ts";
-import { pngSize } from "./kitty.ts";
+import { imageFile } from "./kitty.ts";
 import { applySession, applyUpdate, notice, viewOf, type Effect, type State } from "./state.ts";
 
 export type LinkOptions = {
@@ -16,16 +16,22 @@ export function startLink(state: State, opts: LinkOptions) {
   let stopped = false;
   let first = true;
   const attached = new Set<SessionId>();
+  let failure: State["notice"];
+  let ready = Promise.withResolvers<void>();
 
+  /** Results from a connection that has since been replaced are dropped: the new one re-attaches. */
   async function attach(session: SessionId) {
-    if (!conn || attached.has(session)) return;
+    const c = conn;
+    if (!c || attached.has(session)) return;
     attached.add(session);
     const view = viewOf(state, session);
     try {
-      await conn.request({ type: "attach", session, from: view.lastSeq + 1 });
+      await c.request({ type: "attach", session, from: view.lastSeq + 1 });
     } catch (error) {
+      if (c !== conn) return;
       attached.delete(session);
       notice(state, `could not open the session: ${(error as Error).message}`, "error");
+      failure = state.notice;
     }
     opts.changed();
   }
@@ -33,6 +39,7 @@ export function startLink(state: State, opts: LinkOptions) {
   async function connected(c: Connection) {
     conn = c;
     attached.clear();
+    if (failure && state.notice === failure) state.notice = undefined;
     state.connection = { state: "connected" };
     state.me = c.welcome.user;
     state.limits = { ...c.limits };
@@ -47,6 +54,7 @@ export function startLink(state: State, opts: LinkOptions) {
     state.sessions = sessions;
     const wanted = new Set([...state.views.keys(), ...(state.open ? [state.open] : [])]);
     await Promise.all([...wanted].map(attach));
+    ready.resolve();
     opts.changed();
     await Promise.all([reader, pushes]);
   }
@@ -63,9 +71,9 @@ export function startLink(state: State, opts: LinkOptions) {
     for await (const update of c.updates) {
       applyUpdate(state, update.session, update);
       if (update.type === "event" && update.event.type === "tool_result")
-        for (const image of update.event.images ?? []) if (!state.graphics.sizes.has(image.path) && image.mime === "image/png") {
-          const size = pngSize(image.path);
-          if (size) state.graphics.sizes.set(image.path, size);
+        for (const image of update.event.images ?? []) {
+          const file = image.mime === "image/png" ? imageFile(image.path) : undefined;
+          if (file) state.graphics.files.set(image, file);
         }
       opts.changed();
     }
@@ -80,6 +88,7 @@ export function startLink(state: State, opts: LinkOptions) {
         await c.closed;
       } catch {}
       conn = undefined;
+      ready = Promise.withResolvers<void>();
       if (stopped) return;
       const wait = Math.min(5000, 250 * 2 ** Math.min(attempt, 5));
       state.connection = { state: "lost", retryAt: Date.now() + wait };
@@ -88,16 +97,20 @@ export function startLink(state: State, opts: LinkOptions) {
     }
   }
 
+  /** Effects sent while the first connection is still being made wait for it. */
   async function run(effect: Effect) {
+    if (!conn && state.connection.state === "connecting") await Promise.race([ready.promise, Bun.sleep(10_000)]);
     const c = conn;
-    if (!c) return notice(state, "not connected to the core", "warn");
+    if (!c) {
+      if (effect.kind === "prompt" && !state.editor.text) state.editor = { text: effect.text, cursor: effect.text.length };
+      return notice(state, "not connected to the core", "warn");
+    }
     try {
       switch (effect.kind) {
         case "prompt": {
           let session = effect.session;
           if (session === undefined) {
-            const title = effect.text.trim().split("\n")[0]!.slice(0, 80);
-            const created = (await c.request({ type: "create_session", cwd: effect.cwd, title })).session;
+            const created = (await c.request({ type: "create_session", cwd: effect.cwd })).session;
             applySession(state, created);
             session = created.id;
             if (state.open === undefined) state.open = session;
@@ -114,6 +127,15 @@ export function startLink(state: State, opts: LinkOptions) {
           return;
         case "open":
           await attach(effect.session);
+          return;
+        case "rename": {
+          const info = state.sessions.find((s) => s.id === effect.session);
+          if (info) applySession(state, { ...info, title: effect.title });
+          await c.request({ type: "set_title", session: effect.session, title: effect.title });
+          return;
+        }
+        case "copy":
+        case "quit":
           return;
       }
     } catch (error) {
