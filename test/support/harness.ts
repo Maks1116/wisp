@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect, type Connection, type Status, type Update } from "../../src/client/connection.ts";
-import { startCore, type Core } from "../../src/core/server.ts";
+import { startCore, type Core, type CoreOptions } from "../../src/core/server.ts";
 import type { Event } from "../../src/protocol.ts";
 import { fakeFactory } from "./fake.ts";
 
@@ -14,13 +14,13 @@ export function tempDir(): { path: string; [Symbol.dispose](): void } {
 export type FakeCore = Awaited<ReturnType<typeof startFake>>;
 
 /** A core in this process with scripted drivers, its data and socket in a temp folder. */
-export async function startFake(dir: string) {
+export async function startFake(dir: string, extra: Partial<CoreOptions> = {}) {
   const data = join(dir, "data");
   const socket = join(dir, "run", "core.sock");
   if (socket.length > 100) throw new Error(`socket path too long: ${socket}`);
   const factory = fakeFactory();
   const notes: string[] = [];
-  const core: Core = await startCore({ data, socket, makeDriver: factory, note: (line) => notes.push(line) });
+  const core: Core = await startCore({ data, socket, makeDriver: factory, note: (line) => notes.push(line), ...extra });
   return { core, data, socket, factory, notes, client: () => watch(connect(socket, "test")) };
 }
 

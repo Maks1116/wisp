@@ -8,6 +8,11 @@ import { cost, home, joined, meter, modelRole, pill, resetTime, spinner, tokens,
  * not fit, whole groups go, least important segment first by `[layout].statusPriority`.
  */
 export function statusLine(state: State, width: number): Line {
+  return statusLayout(state, width).line;
+}
+
+/** The status line and the columns each segment ended up in, for clicks on it. */
+export function statusLayout(state: State, width: number): { line: Line; at: { segment: Segment; from: number; to: number }[] } {
   const parts = state.settings.layout.status.map((segment) => ({ segment, groups: segmentGroups(state, segment) }));
   const priority = state.settings.layout.statusPriority;
   const rank = (s: Segment) => (priority.includes(s) ? priority.indexOf(s) : priority.length);
@@ -17,7 +22,17 @@ export function statusLine(state: State, width: number): Line {
     if (!victim) break;
     victim.groups.pop();
   }
-  return joined(parts.flatMap((p) => p.groups));
+  const at: { segment: Segment; from: number; to: number }[] = [];
+  let x = 0;
+  for (const p of parts) {
+    const groups = p.groups.filter((g) => g.length);
+    if (!groups.length) continue;
+    if (x) x += 3;
+    const w = Bun.stringWidth(joined(groups).map((s) => s.text).join(""));
+    at.push({ segment: p.segment, from: x, to: x + w });
+    x += w;
+  }
+  return { line: joined(parts.flatMap((p) => p.groups)), at };
 }
 
 function segmentGroups(state: State, segment: Segment): Span[][] {
@@ -28,6 +43,12 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
   switch (segment) {
     case "model":
       return agent?.model ? [pill(agent.model.replace(/^claude-/, ""), modelRole(agent.model), glyphs)] : [];
+    case "mode": {
+      const mode = agent?.mode;
+      if (!mode || mode === "default") return [];
+      const name = state.choices.get(state.open ?? "")?.modes.find((m) => m.id === mode)?.name ?? mode;
+      return [pill(name, state.settings.layout.modeRoles[mode] ?? "warn", glyphs)];
+    }
     case "state": {
       const groups: Span[][] = [];
       if (openQuestion(view)) groups.push([{ text: `${glyphs.waiting} waiting for you`, style: { fg: "warn", bold: true } }]);

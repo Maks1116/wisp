@@ -4,12 +4,13 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { connect, connectOrStart, type Update } from "./client/connection.ts";
 import { claudeDriver } from "./core/claude.ts";
+import { agentDefaults, configPath } from "./core/config.ts";
 import { AlreadyRunning, startCore } from "./core/server.ts";
 import type { AgentId, Event } from "./protocol.ts";
 
 const USAGE = `usage:
   wisp [ui] [--socket PATH] [--data DIR] [--session ID] [--frame WxH [--ansi]] [--print-defaults]   the terminal UI
-  wisp core [--data DIR] [--socket PATH] [--keep-api-key]   run the core in the foreground
+  wisp core [--data DIR] [--socket PATH] [--keep-api-key] [--allow-bypass]   run the core in the foreground
   wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] <text>
   wisp sessions [--socket PATH]                             list sessions
   wisp stop [--socket PATH]                                 stop the core
@@ -23,7 +24,7 @@ function parse(argv: string[]) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (VALUED.has(arg) && i + 1 < argv.length) flags[arg] = argv[++i]!;
-    else if (arg === "--keep-api-key" || arg === "--force") flags[arg] = true;
+    else if (arg === "--keep-api-key" || arg === "--allow-bypass" || arg === "--force") flags[arg] = true;
     else if (arg.startsWith("--")) fail(`unknown option ${arg}\n${USAGE}`);
     else rest.push(arg);
   }
@@ -45,15 +46,19 @@ function fail(message: string, code = 2): never {
 
 async function core(args: ReturnType<typeof parse>) {
   const keepApiKey = args.flags["--keep-api-key"] === true;
+  const allowBypass = args.flags["--allow-bypass"] === true;
   const note = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);
+  const { defaults, problems } = agentDefaults(configPath(), allowBypass);
+  for (const problem of problems) note(`config: ${problem}`);
   try {
     const running = await startCore({
       data: args.data,
       socket: args.socket,
       note,
+      defaults,
       makeDriver: (backend, ctx) => {
         if (backend !== "claude") throw new Error(`unknown backend ${backend}`);
-        return claudeDriver(ctx, { keepApiKey });
+        return claudeDriver(ctx, { keepApiKey, allowBypass });
       },
     });
     for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void running.stop());
@@ -214,7 +219,8 @@ async function restart(args: ReturnType<typeof parse>) {
 }
 
 function coreCommand(args: ReturnType<typeof parse>): string[] {
-  return [process.execPath, import.meta.path, "core", "--data", args.data, "--socket", args.socket];
+  const passed = ["--keep-api-key", "--allow-bypass"].filter((flag) => args.flags[flag] === true);
+  return [process.execPath, import.meta.path, "core", "--data", args.data, "--socket", args.socket, ...passed];
 }
 
 async function ui(argv: string[]) {

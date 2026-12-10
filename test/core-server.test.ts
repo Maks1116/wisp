@@ -42,7 +42,7 @@ test("a turn: prompt, deltas, message, usage, over the socket", async () => {
   const id = await session(c);
   const { seq } = await c.request({ type: "prompt", session: id, text: "hello" });
   await settled(c, seq);
-  expect(types(c.events(), seq)).toEqual(["prompt", "session_titled", "agent_state", "agent_model", "agent_state", "message", "turn_ended", "agent_state"]);
+  expect(types(c.events(), seq)).toEqual(["prompt", "session_titled", "agent_state", "agent_model", "agent_mode", "agent_state", "message", "turn_ended", "agent_state"]);
   expect(c.seen.filter((u) => u.type === "delta").map((u) => u.type === "delta" && u.text)).toEqual(["Hel", "lo"]);
   expect(c.events().find((e) => e.type === "turn_ended")).toMatchObject({ reason: "completed", usage: USAGE });
   expect(c.events().find((e) => e.type === "prompt")?.by).toEqual({ kind: "user", name: process.env.USER ?? "unknown" });
@@ -81,7 +81,7 @@ test("cancel while a question waits answers it with null and ends the turn cance
   await c.request({ type: "cancel", session: id });
   await settled(c, seq);
   expect(types(c.events(), seq)).toEqual([
-    "prompt", "session_titled", "agent_state", "agent_model", "agent_state", "tool_call", "asked", "cancel_requested", "answered", "turn_ended", "agent_state",
+    "prompt", "session_titled", "agent_state", "agent_model", "agent_mode", "agent_state", "tool_call", "asked", "cancel_requested", "answered", "turn_ended", "agent_state",
   ]);
   expect(c.events().find((e) => e.type === "answered")).toMatchObject({ agent: "a1", choice: null });
   expect(c.events().find((e) => e.type === "turn_ended")).toMatchObject({ reason: "cancelled" });

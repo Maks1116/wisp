@@ -1,7 +1,9 @@
 import type { Connection } from "../client/connection.ts";
 import type { SessionId } from "../protocol.ts";
 import { ownBuild } from "./build.ts";
+import { connectionBackend, type Backend } from "./backend.ts";
 import { imageFile } from "./kitty.ts";
+import { runPicker } from "./pickers.ts";
 import { applySession, applyUpdate, notice, viewOf, type Effect, type State } from "./state.ts";
 
 export type LinkOptions = {
@@ -9,6 +11,8 @@ export type LinkOptions = {
   /** The session to open first. Otherwise the newest in the current folder. */
   session?: SessionId;
   changed(): void;
+  /** What the pickers ask of the core; by default whatever the connection offers. */
+  backend?: (conn: Connection) => Backend;
 };
 
 /** Keeps the state in step with the core: attaches, reconnects with backoff, and runs effects. */
@@ -100,6 +104,24 @@ export function startLink(state: State, opts: LinkOptions) {
     }
   }
 
+  /**
+   * A new session, opened. A picker opened before the first prompt creates one too: the first
+   * prompt then goes to it, and the sidebar leaves it out until it has one.
+   */
+  let creating: Promise<SessionId> | undefined;
+  function create(c: Connection, cwd: string): Promise<SessionId> {
+    creating ??= make(c, cwd).finally(() => (creating = undefined));
+    return creating;
+  }
+
+  async function make(c: Connection, cwd: string): Promise<SessionId> {
+    const created = (await c.request({ type: "create_session", cwd })).session;
+    applySession(state, created);
+    if (state.open === undefined) state.open = created.id;
+    await attach(created.id);
+    return created.id;
+  }
+
   /** Effects sent while the first connection is still being made wait for it. */
   async function run(effect: Effect) {
     if (!conn && state.connection.state === "connecting") await Promise.race([ready.promise, Bun.sleep(10_000)]);
@@ -111,14 +133,7 @@ export function startLink(state: State, opts: LinkOptions) {
     try {
       switch (effect.kind) {
         case "prompt": {
-          let session = effect.session;
-          if (session === undefined) {
-            const created = (await c.request({ type: "create_session", cwd: effect.cwd })).session;
-            applySession(state, created);
-            session = created.id;
-            if (state.open === undefined) state.open = session;
-            await attach(session);
-          }
+          const session = effect.session ?? (await create(c, effect.cwd));
           await c.request({ type: "prompt", session, text: effect.text });
           return;
         }
@@ -137,6 +152,10 @@ export function startLink(state: State, opts: LinkOptions) {
           await c.request({ type: "set_title", session: effect.session, title: effect.title });
           return;
         }
+        case "load":
+        case "configure":
+        case "cycleMode":
+          return await runPicker(state, effect, (opts.backend ?? connectionBackend)(c), async () => state.open ?? (await create(c, state.newCwd)));
         case "copy":
         case "openFile":
         case "quit":

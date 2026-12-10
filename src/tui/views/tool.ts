@@ -2,6 +2,7 @@ import type { Item } from "../../client/transcript.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import { fit } from "../kitty.ts";
+import type { Strings } from "../defaults.ts";
 import { summary } from "../summaries.ts";
 import { clean, truncate, width as textWidth } from "../text.ts";
 import { expandedRows } from "./expanded.ts";
@@ -9,6 +10,15 @@ import { spinner } from "./parts.ts";
 import { type Ctx, type Push, type Row } from "./transcript.ts";
 
 export type Question = Item & { kind: "question" };
+
+/** Leaving plan mode: its question shows the plan, and its choices read as about the plan. */
+const PLAN_TOOL = "ExitPlanMode";
+
+/** A choice's words. On leaving plan mode (known by the tool, or the title Claude Code gives it), the theme's. */
+export function choiceLabel(strings: Strings, question: Question, choice: Question["choices"][number], tool?: string): string {
+  const plan = (tool ?? question.title) === PLAN_TOOL;
+  return plan && choice.kind === "allow" ? strings.approvePlan : plan && choice.kind === "reject" ? strings.keepPlanning : choice.label;
+}
 
 /** A tool call's line, its open question or answer mark, and when expanded its input and output. The caller lays out its children. */
 export function toolRows(item: Item & { kind: "tool" }, ctx: Ctx, width: number, prefix: Span[], rows: Row[]) {
@@ -43,9 +53,11 @@ export function toolRows(item: Item & { kind: "tool" }, ctx: Ctx, width: number,
     else tail([choice?.kind === "allow_always" ? "always allowed" : choice ? glyphs.allowed : "", clean(summary(item.name, item.input, text, glyphs, result.images)).trim()].filter(Boolean).join("  "), "textMute", layout.summaryWidth);
   } else if (choice?.kind === "allow_always") tail("always allowed", "textMute", layout.summaryWidth);
   push(head, { target: item.call });
-  if (question && question.answer === undefined) questionBlock(question, ctx, inner, push);
   const pad: Span = { text: "  " };
-  if (open) for (const row of expandedRows(item, ctx, inner - 2)) push([pad, ...row.line], { target: row.target });
+  const asking = question && question.answer === undefined;
+  const plan = asking && item.name === PLAN_TOOL;
+  if (open || plan) for (const row of expandedRows(item, ctx, inner - 2)) push([pad, ...row.line], { target: row.target });
+  if (asking) questionBlock(question, ctx, inner, push, item.name);
   for (const image of result?.images ?? []) {
     const menu = { kind: "image" as const, path: image.path };
     const box = fit(image, ctx.graphics, Math.min(inner - 2, layout.imageMaxCols), layout.imageMaxRows);
@@ -59,13 +71,13 @@ export function toolRows(item: Item & { kind: "tool" }, ctx: Ctx, width: number,
 }
 
 /** An open question: a `warn` block with the title and the keys that answer it. */
-export function questionBlock(item: Question, ctx: Ctx, inner: number, push: Push) {
-  const { glyphs, keys } = ctx.settings;
+export function questionBlock(item: Question, ctx: Ctx, inner: number, push: Push, tool?: string) {
+  const { glyphs, keys, strings } = ctx.settings;
   const rule: Span = { text: glyphs.ruleVertical + " ", style: { fg: "warn" } };
   for (const line of wrap([{ text: `${glyphs.question} ${clean(item.title)}`, style: { fg: "warn", bold: true } }], inner - 2)) push([rule, ...line]);
   const hints = item.choices.flatMap((c, i) => {
     const chord = (c.kind === "allow" ? keys.answerAllow : c.kind === "allow_always" ? keys.answerAlways : keys.answerReject)[0] ?? "";
-    return [...(i ? [{ text: "   " }] : []), { text: chord, style: { fg: "warn", bold: true } }, { text: ` ${c.label}`, style: { fg: "text" } }];
+    return [...(i ? [{ text: "   " }] : []), { text: chord, style: { fg: "warn", bold: true } }, { text: ` ${choiceLabel(strings, item, c, tool)}`, style: { fg: "text" } }];
   });
   for (const line of wrap(hints, inner - 2)) push([rule, ...line]);
 }

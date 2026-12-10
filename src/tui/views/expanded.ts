@@ -42,6 +42,7 @@ const FORMS: Record<string, Show> = {
   Glob: (input, tool, b) => search(input, tool, b),
   Agent: (input, _, b) => b.markdown(str(input.prompt ?? input.description)),
   Task: (input, _, b) => b.markdown(str(input.prompt ?? input.description)),
+  ExitPlanMode: (input, _, b) => b.markdown(str(input.plan)),
 };
 
 function search(input: Input, tool: Tool, b: Builder) {

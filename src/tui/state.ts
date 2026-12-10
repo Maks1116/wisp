@@ -1,9 +1,10 @@
 import type { Update } from "../client/connection.ts";
-import { Transcript, type Item } from "../client/transcript.ts";
+import { Transcript, type AgentView, type Item } from "../client/transcript.ts";
 import type { AskId, LimitWindow, SessionId, SessionInfo } from "../protocol.ts";
 import { emptyEditor, type Editor } from "./editor.ts";
 import type { ImageFile } from "./kitty.ts";
 import type { Settings } from "./settings.ts";
+import type { Change, Choices } from "./backend.ts";
 import type { Target } from "./targets.ts";
 import type { Action } from "./defaults.ts";
 
@@ -61,8 +62,43 @@ export type State = {
   menu?: Menu;
   /** The core runs another build than this UI: it was started before an update. */
   staleCore?: boolean;
+  /** The picker under the prompt box, while open. */
+  panel?: Panel;
+  /** A `/` prompt whose command list was closed: it stays closed until the text changes. */
+  slashDismissed?: string;
+  /** What each session's agent can be set to, once a picker asked. */
+  choices: Map<SessionId, Choices>;
   /** A session title being edited in its sidebar row. */
   renaming?: { session: SessionId; editor: Editor };
+};
+
+export type PanelKind = "model" | "mode" | "slash";
+
+/** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
+export type PanelRow = {
+  id: string;
+  label: string;
+  description?: string;
+  detail?: string;
+  current?: boolean;
+  action?: Action;
+  /** A model's effort levels. */
+  efforts?: string[];
+  /** Listed only when the filter matches it. */
+  hidden?: boolean;
+};
+
+export type Panel = {
+  kind: PanelKind;
+  title: string;
+  /** Undefined while the list is loading. */
+  rows?: PanelRow[];
+  selected: number;
+  top: number;
+  /** The prompt as it was before the picker took it over as its filter. */
+  saved?: Editor;
+  /** The effort level picked on the model picker, `default` for the backend's own. */
+  effort?: string;
 };
 
 export type Menu = { x: number; y: number; target: Target; items: { action: Action; label: string }[]; selected: number };
@@ -75,6 +111,9 @@ export type Effect =
   | { kind: "rename"; session: SessionId; title: string }
   | { kind: "copy"; text: string }
   | { kind: "openFile"; path: string }
+  | { kind: "load"; panel: PanelKind }
+  | { kind: "configure"; change: Change; label: string }
+  | { kind: "cycleMode" }
   | { kind: "quit" };
 
 export function initialState(settings: Settings, size: State["size"], cwd: string, home: string): State {
@@ -95,6 +134,7 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
     graphics: { supported: false, cell: { width: 8, height: 16 }, files: new WeakMap() },
     limits: {},
     helpTop: 0,
+    choices: new Map(),
   };
 }
 
@@ -109,6 +149,12 @@ export function viewOf(state: State, session: SessionId): SessionView {
 
 export function openView(state: State): SessionView | undefined {
   return state.open === undefined ? undefined : state.views.get(state.open);
+}
+
+/** The open session's agent, while it has one. */
+export function openAgent(state: State): AgentView | undefined {
+  const view = openView(state);
+  return view ? Object.values(view.transcript.agents)[0] : undefined;
 }
 
 export function applyUpdate(state: State, session: SessionId, update: Update) {
@@ -163,10 +209,14 @@ export function markOf(state: State, info: SessionInfo): Mark {
   return "idle";
 }
 
-/** Sessions in the sidebar's order: grouped by folder, newest created first, so a busy session does not jump. */
-export function ordered(sessions: SessionInfo[]): { cwd: string; sessions: SessionInfo[] }[] {
+/**
+ * Sessions in the sidebar's order: grouped by folder, newest created first, so a busy session does
+ * not jump. An untitled one never had a prompt, so it is left out unless it is open.
+ */
+export function ordered(state: State): { cwd: string; sessions: SessionInfo[] }[] {
   const groups = new Map<string, SessionInfo[]>();
-  for (const s of [...sessions].sort((a, b) => b.createdAt - a.createdAt)) groups.set(s.cwd, [...(groups.get(s.cwd) ?? []), s]);
+  const listed = state.sessions.filter((s) => s.id === state.open || titleOf(state, s));
+  for (const s of listed.sort((a, b) => b.createdAt - a.createdAt)) groups.set(s.cwd, [...(groups.get(s.cwd) ?? []), s]);
   return [...groups].map(([cwd, sessions]) => ({ cwd, sessions }));
 }
 

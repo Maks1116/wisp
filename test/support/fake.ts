@@ -1,10 +1,24 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
-import type { Driver, DriverContext, DriverFactory, DriverOutput } from "../../src/core/driver.ts";
-import type { LimitWindow, Usage } from "../../src/protocol.ts";
+import type { AgentChoice, Driver, DriverContext, DriverFactory, DriverOutput } from "../../src/core/driver.ts";
+import type { Command, LimitWindow, ModelOption, Option, Usage } from "../../src/protocol.ts";
 
 export const USAGE: Usage = { input: 3, output: 5, cacheRead: 100, cacheWrite: 0, costUsd: 0.001, durationMs: 20 };
+export const MODELS: ModelOption[] = [
+  { id: "fake-1", name: "Fake 1", description: "The default", efforts: ["low", "high"] },
+  { id: "fake-2", name: "Fake 2", description: "Takes no effort", efforts: [] },
+];
+export const MODES: Option[] = [
+  { id: "default", name: "Ask", description: "Asks" },
+  { id: "plan", name: "Plan", description: "Plans" },
+];
+
+export const COMMANDS: Command[] = [
+  { name: "compact", description: "Shortens the conversation" },
+  { name: "review", description: "Reviews a change", argumentHint: "<pr>" },
+];
+
 export const LIMITS: LimitWindow[] = [
   { name: "five_hour", usedPercent: 28, resetsAt: 1796946000000 },
   { name: "seven_day", usedPercent: 34, resetsAt: 1797213600000 },
@@ -16,12 +30,16 @@ export const LIMITS: LimitWindow[] = [
  * `nested` runs a subagent tool. `hang` streams then waits for cancel. `die` dies mid-turn. `count N` says
  * N messages. `image` returns a PNG from a tool. `context` reports context use. `limits` reports limits.
  * `denied` has a tool call refused by a rule. `titled X` answers and then suggests the title X.
+ * `planned` leaves plan mode on its own, as Claude Code does when a plan is approved.
+ * It starts on the chosen model and mode, `fake-1` and `default` when none was chosen, and refuses
+ * a model or effort that `MODELS` does not list.
  */
-export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx: DriverContext } {
+export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx: DriverContext; configured: AgentChoice[]; chosen: AgentChoice } {
   let started = false;
   let turn = 0;
   let onAnswer: ((choice: string) => void) | undefined;
   let onCancel: (() => void) | undefined;
+  const chosen: AgentChoice = { ...ctx.chosen };
   const emit = (out: DriverOutput) => {
     if (!driver.stopped) ctx.emit(out);
   };
@@ -37,7 +55,8 @@ export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx
       started = true;
       emit({ type: "agent_state", state: "starting" });
       ctx.remember(`fake-${ctx.session}`);
-      emit({ type: "agent_model", model: "fake-1" });
+      emit({ type: "agent_model", model: chosen.model ?? "fake-1" });
+      emit({ type: "agent_mode", mode: chosen.mode ?? "default" });
       await tick();
     }
     emit({ type: "agent_state", state: "working" });
@@ -117,6 +136,10 @@ export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx
         emit({ type: "turn_ended", reason: "completed", usage: USAGE });
         emit({ type: "agent_context", usedTokens: 20744, windowTokens: 1000000 });
         return emit({ type: "agent_state", state: "ready" });
+      case "planned":
+        emit({ type: "agent_mode", mode: "default" });
+        emit({ type: "message", id: `m${n}`, text: "Planned and done." });
+        return end("completed");
       case "limits":
         emit({ type: "limits", windows: LIMITS });
         return end("completed");
@@ -137,6 +160,9 @@ export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx
   const driver = {
     ctx,
     stopped: false,
+    configured: [] as AgentChoice[],
+    /** What it starts on: the context's choice, then every change since. */
+    chosen,
     prompt(text: string) {
       void play(text, ++turn);
     },
@@ -146,6 +172,20 @@ export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx
     cancel() {
       const cancel = onCancel;
       setTimeout(() => cancel?.(), 1);
+    },
+    async options() {
+      await tick();
+      return { models: MODELS, modes: MODES, commands: COMMANDS };
+    },
+    async configure(change: AgentChoice) {
+      await tick();
+      const model = MODELS.find((m) => m.id === (change.model ?? chosen.model ?? "fake-1"));
+      if (!model) throw new Error(`no model ${change.model}`);
+      if (change.effort != null && !model.efforts.includes(change.effort)) throw new Error(`${model.id} has no effort ${change.effort}`);
+      if (change.mode !== undefined && !MODES.some((m) => m.id === change.mode)) throw new Error(`no mode ${change.mode}`);
+      Object.assign(chosen, change);
+      driver.configured.push(change);
+      return change;
     },
     async stop() {
       driver.stopped = true;

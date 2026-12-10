@@ -25,7 +25,7 @@ const COLOR = /^#[0-9a-fA-F]{6}$/;
 export function resolve(raw: unknown): { settings: Settings; problems: string[] } {
   const problems: string[] = [];
   const root = table(raw, "", problems);
-  for (const k of Object.keys(root)) if (k !== "theme" && k !== "layout" && k !== "keys" && k !== "menu") problems.push(`unknown key ${k}`);
+  for (const k of Object.keys(root)) if (k !== "theme" && k !== "layout" && k !== "keys" && k !== "menu" && k !== "agent") problems.push(`unknown key ${k}`);
   const theme = table(root.theme, "theme", problems);
   for (const k of Object.keys(theme)) if (k !== "colors" && k !== "glyphs" && k !== "strings") problems.push(`unknown key theme.${k}`);
 
@@ -41,7 +41,7 @@ export function resolve(raw: unknown): { settings: Settings; problems: string[] 
     if (k === "statusSpan") return v === "main" || v === "full" ? v : undefined;
     if (k === "status" || k === "statusPriority") return Array.isArray(v) && v.every((s) => (SEGMENTS as readonly unknown[]).includes(s)) ? v : undefined;
     if (k === "limits") return Array.isArray(v) && v.every((s) => typeof s === "string") ? v : undefined;
-    if (k === "limitLabels")
+    if (k === "limitLabels" || k === "modeRoles")
       return typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((s) => typeof s === "string") ? { ...(d as object), ...v } : undefined;
     if (typeof d === "number") return Number.isInteger(v) && (v as number) >= 0 ? v : undefined;
     return typeof v === typeof d ? v : undefined;
@@ -156,5 +156,11 @@ export function defaultsToml(): string {
     section("layout", DEFAULTS.layout),
     section("keys", DEFAULTS.keys),
     section("menu", DEFAULTS.menu),
+    "# Read by the core, not the UI: the model, effort and mode new sessions start with.",
+    "# [agent]",
+    '# model = "sonnet"',
+    '# effort = "high"',
+    '# mode = "default"',
+    "",
   ].join("\n");
 }

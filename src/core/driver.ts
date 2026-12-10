@@ -1,4 +1,4 @@
-import type { AgentId, AskId, CallId, EventBody, LimitWindow, SessionId } from "../protocol.ts";
+import type { AgentId, AskId, CallId, Command, EventBody, LimitWindow, ModelOption, Option, SessionId } from "../protocol.ts";
 
 type WithoutAgent<T> = T extends unknown ? Omit<T, "agent"> : never;
 
@@ -7,7 +7,7 @@ export type DriverOutput =
   | WithoutAgent<
       Extract<
         EventBody,
-        { type: "agent_state" | "agent_model" | "agent_context" | "thinking" | "message" | "tool_call" | "tool_result" | "asked" | "turn_ended" }
+        { type: "agent_state" | "agent_model" | "agent_mode" | "agent_context" | "thinking" | "message" | "tool_call" | "tool_result" | "asked" | "turn_ended" }
       >
     >
   | { type: "delta"; id: string; kind: "message" | "thinking"; text: string; parent?: CallId }
@@ -15,6 +15,9 @@ export type DriverOutput =
   | { type: "title"; title: string }
   /** The account's usage limits as the backend reports them: every window it knows, not stored. */
   | { type: "limits"; windows: LimitWindow[] };
+
+/** What a person or the config chose for an agent. A key left out is not chosen. `effort: null` is the backend's default. */
+export type AgentChoice = { model?: string; effort?: string | null; mode?: string };
 
 export type DriverContext = {
   session: SessionId;
@@ -24,6 +27,8 @@ export type DriverContext = {
   blobs: string;
   /** The backend's own conversation id from an earlier core, if one was remembered. */
   resume?: string;
+  /** Applied whenever the backend process starts. */
+  chosen: AgentChoice;
   remember(resume: string): void;
   emit(out: DriverOutput): void;
 };
@@ -33,6 +38,13 @@ export type Driver = {
   prompt(text: string): void;
   answer(ask: AskId, choice: string): void;
   cancel(): void;
+  /** What the agent can be set to. May start something to ask, but never a model turn. */
+  options(): Promise<{ models: ModelOption[]; modes: Option[]; commands: Command[] }>;
+  /**
+   * Applies a choice to the running process, if any, and to every later start. Resolves with what
+   * is in effect, which can differ from what was asked. Rejects when the backend refuses.
+   */
+  configure(change: AgentChoice): Promise<AgentChoice>;
   /** Ends the process. Nothing is emitted once it resolves. */
   stop(): Promise<void>;
 };

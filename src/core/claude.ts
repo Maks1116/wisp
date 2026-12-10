@@ -1,11 +1,36 @@
-import { getSessionInfo, query, type Query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import {
+  getSessionInfo,
+  query,
+  type EffortLevel,
+  type ModelInfo,
+  type PermissionMode,
+  type SlashCommand,
+  type Query,
+  type SDKMessage,
+  type SDKUserMessage,
+} from "@anthropic-ai/claude-agent-sdk";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import type { AskId, CallId, Choice, EndReason, Image, LimitWindow, Usage } from "../protocol.ts";
-import type { Driver, DriverContext } from "./driver.ts";
+import type { AskId, CallId, Choice, Command, EndReason, Image, LimitWindow, ModelOption, Option, Usage } from "../protocol.ts";
+import type { AgentChoice, Driver, DriverContext } from "./driver.ts";
 import { imageSize } from "./image.ts";
 
-export type ClaudeOptions = { keepApiKey: boolean };
+/** `allowBypass`: offer the mode that skips every permission check. Off unless the core was started with --allow-bypass. */
+export type ClaudeOptions = { keepApiKey: boolean; allowBypass?: boolean };
+
+const EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
+
+const BYPASS = "bypassPermissions";
+
+/** Claude Code's permission modes, in the order its own Shift+Tab cycles through the common ones. */
+export const MODES: (Option & { id: PermissionMode })[] = [
+  { id: "default", name: "Ask", description: "Asks before edits and commands that are not allowed yet" },
+  { id: "acceptEdits", name: "Accept edits", description: "Edits files in the folder without asking, asks for the rest" },
+  { id: "plan", name: "Plan", description: "Reads and plans, changes nothing until the plan is approved" },
+  { id: "auto", name: "Auto", description: "A classifier approves or refuses each request" },
+  { id: "dontAsk", name: "Don't ask", description: "Refuses whatever is not allowed already, never asks" },
+  { id: BYPASS, name: "Bypass", description: "Skips every permission check" },
+];
 
 const LOGIN =
   "Claude Code is not signed in. Run `claude` in a terminal, sign in with /login, then send the prompt again.";
@@ -52,12 +77,13 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const asked = new Set<CallId>();
   let claudeSession: string | undefined;
   let context: { model: string; used: number } | undefined;
+  const chosen: AgentChoice = { ...ctx.chosen };
+  let probed: Promise<{ models: ModelInfo[]; commands: SlashCommand[] }> | undefined;
+  const modes = MODES.filter((m) => m.id !== BYPASS || options.allowBypass);
 
   function start() {
     const inbox = createInbox<SDKUserMessage>();
-    const env = { ...process.env };
-    if (!options.keepApiKey) delete env.ANTHROPIC_API_KEY;
-    for (const name of NESTED) delete env[name];
+    const env = childEnv();
     stderr = "";
     costBase = ctx.resume ? undefined : 0;
     starting = true;
@@ -70,6 +96,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         includePartialMessages: true,
         pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined,
         resume: ctx.resume,
+        model: chosen.model,
+        effort: chosen.effort ? (chosen.effort as EffortLevel) : undefined,
+        permissionMode: modes.some((m) => m.id === chosen.mode) ? (chosen.mode as PermissionMode) : undefined,
+        allowDangerouslySkipPermissions: options.allowBypass || undefined,
         stderr: (data) => (stderr = (stderr + data).slice(-2000)),
         canUseTool: (name, input, { signal, suggestions, title, toolUseID, suppressAlwaysAllowRule }) =>
           new Promise((resolve) => {
@@ -121,9 +151,11 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           claudeSession = m.session_id;
           ctx.remember(m.session_id);
           ctx.emit({ type: "agent_model", model: m.model });
+          ctx.emit({ type: "agent_mode", mode: m.permissionMode });
           if (starting) ctx.emit({ type: "agent_state", state: turn ? "working" : "ready" });
           starting = false;
-        } else if (m.subtype === "model_refusal_no_fallback") refused = true;
+        } else if (m.subtype === "status" && m.permissionMode) ctx.emit({ type: "agent_mode", mode: m.permissionMode });
+        else if (m.subtype === "model_refusal_no_fallback") refused = true;
         else if (m.subtype === "permission_denied" && !asked.has(m.tool_use_id))
           denied.set(m.tool_use_id, m.decision_reason || m.decision_reason_type);
         return;
@@ -218,6 +250,59 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     if (info?.customTitle) ctx.emit({ type: "title", title: info.customTitle });
   }
 
+  function childEnv() {
+    const env = { ...process.env };
+    if (!options.keepApiKey) delete env.ANTHROPIC_API_KEY;
+    for (const name of NESTED) delete env[name];
+    return env;
+  }
+
+  /** The running process's lists, or those of a process started only to ask: about 100 ms, no model turn. */
+  async function lists(): Promise<{ models: ModelInfo[]; commands: SlashCommand[] }> {
+    if (run) {
+      const q = run.q;
+      return { models: await q.supportedModels(), commands: await q.supportedCommands() };
+    }
+    probed ??= (async () => {
+      const inbox = createInbox<SDKUserMessage>();
+      const probe = query({ prompt: inbox, options: { cwd: ctx.cwd, env: childEnv(), pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined } });
+      try {
+        return { models: await probe.supportedModels(), commands: await probe.supportedCommands() };
+      } finally {
+        inbox.end();
+        probe.close();
+      }
+    })();
+    probed.catch(() => (probed = undefined));
+    return probed;
+  }
+
+  async function configure(change: AgentChoice): Promise<AgentChoice> {
+    const { model, effort, mode } = change;
+    if (effort != null && !EFFORTS.includes(effort as EffortLevel)) throw new Error(`effort must be one of ${EFFORTS.join(" ")}`);
+    if (mode !== undefined && !modes.some((m) => m.id === mode))
+      throw new Error(mode === BYPASS ? "the core was not started with --allow-bypass" : `mode must be one of ${modes.map((m) => m.id).join(" ")}`);
+    if (model !== undefined && !run) {
+      const known = (await lists()).models;
+      if (!known.some((m) => m.value === model || m.resolvedModel === model)) throw new Error(`Claude Code does not offer the model ${model}`);
+    }
+    const applied: AgentChoice = {};
+    const q = run?.q;
+    if (model !== undefined) {
+      await q?.setModel(model);
+      applied.model = chosen.model = model;
+    }
+    if (effort !== undefined) {
+      await q?.applyFlagSettings({ effortLevel: (effort as EffortLevel | null) });
+      applied.effort = chosen.effort = effort;
+    }
+    if (mode !== undefined) {
+      const now = q ? ((await q.setPermissionMode(mode as PermissionMode))?.mode ?? mode) : mode;
+      applied.mode = chosen.mode = now;
+    }
+    return applied;
+  }
+
   function close() {
     if (!run) return;
     const { q, inbox } = run;
@@ -244,6 +329,15 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       for (const settle of asks.values()) settle(null);
       run.q.interrupt().catch(() => {});
     },
+    async options() {
+      const { models, commands } = await lists();
+      return {
+        models: models.map(modelOption),
+        modes: modes.map(({ id, name, description }) => ({ id, name, description })),
+        commands: commands.map(command),
+      };
+    },
+    configure,
     async stop() {
       stopping = true;
       const done = run?.done;
@@ -251,6 +345,16 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       await Promise.race([done, Bun.sleep(3000)]);
     },
   };
+}
+
+function modelOption(m: ModelInfo): ModelOption {
+  const option: ModelOption = { id: m.value, name: m.displayName, description: m.description, efforts: m.supportedEffortLevels ?? [] };
+  if (m.resolvedModel && m.resolvedModel !== m.value) option.resolved = m.resolvedModel;
+  return option;
+}
+
+function command(c: SlashCommand): Command {
+  return c.argumentHint ? { name: c.name, description: c.description, argumentHint: c.argumentHint } : { name: c.name, description: c.description };
 }
 
 type Reported = { utilization?: number; resetsAt?: number };

@@ -4,6 +4,7 @@ import * as ed from "./editor.ts";
 import { chord, key, type Input, type Key } from "./keys.ts";
 import { copy, menuKey } from "./menu.ts";
 import { onMouse } from "./mouse.ts";
+import { openPanel, panelKey, syncSlash } from "./panel.ts";
 import { renameKey, startRename } from "./rename.ts";
 import { notice, openQuestion, openView, ordered, running, type Effect, type State } from "./state.ts";
 import { current, type Target } from "./targets.ts";
@@ -16,7 +17,9 @@ export function handle(state: State, input: Input): Effect[] {
     if (state.menu || state.help) return [];
     if (state.renaming) state.renaming.editor = ed.insert(state.renaming.editor, input.text.replace(/[\x00-\x1f\x7f]+/g, " "));
     else if (!openQuestion(openView(state))) state.editor = ed.insert(state.editor, input.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
-    return [];
+    const effects: Effect[] = [];
+    syncSlash(state, effects);
+    return effects;
   }
   if (input.type === "mouse") return onMouse(state, input);
   return [];
@@ -34,14 +37,19 @@ function onKey(state: State, key: Key): Effect[] {
     else state.help = false;
     return [];
   }
-  const name = chord(key);
   const effects: Effect[] = [];
-  for (const action of state.settings.bindings.get(name) ?? []) if (perform(state, action, key, effects)) return effects;
+  if (state.panel && panelKey(state, key, (action, out) => act(state, action, current(state, action), out), effects)) return effects;
+  typed(state, key, effects);
+  syncSlash(state, effects);
+  return effects;
+}
+
+function typed(state: State, key: Key, effects: Effect[]) {
+  for (const action of state.settings.bindings.get(chord(key)) ?? []) if (perform(state, action, key, effects)) return;
   if (key.text && !key.ctrl && !key.alt && !key.super && !openQuestion(openView(state))) {
     state.editor = ed.insert(state.editor, key.text);
     state.quitArmed = undefined;
   }
-  return effects;
 }
 
 /** An action on a given target: from a menu row, or from a key with the current item as target. */
@@ -133,7 +141,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       return true;
     case "nextSession":
     case "previousSession": {
-      const ids = ordered(state.sessions).flatMap((g) => g.sessions.map((s) => s.id));
+      const ids = ordered(state).flatMap((g) => g.sessions.map((s) => s.id));
       if (!ids.length) return true;
       const at = state.open === undefined ? -1 : ids.indexOf(state.open);
       const next = ids[(at + (action === "nextSession" ? 1 : ids.length - (at === -1 ? 0 : 1))) % ids.length]!;
@@ -141,6 +149,15 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     }
     case "toggleSidebar":
       state.sidebar = !state.sidebar;
+      return true;
+    case "modelPicker":
+    case "modePicker":
+      if (typing && state.editor.text) return false;
+      openPanel(state, action === "modelPicker" ? "model" : "mode", effects);
+      return true;
+    case "cycleMode":
+      if (question) return false;
+      effects.push({ kind: "cycleMode" });
       return true;
     case "showAll":
     case "copyInput":

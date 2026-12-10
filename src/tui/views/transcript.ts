@@ -75,11 +75,13 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   const turnCtx = { ...ctx, questions };
   const items = turn.items.filter((i) => !(i.kind === "question" && calls.has(i.call)));
   itemsRows(items, turnCtx, width, [], rows, "prompt");
-  rows.push({ line: [] });
   if (!turn.ended) {
     const what = turn.cancelRequested ? "cancelling" : "working";
-    rows.push({ line: [{ text: spinner(glyphs, ctx.now), style: { fg: "accent" } }, { text: ` ${what}`, style: { fg: "textMute" } }] });
-  } else rows.push({ line: endLine(turn, width, glyphs) });
+    rows.push({ line: [] }, { line: [{ text: spinner(glyphs, ctx.now), style: { fg: "accent" } }, { text: ` ${what}`, style: { fg: "textMute" } }] });
+    return;
+  }
+  const end = endLine(turn, width, glyphs);
+  if (end.length) rows.push({ line: [] }, { line: end });
 }
 
 function collect(items: Item[], questions: Map<string, Question>, calls: Set<string>) {
@@ -122,7 +124,8 @@ function endLine(turn: Turn, width: number, glyphs: Settings["glyphs"]): Line {
   const parts: Span[] = [];
   if (end.reason !== "completed") parts.push({ text: end.reason + (end.message ? `: ${clean(end.message)}` : ""), style: { fg: end.reason === "failed" ? "error" : "textDim" } });
   const u = end.usage;
-  if (u) {
+  const spent = u && (u.input || u.output || u.cacheRead || u.cacheWrite || u.costUsd);
+  if (u && spent) {
     parts.push({ text: seconds(u.durationMs), style: { fg: "textMute" } });
     parts.push({ text: `${tokens(u.input + u.cacheRead + u.cacheWrite)} in  ${tokens(u.output)} out`, style: { fg: "textMute" } });
     if (u.costUsd !== undefined) parts.push({ text: cost(u.costUsd), style: { fg: "textMute" } });

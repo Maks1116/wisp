@@ -6,7 +6,9 @@ import { truncate } from "../text.ts";
 import { home } from "./parts.ts";
 import { promptBox } from "./prompt.ts";
 import { sidebarRows, sidebarTop } from "./sidebar.ts";
+import { panelWindow } from "../panel.ts";
 import { drawMenu } from "./menu.ts";
+import { drawPanel } from "./panel.ts";
 import { joinRules } from "./rules.ts";
 import { statusLine } from "./status.ts";
 import { transcriptRows, type Row } from "./transcript.ts";
@@ -22,6 +24,8 @@ export type Geometry = {
   status: { x: number; y: number; width: number };
   /** The row of the full-width rule above a full-width status line, when there is one. */
   statusRule?: number;
+  /** The picker in the status line's place, its rule first. */
+  panel?: { x: number; y: number; width: number; height: number };
 };
 
 export function geometry(state: State): Geometry {
@@ -30,8 +34,9 @@ export function geometry(state: State): Geometry {
   const side = state.sidebar && layout.sidebarWidth > 0 && width >= layout.sidebarWidth + 40 ? layout.sidebarWidth : 0;
   const mainX = layout.sidebar === "left" ? side : 0;
   const mainW = width - side;
-  const full = side > 0 && layout.statusSpan === "full";
-  const bottom = full ? height - 2 : height - 1;
+  const panelH = state.panel ? 2 + panelWindow(state).visible : 0;
+  const full = side > 0 && layout.statusSpan === "full" && !panelH;
+  const bottom = panelH ? height - panelH : full ? height - 2 : height - 1;
   const promptH = promptBox(state, mainW - 2).lines.length;
   const promptY = bottom - promptH;
   return {
@@ -40,6 +45,7 @@ export function geometry(state: State): Geometry {
     prompt: { x: mainX + 1, y: promptY, width: mainW - 2, height: promptH },
     status: full ? { x: 1, y: height - 1, width: width - 2 } : { x: mainX + 1, y: height - 1, width: mainW - 2 },
     statusRule: full ? height - 2 : undefined,
+    panel: panelH ? { x: mainX + 1, y: height - panelH, width: mainW - 2, height: panelH } : undefined,
   };
 }
 
@@ -107,7 +113,10 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   box.lines.forEach((line, y) => grid.line(g.prompt.x, g.prompt.y + y, line, g.prompt.x + g.prompt.width));
   if (box.cursor && !state.help && !state.renaming) grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
   if (g.statusRule !== undefined) rule(0, g.statusRule, width, glyphs.rule);
-  grid.line(g.status.x, g.status.y, statusLine(state, g.status.width), g.status.x + g.status.width);
+  if (g.panel) {
+    rule(g.panel.x - 1, g.panel.y, g.panel.width + 2, glyphs.rule);
+    drawPanel(state, grid, { ...g.panel, y: g.panel.y + 1, height: g.panel.height - 1 });
+  } else grid.line(g.status.x, g.status.y, statusLine(state, g.status.width), g.status.x + g.status.width);
   joinRules(grid, glyphs, rules);
   drawMenu(state, grid);
   if (state.menu) grid.cursor = null;

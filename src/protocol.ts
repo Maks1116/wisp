@@ -29,8 +29,15 @@ export type EventBody =
   | { type: "session_titled"; title: string }
   | { type: "agent_added"; agent: AgentId; backend: string }
   | { type: "agent_state"; agent: AgentId; state: AgentState; message?: string }
-  /** The model the agent runs on, as the backend names it. Recorded when known and when it changes. */
+  /**
+   * The model the agent runs on. By the agent: what the backend reports. By a person or the core:
+   * a choice, kept for the session and applied again when the agent restarts.
+   */
   | { type: "agent_model"; agent: AgentId; model: string }
+  /** The effort chosen for the agent, by a person or the core. `null` is the backend's default. */
+  | { type: "agent_effort"; agent: AgentId; effort: string | null }
+  /** The permission mode, as chosen (by a person or the core) or as the backend reports it (by the agent). */
+  | { type: "agent_mode"; agent: AgentId; mode: string }
   | { type: "prompt"; agent: AgentId; text: string }
   | { type: "thinking"; agent: AgentId; id: string; text: string; parent?: CallId }
   | { type: "message"; agent: AgentId; id: string; text: string; parent?: CallId }
@@ -115,6 +122,10 @@ export type RequestBody =
   | { type: "prompt"; session: SessionId; agent?: AgentId; text: string }
   | { type: "answer"; session: SessionId; ask: AskId; choice: string }
   | { type: "cancel"; session: SessionId; agent?: AgentId }
+  /** What the agent can be set to. Replies `agent_options`. */
+  | { type: "agent_options"; session: SessionId; agent?: AgentId }
+  /** Sets what is given, for the running process if there is one and for every later start. */
+  | { type: "configure_agent"; session: SessionId; agent?: AgentId; model?: string; effort?: string | null; mode?: string }
   /** Stops every agent and the core. */
   | { type: "shutdown" };
 
@@ -151,7 +162,17 @@ export type Result =
   | { type: "done" }
   | { type: "sessions"; sessions: SessionInfo[] }
   | { type: "session"; session: SessionInfo }
-  | { type: "prompted"; seq: number };
+  | { type: "prompted"; seq: number }
+  | { type: "agent_options"; models: ModelOption[]; modes: Option[]; commands: Command[] };
+
+/** A slash command the backend takes as a prompt, `name` without the slash. `argumentHint` such as `<file>`. */
+export type Command = { name: string; description: string; argumentHint?: string };
+
+/** `id` is what to send back. `name` and `description` are the backend's words, for a person. */
+export type Option = { id: string; name: string; description: string };
+
+/** `efforts`: the levels this model takes, empty when it has none. `resolved`: the model id it stands for, when `id` is an alias. */
+export type ModelOption = Option & { efforts: string[]; resolved?: string };
 
 export type SessionInfo = {
   id: SessionId;
@@ -160,8 +181,16 @@ export type SessionInfo = {
   createdAt: number;
   /** When its last event was recorded. */
   updatedAt: number;
-  /** `waiting`: it has a question open for a person. */
-  agents: { agent: AgentId; backend: string; state: AgentState; waiting: boolean }[];
+  /** `waiting`: it has a question open for a person. `model`, `effort` and `mode` are the latest recorded, absent when unknown. */
+  agents: {
+    agent: AgentId;
+    backend: string;
+    state: AgentState;
+    waiting: boolean;
+    model?: string;
+    effort?: string;
+    mode?: string;
+  }[];
 };
 
 export type ErrorCode =

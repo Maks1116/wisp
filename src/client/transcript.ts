@@ -30,6 +30,9 @@ export type AgentView = {
   state: AgentState;
   message?: string;
   model?: string;
+  /** The effort chosen. Absent: the backend's default. */
+  effort?: string;
+  mode?: string;
   /** Tokens in the context after the last turn, and the model's window. */
   context?: { usedTokens: number; windowTokens: number };
   usage: Usage;
@@ -75,6 +78,12 @@ export class Transcript {
         return;
       case "agent_model":
         this.agents[e.agent] = { ...this.agents[e.agent]!, model: e.model };
+        return;
+      case "agent_effort":
+        this.agents[e.agent] = { ...this.agents[e.agent]!, effort: e.effort ?? undefined };
+        return;
+      case "agent_mode":
+        this.agents[e.agent] = { ...this.agents[e.agent]!, mode: e.mode };
         return;
       case "prompt":
         this.turns.push({ seq: e.seq, agent: e.agent, by: e.by, prompt: e.text, items: [], cancelRequested: false });

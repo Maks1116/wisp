@@ -11,7 +11,7 @@ import {
   type Result,
   type SessionId,
 } from "../protocol.ts";
-import type { DriverFactory } from "./driver.ts";
+import type { AgentChoice, DriverFactory } from "./driver.ts";
 import { buildId } from "../build.ts";
 import { lockFile } from "./lock.ts";
 import { ensureDir } from "./log.ts";
@@ -20,7 +20,14 @@ import { Session, WispError, logPath, titleFrom, type SessionHooks, type Subscri
 /** Bytes queued for one client past which it is dropped rather than buffered further. */
 export const MAX_BUFFERED = 4 * MAX_LINE;
 
-export type CoreOptions = { data: string; socket: string; makeDriver: DriverFactory; note(line: string): void };
+export type CoreOptions = {
+  data: string;
+  socket: string;
+  makeDriver: DriverFactory;
+  note(line: string): void;
+  /** Model, effort and mode for the agent of every new session. */
+  defaults?: AgentChoice;
+};
 
 export type Core = { stop(): Promise<void>; stopped: Promise<void> };
 
@@ -47,6 +54,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     data,
     makeDriver: options.makeDriver,
     note,
+    defaults: options.defaults,
     changed: (session) => broadcast({ type: "session", session: session.info() }),
     limits(backend, windows) {
       if (JSON.stringify(limits.get(backend)) === JSON.stringify(windows)) return;
@@ -149,7 +157,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       });
   }
 
-  function handle(conn: Conn, r: Request): Result {
+  function handle(conn: Conn, r: Request): Result | Promise<Result> {
     const by: Actor = { kind: "user", name: user };
     const done: Result = { type: "done" };
     switch (r.type) {
@@ -195,6 +203,25 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         need(optionalString(r.agent), "agent must be a string");
         find(r.session).cancel(by, r.agent);
         return done;
+      case "agent_options":
+        need(optionalString(r.agent), "agent must be a string");
+        return find(r.session)
+          .options(r.agent)
+          .then((o) => ({ type: "agent_options", ...o }));
+      case "configure_agent": {
+        need(optionalString(r.agent), "agent must be a string");
+        need(r.model === undefined || (typeof r.model === "string" && r.model !== ""), "model must be a name");
+        need(r.effort === undefined || r.effort === null || (typeof r.effort === "string" && r.effort !== ""), "effort must be a level or null");
+        need(r.mode === undefined || (typeof r.mode === "string" && r.mode !== ""), "mode must be a name");
+        need(r.model !== undefined || r.effort !== undefined || r.mode !== undefined, "configure_agent needs a model, an effort or a mode");
+        const change: AgentChoice = {};
+        if (r.model !== undefined) change.model = r.model;
+        if (r.effort !== undefined) change.effort = r.effort;
+        if (r.mode !== undefined) change.mode = r.mode;
+        return find(r.session)
+          .configure(by, r.agent, change)
+          .then(() => done);
+      }
       case "shutdown":
         return done;
       default:

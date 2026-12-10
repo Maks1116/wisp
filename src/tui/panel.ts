@@ -1,0 +1,163 @@
+import type { Action } from "./defaults.ts";
+import * as ed from "./editor.ts";
+import { chord, type Input, type Key } from "./keys.ts";
+import type { Change } from "./backend.ts";
+import { notice, openAgent, type Effect, type PanelKind, type PanelRow, type State } from "./state.ts";
+
+/** The effort row's stand-in for `null`, the backend's own level. */
+export const DEFAULT_EFFORT = "default";
+
+/** wisp's own slash commands, listed before the backend's. */
+export const WISP_COMMANDS: { name: string; description: string; action: Action }[] = [
+  { name: "/model", description: "pick the model and its effort", action: "modelPicker" },
+  { name: "/mode", description: "pick the permission mode", action: "modePicker" },
+  { name: "/rename", description: "rename this session", action: "rename" },
+  { name: "/new", description: "start a new session in this folder", action: "newSession" },
+  { name: "/keys", description: "show the key bindings", action: "help" },
+  { name: "/sidebar", description: "show or hide the sidebar", action: "toggleSidebar" },
+  { name: "/quit", description: "leave wisp while the core keeps running", action: "quitIfEmpty" },
+];
+
+const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", slash: "Commands" };
+
+/** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
+export function openPanel(state: State, kind: PanelKind, effects: Effect[]) {
+  const saved = kind === "slash" ? undefined : state.editor;
+  if (kind !== "slash") state.editor = ed.emptyEditor();
+  state.panel = { kind, title: TITLES[kind], rows: kind === "slash" ? slashRows(state) : undefined, selected: 0, top: 0, saved };
+  effects.push({ kind: "load", panel: kind });
+}
+
+export function slashRows(state: State): PanelRow[] {
+  return [
+    ...WISP_COMMANDS.map((c) => ({ id: c.name, label: c.name, description: c.description, action: c.action })),
+    ...((state.open && state.choices.get(state.open)?.commands) || []).filter((c) => !WISP_COMMANDS.some((w) => w.name === `/${c.name}`)).map((c) => ({ id: `/${c.name}`, label: `/${c.name}`, description: c.description })),
+  ];
+}
+
+export function closePanel(state: State) {
+  const panel = state.panel;
+  if (!panel) return;
+  if (panel.saved) state.editor = panel.saved;
+  state.panel = undefined;
+}
+
+/** The rows the filter leaves: those whose label starts with it first, then those containing it. */
+export function shownRows(state: State): PanelRow[] {
+  const panel = state.panel;
+  if (!panel?.rows) return [];
+  const text = state.editor.text.toLowerCase();
+  const filter = panel.kind === "slash" ? text.slice(1) : text.trim();
+  if (!filter) return panel.rows.filter((r) => !r.hidden);
+  const name = (r: PanelRow) => (panel.kind === "slash" ? r.label.slice(1) : r.label).toLowerCase();
+  const starts = panel.rows.filter((r) => name(r).startsWith(filter));
+  const contains = panel.rows.filter((r) => !starts.includes(r) && (name(r).includes(filter) || r.id.toLowerCase().includes(filter) || r.description?.toLowerCase().includes(filter)));
+  return [...starts, ...contains];
+}
+
+/** Rows the panel shows at once, and the first one shown, keeping the selection in view. */
+export function panelWindow(state: State): { rows: PanelRow[]; top: number; visible: number } {
+  const panel = state.panel!;
+  const rows = shownRows(state);
+  const visible = Math.max(1, Math.min(state.settings.layout.panelMaxRows, rows.length || 1));
+  panel.selected = Math.max(0, Math.min(panel.selected, rows.length - 1));
+  panel.top = Math.max(0, Math.min(panel.top, rows.length - visible));
+  if (panel.selected < panel.top) panel.top = panel.selected;
+  if (panel.selected >= panel.top + visible) panel.top = panel.selected - visible + 1;
+  return { rows, top: panel.top, visible };
+}
+
+/**
+ * Keys while a picker is open: it moves, chooses and closes. Anything else (typing, backspace,
+ * cursor keys) is left to the prompt, whose text is the filter. Returns false for those.
+ */
+export function panelKey(state: State, key: Key, run: (action: Action, effects: Effect[]) => void, effects: Effect[]): boolean {
+  const panel = state.panel!;
+  const actions = state.settings.bindings.get(chord(key)) ?? [];
+  const has = (...names: Action[]) => names.some((a) => actions.includes(a));
+  const { rows, visible } = panelWindow(state);
+  if (has("up", "scrollUp")) panel.selected = Math.max(0, panel.selected - 1);
+  else if (has("down", "scrollDown")) panel.selected = Math.min(rows.length - 1, panel.selected + 1);
+  else if (has("pageUp")) panel.selected = Math.max(0, panel.selected - visible);
+  else if (has("pageDown")) panel.selected = Math.min(rows.length - 1, panel.selected + visible);
+  else if (panel.effort !== undefined && has("left", "right")) {
+    const levels = effortsOf(rows[panel.selected]);
+    if (levels.length) panel.effort = levels[(Math.max(0, levels.indexOf(panel.effort)) + (has("left") ? levels.length - 1 : 1)) % levels.length]!;
+  } else if (has("cancel")) {
+    if (panel.kind === "slash") state.slashDismissed = state.editor.text;
+    closePanel(state);
+  } else if (has("send")) {
+    if (panel.kind === "slash" && !rows.length) {
+      state.panel = undefined;
+      return false;
+    }
+    choose(state, panel.selected, run, effects);
+  } else return false;
+  return true;
+}
+
+/** Runs or applies the row at `index` of the filtered list, and closes the picker. */
+export function choose(state: State, index: number, run: (action: Action, effects: Effect[]) => void, effects: Effect[]) {
+  const panel = state.panel!;
+  const row = shownRows(state)[index];
+  if (!row) return closePanel(state);
+  closePanel(state);
+  if (panel.kind === "slash") {
+    if (row.action) {
+      state.editor = ed.emptyEditor();
+      return run(row.action, effects);
+    }
+    state.editor = { text: `${row.label} `, cursor: row.label.length + 1 };
+    return;
+  }
+  const change: Change = {};
+  const said: string[] = [];
+  if (!row.current) {
+    change[panel.kind] = row.id;
+    said.push(`${panel.kind}: ${row.label}`);
+  }
+  const levels = effortsOf(row);
+  if (panel.kind === "model" && levels.length) {
+    const effort = levels.includes(panel.effort ?? "") ? panel.effort! : DEFAULT_EFFORT;
+    if (effort !== (openAgent(state)?.effort ?? DEFAULT_EFFORT)) {
+      change.effort = effort === DEFAULT_EFFORT ? null : effort;
+      said.push(`effort: ${effort}`);
+    }
+  }
+  if (said.length) effects.push({ kind: "configure", change, label: said.join(", ") });
+  else notice(state, `${row.label} is already in use`);
+}
+
+/** The effort levels a model row offers, `default` first. Empty when it has none. */
+export function effortsOf(row: PanelRow | undefined): string[] {
+  return row?.efforts?.length ? [DEFAULT_EFFORT, ...row.efforts] : [];
+}
+
+/** Opens the command list while the prompt is a bare `/word`, and closes it when it is not. */
+export function syncSlash(state: State, effects: Effect[]) {
+  const text = state.editor.text;
+  if (!text.startsWith("/")) state.slashDismissed = undefined;
+  if (state.panel && state.panel.kind !== "slash") return;
+  const command = /^\/\S*$/.test(text) && text !== state.slashDismissed;
+  if (command && !state.panel) openPanel(state, "slash", effects);
+  else if (!command && state.panel) state.panel = undefined;
+}
+
+/** A click or the wheel over the picker; a click elsewhere closes it. */
+export function panelMouse(state: State, m: Extract<Input, { type: "mouse" }>, area: { x: number; y: number; width: number; height: number }, run: (action: Action, effects: Effect[]) => void): Effect[] {
+  const effects: Effect[] = [];
+  const panel = state.panel!;
+  const inside = m.x >= area.x && m.x < area.x + area.width && m.y >= area.y && m.y < area.y + area.height;
+  if (m.button === "wheelUp" || m.button === "wheelDown") {
+    if (inside) panel.selected = Math.max(0, panel.selected + (m.button === "wheelUp" ? -1 : 1));
+    return effects;
+  }
+  if (m.release || m.button !== "left") return effects;
+  if (!inside) {
+    closePanel(state);
+    return effects;
+  }
+  const row = m.y - area.y - 2;
+  if (row >= 0) choose(state, panelWindow(state).top + row, run, effects);
+  return effects;
+}

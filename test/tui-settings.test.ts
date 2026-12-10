@@ -123,3 +123,8 @@ test("a settings folder that does not exist yet is picked up when it is created"
   expect(load(path).settings.layout.statusSpan).toBe("full");
   expect(resolve({ layout: { statusSpan: "wide" } }).problems).toEqual(['bad value for layout.statusSpan: "wide"']);
 });
+
+test("[agent] belongs to the core: accepted without complaint, and shown commented out in the defaults", () => {
+  expect(resolve({ agent: { model: "opus", effort: 3, whatever: true } }).problems).toEqual([]);
+  expect(defaultsToml()).toContain("\n# [agent]\n# model = ");
+});

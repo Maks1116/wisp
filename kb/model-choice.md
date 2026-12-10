@@ -1,11 +1,15 @@
 ---
-anchors: [src/core/claude.ts#claudeDriver]
-date: 2026-12-10
+anchors: [src/core/claude.ts#claudeDriver, src/core/session.ts#Session.configure]
+date: 2026-12-11
 ---
-# wisp has no model option
+# The model is chosen per agent and set on the running process
 
-The driver passes no `Options.model`, so Claude Code picks from the person's settings or
-`ANTHROPIC_MODEL`, which it reads from the environment the core passes on. The one real turn ran
-on Haiku (`claude-haiku-5-5` in Claude Code's own transcript) by starting the core with
-`ANTHROPIC_MODEL=haiku`, with no wisp code involved.
-**Why:** choosing a model per session is a later step. Until then the person's own default holds.
+`configure_agent { model }` calls `Query.setModel` when Claude Code runs and passes
+`Options.model` at every later start, including a resume after a core restart. Seen on a real
+run: `setModel("claude-haiku-4-5-20251001")` between turns made the next `init` and every reply
+of that turn report it, and `setModel("no-such-model")` rejected with "Model 'no-such-model' not
+found". Before a process exists the driver checks the name against `supportedModels()` itself.
+The choice is an `agent_model` event by the person. The agent's own `agent_model` (from `init`)
+still follows and names the resolved id, so `haiku` shows as `claude-haiku-5-5` after a turn.
+**Why:** the model belongs to the session, so it must outlive the process that ran it.
+**Rules out:** leaving the model to `ANTHROPIC_MODEL` or settings once someone picked one.

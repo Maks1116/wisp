@@ -1,6 +1,9 @@
 import { act, open, scroll, scrollHelp, toggle } from "./input.ts";
 import type { Input } from "./keys.ts";
 import { menuMouse, openMenu } from "./menu.ts";
+import { openPanel, panelMouse } from "./panel.ts";
+import { current } from "./targets.ts";
+import { statusLayout } from "./views/status.ts";
 import { openView, type Effect, type State } from "./state.ts";
 import type { Target } from "./targets.ts";
 import { width } from "./text.ts";
@@ -15,6 +18,7 @@ type Mouse = Extract<Input, { type: "mouse" }>;
  */
 export function onMouse(state: State, m: Mouse): Effect[] {
   if (state.menu) return menuMouse(state, m, act);
+  if (state.panel) return panelMouse(state, m, geometry(state).panel!, (action, out) => act(state, action, current(state, action), out));
   const wheel = m.button === "wheelUp" || m.button === "wheelDown";
   const by = (m.button === "wheelUp" ? -1 : 1) * state.settings.layout.wheelLines;
   if (state.help) {
@@ -59,6 +63,11 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     return effects;
   }
   if (m.button !== "left") return effects;
+  if (m.y === g.status.y && !inSidebar) {
+    const hit = statusLayout(state, g.status.width).at.find((a) => m.x - g.status.x >= a.from && m.x - g.status.x < a.to);
+    if (hit?.segment === "model" || hit?.segment === "mode") openPanel(state, hit.segment, effects);
+    return effects;
+  }
   if (inSidebar) {
     const row = sidebarRow();
     if (row?.session === null) state.open = undefined;

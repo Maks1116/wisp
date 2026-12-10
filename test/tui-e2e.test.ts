@@ -8,6 +8,7 @@ import { resolve } from "../src/tui/settings.ts";
 import { initialState, type State } from "../src/tui/state.ts";
 import { idColor, imageSender, PLACEHOLDER } from "../src/tui/kitty.ts";
 import { frame } from "../src/tui/views/frame.ts";
+import { sidebarRows } from "../src/tui/views/sidebar.ts";
 import { fakeFactory } from "./support/fake.ts";
 import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
 
@@ -185,4 +186,55 @@ test("an image: placeholder cells at its size, sent once, kept across scrolling 
   expect(sent.join("").split("a=T").length - 1).toBe(1);
   expect(sent.join("")).not.toContain("a=p");
   expect(sender.removeAll()).toBe(`\x1b_Ga=d,d=I,q=2,i=${f.images[0]!.id}\x1b\\`);
+});
+
+test("pickers against a real core: model and effort before the first prompt, the mode, and leaving plan mode", async () => {
+  dir = tempDir();
+  fake = await startFake(dir.path);
+  stops.push(() => fake.core.stop());
+  const state = initialState(resolve({}).settings, { width: 100, height: 30 }, dir.path, "/nowhere");
+  const { type, until } = ui(state);
+  await until(() => state.connection.state === "connected", "the connection");
+
+  await type("\x1bp");
+  await until((t) => t.includes("Fake 2   Takes no effort"), "the model list");
+  expect(state.sessions).toHaveLength(1);
+  await type("\x1b[C\x1b[C");
+  expect(frame(state).grid.text()).toContain("effort default  low  high");
+  await type("\r");
+  await until((t) => t.includes(" fake-1 ") && t.includes("model: Fake 1, effort: high"), "the model pill");
+  expect(state.views.get(state.open!)!.transcript.agents.a1!.effort).toBe("high");
+
+  await type("\x1b[Z");
+  const planning = await until((t) => t.includes(" Plan "), "the mode pill");
+  expect(planning).toContain("mode: Plan");
+  await type("planned\r");
+  const done = await until((t) => t.includes("Planned and done."), "the planned turn");
+  expect(done).not.toContain(" Plan ");
+  expect(state.sessions).toHaveLength(1);
+  expect(fake.factory.drivers.at(-1)!.chosen).toMatchObject({ model: "fake-1", effort: "high" });
+});
+
+test("a picker closed without a choice leaves its session for the first prompt, and out of the sidebar once left", async () => {
+  dir = tempDir();
+  fake = await startFake(dir.path);
+  stops.push(() => fake.core.stop());
+  const state = initialState(resolve({}).settings, { width: 100, height: 30 }, dir.path, "/nowhere");
+  const { type, until } = ui(state);
+  await until(() => state.connection.state === "connected", "the connection");
+  await type("\x1bm");
+  await until((t) => t.includes("Plans"), "the mode list");
+  await type("\x1b");
+  expect(state.panel).toBeUndefined();
+  const first = state.open;
+  await type("hello\r");
+  await until((t) => t.includes("Hello"), "the first turn");
+  expect(state.sessions.map((s) => s.id)).toEqual([first!]);
+
+  await type("\x0e\x1bm");
+  await until((t) => t.includes("Plans"), "the mode list again");
+  await type("\x1b");
+  await type("\x0e");
+  expect(state.sessions).toHaveLength(2);
+  expect(sidebarRows(state, 26).filter((r) => r.session !== undefined).map((r) => r.session)).toEqual([null, first!]);
 });

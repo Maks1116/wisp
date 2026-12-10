@@ -12,7 +12,7 @@ export type SidebarRow = { line: Line; session?: SessionId | null; cursor?: numb
 export function sidebarRows(state: State, width: number): SidebarRow[] {
   const { glyphs, strings } = state.settings;
   const rows: SidebarRow[] = [];
-  const groups = ordered(state.sessions);
+  const groups = ordered(state);
   if (state.open === undefined && !groups.some((g) => g.cwd === state.newCwd)) groups.unshift({ cwd: state.newCwd, sessions: [] });
   for (const group of groups) {
     if (rows.length) rows.push({ line: [] });

@@ -15,7 +15,7 @@ import type {
   SessionId,
   SessionInfo,
 } from "../protocol.ts";
-import type { Driver, DriverFactory, DriverOutput } from "./driver.ts";
+import type { AgentChoice, Driver, DriverFactory, DriverOutput } from "./driver.ts";
 import { openLog, type Log } from "./log.ts";
 
 export class WispError extends Error {
@@ -34,6 +34,10 @@ type Agent = {
   backend: string;
   state: AgentState;
   model?: string;
+  effort?: string;
+  mode?: string;
+  /** What a person or the core chose, replayed from the log and applied at every start. */
+  chosen: AgentChoice;
   turn: boolean;
   asks: Map<AskId, Choice[]>;
   /** Text streamed for blocks whose finished event has not come yet, by delta id. */
@@ -48,6 +52,8 @@ export type SessionHooks = {
   /** Called once per tick in which the session's `SessionInfo` changed beyond `updatedAt`. */
   changed?(session: Session): void;
   limits?(backend: string, windows: LimitWindow[]): void;
+  /** Recorded by the core for the agent of every new session. */
+  defaults?: AgentChoice;
 };
 
 const CORE: Actor = { kind: "core" };
@@ -76,6 +82,10 @@ export class Session {
     const session = new Session(id, openLog(logPath(hooks.data, id)), hooks);
     session.record(by, { type: "session_created", cwd, title });
     session.record(CORE, { type: "agent_added", agent: "a1", backend: "claude" });
+    const { model, effort, mode } = hooks.defaults ?? {};
+    if (model) session.record(CORE, { type: "agent_model", agent: "a1", model });
+    if (effort) session.record(CORE, { type: "agent_effort", agent: "a1", effort });
+    if (mode) session.record(CORE, { type: "agent_mode", agent: "a1", mode });
     return session;
   }
 
@@ -98,7 +108,15 @@ export class Session {
       title: this.title,
       createdAt: events[0]?.at ?? 0,
       updatedAt: events.at(-1)?.at ?? 0,
-      agents: [...this.agents.values()].map((a) => ({ agent: a.id, backend: a.backend, state: a.state, waiting: a.asks.size > 0 })),
+      agents: [...this.agents.values()].map((a) => ({
+        agent: a.id,
+        backend: a.backend,
+        state: a.state,
+        waiting: a.asks.size > 0,
+        ...(a.model ? { model: a.model } : {}),
+        ...(a.effort ? { effort: a.effort } : {}),
+        ...(a.mode ? { mode: a.mode } : {}),
+      })),
     };
   }
 
@@ -148,6 +166,36 @@ export class Session {
     agent.driver?.cancel();
   }
 
+  /** Asks the agent's backend what it can be set to. Starts no model turn. */
+  async options(agentId: AgentId | undefined): Promise<Awaited<ReturnType<Driver["options"]>>> {
+    const agent = this.agent(agentId);
+    agent.driver ??= this.startDriver(agent);
+    return agent.driver.options().catch((error) => {
+      throw new WispError("unsupported", error instanceof Error ? error.message : String(error));
+    });
+  }
+
+  /**
+   * Applies a choice now if the agent runs and at every later start. Model and effort wait for the
+   * turn to end: the backend would switch partway through it.
+   */
+  async configure(by: Actor, agentId: AgentId | undefined, change: AgentChoice): Promise<void> {
+    const agent = this.agent(agentId);
+    if (agent.turn && (change.model !== undefined || change.effort !== undefined))
+      throw new WispError("turn_running", `${agent.id} is still working: change the model or effort after the turn`);
+    agent.driver ??= this.startDriver(agent);
+    const applied = await agent.driver.configure(change).catch((error) => {
+      throw new WispError("bad_request", error instanceof Error ? error.message : String(error));
+    });
+    if (this.closed) return;
+    if (applied.model !== undefined && applied.model !== agent.chosen.model)
+      this.record(by, { type: "agent_model", agent: agent.id, model: applied.model });
+    if (applied.effort !== undefined && applied.effort !== agent.chosen.effort)
+      this.record(by, { type: "agent_effort", agent: agent.id, effort: applied.effort });
+    if (applied.mode !== undefined && (applied.mode !== agent.mode || agent.chosen.mode === undefined))
+      this.record(by, { type: "agent_mode", agent: agent.id, mode: applied.mode });
+  }
+
   async close(): Promise<void> {
     const drivers = [...this.agents.values()].flatMap((a) => (a.driver ? [a.driver] : []));
     await Promise.all(drivers.map((d) => d.stop()));
@@ -176,6 +224,7 @@ export class Session {
       cwd: this.cwd,
       blobs: join(this.hooks.data, "blobs", this.id),
       resume: resumes[agent.id],
+      chosen: { ...agent.chosen },
       remember: (resume) => {
         if (this.closed || resumes[agent.id] === resume) return;
         resumes[agent.id] = resume;
@@ -211,6 +260,7 @@ export class Session {
       this.closeAsks(agent);
     }
     if (out.type === "agent_model" && out.model === agent.model) return;
+    if (out.type === "agent_mode" && out.mode === agent.mode) return;
     this.record({ kind: "agent", agent: agent.id }, { ...out, agent: agent.id } as EventBody);
   }
 
@@ -273,14 +323,38 @@ export class Session {
         this.titledBy = event.by.kind === "user" ? "person" : event.by.kind;
         break;
       case "agent_added":
-        this.agents.set(event.agent, { id: event.agent, backend: event.backend, state: "idle", turn: false, asks: new Map(), partial: new Map() });
+        this.agents.set(event.agent, {
+          id: event.agent,
+          backend: event.backend,
+          state: "idle",
+          chosen: {},
+          turn: false,
+          asks: new Map(),
+          partial: new Map(),
+        });
         break;
       case "agent_state":
         this.agents.get(event.agent)!.state = event.state;
         break;
-      case "agent_model":
-        this.agents.get(event.agent)!.model = event.model;
+      case "agent_model": {
+        const agent = this.agents.get(event.agent)!;
+        agent.model = event.model;
+        if (event.by.kind !== "agent") agent.chosen.model = event.model;
         break;
+      }
+      case "agent_effort": {
+        const agent = this.agents.get(event.agent)!;
+        agent.effort = event.effort ?? undefined;
+        agent.chosen.effort = event.effort;
+        break;
+      }
+      case "agent_mode": {
+        // Once someone chose a mode, the backend's own switches (leaving plan mode) are kept too.
+        const agent = this.agents.get(event.agent)!;
+        agent.mode = event.mode;
+        if (event.by.kind !== "agent" || agent.chosen.mode !== undefined) agent.chosen.mode = event.mode;
+        break;
+      }
       case "prompt":
         this.agents.get(event.agent)!.turn = true;
         break;

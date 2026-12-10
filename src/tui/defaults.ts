@@ -52,9 +52,12 @@ export const DEFAULTS = {
       pillLeft: "",
       pillRight: "",
       allowed: "",
+      current: "✓",
     },
     strings: {
       untitled: "new session",
+      approvePlan: "approve the plan",
+      keepPlanning: "keep planning",
     },
   },
   layout: {
@@ -62,8 +65,8 @@ export const DEFAULTS = {
     sidebarWidth: 28,
     sidebarShown: true,
     statusSpan: "main",
-    status: ["model", "state", "folder", "context", "limits", "cost", "tokens", "connection", "core", "notice"],
-    statusPriority: ["connection", "core", "notice", "state", "model", "context", "limits", "folder", "cost", "tokens", "title", "help"],
+    status: ["model", "mode", "state", "folder", "context", "limits", "cost", "tokens", "connection", "core", "notice"],
+    statusPriority: ["connection", "core", "notice", "state", "mode", "model", "context", "limits", "folder", "cost", "tokens", "title", "help"],
     promptMaxLines: 10,
     imageMaxRows: 14,
     imageMaxCols: 72,
@@ -78,6 +81,8 @@ export const DEFAULTS = {
     expandLines: 30,
     copyMaxBytes: 1_000_000,
     menuMinWidth: 18,
+    panelMaxRows: 8,
+    modeRoles: { acceptEdits: "warn", plan: "info", bypassPermissions: "error" } as Record<string, string>,
   },
   /** What a right-click offers, by what is under the pointer. Each row shows the action's key. */
   menu: {
@@ -124,6 +129,9 @@ export const DEFAULTS = {
     deleteToStart: ["ctrl+u"],
     deleteToEnd: ["ctrl+k"],
     rename: ["f2"],
+    modelPicker: ["alt+p"],
+    modePicker: ["alt+m"],
+    cycleMode: ["shift+tab"],
     showAll: [] as string[],
     copyInput: [] as string[],
     copyOutput: [] as string[],
@@ -146,7 +154,7 @@ export type Layout = Omit<typeof DEFAULTS.layout, "sidebar" | "statusSpan" | "st
   sidebar: "left" | "right";
   statusSpan: "main" | "full"; status: Segment[]; statusPriority: Segment[] };
 
-export const SEGMENTS = ["model", "state", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
+export const SEGMENTS = ["model", "mode", "state", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
 export type Segment = (typeof SEGMENTS)[number];
 
 /** What each action does, for the bindings overlay. */
@@ -186,6 +194,9 @@ export const DESCRIPTIONS: Record<Action, string> = {
   deleteToStart: "delete to start of line",
   deleteToEnd: "delete to end of line",
   rename: "rename the open session (or the one right-clicked)",
+  modelPicker: "pick the model (and its effort)",
+  modePicker: "pick the permission mode",
+  cycleMode: "switch to the next permission mode",
   showAll: "show the last tool call in full",
   copyInput: "copy the last tool call's command, path or input",
   copyOutput: "copy the last tool call's output",
