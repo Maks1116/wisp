@@ -37,3 +37,69 @@ exports[`rename from a session's menu or F2: edited in its row; enter saves, esc
                            │ ›
                            │  opus-4-5    ~/x"
 `;
+
+exports[`frames: the elsewhere menu, and the tool menu at the right edge 1`] = `
+"  ada  explain
+
+ Short one.
+                                                             new session    ctrl+n
+ Second paragraph.                                           show sidebar   ctrl+b
+                                                             keys               f1
+ │ ts
+ │ const a = 1;
+
+ ▶ Bash: ls   a
+
+ Done.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ›
+  opus-4-5    ~/x"
+`;
+
+exports[`frames: the elsewhere menu, and the tool menu at the right edge 2`] = `
+"  ada  explain
+
+ Short one.
+
+ Second paragraph.
+
+ │ ts
+ │ const a = 1;
+
+ ▶ Bash: ls   a                                                               expand         ctrl+o
+                                                                              show all
+ Done.                                                                        copy command
+                                                                              copy output
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ›
+  opus-4-5    ~/x"
+`;

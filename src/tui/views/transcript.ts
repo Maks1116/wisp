@@ -166,7 +166,8 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
     case "message":
       for (const line of markdown(item.text, inner, glyphs)) {
         const code = codeLines.get(line);
-        push(line, { menu: { kind: "message", id: item.id, ...(code === undefined ? {} : { code }) } });
+        if (!line.some((s) => s.text.trim())) push(line);
+        else push(line, { menu: { kind: "message", id: item.id, ...(code === undefined ? {} : { code }) } });
       }
       return;
     case "thinking": {

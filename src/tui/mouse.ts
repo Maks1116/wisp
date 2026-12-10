@@ -3,6 +3,7 @@ import type { Input } from "./keys.ts";
 import { menuMouse, openMenu } from "./menu.ts";
 import { openView, type Effect, type State } from "./state.ts";
 import type { Target } from "./targets.ts";
+import { width } from "./text.ts";
 import { geometry, transcriptWindow } from "./views/frame.ts";
 import { sidebarRows, sidebarTop } from "./views/sidebar.ts";
 
@@ -33,6 +34,14 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     const { rows, top } = transcriptWindow(state, g);
     return rows[top + m.y - g.pane.y];
   };
+  /** Text items answer only over their text (and two cells after it); list rows across the pane. */
+  const paneTarget = () => {
+    const row = paneRow();
+    if (!row?.menu) return undefined;
+    if (row.menu.kind !== "message" && row.menu.kind !== "prompt") return row.menu;
+    const extent = width(row.line.map((s) => s.text).join("").trimEnd());
+    return m.x - g.pane.x < extent + 2 ? row.menu : undefined;
+  };
   if (wheel) {
     if (inSidebar) {
       const rows = sidebarRows(state, g.sidebar!.width - 3);
@@ -45,7 +54,7 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   const effects: Effect[] = [];
   if (m.button === "right") {
     const session = inSidebar ? sidebarRow()?.session : undefined;
-    const target: Target = session ? { kind: "session", session } : inSidebar ? { kind: "elsewhere" } : (paneRow()?.menu ?? { kind: "elsewhere" });
+    const target: Target = session ? { kind: "session", session } : inSidebar ? { kind: "elsewhere" } : (paneTarget() ?? { kind: "elsewhere" });
     openMenu(state, target, m.x, m.y);
     return effects;
   }

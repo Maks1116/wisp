@@ -15,8 +15,9 @@ export function drawMenu(state: State, grid: Grid) {
     const bg = selected ? "accent" : "surface";
     grid.fill(box.x, y, box.width, 1, { fg: selected ? "onAccent" : "text", bg });
     const chord = keys[item.action][0] ?? "";
-    const right = chord ? box.x + box.width - 1 - width(chord) : box.x + box.width - 1;
-    grid.put(box.x + 1, y, truncate(item.label, Math.max(1, right - box.x - 2), glyphs.ellipsis), { fg: selected ? "onAccent" : "text", bg, bold: selected });
+    const right = box.x + box.width - 1 - width(chord);
+    const room = box.width - 2 - (chord ? width(chord) + 3 : 0);
+    grid.put(box.x + 1, y, truncate(item.label, Math.max(1, room), glyphs.ellipsis), { fg: selected ? "onAccent" : "text", bg, bold: selected });
     if (chord) grid.put(right, y, chord, { fg: selected ? "onAccent" : "textMute", bg });
   });
 }

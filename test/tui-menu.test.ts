@@ -88,14 +88,14 @@ test("the keys overlay takes clicks too: a click closes it and reaches nothing u
 
 test("a message offers copy text, and copy code on its code block; a prompt offers copy", () => {
   const state = withTool();
-  handle(state, click(40, rowOf(state, "Run this"), "right"));
+  handle(state, click(colOf(state, "Run this") + 2, rowOf(state, "Run this"), "right"));
   expect(state.menu?.items.map((i) => i.label)).toEqual(["copy text"]);
   handle(state, press("escape"));
-  handle(state, click(40, rowOf(state, "make all"), "right"));
+  handle(state, click(colOf(state, "make all") + 2, rowOf(state, "make all"), "right"));
   expect(state.menu?.items.map((i) => i.label)).toEqual(["copy text", "copy code"]);
   expect(handle(state, typeText("c")).length).toBe(0);
   expect(handle(state, press("enter"))).toEqual([{ kind: "copy", text: "make all" }]);
-  handle(state, click(40, rowOf(state, "list it"), "right"));
+  handle(state, click(colOf(state, "list it"), rowOf(state, "list it"), "right"));
   expect(handle(state, press("enter"))).toEqual([{ kind: "copy", text: "list it" }]);
 });
 
@@ -210,4 +210,83 @@ test("a core of another build shows a lasting warning in the status line", () =>
   const narrow = testState(40, 10, { layout: { sidebarShown: false } });
   narrow.staleCore = true;
   expect(shot(narrow).line(9)).toContain("core is older than this UI");
+});
+
+function twoMessages() {
+  const state = testState(100, 30, { layout: { sidebarShown: false } });
+  opened(state, session("s1", `${HOME}/x`, "x", 1));
+  feed(state, "s1", [
+    { type: "prompt", agent: "a1", text: "explain" },
+    { type: "message", agent: "a1", id: "m1", text: "Short one.\n\nSecond paragraph.\n\n```ts\nconst a = 1;\n```" },
+    { type: "tool_call", agent: "a1", call: "c1", name: "Bash", title: "Bash: ls", input: { command: "ls" } },
+    { type: "tool_result", agent: "a1", call: "c1", ok: true, text: "a" },
+    { type: "message", agent: "a1", id: "m2", text: "Done." },
+    { type: "turn_ended", agent: "a1", reason: "completed" },
+  ] as EventBody[]);
+  return state;
+}
+
+const labels = (state: ReturnType<typeof testState>) => state.menu?.items.map((i) => i.label);
+
+test("right-click targets only what is under the pointer: blank rows, the right of short lines and below the end are elsewhere", () => {
+  const state = twoMessages();
+  const at = (needle: string) => ({ y: rowOf(state, needle), x: colOf(state, needle) });
+  const elsewhere = ["new session", "show sidebar", "keys"];
+  const tryAt = (x: number, y: number) => {
+    handle(state, click(x, y, "right"));
+    const got = labels(state);
+    handle(state, press("escape"));
+    return got;
+  };
+  const short = at("Short one.");
+  expect(tryAt(short.x + 3, short.y)).toEqual(["copy text"]);
+  expect(tryAt(short.x + 9 + 2, short.y)).toEqual(["copy text"]);
+  expect(tryAt(short.x + 30, short.y)).toEqual(elsewhere);
+  expect(tryAt(short.x, short.y + 1)).toEqual(elsewhere);
+  const code = at("const a = 1;");
+  expect(tryAt(code.x + 2, code.y)).toEqual(["copy text", "copy code"]);
+  expect(tryAt(code.x, code.y - 1)).toEqual(["copy text", "copy code"]);
+  expect(tryAt(short.x, rowOf(state, "Bash: ls") - 1)).toEqual(elsewhere);
+  expect(tryAt(80, rowOf(state, "Bash: ls"))).toEqual(["expand", "show all", "copy command", "copy output"]);
+  expect(tryAt(short.x, rowOf(state, "Done.") + 4)).toEqual(elsewhere);
+  expect(tryAt(60, rowOf(state, "explain"))).toEqual(elsewhere);
+});
+
+test("every menu fits whole near every edge: shifted, never cut, at least the minimum width", () => {
+  for (const [w, h] of [[100, 30], [60, 20]] as const) {
+    const state = twoMessages();
+    state.size = { width: w, height: h };
+    state.sidebar = true;
+    const targets = [
+      { x: colOf(state, "Short one.") + 1, y: rowOf(state, "Short one.") },
+      { x: colOf(state, "const a") + 1, y: rowOf(state, "const a") },
+      { x: colOf(state, "Bash: ls"), y: rowOf(state, "Bash: ls") },
+      { x: colOf(state, "explain"), y: rowOf(state, "explain") },
+      { x: 2, y: rowOf(state, " x") },
+      { x: w - 1, y: h - 1 },
+    ];
+    for (const t of targets)
+      for (const [x, y] of [[t.x, t.y], [w - 1, t.y], [t.x, h - 1], [w - 1, h - 1], [0, 0]] as const) {
+        handle(state, click(t.x, t.y, "right"));
+        if (!state.menu) continue;
+        const menu = state.menu;
+        menu.x = x;
+        menu.y = y;
+        const s = shot(state);
+        for (const item of menu.items) expect(s.text).toContain(` ${item.label}`);
+        expect(s.text).not.toContain("…");
+        const box = s.grid.roles().filter((r) => /\/(surface|accent)@/.test(r)).length;
+        expect(box).toBe(menu.items.length);
+        handle(state, press("escape"));
+      }
+  }
+});
+
+test("frames: the elsewhere menu, and the tool menu at the right edge", () => {
+  const state = twoMessages();
+  handle(state, click(60, rowOf(state, "Short one.") + 1, "right"));
+  expect(shot(state).text).toMatchSnapshot();
+  handle(state, press("escape"));
+  handle(state, click(99, rowOf(state, "Bash: ls"), "right"));
+  expect(shot(state).text).toMatchSnapshot();
 });

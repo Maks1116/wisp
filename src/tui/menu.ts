@@ -46,12 +46,15 @@ export function openMenu(state: State, target: Target, x: number, y: number) {
   state.menu = items.length ? { x, y, target, items, selected: 0 } : undefined;
 }
 
-/** Where the menu sits: at the pointer, moved in from the screen's edges. */
+/**
+ * Where the menu sits: at the pointer, moved left and up to stay on screen. As wide as its
+ * widest row (label, gap, key, a cell each side), at least `menuMinWidth`, at most the screen.
+ */
 export function menuBox(state: State, menu: Menu) {
   const { keys } = state.settings;
   const labels = Math.max(...menu.items.map((i) => width(i.label)));
   const chords = Math.max(0, ...menu.items.map((i) => width(keys[i.action][0] ?? "")));
-  const w = Math.min(state.size.width, labels + (chords ? chords + 3 : 0) + 2);
+  const w = Math.min(state.size.width, Math.max(state.settings.layout.menuMinWidth, labels + (chords ? chords + 3 : 0) + 2));
   const h = Math.min(state.size.height, menu.items.length);
   return { x: Math.max(0, Math.min(menu.x, state.size.width - w)), y: Math.max(0, Math.min(menu.y, state.size.height - h)), width: w, height: h };
 }

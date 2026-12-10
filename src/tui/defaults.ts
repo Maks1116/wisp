@@ -77,6 +77,7 @@ export const DEFAULTS = {
     failureWidth: 72,
     expandLines: 30,
     copyMaxBytes: 1_000_000,
+    menuMinWidth: 18,
   },
   /** What a right-click offers, by what is under the pointer; each row shows the action's key. */
   menu: {
