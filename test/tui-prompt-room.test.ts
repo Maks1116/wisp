@@ -33,8 +33,11 @@ test("the prompt has a blank row above and below its text, and a rule sets the s
   expect(shot(state).grid.cursor?.y).toBe(20);
 });
 
-test("the defaults are the roomy look, and zeros give the old compact one back", () => {
-  expect(DEFAULTS.layout).toMatchObject(ROOMY.layout);
+test("the default is a rule with no padding, and zeros give the old compact look back", () => {
+  expect(DEFAULTS.layout).toMatchObject({ promptPadding: 0, promptRule: true });
+  const ruled = geometry(roomy(100, 24, { promptPadding: 0, promptRule: true }));
+  expect(ruled.prompt.y).toBe(21);
+  expect(ruled.promptRule).toBe(22);
   expect(geometry(roomy(100, 24)).prompt.y).toBe(20);
   const compact = roomy(100, 24, { promptPadding: 0, promptRule: false });
   expect(geometry(compact).prompt.y).toBe(22);

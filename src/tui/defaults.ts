@@ -79,7 +79,7 @@ export const DEFAULTS = {
     status: ["model", "profile", "mode", "state", "changes", "folder", "context", "limits", "connection", "core", "notice"],
     statusPriority: ["connection", "core", "notice", "state", "mode", "model", "profile", "account", "changes", "context", "limits", "folder", "cost", "tokens", "title", "help"],
     promptMaxLines: 10,
-    promptPadding: 1,
+    promptPadding: 0,
     promptRule: true,
     imageMaxRows: 14,
     imageMaxCols: 72,

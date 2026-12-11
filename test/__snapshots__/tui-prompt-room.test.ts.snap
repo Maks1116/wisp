@@ -50,3 +50,9 @@ exports[`queued prompts sit above the padded box and the file list below it 2`] 
                            │   src/                                                                 
                            │   styles.css                                                           "
 `;
+
+exports[`the default is a rule with no padding, and zeros give the old compact look back 1`] = `
+"                           ├────────────────────────────────────────────────────────────────────────
+                           │ ›                                                                      
+                           │  opus-4-5    ~/x                                                       "
+`;
