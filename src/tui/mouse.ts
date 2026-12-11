@@ -1,5 +1,6 @@
 import { queueRows, runQueue, takeBack } from "./queue.ts";
-import { act, open, scroll, scrollHelp, toggle } from "./input.ts";
+import { act } from "./input.ts";
+import { open, scroll, scrollHelp, toggle } from "./navigate.ts";
 import type { Input } from "./keys.ts";
 import { menuMouse, openMenu } from "./menu.ts";
 import { openPanel, panelMouse } from "./panel.ts";

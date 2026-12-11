@@ -1,5 +1,5 @@
 ---
-anchors: [src/tui/views/frame.ts#frame, src/tui/input.ts#handle, src/tui/state.ts#Effect]
+anchors: [src/tui/views/frame.ts#frame, src/tui/input.ts#handle, src/tui/types.ts#Effect]
 date: 2026-12-10
 ---
 # Views are functions of the state, and input changes the state and returns effects

@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { infoArrived } from "../src/tui/settings-screen.ts";
 import { runWrite } from "../src/tui/settings-edit.ts";
+import { readConfig } from "../src/core/config.ts";
 import { resolve } from "../src/tui/settings.ts";
 import { applySettings, initialState } from "../src/tui/state.ts";
 import { LIMITS } from "./support/fake.ts";
@@ -116,6 +117,34 @@ test("the screen asks a real core and shows its answer", async () => {
     for (const e of effects) await link.run(e);
     expect(state.settingsView?.info?.socket).toBe(fake.socket);
     expect(frame(state).grid.text()).toContain("Agent defaults");
+  } finally {
+    await link.stop();
+    await fake.core.stop();
+  }
+});
+
+test("a profile added from the screen comes back from a real core that reloads the file", async () => {
+  using dir = tempDir();
+  const path = join(dir.path, "config.toml");
+  writeFileSync(path, "# mine\n");
+  const read = readConfig(path, false);
+  if (!read.ok) throw new Error(read.problem);
+  const fake = await startFake(join(dir.path, "core"), { ...read.config, config: path, reload: () => readConfig(path, false), watchMs: 10 });
+  const state = initialState(resolve({}).settings, { width: 100, height: 40 }, dir.path, "/nowhere");
+  const link = startLink(state, { connect: () => connect(fake.socket, "test ui"), changed: () => {} });
+  try {
+    for (let waited = 0; waited < 3000 && state.connection.state !== "connected"; waited += 10) await Bun.sleep(10);
+    for (const e of handle(state, press(",", { alt: true }))) await link.run(e);
+    state.settingsView!.selected = "account.add";
+    const effects = [...handle(state, press("enter")), ...[..."travel"].flatMap((c) => handle(state, { type: "key", key: { name: c, text: c, ctrl: false, alt: false, shift: false, super: false } })), ...handle(state, press("enter"))];
+    const write = effects.find((e) => e.kind === "writeConfig")!;
+    state.now = Date.now();
+    runWrite(state, write as Extract<typeof write, { kind: "writeConfig" }>, path);
+    expect(readFileSync(path, "utf8")).toBe('# mine\n\n[profiles.travel]\ndir = "~/.claude-travel"\n');
+    for (let waited = 0; waited < 3000 && state.settingsView!.waiting !== undefined; waited += 10) await Bun.sleep(10);
+    expect(state.settingsView!.waiting).toBeUndefined();
+    expect(state.profiles.map((p) => p.id)).toEqual(["default", "travel"]);
+    expect(state.settingsView!.info!.configExists).toBe(true);
   } finally {
     await link.stop();
     await fake.core.stop();

@@ -1,4 +1,4 @@
-import type { CoreInfo } from "../protocol.ts";
+import type { CoreInfo, Profile } from "../protocol.ts";
 import { chord, type Input, type Key } from "./keys.ts";
 import { openMenu } from "./menu.ts";
 import { choose, inputKey, moveOrder, startNumber, stepNumber } from "./settings-edit.ts";
@@ -17,14 +17,22 @@ export function openSettings(state: State, effects: Effect[]) {
 const pane = (state: State) => helpPane(state, geometry(state));
 const choices = (rows: SettingRow[]) => rows.flatMap((r, i) => (r.act && r.id ? [{ row: r, i }] : []));
 
-/** The core's answer: shown, and the open agent's profile selected. */
+/** The core's answer or push: shown as it is, over anything patched in after a write. */
 export function infoArrived(state: State, info: CoreInfo) {
   state.profiles = info.profiles;
   const view = state.settingsView;
   if (!view) return;
   view.info = info;
+  view.waiting = undefined;
   const id = info.profiles.find((p) => p.id === (openAgent(state)?.profile ?? "default"))?.id ?? info.profiles[0]?.id;
   if (id !== undefined) view.selected ??= `profile.${id}`;
+}
+
+/** The core's profiles as they stand now. */
+export function profilesArrived(state: State, profiles: Profile[]) {
+  state.profiles = profiles;
+  const view = state.settingsView;
+  if (view?.info) view.info = { ...view.info, profiles };
 }
 
 /** Keys on the screen. False lets the key through, as quit does. */

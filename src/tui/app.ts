@@ -162,6 +162,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
       running(openView(state)) ||
       state.sessions.some((s) => markOf(state, s) === "working") ||
       (state.notice && state.notice.until > state.now - 100) ||
+      state.now - (state.settingsView?.waiting ?? -Infinity) < 3000 ||
       state.connection.state !== "connected";
     if (moving) changed();
   }, 80);

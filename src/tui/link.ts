@@ -6,7 +6,7 @@ import { imageFile } from "./kitty.ts";
 import { filesListed } from "./mentions.ts";
 import { runPicker } from "./pickers.ts";
 import { removeSession } from "./sessions.ts";
-import { infoArrived } from "./settings-screen.ts";
+import { infoArrived, profilesArrived } from "./settings-screen.ts";
 import { applySession, applyUpdate, notice, viewOf, type Effect, type State } from "./state.ts";
 
 export type LinkOptions = {
@@ -80,7 +80,11 @@ export function startLink(state: State, opts: LinkOptions) {
         state.limits = { ...state.limits, [push.backend]: push.windows };
         state.profileLimits = { ...state.profileLimits, [push.profile]: push.windows };
       }
-      else if (push.type === "agent_defaults") state.agentDefaults = { ...state.agentDefaults, [push.backend]: push };
+      else if (push.type === "profiles") profilesArrived(state, push.profiles);
+      else if (push.type === "core_info") {
+        const { type: _, ...info } = push;
+        infoArrived(state, info);
+      } else if (push.type === "agent_defaults") state.agentDefaults = { ...state.agentDefaults, [push.backend]: push };
       else if (push.type === "session_deleted") {
         removeSession(state, push.session);
         attached.delete(push.session);

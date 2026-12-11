@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { infoArrived } from "../src/tui/settings-screen.ts";
+import { infoArrived, profilesArrived } from "../src/tui/settings-screen.ts";
 import { runWrite } from "../src/tui/settings-edit.ts";
-import { launchEnv, signInPlan } from "../src/tui/signin.ts";
+import { launchEnv, NESTED, signInPlan } from "../src/tui/signin.ts";
 import type { Effect } from "../src/tui/state.ts";
 import { tempDir } from "./support/harness.ts";
 import { shot } from "./support/tui.ts";
@@ -122,11 +122,16 @@ test("a profile's label is renamed in place, a profile is removed after y, and o
 });
 
 test("Claude Code runs here only on the core's machine with claude on the path, else the command is shown", () => {
-  const info = structuredClone(INFO);
+  const info = { ...structuredClone(INFO), configExists: true };
+  const path = "/home/ada/.config/wisp/config.toml";
   const which = (name: string) => (name === "claude" ? "/usr/bin/claude" : null);
-  expect(signInPlan(info, "/home/ada/.config/wisp/config.toml", which, "/home/ada/.claude-x")).toEqual({ run: "/usr/bin/claude" });
-  expect(signInPlan(info, "/elsewhere/config.toml", which, "/home/ada/.claude-x")).toEqual({ byHand: "CLAUDE_CONFIG_DIR=/home/ada/.claude-x claude, then /login in it" });
-  expect(signInPlan(info, "/home/ada/.config/wisp/config.toml", () => null)).toEqual({ byHand: "claude, then /login in it" });
+  const here = (p: string) => p === path;
+  expect(signInPlan(info, path, which, "/home/ada/.claude-x", here)).toEqual({ run: "/usr/bin/claude" });
+  const byHand = { byHand: "CLAUDE_CONFIG_DIR=/home/ada/.claude-x claude, then /login in it" };
+  expect(signInPlan(info, "/elsewhere/config.toml", which, "/home/ada/.claude-x", () => true)).toEqual(byHand);
+  expect(signInPlan(info, path, which, "/home/ada/.claude-x", () => false)).toEqual(byHand);
+  expect(signInPlan({ ...info, configExists: false }, path, which, "/home/ada/.claude-x", here)).toEqual(byHand);
+  expect(signInPlan(info, path, () => null, undefined, here)).toEqual({ byHand: "claude, then /login in it" });
 });
 
 test("Claude Code gets the folder and loses the parent session's variables", () => {
@@ -142,3 +147,33 @@ test("ctrl+z suspends, from the transcript and from the settings screen", async 
   expect(await key("z", { ctrl: true })).toEqual([{ kind: "suspend" }]);
 });
 
+
+test("the variables stripped for Claude Code match the core's list", () => {
+  const source = readFileSync(join(import.meta.dir, "../src/core/claude.ts"), "utf8");
+  const list = /export const NESTED = \[([^\]]*)\]/.exec(source)?.[1];
+  expect(list).toBeDefined();
+  expect([...list!.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort()).toEqual([...NESTED].sort());
+});
+
+test("pushes from the core win over what the screen patched in, and silence after a write is said", async () => {
+  using dir = tempDir();
+  const { state, key, on, backend } = await screen();
+  on("account.add");
+  await key("enter");
+  await typeText(state, backend, "travel");
+  const effects = await key("enter");
+  state.now = 1000;
+  runWrite(state, effects[0] as Extract<Effect, { kind: "writeConfig" }>, join(dir.path, "config.toml"));
+  expect(state.profiles.map((p) => p.id)).toContain("travel");
+  state.now = 2500;
+  expect(shot(state).text).not.toContain("did not pick the change up");
+  state.now = 3100;
+  expect(shot(state).text).toContain("the core did not pick the change up: its log says why");
+  profilesArrived(state, INFO.profiles);
+  expect(state.profiles.map((p) => p.id)).toEqual(["default", "work", "spare"]);
+  infoArrived(state, { ...structuredClone(INFO), defaults: { ...INFO.defaults, switchOnLimit: false } });
+  const text = shot(state).text;
+  expect(text).not.toContain("did not pick the change up");
+  expect(text).not.toContain("travel   ");
+  expect(text).toContain("switch on limit   off");
+});

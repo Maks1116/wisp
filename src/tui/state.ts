@@ -1,14 +1,14 @@
 import { profileLabel } from "./accounts.ts";
-import type { ConfigEdit } from "./config-write.ts";
 import type { AgentDefaults, Update } from "../client/connection.ts";
 import { Transcript, type AgentView, type Item } from "../client/transcript.ts";
-import type { AskId, CoreInfo, LimitWindow, Option, Profile, SessionId, SessionInfo } from "../protocol.ts";
+import type { CoreInfo, LimitWindow, Option, Profile, SessionId, SessionInfo } from "../protocol.ts";
 import { emptyEditor, type Editor } from "./editor.ts";
 import type { ImageFile } from "./kitty.ts";
 import type { Settings } from "./settings.ts";
-import type { Change, Choices } from "./backend.ts";
-import type { Target } from "./targets.ts";
-import type { Action } from "./defaults.ts";
+import type { Choices } from "./backend.ts";
+import type { Effect, Menu, Panel } from "./types.ts";
+
+export type { Effect, Menu, Panel, PanelKind, PanelRow } from "./types.ts";
 
 export type Scroll = { follow: boolean; top: number; seen: number };
 
@@ -56,6 +56,8 @@ export type SettingsView = {
   input?: { id: string; kind: "name" | "label" | "number"; editor: Editor };
   /** The profile whose removal waits for y or n. */
   confirm?: string;
+  /** When a write to `[agent]` or `[profiles]` was made that the core has not answered with `core_info`. */
+  waiting?: number;
   /** A profile just added, offered to sign in. */
   offer?: { profile: string; dir: string };
 };
@@ -115,75 +117,6 @@ export type State = {
   /** A session title being edited in its sidebar row. */
   renaming?: { session: SessionId; editor: Editor };
 };
-
-export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes";
-
-/** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
-export type PanelRow = {
-  id: string;
-  label: string;
-  description?: string;
-  detail?: string;
-  current?: boolean;
-  action?: Action;
-  /** A model's effort levels. */
-  efforts?: string[];
-  /** Short quiet words after the description, such as a model's badge and note. */
-  tags?: string[];
-  /** Listed below the main choices, under a heading. */
-  overflow?: boolean;
-  /** Shown dimmed, and not chosen: enter says why. */
-  unavailable?: string;
-  /** A folder in the file list. */
-  dir?: boolean;
-  /** A heading between rows: never selected or chosen. */
-  heading?: boolean;
-};
-
-export type Panel = {
-  kind: PanelKind;
-  title: string;
-  /** Undefined while the list is loading. */
-  rows?: PanelRow[];
-  selected: number;
-  top: number;
-  /** The prompt as it was before the picker took it over as its filter. */
-  saved?: Editor;
-  /** The file list's query, the `@` word without its `@`. Replies for any other are dropped. */
-  query?: string;
-  /** The effort level picked on the model picker, `default` for the backend's own. */
-  effort?: string;
-  /** Picks the `[agent]` default in the config file, not the open session's. */
-  defaults?: boolean;
-};
-
-export type Menu = { x: number; y: number; target: Target; items: { action: Action; label: string }[]; selected: number };
-
-export type Effect =
-  | { kind: "prompt"; session?: SessionId; cwd: string; text: string }
-  | { kind: "cancel"; session: SessionId }
-  | { kind: "answer"; session: SessionId; ask: AskId; choice: string }
-  | { kind: "open"; session: SessionId }
-  | { kind: "rename"; session: SessionId; title: string }
-  | { kind: "copy"; text: string }
-  | { kind: "openFile"; path: string }
-  | { kind: "load"; panel: PanelKind }
-  | { kind: "configure"; change: Change; label: string }
-  | { kind: "cycleMode" }
-  | { kind: "unqueue"; session: SessionId; queued: string }
-  | { kind: "runQueue"; session: SessionId }
-  | { kind: "listFiles"; query: string }
-  | { kind: "archive"; session: SessionId; archived: boolean }
-  | { kind: "delete"; session: SessionId }
-  | { kind: "listSessions"; archived: boolean }
-  /** A new session started like `like` (its model, effort and mode), then opened. */
-  | { kind: "create"; cwd: string; like: SessionId }
-  | { kind: "coreInfo" }
-  | { kind: "writeConfig"; edits: ConfigEdit[] }
-  | { kind: "signIn"; profile: string; dir?: string }
-  | { kind: "refreshProfile"; profile: string }
-  | { kind: "suspend" }
-  | { kind: "quit" };
 
 export function initialState(settings: Settings, size: State["size"], cwd: string, home: string): State {
   return {

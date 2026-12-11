@@ -25,8 +25,7 @@ export function connectionBackend(conn: Connection): Backend {
       await conn.request({ type: "configure_agent", session, ...change });
     },
     async refreshProfile(profile) {
-      const request = { type: "refresh_profile", profile } as unknown as Parameters<Connection["request"]>[0];
-      await conn.request(request);
+      await conn.request({ type: "refresh_profile", profile });
     },
   };
 }

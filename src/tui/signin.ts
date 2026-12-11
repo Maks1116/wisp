@@ -1,10 +1,11 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
 import type { CoreInfo } from "../protocol.ts";
 import { signInCommand } from "./views/settings-account.ts";
 
 /** What a Claude Code session sets for its children, kept from Claude Code run from here. The core's list: kb nested-session-env. */
-const NESTED = [
+export const NESTED = [
   "AI_AGENT",
   "CLAUDECODE",
   "CLAUDE_CODE_CHILD_NOTES_DIR",
@@ -30,12 +31,19 @@ export function launchEnv(env: Record<string, string | undefined>, dir: string |
 }
 
 /**
- * Whether Claude Code can be run here for the owner to sign in: it is on the path and this UI reads
- * the config file the core read, so it is the core's machine. Otherwise the command to run by hand.
+ * Whether Claude Code can be run here for the owner to sign in: it is on the path, and the file the
+ * core says it reads (absolute, existing) is the one this UI reads and finds. Else the command by hand.
  */
-export function signInPlan(info: CoreInfo | undefined, configPath: string, which: (name: string) => string | null, dir?: string): { run: string } | { byHand: string } {
+export function signInPlan(
+  info: CoreInfo | undefined,
+  configPath: string,
+  which: (name: string) => string | null,
+  dir?: string,
+  exists: (path: string) => boolean = existsSync,
+): { run: string } | { byHand: string } {
   const command = `${signInCommand(dir)}, then /login in it`;
   const claude = which("claude");
-  if (!claude || !info?.config || info.config !== configPath) return { byHand: command };
+  const here = !!info?.configExists && info.config === resolve(configPath) && exists(configPath);
+  if (!claude || !here) return { byHand: command };
   return { run: claude };
 }

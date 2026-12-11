@@ -39,6 +39,7 @@ export function settingsRows(state: State): SettingRow[] {
   const info = view.info;
   const { layout } = state.settings;
   const label = (id?: string) => profileLabel(state.profiles, id ?? "default");
+  if (unheard(state)) rows.push({ line: [{ text: "the core did not pick the change up: its log says why", style: { fg: "warn" } }] });
   rows.push(blank(), heading("Account"), ...accountRows(state));
   const d = info.defaults;
   rows.push(blank(), heading("Agent defaults"));
@@ -76,6 +77,15 @@ export function settingsRows(state: State): SettingRow[] {
   rows.push(fact("about.bypass", "allow bypass", `${shown(info.allowBypass)}   set when the core starts: wisp core --allow-bypass`));
   rows.push(fact("about.apiKey", "keep API key", `${shown(info.keepApiKey)}   set when the core starts: wisp core --keep-api-key`));
   return rows;
+}
+
+/** How long a write may go unanswered before the screen says the core did not take it. */
+export const RELOAD_WAIT_MS = 2000;
+
+/** A write to the core's tables the core has not answered within the wait. */
+export function unheard(state: State): boolean {
+  const since = state.settingsView?.waiting;
+  return since !== undefined && state.now - since > RELOAD_WAIT_MS;
 }
 
 const heading = (text: string): SettingRow => ({ line: [{ text, style: { fg: "accent2", bold: true } }] });

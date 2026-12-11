@@ -118,6 +118,7 @@ export function runWrite(state: State, effect: Extract<Effect, { kind: "writeCon
   }
   applySettings(state, load(path).settings);
   for (const edit of effect.edits) patch(state, edit);
+  if (view && effect.edits.some((e) => e.table === "agent" || e.table.startsWith("profiles."))) view.waiting = state.now;
 }
 
 function patch(state: State, edit: ConfigEdit) {
