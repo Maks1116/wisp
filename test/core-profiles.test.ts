@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Transcript } from "../src/client/transcript.ts";
+import { accountOf } from "../src/core/claude.ts";
 import { carryConversation, profileList, readProfiles } from "../src/core/profiles.ts";
 import type { Event } from "../src/protocol.ts";
 import { isEvent, startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
@@ -166,4 +167,77 @@ test("switch on limit with every profile out: the turn fails once each was tried
   const told = kinds(c.events(), seq - 1);
   expect(told.filter((k) => k.startsWith("prompt"))).toHaveLength(2);
   expect(told.at(-1)).toBe(`ended failed: Every profile is at its limit. The earliest resets at ${new Date(1796985600000).toISOString()}.`);
+});
+
+const EMAIL = "owner@example.test";
+
+test("each signed-in profile shows the account Claude Code reports, and the email never reaches a log", async () => {
+  dir = tempDir();
+  const asked: string[] = [];
+  mkdirSync(join(dir.path, "profiles", "work"), { recursive: true });
+  fake = await startFake(join(dir.path, "core"), {
+    profiles: [{ id: "work", dir: join(dir.path, "profiles", "work") }, { id: "gone", dir: join(dir.path, "profiles", "gone") }],
+    async account(profile) {
+      asked.push(profile.id);
+      if (profile.id === "work") return { email: EMAIL, organization: "Org", plan: "max", provider: "firstParty" };
+      throw new Error(`probe failed for ${EMAIL}`);
+    },
+  });
+  const c = await fake.client();
+  const id = await created(c);
+  const { profiles } = await c.request({ type: "agent_options", session: id });
+  expect(profiles).toEqual([
+    { id: "default", available: true },
+    { id: "work", dir: join(dir.path, "profiles", "work"), available: true, account: { email: EMAIL, organization: "Org", plan: "max", provider: "firstParty" } },
+    expect.objectContaining({ id: "gone", available: false }),
+  ]);
+  expect(asked).not.toContain("gone");
+  const { seq } = await c.request({ type: "prompt", session: id, text: "hello" });
+  await idle(c, seq);
+  expect((await fake.client()).welcome.profiles.find((p) => p.id === "work")?.account?.email).toBe(EMAIL);
+  const logs = new Bun.Glob("**/*").scanSync({ cwd: fake.data, onlyFiles: true });
+  for (const file of logs) expect(readFileSync(join(fake.data, file), "utf8")).not.toContain(EMAIL);
+  expect(fake.notes.join("\n")).not.toContain(EMAIL);
+  expect(fake.notes.some((n) => n.includes("account of default"))).toBe(true);
+});
+
+test("core_info gives what a settings screen shows, read only", async () => {
+  dir = tempDir();
+  mkdirSync(join(dir.path, "profiles", "work"), { recursive: true });
+  fake = await startFake(join(dir.path, "core"), {
+    profiles: [{ id: "work", dir: join(dir.path, "profiles", "work") }],
+    defaults: { model: "fake-2", profile: "work" },
+    switchOnLimit: true,
+    config: join(dir.path, "config.toml"),
+    flags: { allowBypass: true, keepApiKey: false },
+    account: async (p) => (p.id === "work" ? { plan: "pro" } : undefined),
+  });
+  const c = await fake.client();
+  expect(await c.request({ type: "core_info" })).toEqual({
+    type: "core_info",
+    core: c.welcome.core,
+    data: fake.data,
+    socket: fake.socket,
+    config: join(dir.path, "config.toml"),
+    allowBypass: true,
+    keepApiKey: false,
+    defaults: { model: "fake-2", profile: "work", switchOnLimit: true, switchOrder: ["default", "work"] },
+    profiles: [
+      { id: "default", available: true },
+      { id: "work", dir: join(dir.path, "profiles", "work"), available: true, account: { plan: "pro" } },
+    ],
+  });
+});
+
+test("an account is what Claude Code reports, without where its token came from, and none when not signed in", () => {
+  dir = tempDir();
+  expect(accountOf({ email: EMAIL, organization: "Org", subscriptionType: "max", apiProvider: "firstParty", tokenSource: "t", apiKeySource: "k" })).toEqual({
+    email: EMAIL,
+    organization: "Org",
+    plan: "max",
+    provider: "firstParty",
+  });
+  expect(accountOf({ apiProvider: "bedrock" })).toEqual({ provider: "bedrock" });
+  expect(accountOf({ apiProvider: "firstParty" })).toBeUndefined();
+  expect(accountOf({ tokenSource: "none" })).toBeUndefined();
 });

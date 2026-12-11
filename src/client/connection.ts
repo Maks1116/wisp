@@ -26,7 +26,9 @@ type ResultFor<T extends RequestBody["type"]> = T extends "list_sessions"
         ? Extract<Result, { type: "agent_options" }>
         : T extends "list_files"
           ? Extract<Result, { type: "files" }>
-          : Extract<Result, { type: "done" }>;
+          : T extends "core_info"
+            ? Extract<Result, { type: "core_info" }>
+            : Extract<Result, { type: "done" }>;
 
 export class CoreError extends Error {
   constructor(

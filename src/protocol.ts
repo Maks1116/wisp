@@ -137,6 +137,8 @@ export type Hello = { type: "hello"; protocol: number; client: string };
 export type Request = { id: number } & RequestBody;
 
 export type RequestBody =
+  /** What the core runs with, for a settings screen. */
+  | { type: "core_info" }
   /** Archived sessions are left out unless `archived` is true. */
   | { type: "list_sessions"; archived?: boolean }
   /** `like`: a session whose model, effort and mode the new one starts with. Ignored if it is gone. */
@@ -215,13 +217,34 @@ export type Result =
   /** The prompt waits behind the running turn. `seq` is its `prompt_queued` event. */
   | { type: "queued"; queued: QueuedId; seq: number }
   | { type: "files"; files: FileEntry[] }
-  | { type: "agent_options"; models: ModelOption[]; modes: Option[]; commands: Command[]; profiles: Profile[] };
+  | { type: "agent_options"; models: ModelOption[]; modes: Option[]; commands: Command[]; profiles: Profile[] }
+  | ({ type: "core_info" } & CoreInfo);
 
 /**
  * An account profile: a backend config folder the owner signed into. `default` has no `dir`.
  * `reason` says why one is not available, with what to do about it.
  */
-export type Profile = { id: string; dir?: string; available: boolean; reason?: string };
+export type Profile = { id: string; dir?: string; available: boolean; reason?: string; account?: Account };
+
+/**
+ * The account a profile is signed into, as the backend itself reports it. Absent when not signed
+ * in. Private to the owner: sent only to clients on the local socket, never logged.
+ */
+export type Account = { email?: string; organization?: string; plan?: string; provider?: string };
+
+/** What the core runs with, for a settings screen. Read only. */
+export type CoreInfo = {
+  core: string;
+  data: string;
+  socket: string;
+  /** The config file read at start, whether or not it exists. */
+  config?: string;
+  allowBypass: boolean;
+  keepApiKey: boolean;
+  /** The `[agent]` settings in force. `switchOrder` is the order the core would switch in. */
+  defaults: { model?: string; effort?: string | null; mode?: string; profile?: string; switchOnLimit: boolean; switchOrder: string[] };
+  profiles: Profile[];
+};
 
 /** A slash command the backend takes as a prompt, `name` without the slash. `argumentHint` such as `<file>`. */
 export type Command = { name: string; description: string; argumentHint?: string };

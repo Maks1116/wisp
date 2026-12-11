@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { connect, connectOrStart, type Update } from "./client/connection.ts";
-import { claudeDriver, claudeModes } from "./core/claude.ts";
+import { claudeAccount, claudeDriver, claudeModes } from "./core/claude.ts";
 import { agentDefaults, configPath } from "./core/config.ts";
 import { readProfiles } from "./core/profiles.ts";
 import { AlreadyRunning, startCore } from "./core/server.ts";
@@ -66,6 +66,9 @@ async function core(args: ReturnType<typeof parse>) {
       profiles,
       switchOnLimit,
       switchOrder,
+      account: (profile) => claudeAccount(profile, keepApiKey),
+      config: configPath(),
+      flags: { allowBypass, keepApiKey },
       makeDriver: (backend, ctx) => {
         if (backend !== "claude") throw new Error(`unknown backend ${backend}`);
         return claudeDriver(ctx, { keepApiKey, allowBypass, profiles });

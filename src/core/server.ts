@@ -4,10 +4,13 @@ import { dirname, isAbsolute, join } from "node:path";
 import {
   MAX_LINE,
   PROTOCOL,
+  type Account,
   type Actor,
+  type CoreInfo,
   type CoreMessage,
   type LimitWindow,
   type Option,
+  type Profile,
   type Request,
   type Result,
   type SessionId,
@@ -37,7 +40,18 @@ export type CoreOptions = {
   /** Move an agent to the next profile when its own reaches its limit, in `switchOrder` (else listing) order. */
   switchOnLimit?: boolean;
   switchOrder?: string[];
+  /**
+   * The account a profile is signed into, as the backend reports it, or undefined when it is not
+   * signed in. Asked only for profiles whose folder exists.
+   */
+  account?(profile: ProfileSpec): Promise<Account | undefined>;
+  /** For `core_info`: the config file read at start and the flags the core was started with. */
+  config?: string;
+  flags?: { allowBypass: boolean; keepApiKey: boolean };
 };
+
+/** How long one profile's account may take to answer before it is shown without one. */
+const ACCOUNT_WAIT_MS = 10_000;
 
 export type Core = { stop(): Promise<void>; stopped: Promise<void> };
 
@@ -62,6 +76,32 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const limits = new Map<string, { backend: string; profile: string; windows: LimitWindow[] }>();
   const given = options.profiles ?? [];
   const specs: ProfileSpec[] = given.some((p) => p.id === DEFAULT_PROFILE) ? given : [{ id: DEFAULT_PROFILE }, ...given];
+  /** The last account each profile reported, for the welcome. Kept in memory only. */
+  const accounts = new Map<string, Account>();
+  const withKnown = (list: Profile[]): Profile[] =>
+    list.map((p) => (p.available && accounts.has(p.id) ? { ...p, account: accounts.get(p.id)! } : p));
+  /** The profiles with each available one's account asked afresh. Errors are noted without their text, which may name the account. */
+  async function profilesNow(): Promise<Profile[]> {
+    const list = profileList(specs);
+    const ask = options.account;
+    if (!ask) return list;
+    await Promise.all(
+      list.map(async (p) => {
+        if (!p.available) return accounts.delete(p.id);
+        const spec = specs.find((s) => s.id === p.id)!;
+        const timeout = new Promise<"late">((done) => setTimeout(() => done("late"), ACCOUNT_WAIT_MS).unref?.());
+        try {
+          const account = await Promise.race([ask(spec), timeout]);
+          if (account === "late") return note(`account of ${p.id} did not answer in time`);
+          if (account) accounts.set(p.id, account);
+          else accounts.delete(p.id);
+        } catch {
+          note(`account of ${p.id} could not be read`);
+        }
+      }),
+    );
+    return withKnown(list);
+  }
   const hooks: SessionHooks = {
     data,
     makeDriver: options.makeDriver,
@@ -152,7 +192,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         return refuse(conn, "unsupported", `this core speaks protocol ${PROTOCOL}, not ${message.protocol}`);
       conn.greeted = true;
       note(`client ${String(message.client)} connected`);
-      send(conn, { type: "welcome", protocol: PROTOCOL, core: build, user, modes: options.modes ?? {}, profiles: profileList(specs) });
+      send(conn, { type: "welcome", protocol: PROTOCOL, core: build, user, modes: options.modes ?? {}, profiles: withKnown(profileList(specs)) });
       for (const { backend, profile, windows } of limits.values()) send(conn, { type: "limits", backend, profile, windows });
       return;
     }
@@ -260,7 +300,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         need(optionalString(r.agent), "agent must be a string");
         return find(r.session)
           .options(r.agent)
-          .then((o): Result => ({ type: "agent_options", ...o, profiles: profileList(specs) }));
+          .then(async (o): Promise<Result> => ({ type: "agent_options", ...o, profiles: await profilesNow() }));
       case "configure_agent": {
         need(optionalString(r.agent), "agent must be a string");
         need(r.model === undefined || (typeof r.model === "string" && r.model !== ""), "model must be a name");
@@ -279,6 +319,23 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         return find(r.session)
           .configure(by, r.agent, change)
           .then(() => done);
+      }
+      case "core_info": {
+        const { switchOnLimit, order } = hooks.profiles!;
+        const defaults: CoreInfo["defaults"] = { ...(options.defaults ?? {}), switchOnLimit, switchOrder: order };
+        return profilesNow().then(
+          (profiles): Result => ({
+            type: "core_info",
+            core: build,
+            data,
+            socket: path,
+            ...(options.config ? { config: options.config } : {}),
+            allowBypass: options.flags?.allowBypass ?? false,
+            keepApiKey: options.flags?.keepApiKey ?? false,
+            defaults,
+            profiles,
+          }),
+        );
       }
       case "shutdown":
         return done;

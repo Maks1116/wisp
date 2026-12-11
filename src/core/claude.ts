@@ -1,6 +1,7 @@
 import {
   getSessionInfo,
   query,
+  type AccountInfo,
   type EffortLevel,
   type ModelInfo,
   type PermissionMode,
@@ -10,8 +11,10 @@ import {
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, relative } from "node:path";
-import type { AskId, CallId, Choice, Command, EndReason, FileChange, Image, LimitWindow, ModelOption, Option, Usage } from "../protocol.ts";
+import type {
+  Account, AskId, CallId, Choice, Command, EndReason, FileChange, Image, LimitWindow, ModelOption, Option, Usage } from "../protocol.ts";
 import type { AgentChoice, Driver, DriverContext } from "./driver.ts";
 import { claudeConfigDir, readCatalog, type CatalogMarks } from "./catalog.ts";
 import { carryConversation, DEFAULT_PROFILE, signInCommand, type ProfileSpec } from "./profiles.ts";
@@ -46,6 +49,59 @@ function loginMessage(profile: ProfileSpec): string {
   return `Claude Code is not signed in for the profile ${profile.id}. Run \`${signInCommand(profile.dir)}\` in a terminal, sign in with /login, then send the prompt again.`;
 }
 
+/** Running Claude Code processes by config folder, so an account can be asked of one already up. */
+const running = new Map<string, Set<Query>>();
+/** The last account each config folder reported signed in. Kept in memory only, never logged. */
+const signedIn = new Map<string, Account>();
+
+/**
+ * What Claude Code reports as signed in under a profile: from a process already running for its
+ * folder, else the options probe's answer, else a process started only to ask (no model turn).
+ * Undefined when not signed in. `tokenSource` and `apiKeySource` are not passed on.
+ */
+export async function claudeAccount(profile: ProfileSpec, keepApiKey: boolean): Promise<Account | undefined> {
+  const dir = profile.dir ?? claudeConfigDir();
+  const up = running.get(dir)?.values().next().value;
+  if (up) return remember(dir, await up.accountInfo());
+  if (signedIn.has(dir)) return signedIn.get(dir);
+  const inbox = createInbox<SDKUserMessage>();
+  const probe = query({ prompt: inbox, options: { cwd: homedir(), env: claudeEnv(keepApiKey, profile.dir), pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined } });
+  try {
+    return remember(dir, await probe.accountInfo());
+  } finally {
+    inbox.end();
+    probe.close();
+  }
+}
+
+/** Keeps a signed-in answer for the folder and forgets one that is not. */
+function remember(dir: string, info: AccountInfo): Account | undefined {
+  const account = accountOf(info);
+  if (account) signedIn.set(dir, account);
+  else signedIn.delete(dir);
+  return account;
+}
+
+export function accountOf(info: AccountInfo): Account | undefined {
+  const account: Account = {};
+  if (info.email) account.email = info.email;
+  if (info.organization) account.organization = info.organization;
+  if (info.subscriptionType) account.plan = info.subscriptionType;
+  const signed = Object.keys(account).length > 0 || (info.apiProvider !== undefined && info.apiProvider !== "firstParty");
+  if (info.apiProvider) account.provider = info.apiProvider;
+  return signed ? account : undefined;
+}
+
+/** The environment for Claude Code under a profile folder (none for `default`). */
+function claudeEnv(keepApiKey: boolean, dir: string | undefined) {
+  const env = { ...process.env };
+  if (!keepApiKey) delete env.ANTHROPIC_API_KEY;
+  for (const name of NESTED) delete env[name];
+  // A profile is only this: the folder Claude Code reads its own settings and sign-in from.
+  if (dir) env.CLAUDE_CONFIG_DIR = dir;
+  return env;
+}
+
 /** Model and command lists by profile folder and working folder, shared by every driver of the core. */
 const probes = new Map<string, Promise<{ models: ModelInfo[]; commands: SlashCommand[] }>>();
 
@@ -74,7 +130,7 @@ const CHOICES: Choice[] = [
 
 /** One long-lived Claude Code process per agent, fed prompts through its streaming input. */
 export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver {
-  let run: { q: Query; inbox: Inbox<SDKUserMessage>; done: Promise<void> } | undefined;
+  let run: { q: Query; inbox: Inbox<SDKUserMessage>; done: Promise<void>; dir: string } | undefined;
   let turn = false;
   let cancelled = false;
   let refused = false;
@@ -152,9 +208,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           }),
       },
     });
-    const current = { q, inbox, done: Promise.resolve() };
+    const current = { q, inbox, done: Promise.resolve(), dir: configDir() };
     current.done = consume(current);
     run = current;
+    running.set(current.dir, (running.get(current.dir) ?? new Set()).add(q));
     return true;
   }
 
@@ -165,6 +222,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     } catch (error) {
       why = error instanceof Error ? error.message : String(error);
     }
+    running.get(current.dir)?.delete(current.q);
     if (stopping || run !== current) return;
     run = undefined;
     for (const settle of asks.values()) settle(null);
@@ -221,7 +279,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         return;
       }
       case "assistant": {
-        if (m.error === "authentication_failed") loggedOut = true;
+        if (m.error === "authentication_failed") {
+          loggedOut = true;
+          signedIn.delete(configDir());
+        }
         if (m.error === "rate_limit") ctx.emit({ type: "limit_status", rejected: true });
         if (!parent && m.message.usage && context?.model === m.message.model) {
           const used = requestSize(m.message.usage);
@@ -334,13 +395,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   }
 
   function childEnv() {
-    const env = { ...process.env };
-    if (!options.keepApiKey) delete env.ANTHROPIC_API_KEY;
-    for (const name of NESTED) delete env[name];
-    // A profile is only this: the folder Claude Code reads its own settings and sign-in from.
-    const dir = profile().dir;
-    if (dir) env.CLAUDE_CONFIG_DIR = dir;
-    return env;
+    return claudeEnv(options.keepApiKey, profile().dir);
   }
 
   /** The running process's lists, or those of a process started only to ask: about 100 ms, no model turn. */
@@ -356,7 +411,9 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       const inbox = createInbox<SDKUserMessage>();
       const probe = query({ prompt: inbox, options: { cwd: ctx.cwd, env: childEnv(), pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined } });
       try {
-        return { models: await probe.supportedModels(), commands: await probe.supportedCommands() };
+        const lists = { models: await probe.supportedModels(), commands: await probe.supportedCommands() };
+        await probe.accountInfo().then((info) => remember(configDir(), info), () => undefined);
+        return lists;
       } finally {
         inbox.end();
         probe.close();
@@ -417,6 +474,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   function close() {
     if (!run) return;
     const { q, inbox } = run;
+    running.get(run.dir)?.delete(q);
     run = undefined;
     for (const settle of asks.values()) settle(null);
     inbox.end();
