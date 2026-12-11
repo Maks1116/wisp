@@ -1,4 +1,5 @@
 import type { Image } from "../protocol.ts";
+import { diffCounts, hunkFrom } from "./diff.ts";
 
 /**
  * The short text after a finished tool call, by tool name. A tool not listed gets its result's
@@ -45,13 +46,12 @@ function count(n: number, one: string, many = one + "s"): string {
 }
 
 function edits(list: unknown[], g: Marks): string {
-  let added = 0;
-  let removed = 0;
+  const hunks = [];
   for (const e of list) {
     const { old_string, new_string } = (e ?? {}) as Record<string, unknown>;
     if (typeof old_string !== "string" || typeof new_string !== "string") return "";
-    removed += old_string ? old_string.split("\n").length : 0;
-    added += new_string ? new_string.split("\n").length : 0;
+    hunks.push(hunkFrom(old_string, new_string));
   }
+  const { added, removed } = diffCounts(hunks);
   return `${g.plus}${added} ${g.minus}${removed}`;
 }

@@ -3,7 +3,7 @@ import type { EventBody } from "../src/protocol.ts";
 import { handle } from "../src/tui/input.ts";
 import { key } from "../src/tui/keys.ts";
 import { Grid } from "../src/tui/grid.ts";
-import { diff, unnumbered } from "../src/tui/views/expanded.ts";
+import { unnumbered } from "../src/tui/views/expanded.ts";
 import { meter } from "../src/tui/views/parts.ts";
 import { HOME, feed, opened, session, shot, testState } from "./support/tui.ts";
 
@@ -36,13 +36,12 @@ test("expanded Write: the path, then the content as a code block, unescaped, no 
 
 test("expanded Edit: a diff with shared lines as context", () => {
   const s = expanded("Edit", "Edit a.ts", { file_path: "/x/a.ts", old_string: "f() {\n  return 1;\n}", new_string: "f() {\n  return 2;\n  // two\n}" }, true, "The file has been updated.");
-  expect(body(s)).toBe(["▼ Edit a.ts", "  /x/a.ts", "    f() {", "  -   return 1;", "  +   return 2;", "  +   // two", "    }"].join("\n"));
+  expect(body(s)).toBe(["▼ Edit a.ts", "  /x/a.ts", "    │ f() {", "  - │   return 1;", "  + │   return 2;", "  + │   // two", "    │ }"].join("\n"));
   const g = shot(s).grid;
-  expect(g.roleOf("-   return 1")).toBe("error");
-  expect(g.roleOf("+   return 2")).toBe("success");
-  expect(g.roleOf("  f() {")).toBe("textDim");
+  expect(g.roleOf("-")).toBe("diffRemoved");
+  expect(g.roleOf("+")).toBe("diffAdded");
+  expect(g.roleOf("f() {")).toBe("textDim");
   expect(shot(s).roles).toMatchSnapshot();
-  expect(diff("a", "", 20)).toEqual([[{ text: "- a", style: { fg: "error" } }]]);
 });
 
 test("expanded Bash: the command as code, output capped with a way to see the rest", () => {

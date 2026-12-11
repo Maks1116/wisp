@@ -20,6 +20,13 @@ export const DEFAULTS = {
       modelHaiku: "#a9c47a",
       modelOther: "#f2c45a",
       meterSpent: "#54392b",
+      codeKeyword: "#e0956a",
+      codeString: "#b8b77c",
+      codeNumber: "#e3b36b",
+      codeComment: "#8a6d5b",
+      codeType: "#f0c49a",
+      diffAdded: "#a9c47a",
+      diffRemoved: "#b0705f",
     },
     glyphs: {
       rule: "─",

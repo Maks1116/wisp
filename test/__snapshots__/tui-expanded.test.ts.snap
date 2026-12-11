@@ -32,11 +32,11 @@ exports[`expanded Edit: a diff with shared lines as context 1`] = `
 
 textMute@1 text@3
 textMute@3
-textDim@5
-error@3
-success@3
-success@3
-textDim@5
+border@5 textDim@7
+diffRemoved@3 border@5 diffRemoved@9
+diffAdded@3 border@5 codeKeyword@9 codeNumber@16 text@17
+diffAdded@3 border@5 codeComment@9
+border@5 textDim@7
 
 accent@1 textMute@3
 

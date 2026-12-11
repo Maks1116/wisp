@@ -1,0 +1,89 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`a fenced block in a message is highlighted, wrapped lines keep their colours 1`] = `
+"
+ Here:
+
+ │ ts
+ │ // greet a person
+ │ export function greet(name: string): Greeting {
+ │   const n = 42; /* answer */
+ │   return { text: \`hi \${name}\`, n, ok: true };
+ │ }
+
+ ⠋ working
+──────────────────────────────────────────────────────────────────────
+ › escape cancels the running turn
+  opus-4-5    ⠋ working   ~/x"
+`;
+
+exports[`a fenced block in a message is highlighted, wrapped lines keep their colours 2`] = `
+"
+text@1
+
+border@1 textMute@3
+border@1 codeComment@3
+border@1 codeKeyword@3 text@19 codeType@40 text@49
+border@1 codeKeyword@5 text@11 codeNumber@15 text@17 codeComment@19
+border@1 codeKeyword@5 text@12 codeString@20 text@32 codeNumber@41 text@46
+border@1 text@3
+
+accent@1 textMute@3
+border@0
+accent@1 textMute@3
+onAccent/modelOpus@1 accent@14 accent2@26"
+`;
+
+exports[`an expanded Edit is a diff: removed lines quiet, added lines highlighted, a sign column 1`] = `
+"  ada  go
+
+ ▼ Edit a.ts
+   /x/a.ts
+     │ function f() {
+   - │   return 1;
+   + │   // two now
+   + │   return 2;
+     │ }
+
+ ⠋ working
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ › escape cancels the running turn
+  opus-4-5    ⠋ working   ~/x"
+`;
+
+exports[`an expanded Edit is a diff: removed lines quiet, added lines highlighted, a sign column 2`] = `
+"onAccent/accent2@1 text@7
+
+textMute@1 text@3
+textMute@3
+border@5 textDim@7
+diffRemoved@3 border@5 diffRemoved@9
+diffAdded@3 border@5 codeComment@9
+diffAdded@3 border@5 codeKeyword@9 codeNumber@16 text@17
+border@5 textDim@7
+
+accent@1 textMute@3
+
+
+
+
+
+
+
+
+
+
+border@0
+accent@1 textMute@3
+onAccent/modelOpus@1 accent@14 accent2@26"
+`;

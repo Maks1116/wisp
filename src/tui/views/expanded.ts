@@ -1,7 +1,10 @@
 import type { Item } from "../../client/transcript.ts";
 import type { Line, Span } from "../grid.ts";
 import { chop, wrap } from "../inline.ts";
-import { codeBlock, markdown } from "../markdown.ts";
+import type { Glyphs } from "../defaults.ts";
+import { hunkFrom, type Hunk } from "../diff.ts";
+import { highlight } from "../highlight.ts";
+import { chopSpans, codeBlock, markdown } from "../markdown.ts";
 import { clean, width as textWidth } from "../text.ts";
 import type { Ctx } from "./transcript.ts";
 
@@ -19,12 +22,13 @@ const FORMS: Record<string, Show> = {
   },
   Edit: (input, tool, b) => {
     b.dim(str(input.file_path));
-    b.diff(str(input.old_string), str(input.new_string));
+    b.diff([hunkFrom(str(input.old_string), str(input.new_string))], lang(input.file_path));
     if (tool.result && !tool.result.ok) b.text(tool.result.text, "error");
   },
   MultiEdit: (input, tool, b) => {
     b.dim(str(input.file_path));
-    for (const edit of Array.isArray(input.edits) ? (input.edits as Input[]) : []) b.diff(str(edit.old_string), str(edit.new_string));
+    const list = Array.isArray(input.edits) ? (input.edits as Input[]) : [];
+    b.diff(list.map((edit) => hunkFrom(str(edit.old_string), str(edit.new_string))), lang(input.file_path));
     if (tool.result && !tool.result.ok) b.text(tool.result.text, "error");
   },
   Bash: (input, tool, b) => {
@@ -112,8 +116,8 @@ function builder(tool: Tool, ctx: Ctx, width: number) {
     markdown(text: string) {
       if (text) capped(markdown(text, width, glyphs, { fg: "textDim" }));
     },
-    diff(before: string, after: string) {
-      capped(diff(clean(before), clean(after), width));
+    diff(hunks: Hunk[], language: string) {
+      capped(diffRows(hunks.map((h) => ({ ...h, lines: h.lines.map((l) => ({ ...l, text: clean(l.text) })) })), language, width, glyphs));
     },
     fields(input: Input) {
       capped(fieldLines(input, width, 0));
@@ -121,21 +125,39 @@ function builder(tool: Tool, ctx: Ctx, width: number) {
   };
 }
 
-/** Removed lines then added ones, with the lines both share at the edges as context. */
-export function diff(before: string, after: string, width: number): Line[] {
-  const a = before ? before.split("\n") : [];
-  const b = after ? after.split("\n") : [];
-  let head = 0;
-  while (head < a.length && head < b.length && a[head] === b[head]) head++;
-  let tail = 0;
-  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
-  const row = (mark: string, text: string, fg: string) => chop(text, width - 2).map((piece, i): Line => [{ text: (i ? " " : mark) + " " + piece, style: { fg } }]);
-  return [
-    ...a.slice(0, head).flatMap((l) => row(" ", l, "textDim")),
-    ...a.slice(head, a.length - tail).flatMap((l) => row("-", l, "error")),
-    ...b.slice(head, b.length - tail).flatMap((l) => row("+", l, "success")),
-    ...a.slice(a.length - tail).flatMap((l) => row(" ", l, "textDim")),
-  ];
+/**
+ * Hunks as rows: line numbers when the hunk has them, a sign column, then the text behind a code
+ * rule. Removed lines are quiet, context dim, added lines coloured by the language.
+ */
+export function diffRows(hunks: Hunk[], language: string, width: number, glyphs: Glyphs): Line[] {
+  const numbered = hunks.some((h) => h.oldStart !== undefined && h.newStart !== undefined);
+  const last = Math.max(0, ...hunks.map((h) => Math.max(h.oldStart ?? 0, h.newStart ?? 0) + h.lines.length));
+  const digits = numbered ? String(last).length : 0;
+  const out: Line[] = [];
+  hunks.forEach((hunk, n) => {
+    if (n) out.push([{ text: glyphs.ellipsis, style: { fg: "textMute" } }]);
+    const fresh = hunk.lines.filter((l) => l.kind !== "-");
+    const coloured = highlight(fresh.map((l) => l.text), language);
+    let old = hunk.oldStart ?? 0;
+    let now = hunk.newStart ?? 0;
+    let k = 0;
+    for (const line of hunk.lines) {
+      const num = !numbered ? "" : `${String(line.kind === "-" ? old : now).padStart(digits)} `;
+      if (line.kind !== "+") old++;
+      if (line.kind !== "-") now++;
+      const role = line.kind === "-" ? "diffRemoved" : line.kind === "+" ? "diffAdded" : "textDim";
+      const text = line.kind === "-" ? [{ text: line.text, style: { fg: role } }] : line.kind === "+" && coloured ? coloured[k]! : [{ text: line.text, style: { fg: line.kind === "+" ? "text" : role } }];
+      if (line.kind !== "-") k++;
+      const lead = textWidth(num) + 4;
+      chopSpans(text, Math.max(1, width - lead)).forEach((piece, i) => {
+        const head: Span[] = i
+          ? [{ text: " ".repeat(lead - 2) }]
+          : [...(num ? [{ text: num, style: { fg: "textMute" } }] : []), { text: line.kind + " ", style: { fg: role } }];
+        out.push([...head, { text: glyphs.codeRule + " ", style: { fg: "border" } }, ...piece]);
+      });
+    }
+  });
+  return out;
 }
 
 /** Input fields as `name  value`, strings as they are, nested values indented. */

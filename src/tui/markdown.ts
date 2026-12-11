@@ -1,5 +1,6 @@
 import type { Line, Span, Style } from "./grid.ts";
 import { chop, inline, plain, trimEnd, wrap } from "./inline.ts";
+import { highlight } from "./highlight.ts";
 import { clean, pad, width } from "./text.ts";
 
 export type MarkdownGlyphs = { codeRule: string; quoteRule: string; bullet: string; rule: string };
@@ -221,10 +222,37 @@ function table(rows: string[][], max: number, g: MarkdownGlyphs, base: Style): L
   return [line(spans[0]!, true), rule, ...spans.slice(1).map((r) => line(r, false))].map((l) => trimEnd(l.filter((s) => s.text)));
 }
 
-/** Lines behind a thin rule, a language label first if there is one. Long lines wrap at `max`. */
+/**
+ * Lines behind a thin rule, a language label first if there is one, coloured by the language
+ * when it is one `highlight` knows. Long lines wrap at `max`.
+ */
 export function codeBlock(lines: string[], lang: string, max: number, g: Pick<MarkdownGlyphs, "codeRule">, fg = "text"): Line[] {
   const rule: Span = { text: g.codeRule + " ", style: { fg: "border" } };
   const out: Line[] = lang ? [[rule, { text: lang, style: { fg: "textMute" } }]] : [];
-  for (const line of lines.length ? lines : [""]) for (const piece of chop(line, max - width(rule.text))) out.push([rule, { text: piece, style: { fg } }]);
+  const body = lines.length ? lines : [""];
+  const coloured = highlight(body, lang, fg) ?? body.map((text) => [{ text, style: { fg } }]);
+  for (const line of coloured) for (const piece of chopSpans(line, max - width(rule.text))) out.push([rule, ...piece]);
+  return out;
+}
+
+/** A line of spans cut into pieces no wider than `max`, each piece keeping its spans' styles. */
+export function chopSpans(line: Span[], max: number): Span[][] {
+  const pieces = chop(line.map((s) => s.text).join(""), max);
+  const out: Span[][] = [];
+  let span = 0;
+  let offset = 0;
+  for (const piece of pieces) {
+    const spans: Span[] = [];
+    let need = piece.length;
+    while (need > 0 && span < line.length) {
+      const s = line[span]!;
+      const take = Math.min(need, s.text.length - offset);
+      spans.push({ ...s, text: s.text.slice(offset, offset + take) });
+      need -= take;
+      offset += take;
+      if (offset >= s.text.length) span++, (offset = 0);
+    }
+    out.push(spans.length ? spans : [{ ...line[0], text: "" }]);
+  }
   return out;
 }
