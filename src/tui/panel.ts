@@ -16,7 +16,7 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/keys", description: "show the key bindings", action: "help" },
   { name: "/sidebar", description: "show or hide the sidebar", action: "toggleSidebar" },
   { name: "/quit", description: "leave wisp while the core keeps running", action: "quitIfEmpty" },
-  { name: "/exit", description: "the same as /quit", action: "quitIfEmpty" },
+  { name: "/exit", description: "leave wisp while the core keeps running", action: "quitIfEmpty" },
 ];
 
 const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", slash: "Commands" };
@@ -59,7 +59,8 @@ export function shownRows(state: State): PanelRow[] {
   }
   const name = (r: PanelRow) => (panel.kind === "slash" ? r.label.slice(1) : r.label).toLowerCase();
   const starts = panel.rows.filter((r) => name(r).startsWith(filter));
-  const contains = panel.rows.filter((r) => !starts.includes(r) && (name(r).includes(filter) || r.id.toLowerCase().includes(filter) || r.description?.toLowerCase().includes(filter)));
+  const described = (r: PanelRow) => panel.kind !== "slash" && (r.id.toLowerCase().includes(filter) || !!r.description?.toLowerCase().includes(filter));
+  const contains = panel.rows.filter((r) => !starts.includes(r) && (name(r).includes(filter) || described(r)));
   return [...starts, ...contains];
 }
 

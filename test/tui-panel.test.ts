@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { CoreError } from "../src/client/connection.ts";
+import { shownRows } from "../src/tui/panel.ts";
 import { geometry } from "../src/tui/views/frame.ts";
 import { HOME, feed, opened, session, shot, testState } from "./support/tui.ts";
 import { fakeBackend, press, send, sessionState, typeText } from "./support/tui-pickers.ts";
@@ -194,4 +195,11 @@ test("leaving plan mode shows the plan as Markdown and asks to approve it or kee
   expect(s.text).toContain("more lines");
   expect(s.text).toContain("│ y approve the plan   n keep planning");
   expect(s.line(28)).toContain("y approve the plan   n keep planning");
+});
+
+test("a command name filters by name, not by what the descriptions mention", async () => {
+  const state = sessionState();
+  const { backend } = fakeBackend(state);
+  await typeText(state, backend, "/quit");
+  expect(shownRows(state).map((r) => r.label)).toEqual(["/quit"]);
 });

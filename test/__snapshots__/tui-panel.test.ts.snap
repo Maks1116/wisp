@@ -78,7 +78,7 @@ exports[`typing / lists wisp's commands, then the backend's; enter runs ours and
                            │   /keys      show the key bindings
                            │   /sidebar   show or hide the sidebar
                            │   /quit      leave wisp while the core keeps running
-                           │   /exit      the same as /quit"
+                           │   /exit      leave wisp while the core keeps running"
 `;
 
 exports[`the picker on a narrow terminal, capped in height and scrolled to the selection 1`] = `
