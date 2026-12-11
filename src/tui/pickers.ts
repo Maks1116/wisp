@@ -53,22 +53,19 @@ function fill(state: State, choices: Choices) {
 }
 
 /**
- * Aliases (those standing for another id, or named without a version) are listed. Other ids wait
- * for the filter, unless one is in use. The current row is the one whose id or resolved id is the
- * agent's model, an exact id first. With no model known yet, `default` is.
+ * Every model the backend offers is listed, in its order. The current row is the one whose id or
+ * resolved id is the agent's model, an exact id first. With no model known yet, `default` is. A
+ * model without a description shows its id.
  */
 export function modelRows(models: ModelOption[], agent: AgentView | undefined): PanelRow[] {
   const model = agent?.model ?? "default";
   const current =
     [models.findIndex((m) => m.id === model), models.findIndex((m) => m.resolved === model && m.id !== "default"), models.findIndex((m) => m.resolved === model)].find((i) => i !== -1) ?? -1;
-  const alias = (m: ModelOption) => m.resolved !== undefined || !/\d/.test(m.id);
-  const some = models.some(alias);
   return models.map((m, i) => ({
     id: m.id,
     label: m.name,
-    description: m.description,
+    description: m.description || m.id,
     current: i === current,
     efforts: m.efforts,
-    hidden: some && !alias(m) && i !== current,
   }));
 }

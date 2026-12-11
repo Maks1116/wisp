@@ -84,8 +84,6 @@ export type PanelRow = {
   action?: Action;
   /** A model's effort levels. */
   efforts?: string[];
-  /** Listed only when the filter matches it. */
-  hidden?: boolean;
 };
 
 export type Panel = {

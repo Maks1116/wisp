@@ -48,7 +48,7 @@ export function shownRows(state: State): PanelRow[] {
   if (!panel?.rows) return [];
   const text = state.editor.text.toLowerCase();
   const filter = panel.kind === "slash" ? text.slice(1) : text.trim();
-  if (!filter) return panel.rows.filter((r) => !r.hidden);
+  if (!filter) return panel.rows;
   const name = (r: PanelRow) => (panel.kind === "slash" ? r.label.slice(1) : r.label).toLowerCase();
   const starts = panel.rows.filter((r) => name(r).startsWith(filter));
   const contains = panel.rows.filter((r) => !starts.includes(r) && (name(r).includes(filter) || r.id.toLowerCase().includes(filter) || r.description?.toLowerCase().includes(filter)));

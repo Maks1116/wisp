@@ -83,8 +83,8 @@ test("/model and enter opens the model picker under the prompt, the current one 
   expect(s.text).toMatchSnapshot();
   expect(s.text).toContain("Sonnet 5.5   fast and capable");
   expect(s.text).not.toContain("·");
-  expect(s.text).not.toContain("Opus 4.1");
-  expect(s.grid.roleOf("Sonnet    Sonnet")).toBe("onAccent/accent");
+  expect(s.text).toContain("Opus 4.1");
+  expect(s.grid.roleOf("Sonnet       Sonnet")).toBe("onAccent/accent");
   expect(s.grid.roleOf("✓")).toBe("onAccent/accent");
   expect(s.grid.roleOf("Opus 5.5")).toBe("textMute");
   expect(s.grid.roleOf("default  low")).toBe("accent");
@@ -124,7 +124,7 @@ test("a refused change: turn_running asks to wait, any other shows the core's re
   expect(state.notice).toMatchObject({ text: "could not change the model", detail: "Claude Code does not offer the model opus" });
 });
 
-test("typing filters the list, older model ids only show when matched, the prompt comes back after", async () => {
+test("typing filters the list, the prompt comes back after", async () => {
   const state = sessionState();
   const { backend } = fakeBackend(state);
   state.editor = { text: "half a thought", cursor: 14 };

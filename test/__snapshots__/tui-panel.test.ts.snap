@@ -15,19 +15,19 @@ exports[`/model and enter opens the model picker under the prompt, the current o
                            │
                            │
                            │
-                           │
-                           │
                            ├────────────────────────────────────────────────────────────────────────
                            │ ›
                            ├────────────────────────────────────────────────────────────────────────
                            │ Model   effort default  low  medium  high   left right
-                           │   Default   Sonnet 5.5   the default
-                           │   Opus      Opus 5.5   the most capable, for complex work
-                           │ ✓ Sonnet    Sonnet 5.5   fast and capable
-                           │   Haiku     Haiku 5.5   the fastest, for quick answers"
+                           │   Default      Sonnet 5.5   the default
+                           │   Opus         Opus 5.5   the most capable, for complex work
+                           │ ✓ Sonnet       Sonnet 5.5   fast and capable
+                           │   Haiku        Haiku 5.5   the fastest, for quick answers
+                           │   Opus 4.1     an older Opus
+                           │   Sonnet 4.5   an older Sonnet"
 `;
 
-exports[`typing filters the list, older model ids only show when matched, the prompt comes back after 1`] = `
+exports[`typing filters the list, the prompt comes back after 1`] = `
 " x                         │  ada  hello
  ▌ tidy                    │
                            │ Hi.
