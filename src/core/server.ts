@@ -15,7 +15,9 @@ import {
   type Result,
   type SessionId,
 } from "../protocol.ts";
-import type { AgentChoice, DriverFactory } from "./driver.ts";
+import type { AgentChoice, Baseline, DriverFactory } from "./driver.ts";
+
+export type { Baseline };
 import { buildId } from "../build.ts";
 import { lockFile } from "./lock.ts";
 import { ensureDir } from "./log.ts";
@@ -45,6 +47,8 @@ export type CoreOptions = {
    * signed in. Asked only for profiles whose folder exists.
    */
   account?(profile: ProfileSpec): Promise<Account | undefined>;
+  /** What the backend runs with under a profile when nothing is chosen. Asked at start, never awaited by `welcome`. */
+  baseline?(profile: ProfileSpec): Promise<Baseline | undefined>;
   /** For `core_info`: the config file read at start and the flags the core was started with. */
   config?: string;
   flags?: { allowBypass: boolean; keepApiKey: boolean };
@@ -76,6 +80,51 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const limits = new Map<string, { backend: string; profile: string; windows: LimitWindow[] }>();
   const given = options.profiles ?? [];
   const specs: ProfileSpec[] = given.some((p) => p.id === DEFAULT_PROFILE) ? given : [{ id: DEFAULT_PROFILE }, ...given];
+  /** Each profile's baseline once the backend answered. A failed ask is tried again on next use. */
+  const baselines = new Map<string, Baseline>();
+  const asking = new Map<string, Promise<Baseline | undefined>>();
+  const defaultProfile = options.defaults?.profile ?? DEFAULT_PROFILE;
+  function baselineOf(profile: string): Baseline | undefined {
+    const known = baselines.get(profile);
+    if (known) return known;
+    const spec = specs.find((s) => s.id === profile);
+    if (!options.baseline || !spec || asking.has(profile)) return undefined;
+    const asked = options
+      .baseline(spec)
+      .then((b) => {
+        if (!b) return undefined;
+        baselines.set(profile, b);
+        for (const session of sessions.values()) if (session.profileOf() === profile) session.fill(b);
+        if (profile === defaultProfile) broadcast(agentDefaults()!);
+        return b;
+      })
+      .catch(() => {
+        note(`the backend's models for ${profile} could not be read`);
+        return undefined;
+      })
+      .finally(() => asking.delete(profile));
+    asking.set(profile, asked);
+    return undefined;
+  }
+  /** What a prompt in a new session would run with, once the backend answered for the default profile. */
+  function agentDefaults(): CoreMessage | undefined {
+    const b = baselines.get(defaultProfile);
+    if (!b) return undefined;
+    const d = options.defaults ?? {};
+    const model = d.model ?? b.model;
+    const entry = b.models.find((m) => m.id === model);
+    const mode = d.mode ?? b.mode;
+    return {
+      type: "agent_defaults",
+      backend: "claude",
+      model,
+      ...(entry?.resolved ? { resolved: entry.resolved } : {}),
+      ...(entry?.name ? { modelName: entry.name } : {}),
+      ...(d.effort ? { effort: d.effort } : {}),
+      ...(mode ? { mode } : {}),
+      profile: defaultProfile,
+    };
+  }
   /** The last account each profile reported, for the welcome. Kept in memory only. */
   const accounts = new Map<string, Account>();
   const withKnown = (list: Profile[]): Profile[] =>
@@ -134,6 +183,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     const id = file.slice(0, -".jsonl".length);
     sessions.set(id, Session.open(id, hooks));
   }
+  baselineOf(defaultProfile); // warmed now, so a first frame need not wait for it
 
   let stopping: Promise<void> | undefined;
   let finished!: () => void;
@@ -194,6 +244,9 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       note(`client ${String(message.client)} connected`);
       send(conn, { type: "welcome", protocol: PROTOCOL, core: build, user, modes: options.modes ?? {}, profiles: withKnown(profileList(specs)) });
       for (const { backend, profile, windows } of limits.values()) send(conn, { type: "limits", backend, profile, windows });
+      const known = agentDefaults();
+      if (known) send(conn, known);
+      else baselineOf(defaultProfile); // asked again if the warm-up failed: pushed when it answers
       return;
     }
     const id = typeof message?.id === "number" ? message.id : undefined;
@@ -232,6 +285,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         const like = r.like === undefined ? undefined : sessions.get(r.like)?.choices();
         const session = Session.create(id, r.cwd, titleFrom(r.title ?? ""), by, hooks, like);
         sessions.set(id, session);
+        const baseline = baselineOf(session.profileOf());
+        if (baseline) session.fill(baseline);
         note(`session ${id} created in ${r.cwd}`);
         return { type: "session", session: session.info() };
       }

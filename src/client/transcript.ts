@@ -32,6 +32,8 @@ export type AgentView = {
   model?: string;
   /** The backend's id for `model`, when it differs. */
   resolved?: string;
+  /** The backend's name for `model`, when known. */
+  modelName?: string;
   /** The effort chosen. Absent: the backend's default. */
   effort?: string;
   mode?: string;
@@ -82,7 +84,7 @@ export class Transcript {
         this.title = e.title;
         return;
       case "agent_added":
-        this.agents[e.agent] = { backend: e.backend, state: "idle", usage: emptyUsage(), queue: [] };
+        this.agents[e.agent] = { backend: e.backend, state: "idle", profile: "default", usage: emptyUsage(), queue: [] };
         return;
       case "agent_state":
         this.agents[e.agent] = { ...this.agents[e.agent]!, state: e.state, message: e.message };
@@ -94,7 +96,7 @@ export class Transcript {
         };
         return;
       case "agent_model":
-        this.agents[e.agent] = { ...this.agents[e.agent]!, model: e.model, resolved: e.resolved };
+        this.agents[e.agent] = { ...this.agents[e.agent]!, model: e.model, resolved: e.resolved, modelName: e.name };
         return;
       case "agent_effort":
         this.agents[e.agent] = { ...this.agents[e.agent]!, effort: e.effort ?? undefined };

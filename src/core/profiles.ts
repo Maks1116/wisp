@@ -7,7 +7,7 @@ import type { Profile } from "../protocol.ts";
  * A Claude Code config folder the owner signed into themselves (`CLAUDE_CONFIG_DIR=<dir> claude`).
  * `default` has no `dir`: the agent keeps whatever the core's environment gives it.
  */
-export type ProfileSpec = { id: string; dir?: string };
+export type ProfileSpec = { id: string; dir?: string; label?: string };
 
 export const DEFAULT_PROFILE = "default";
 
@@ -30,10 +30,15 @@ export function readProfiles(
   if (table !== undefined && (typeof table !== "object" || table === null || Array.isArray(table))) problems.push("profiles should be a table");
   else
     for (const [id, value] of Object.entries((table ?? {}) as Record<string, unknown>)) {
-      const dir = typeof value === "object" && value !== null ? (value as { dir?: unknown }).dir : undefined;
-      if (id === DEFAULT_PROFILE) problems.push("profiles.default is built in and cannot be set");
-      else if (typeof dir !== "string" || !dir) problems.push(`profiles.${id} needs dir, a path`);
-      else profiles.push({ id, dir: dir === "~" || dir.startsWith("~/") ? join(env.HOME || homedir(), dir.slice(1)) : dir });
+      const { dir, label } = typeof value === "object" && value !== null ? (value as { dir?: unknown; label?: unknown }) : {};
+      const named = label === undefined ? {} : typeof label === "string" && label ? { label } : undefined;
+      if (!named) problems.push(`profiles.${id}.label should be text`);
+      if (id === DEFAULT_PROFILE) {
+        // The built-in profile keeps Claude Code's own folder. A label is the one thing it takes.
+        if (dir !== undefined) problems.push("profiles.default takes only a label: its folder is Claude Code's own");
+        Object.assign(profiles[0]!, named ?? {});
+      } else if (typeof dir !== "string" || !dir) problems.push(`profiles.${id} needs dir, a path`);
+      else profiles.push({ id, dir: dir === "~" || dir.startsWith("~/") ? join(env.HOME || homedir(), dir.slice(1)) : dir, ...named });
     }
   const agent = raw.agent;
   if (typeof agent === "object" && agent !== null) {
@@ -53,10 +58,11 @@ export function readProfiles(
 
 /** The profiles as a face sees them. A folder that does not exist makes its profile unavailable. */
 export function profileList(specs: ProfileSpec[]): Profile[] {
-  return specs.map(({ id, dir }) => {
-    if (!dir) return { id, available: true };
-    if (isDir(dir)) return { id, dir, available: true };
-    return { id, dir, available: false, reason: `${dir} does not exist. Sign in with: ${signInCommand(dir)}` };
+  return specs.map(({ id, dir, label }) => {
+    const named = label ? { label } : {};
+    if (!dir) return { id, ...named, available: true };
+    if (isDir(dir)) return { id, dir, ...named, available: true };
+    return { id, dir, ...named, available: false, reason: `${dir} does not exist. Sign in with: ${signInCommand(dir)}` };
   });
 }
 

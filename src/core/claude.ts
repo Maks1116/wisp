@@ -15,7 +15,7 @@ import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import type {
   Account, AskId, CallId, Choice, Command, EndReason, FileChange, Image, LimitWindow, ModelOption, Option, Usage } from "../protocol.ts";
-import type { AgentChoice, Driver, DriverContext } from "./driver.ts";
+import type { AgentChoice, Baseline, Driver, DriverContext } from "./driver.ts";
 import { claudeConfigDir, readCatalog, type CatalogMarks } from "./catalog.ts";
 import { carryConversation, DEFAULT_PROFILE, signInCommand, type ProfileSpec } from "./profiles.ts";
 import { imageSize } from "./image.ts";
@@ -104,6 +104,45 @@ function claudeEnv(keepApiKey: boolean, dir: string | undefined) {
 
 /** Model and command lists by profile folder and working folder, shared by every driver of the core. */
 const probes = new Map<string, Promise<{ models: ModelInfo[]; commands: SlashCommand[] }>>();
+
+/** The lists of a Claude Code process started only to ask: about 100 ms, no model turn. Kept per folder pair. */
+function probeLists(profile: ProfileSpec, cwd: string, keepApiKey: boolean): Promise<{ models: ModelInfo[]; commands: SlashCommand[] }> {
+  const dir = profile.dir ?? claudeConfigDir();
+  const key = JSON.stringify([dir, cwd]);
+  const kept = probes.get(key);
+  if (kept) return kept;
+  const probed = (async () => {
+    const inbox = createInbox<SDKUserMessage>();
+    const probe = query({ prompt: inbox, options: { cwd, env: claudeEnv(keepApiKey, profile.dir), pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined } });
+    try {
+      const lists = { models: await probe.supportedModels(), commands: await probe.supportedCommands() };
+      await probe.accountInfo().then((info) => remember(dir, info), () => undefined);
+      return lists;
+    } finally {
+      inbox.end();
+      probe.close();
+    }
+  })();
+  probes.set(key, probed);
+  probed.catch(() => probes.delete(key));
+  return probed;
+}
+
+/**
+ * What Claude Code runs with under a profile when nothing is chosen, from a probe in the home
+ * folder: its models, and its `default` entry (else the first) as the model in force. No mode:
+ * Claude Code says it only when a turn starts, and wisp does not read its settings to guess.
+ */
+export async function claudeBaseline(profile: ProfileSpec, keepApiKey: boolean): Promise<Baseline | undefined> {
+  if (profile.dir && !isDir(profile.dir)) return undefined;
+  const { models } = await probeLists(profile, homedir(), keepApiKey);
+  const first = models.find((m) => m.value === "default") ?? models[0];
+  if (!first) return undefined;
+  return {
+    models: models.map((m) => ({ id: m.value, name: m.displayName, ...(m.resolvedModel && m.resolvedModel !== m.value ? { resolved: m.resolvedModel } : {}) })),
+    model: first.value,
+  };
+}
 
 /** Set by a Claude Code session for its own children. A core started inside one must not pass them on. */
 export const NESTED = [
@@ -404,24 +443,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       const q = run.q;
       return { models: await q.supportedModels(), commands: await q.supportedCommands() };
     }
-    const key = JSON.stringify([configDir(), ctx.cwd]);
-    const kept = probes.get(key);
-    if (kept) return kept;
-    const probed = (async () => {
-      const inbox = createInbox<SDKUserMessage>();
-      const probe = query({ prompt: inbox, options: { cwd: ctx.cwd, env: childEnv(), pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined } });
-      try {
-        const lists = { models: await probe.supportedModels(), commands: await probe.supportedCommands() };
-        await probe.accountInfo().then((info) => remember(configDir(), info), () => undefined);
-        return lists;
-      } finally {
-        inbox.end();
-        probe.close();
-      }
-    })();
-    probes.set(key, probed);
-    probed.catch(() => probes.delete(key));
-    return probed;
+    return probeLists(profile(), ctx.cwd, options.keepApiKey);
   }
 
   async function configure(change: AgentChoice): Promise<AgentChoice> {

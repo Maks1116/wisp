@@ -34,7 +34,7 @@ test("opening an interrupted session closes the question, the turn and the runni
   expect(added[0]).toMatchObject({ ask: "q1", choice: null });
   expect(added[1]).toMatchObject({ reason: "failed", message: expect.stringContaining("core stopped") });
   expect(added[2]).toMatchObject({ state: "idle" });
-  expect(session.info().agents).toEqual([{ agent: "a1", backend: "claude", state: "idle", waiting: false }]);
+  expect(session.info().agents).toEqual([{ agent: "a1", backend: "claude", state: "idle", waiting: false, profile: "default" }]);
   const stored = readFileSync(logPath(dir.path, "s1"), "utf8").trim().split("\n");
   expect(stored).toHaveLength(8);
 

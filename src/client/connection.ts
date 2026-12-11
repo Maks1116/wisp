@@ -13,7 +13,8 @@ import { buildId } from "../build.ts";
 
 export type Update = Extract<CoreMessage, { type: "event" | "delta" }>;
 /** Pushed to every client: a session's summary changed or it was deleted, or the account's limits changed. */
-export type Status = Extract<CoreMessage, { type: "session" | "session_deleted" | "limits" }>;
+export type Status = Extract<CoreMessage, { type: "session" | "session_deleted" | "limits" | "agent_defaults" }>;
+export type AgentDefaults = Extract<CoreMessage, { type: "agent_defaults" }>;
 type Welcome = Extract<CoreMessage, { type: "welcome" }>;
 
 type ResultFor<T extends RequestBody["type"]> = T extends "list_sessions"
@@ -52,6 +53,8 @@ export type Connection = {
   limits: Record<string, LimitWindow[]>;
   /** The latest limits per profile. */
   profileLimits: Record<string, LimitWindow[]>;
+  /** What a prompt in a new session would run with, per backend, once the core knows. */
+  agentDefaults: Record<string, AgentDefaults>;
   close(): void;
   closed: Promise<void>;
 };
@@ -62,6 +65,7 @@ export async function connect(path: string, client = "wisp"): Promise<Connection
   const status = stream<Status>();
   const limits: Record<string, LimitWindow[]> = {};
   const profileLimits: Record<string, LimitWindow[]> = {};
+  const agentDefaults: Record<string, AgentDefaults> = {};
   let ended = false;
   let nextId = 1;
   let input = "";
@@ -100,7 +104,9 @@ export async function connect(path: string, client = "wisp"): Promise<Connection
       limits[message.backend] = message.windows;
       profileLimits[message.profile] = message.windows;
     }
-    if (message.type === "session" || message.type === "session_deleted" || message.type === "limits") status.push(message);
+    if (message.type === "agent_defaults") agentDefaults[message.backend] = message;
+    if (message.type === "session" || message.type === "session_deleted" || message.type === "limits" || message.type === "agent_defaults")
+      status.push(message);
     else updates.push(message);
   }
 
@@ -152,6 +158,7 @@ export async function connect(path: string, client = "wisp"): Promise<Connection
     status,
     limits,
     profileLimits,
+    agentDefaults,
     close() {
       socket.end();
     },

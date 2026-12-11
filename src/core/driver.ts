@@ -23,6 +23,12 @@ export type DriverOutput =
   | { type: "limits"; windows: LimitWindow[] };
 
 /** What a person or the config chose for an agent. A key left out is not chosen. `effort: null` is the backend's default. */
+/**
+ * What a backend says a prompt runs with when nothing is chosen, asked without a turn: its models
+ * (id, name, the id it resolves to), the model id in force, and the permission mode in force.
+ */
+export type Baseline = { models: { id: string; name: string; resolved?: string }[]; model: string; mode?: string };
+
 export type AgentChoice = { model?: string; effort?: string | null; mode?: string; profile?: string };
 
 export type DriverContext = {

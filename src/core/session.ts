@@ -17,7 +17,7 @@ import type {
   SessionId,
   SessionInfo,
 } from "../protocol.ts";
-import type { AgentChoice, Driver, DriverFactory, DriverOutput } from "./driver.ts";
+import type { AgentChoice, Baseline, Driver, DriverFactory, DriverOutput } from "./driver.ts";
 import { openLog, type Log } from "./log.ts";
 
 export class WispError extends Error {
@@ -37,6 +37,7 @@ type Agent = {
   state: AgentState;
   model?: string;
   resolved?: string;
+  modelName?: string;
   effort?: string;
   mode?: string;
   /** What a person or the core chose, replayed from the log and applied at every start. */
@@ -121,6 +122,31 @@ export class Session {
     return session;
   }
 
+  /**
+   * Records what the backend says a prompt would run with, for each agent that has not run yet:
+   * the model in force with its id and name, and the mode when none was chosen. By the agent, so
+   * none of it becomes a choice.
+   */
+  fill(baseline: Baseline): void {
+    if (this.closed) return;
+    for (const agent of this.agents.values()) {
+      if (agent.turn || agent.state !== "idle") continue;
+      const model = agent.chosen.model ?? agent.model ?? baseline.model;
+      const entry = baseline.models.find((m) => m.id === model);
+      if (model !== agent.model || entry?.resolved !== agent.resolved || entry?.name !== agent.modelName)
+        this.record(
+          { kind: "agent", agent: agent.id },
+          { type: "agent_model", agent: agent.id, model, ...(entry?.resolved ? { resolved: entry.resolved } : {}), ...(entry?.name ? { name: entry.name } : {}) },
+        );
+      if (agent.mode === undefined && baseline.mode) this.record({ kind: "agent", agent: agent.id }, { type: "agent_mode", agent: agent.id, mode: baseline.mode });
+    }
+  }
+
+  /** The profile of the session's first agent. */
+  profileOf(): string {
+    return this.agents.values().next().value?.profile ?? "default";
+  }
+
   /** What was chosen for the session's first agent, to start another session like it. */
   choices(): AgentChoice {
     const agent = this.agents.values().next().value;
@@ -153,9 +179,10 @@ export class Session {
         waiting: a.asks.size > 0,
         ...(a.model ? { model: a.model } : {}),
         ...(a.resolved ? { resolved: a.resolved } : {}),
+        ...(a.modelName ? { modelName: a.modelName } : {}),
         ...(a.effort ? { effort: a.effort } : {}),
         ...(a.mode ? { mode: a.mode } : {}),
-        ...(a.profile ? { profile: a.profile } : {}),
+        profile: a.profile ?? "default",
         ...(a.queue.length ? { queued: a.queue.length } : {}),
       })),
       ...(this.archived ? { archived: true as const } : {}),
@@ -416,11 +443,15 @@ export class Session {
       return;
     }
     if (out.type === "agent_model") {
-      // The model stays as chosen. What the backend runs goes beside it.
-      const model = agent.chosen.model ?? out.model;
+      // The model stays as chosen, or as the backend first said. What it runs goes beside it.
+      const model = agent.chosen.model ?? agent.model ?? out.model;
       const resolved = out.resolved ?? (out.model !== model ? out.model : undefined);
       if (model === agent.model && resolved === agent.resolved) return;
-      return void this.record({ kind: "agent", agent: agent.id }, { type: "agent_model", agent: agent.id, model, ...(resolved ? { resolved } : {}) });
+      const name = model === agent.model ? agent.modelName : undefined;
+      return void this.record(
+        { kind: "agent", agent: agent.id },
+        { type: "agent_model", agent: agent.id, model, ...(resolved ? { resolved } : {}), ...(name ? { name } : {}) },
+      );
     }
     if (out.type === "agent_mode" && out.mode === agent.mode) return;
     if (out.type === "agent_context") {
@@ -510,6 +541,7 @@ export class Session {
         const agent = this.agents.get(event.agent)!;
         agent.model = event.model;
         agent.resolved = event.resolved;
+        agent.modelName = event.name;
         if (event.by.kind !== "agent") agent.chosen.model = event.model;
         break;
       }

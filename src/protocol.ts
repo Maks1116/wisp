@@ -32,9 +32,10 @@ export type EventBody =
   /**
    * The model the agent runs on. By a person or the core: a choice, kept for the session and applied
    * again when the agent restarts. By the agent: the chosen id if there is one, else the backend's,
-   * with `resolved` naming the backend's id when it differs from `model`.
+   * with `resolved` naming the backend's id when it differs from `model`. By the agent before any
+   * turn: what the backend says a prompt would run with. `name`: the backend's name for `model`.
    */
-  | { type: "agent_model"; agent: AgentId; model: string; resolved?: string }
+  | { type: "agent_model"; agent: AgentId; model: string; resolved?: string; name?: string }
   /** The effort chosen for the agent, by a person or the core. `null` is the backend's default. */
   | { type: "agent_effort"; agent: AgentId; effort: string | null }
   /** The permission mode, as chosen (by a person or the core) or as the backend reports it (by the agent). */
@@ -190,6 +191,20 @@ export type CoreMessage =
   | { type: "session"; session: SessionInfo }
   /** A session was deleted. Sent to every client. */
   | { type: "session_deleted"; session: SessionId }
+  /**
+   * What a prompt in a new session of `backend` would run with: the `[agent]` settings, else what
+   * the backend reports. Sent after `welcome` once known and to every client when it changes.
+   */
+  | {
+      type: "agent_defaults";
+      backend: string;
+      model?: string;
+      resolved?: string;
+      modelName?: string;
+      effort?: string;
+      mode?: string;
+      profile: string;
+    }
   /** One profile's usage limits as the backend last reported them. Sent to every client and never stored. */
   | { type: "limits"; backend: string; profile: string; windows: LimitWindow[] }
   /**
@@ -224,7 +239,7 @@ export type Result =
  * An account profile: a backend config folder the owner signed into. `default` has no `dir`.
  * `reason` says why one is not available, with what to do about it.
  */
-export type Profile = { id: string; dir?: string; available: boolean; reason?: string; account?: Account };
+export type Profile = { id: string; dir?: string; label?: string; available: boolean; reason?: string; account?: Account };
 
 /**
  * The account a profile is signed into, as the backend itself reports it. Absent when not signed
@@ -283,6 +298,8 @@ export type SessionInfo = {
     model?: string;
     /** The backend's id for `model`, when it differs. */
     resolved?: string;
+    /** The backend's name for `model`, when known. */
+    modelName?: string;
     effort?: string;
     mode?: string;
     profile?: string;

@@ -42,26 +42,33 @@ const kinds = (events: Event[], from: number) =>
 test("[profiles.<name>] gives a folder each, with ~ expanded. default is built in and reserved", () => {
   dir = tempDir();
   const path = join(dir.path, "config.toml");
-  writeFileSync(path, '[profiles.work]\ndir = "~/.claude-work"\n[profiles.home]\ndir = "/abs/home"\n[profiles.default]\ndir = "/x"\n[profiles.bad]\nfolder = 1\n[agent]\nprofile = "work"\nswitchOnLimit = true\nswitchOrder = ["home", "work"]\n');
+  writeFileSync(
+    path,
+    '[profiles.work]\ndir = "~/.claude-work"\nlabel = "Work"\n[profiles.home]\ndir = "/abs/home"\nlabel = 3\n[profiles.default]\ndir = "/x"\nlabel = "Personal"\n[profiles.bad]\nfolder = 1\n[agent]\nprofile = "work"\nswitchOnLimit = true\nswitchOrder = ["home", "work"]\n',
+  );
   const read = readProfiles(path, { HOME: "/home/a" });
   expect(read.profiles).toEqual([
-    { id: "default" },
-    { id: "work", dir: "/home/a/.claude-work" },
+    { id: "default", label: "Personal" },
+    { id: "work", dir: "/home/a/.claude-work", label: "Work" },
     { id: "home", dir: "/abs/home" },
   ]);
   expect(read.switchOnLimit).toBe(true);
   expect(read.switchOrder).toEqual(["home", "work"]);
-  expect(read.problems).toEqual(["profiles.default is built in and cannot be set", "profiles.bad needs dir, a path"]);
+  expect(read.problems).toEqual([
+    "profiles.home.label should be text",
+    "profiles.default takes only a label: its folder is Claude Code's own",
+    "profiles.bad needs dir, a path",
+  ]);
   expect(readProfiles(join(dir.path, "none.toml"), {}).profiles).toEqual([{ id: "default" }]);
 });
 
 test("a profile whose folder is missing is listed as unavailable, with the command to sign in", () => {
   dir = tempDir();
   mkdirSync(join(dir.path, "here"));
-  const list = profileList([{ id: "default" }, { id: "here", dir: join(dir.path, "here") }, { id: "gone", dir: join(dir.path, "gone") }]);
+  const list = profileList([{ id: "default", label: "Personal" }, { id: "here", dir: join(dir.path, "here"), label: "Here" }, { id: "gone", dir: join(dir.path, "gone") }]);
   expect(list).toEqual([
-    { id: "default", available: true },
-    { id: "here", dir: join(dir.path, "here"), available: true },
+    { id: "default", label: "Personal", available: true },
+    { id: "here", dir: join(dir.path, "here"), label: "Here", available: true },
     { id: "gone", dir: join(dir.path, "gone"), available: false, reason: `${join(dir.path, "gone")} does not exist. Sign in with: CLAUDE_CONFIG_DIR=${join(dir.path, "gone")} claude` },
   ]);
 });
