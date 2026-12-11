@@ -4,6 +4,7 @@ import { chord, key, type Input, type Key } from "./keys.ts";
 import { copy, menuKey } from "./menu.ts";
 import { onMouse } from "./mouse.ts";
 import { actMore } from "./commands.ts";
+import { barKey, enterBar, nextProfile } from "./bar.ts";
 import { syncMention } from "./mentions.ts";
 import { WISP_COMMANDS, openPanel, panelKey, syncSlash } from "./panel.ts";
 import { queueOf, takeBack } from "./queue.ts";
@@ -13,7 +14,7 @@ import { renameKey, startRename } from "./rename.ts";
 import { notice, openQuestion, openView, ordered, running, type Effect, type State } from "./state.ts";
 import { current, type Target } from "./targets.ts";
 import { geometry, helpLayout, helpPane, transcriptWindow } from "./views/frame.ts";
-import { edit, lastParent, lastTool, open, scroll, scrollHelp, toggle, vertical } from "./navigate.ts";
+import { edit, lastParent, lastTool, onLastLine, open, scroll, scrollHelp, toggle, vertical } from "./navigate.ts";
 
 /** Applies a key, paste or click to the state and says what the runtime must do. */
 export function handle(state: State, input: Input): Effect[] {
@@ -45,6 +46,7 @@ function onKey(state: State, key: Key): Effect[] {
     return [];
   }
   const effects: Effect[] = [];
+  if (state.barFocus && barKey(state, key, state.settings.bindings.get(chord(key)) ?? [], effects)) return effects;
   if (state.panel && panelKey(state, key, (action, out) => act(state, action, current(state, action), out), effects)) return effects;
   if (state.settingsView && !state.panel && settingsKey(state, key, effects)) return effects;
   typed(state, key, effects);
@@ -261,8 +263,12 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       return edit(state, ed.deleteToStart);
     case "deleteToEnd":
       return edit(state, ed.deleteToEnd);
+    case "nextProfile":
+      nextProfile(state, effects);
+      return true;
     case "up":
     case "down": {
+      if (action === "down" && !view?.history && onLastLine(state) && enterBar(state)) return true;
       const newest = queueOf(state).at(-1);
       if (action === "up" && newest && !state.editor.text) return takeBack(state, newest, effects), true;
       return vertical(state, action === "up" ? -1 : 1);

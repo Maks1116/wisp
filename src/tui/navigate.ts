@@ -9,6 +9,11 @@ export function edit(state: State, op: (e: ed.Editor) => ed.Editor): boolean {
   return true;
 }
 
+/** The prompt's cursor cannot go down a line. */
+export function onLastLine(state: State): boolean {
+  return !ed.vertical(state.editor, Math.max(1, geometry(state).prompt.width - Bun.stringWidth(state.settings.glyphs.prompt) - 1), 1);
+}
+
 export function vertical(state: State, dir: -1 | 1): boolean {
   const moved = ed.vertical(state.editor, Math.max(1, geometry(state).prompt.width - Bun.stringWidth(state.settings.glyphs.prompt) - 1), dir);
   if (moved) return edit(state, () => moved);

@@ -20,6 +20,7 @@ type Mouse = Extract<Input, { type: "mouse" }>;
  * nothing under it is clicked through.
  */
 export function onMouse(state: State, m: Mouse): Effect[] {
+  if (!m.release && m.button !== "wheelUp" && m.button !== "wheelDown") state.barFocus = undefined;
   if (state.menu) return menuMouse(state, m, act);
   if (state.panel) return panelMouse(state, m, geometry(state).panel!, (action, out) => act(state, action, current(state, action), out));
   const wheel = m.button === "wheelUp" || m.button === "wheelDown";

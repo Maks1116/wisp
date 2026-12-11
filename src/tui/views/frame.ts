@@ -127,7 +127,7 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   rule(mainX, g.prompt.y - 1, mainW, glyphs.rule);
   const box = promptBox(state, g.prompt.width);
   box.lines.forEach((line, y) => grid.line(g.prompt.x, g.prompt.y + y, line, g.prompt.x + g.prompt.width));
-  if (box.cursor && !state.help && !state.settingsView && !state.renaming) grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
+  if (box.cursor && !state.help && !state.settingsView && !state.renaming && !state.barFocus) grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
   if (g.statusRule !== undefined) rule(0, g.statusRule, width, glyphs.rule);
   if (g.panel) {
     rule(g.panel.x - 1, g.panel.y, g.panel.width + 2, glyphs.rule);

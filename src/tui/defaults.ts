@@ -27,6 +27,7 @@ export const DEFAULTS = {
       codeType: "#f0c49a",
       diffAdded: "#a9c47a",
       diffRemoved: "#b0705f",
+      focus: "#f5e6d8",
     },
     glyphs: {
       rule: "─",
@@ -157,6 +158,7 @@ export const DEFAULTS = {
     modelPicker: ["alt+p"],
     modePicker: ["alt+m"],
     profilePicker: ["alt+a"],
+    nextProfile: ["ctrl+t"],
     settings: ["ctrl+,", "alt+,"],
     suspend: ["ctrl+z"],
     moveUp: ["shift+up"],
@@ -249,6 +251,7 @@ export const DESCRIPTIONS: Record<Action, string> = {
   modelPicker: "pick the model (and its effort)",
   modePicker: "pick the permission mode",
   profilePicker: "pick the account profile",
+  nextProfile: "switch to the next available account",
   cycleMode: "switch to the next permission mode",
   showAll: "show the last tool call in full",
   copyInput: "copy the last tool call's command, path or input",

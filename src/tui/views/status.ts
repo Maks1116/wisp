@@ -18,7 +18,7 @@ export function statusLine(state: State, width: number): Line {
 
 /** The status line and the columns each segment ended up in, for clicks on it. */
 export function statusLayout(state: State, width: number): { line: Line; at: { segment: Segment; from: number; to: number }[] } {
-  const parts = state.settings.layout.status.map((segment) => ({ segment, groups: segmentGroups(state, segment) }));
+  const parts = state.settings.layout.status.map((segment) => ({ segment, groups: focused(state, segment, segmentGroups(state, segment)) }));
   const priority = state.settings.layout.statusPriority;
   const rank = (s: Segment) => (priority.includes(s) ? priority.indexOf(s) : priority.length);
   const size = () => Bun.stringWidth(joined(parts.flatMap((p) => p.groups)).map((s) => s.text).join(""));
@@ -42,6 +42,14 @@ export function statusLayout(state: State, width: number): { line: Line; at: { s
     x += w;
   }
   return { line: joined(parts.flatMap((p) => p.groups)), at };
+}
+
+/** The pill with the bar's focus, drawn in `focus` with an underline, so it follows the theme. */
+function focused(state: State, segment: Segment, groups: Span[][]): Span[][] {
+  if (state.barFocus !== segment) return groups;
+  const { pillLeft, pillRight } = state.settings.glyphs;
+  const edge = (s: Span) => !s.style?.bg && (s.text === pillLeft || s.text === pillRight) && s.text !== "";
+  return groups.map((g) => g.map((s) => (edge(s) ? { ...s, style: { ...s.style, fg: "focus" } } : { ...s, style: { ...s.style, fg: "onAccent", bg: "focus", bold: true, underline: true } })));
 }
 
 function segmentGroups(state: State, segment: Segment): Span[][] {

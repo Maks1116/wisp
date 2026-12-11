@@ -7,6 +7,7 @@ import type { ImageFile } from "./kitty.ts";
 import type { Settings } from "./settings.ts";
 import type { Choices } from "./backend.ts";
 import type { Effect, Menu, Panel } from "./types.ts";
+import type { Segment } from "./defaults.ts";
 
 export type { Effect, Menu, Panel, PanelKind, PanelRow } from "./types.ts";
 
@@ -100,6 +101,8 @@ export type State = {
   staleCore?: boolean;
   /** The picker under the prompt box, while open. */
   panel?: Panel;
+  /** The status line pill that has focus, after down from the prompt's last line. */
+  barFocus?: Segment;
   /** The settings screen in the transcript's place, while open. */
   settingsView?: SettingsView;
   /** A `/` prompt whose command list was closed: it stays closed until the text changes. */
