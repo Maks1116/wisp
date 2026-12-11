@@ -70,7 +70,7 @@ export function startLink(state: State, opts: LinkOptions) {
   async function follow(c: Connection) {
     for await (const push of c.status) {
       if (push.type === "session") applySession(state, push.session);
-      else state.limits = { ...state.limits, [push.backend]: push.windows };
+      else if (push.type === "limits") state.limits = { ...state.limits, [push.backend]: push.windows };
       opts.changed();
     }
   }

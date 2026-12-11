@@ -1,4 +1,4 @@
-import type { Actor, AgentId, AgentState, AskId, CallId, Choice, EndReason, Event, Image, Usage } from "../protocol.ts";
+import type { Actor, AgentId, AgentState, AskId, CallId, Choice, EndReason, Event, FileChange, Image, QueuedId, Usage } from "../protocol.ts";
 import type { Update } from "./connection.ts";
 
 export type Item =
@@ -10,7 +10,7 @@ export type Item =
       title: string;
       input: unknown;
       /** `denied`: refused by a rule, mode or classifier without asking a person. */
-      result?: { ok: boolean; text: string; images?: Image[]; denied?: { reason?: string } };
+      result?: { ok: boolean; text: string; images?: Image[]; denied?: { reason?: string }; change?: FileChange };
       children: Item[];
     }
   | { kind: "question"; ask: AskId; call: CallId; title: string; choices: Choice[]; answer?: string | null };
@@ -40,6 +40,8 @@ export type AgentView = {
   /** The last compaction, if any. */
   compacted?: { seq: number; auto: boolean; tokensBefore: number; tokensAfter?: number };
   usage: Usage;
+  /** Prompts waiting for the running turn to end, oldest first. */
+  queue: { queued: QueuedId; text: string }[];
 };
 
 /** Folds a session's events, and the deltas between them, into what a face renders. */
@@ -48,6 +50,9 @@ export class Transcript {
   title = "";
   turns: Turn[] = [];
   agents: Record<AgentId, AgentView> = {};
+  archived = false;
+  /** Lines added and removed per file by edits and writes, in the order files were first changed. */
+  files: Record<string, { added: number; removed: number }> = {};
   #partial = new Map<string, Item & { kind: "thinking" | "message" }>();
   #tools = new Map<CallId, Item & { kind: "tool" }>();
   #questions = new Map<AskId, Item & { kind: "question" }>();
@@ -66,13 +71,17 @@ export class Transcript {
   }
 
   #event(e: Event): void {
+    if (e.type === "tool_result" && e.change) {
+      const file = this.files[e.change.path] ?? { added: 0, removed: 0 };
+      this.files[e.change.path] = { added: file.added + e.change.added, removed: file.removed + e.change.removed };
+    }
     switch (e.type) {
       case "session_created":
         this.cwd = e.cwd;
         this.title = e.title;
         return;
       case "agent_added":
-        this.agents[e.agent] = { backend: e.backend, state: "idle", usage: emptyUsage() };
+        this.agents[e.agent] = { backend: e.backend, state: "idle", usage: emptyUsage(), queue: [] };
         return;
       case "agent_state":
         this.agents[e.agent] = { ...this.agents[e.agent]!, state: e.state, message: e.message };
@@ -98,7 +107,17 @@ export class Transcript {
           compacted: { seq: e.seq, auto: e.auto, tokensBefore: e.tokensBefore, ...(e.tokensAfter ? { tokensAfter: e.tokensAfter } : {}) },
         };
         return;
+      case "prompt_queued":
+        this.#queue(e.agent, (q) => [...q, { queued: e.queued, text: e.text }]);
+        return;
+      case "prompt_unqueued":
+        this.#queue(e.agent, (q) => q.filter((p) => p.queued !== e.queued));
+        return;
+      case "session_archived":
+        this.archived = e.archived;
+        return;
       case "prompt":
+        if (e.queued) this.#queue(e.agent, (q) => q.filter((p) => p.queued !== e.queued));
         this.turns.push({ seq: e.seq, agent: e.agent, by: e.by, prompt: e.text, items: [], cancelRequested: false });
         return;
       case "answered": {
@@ -135,6 +154,7 @@ export class Transcript {
             text: e.text,
             ...(e.images ? { images: e.images } : {}),
             ...(e.denied ? { denied: e.denied } : {}),
+            ...(e.change ? { change: e.change } : {}),
           };
         return;
       }
@@ -155,6 +175,11 @@ export class Transcript {
         return;
       }
     }
+  }
+
+  #queue(agent: AgentId, change: (queue: AgentView["queue"]) => AgentView["queue"]) {
+    const view = this.agents[agent];
+    if (view) this.agents[agent] = { ...view, queue: change(view.queue) };
   }
 
   #open(agent: AgentId): Turn | undefined {

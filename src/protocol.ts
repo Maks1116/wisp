@@ -39,8 +39,17 @@ export type EventBody =
   | { type: "agent_effort"; agent: AgentId; effort: string | null }
   /** The permission mode, as chosen (by a person or the core) or as the backend reports it (by the agent). */
   | { type: "agent_mode"; agent: AgentId; mode: string }
-  /** A turn starts. By a person: what they sent. By the agent: the backend started a turn on its own, `text` says why. */
-  | { type: "prompt"; agent: AgentId; text: string }
+  /**
+   * A turn starts. By a person: what they sent, with `queued` when it waited in the queue. By the
+   * agent: the backend started a turn on its own, `text` says why.
+   */
+  | { type: "prompt"; agent: AgentId; text: string; queued?: QueuedId }
+  /** A prompt sent during a turn waits in the agent's queue. */
+  | { type: "prompt_queued"; agent: AgentId; queued: QueuedId; text: string }
+  /** A queued prompt was taken back before it ran. */
+  | { type: "prompt_unqueued"; agent: AgentId; queued: QueuedId }
+  /** The session left the default listing (`archived`) or came back to it. */
+  | { type: "session_archived"; archived: boolean }
   | { type: "thinking"; agent: AgentId; id: string; text: string; parent?: CallId }
   | { type: "message"; agent: AgentId; id: string; text: string; parent?: CallId }
   | {
@@ -61,6 +70,8 @@ export type EventBody =
       images?: Image[];
       /** The backend refused to run the call (a permission rule or mode), with no question asked. */
       denied?: { reason?: string };
+      /** A file the call edited or wrote, as the backend reports it. Shell commands give none. */
+      change?: FileChange;
     }
   | {
       type: "asked";
@@ -119,7 +130,8 @@ export type Hello = { type: "hello"; protocol: number; client: string };
 export type Request = { id: number } & RequestBody;
 
 export type RequestBody =
-  | { type: "list_sessions" }
+  /** Archived sessions are left out unless `archived` is true. */
+  | { type: "list_sessions"; archived?: boolean }
   /** `like`: a session whose model, effort and mode the new one starts with. Ignored if it is gone. */
   | { type: "create_session"; cwd: string; title?: string; like?: SessionId }
   /** Stored events from seq `from` on, then live ones, in order with no gap. The reply follows the stored ones. */
@@ -130,6 +142,15 @@ export type RequestBody =
   | { type: "prompt"; session: SessionId; agent?: AgentId; text: string }
   | { type: "answer"; session: SessionId; ask: AskId; choice: string }
   | { type: "cancel"; session: SessionId; agent?: AgentId }
+  /** Takes a queued prompt back. */
+  | { type: "unqueue"; session: SessionId; queued: QueuedId }
+  /** Starts the next queued prompt when no turn runs. Cancelling or a failed turn holds the queue. */
+  | { type: "run_queue"; session: SessionId; agent?: AgentId }
+  /** Files and folders under the session's folder matching `query`, best first. `limit` defaults to 50. */
+  | { type: "list_files"; session: SessionId; query: string; limit?: number }
+  | { type: "archive_session"; session: SessionId; archived: boolean }
+  /** Removes the session's log and files for good. Refused while a turn runs. */
+  | { type: "delete_session"; session: SessionId }
   /** What the agent can be set to. Replies `agent_options`. */
   | { type: "agent_options"; session: SessionId; agent?: AgentId }
   /** Sets what is given, for the running process if there is one and for every later start. */
@@ -150,6 +171,8 @@ export type CoreMessage =
   | { type: "event"; session: SessionId; event: Event }
   /** A session was created or its listing changed. Sent to every client, attached or not. */
   | { type: "session"; session: SessionInfo }
+  /** A session was deleted. Sent to every client. */
+  | { type: "session_deleted"; session: SessionId }
   /** The account's usage limits as the backend last reported them. Sent to every client and never stored. */
   | { type: "limits"; backend: string; windows: LimitWindow[] }
   /**
@@ -174,6 +197,9 @@ export type Result =
   | { type: "sessions"; sessions: SessionInfo[] }
   | { type: "session"; session: SessionInfo }
   | { type: "prompted"; seq: number }
+  /** The prompt waits behind the running turn. `seq` is its `prompt_queued` event. */
+  | { type: "queued"; queued: QueuedId; seq: number }
+  | { type: "files"; files: FileEntry[] }
   | { type: "agent_options"; models: ModelOption[]; modes: Option[]; commands: Command[] };
 
 /** A slash command the backend takes as a prompt, `name` without the slash. `argumentHint` such as `<file>`. */
@@ -215,8 +241,25 @@ export type SessionInfo = {
     resolved?: string;
     effort?: string;
     mode?: string;
+    /** Prompts waiting in its queue, absent when none. */
+    queued?: number;
   }[];
+  /** Present and true when archived. */
+  archived?: true;
+  /** Files edited or written by its agents so far, absent when none. */
+  changed?: { files: number; added: number; removed: number };
 };
+
+export type QueuedId = string;
+
+/** A path relative to the session's folder, with `/` between parts. */
+export type FileEntry = { path: string; dir: boolean };
+
+/** Lines as in a unified diff: a first character of ` `, `-` or `+`, then the line. */
+export type Hunk = { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] };
+
+/** `path` is relative to the session's folder when inside it. `hunks` absent when the backend gave none. */
+export type FileChange = { path: string; added: number; removed: number; hunks?: Hunk[] };
 
 export type ErrorCode =
   | "bad_request"

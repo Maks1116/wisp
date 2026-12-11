@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type {
   Actor,
@@ -12,6 +12,7 @@ import type {
   Event,
   EventBody,
   LimitWindow,
+  QueuedId,
   SessionId,
   SessionInfo,
 } from "../protocol.ts";
@@ -40,6 +41,8 @@ type Agent = {
   /** What a person or the core chose, replayed from the log and applied at every start. */
   chosen: AgentChoice;
   turn: boolean;
+  /** Prompts sent during a turn, oldest first, with who sent them. */
+  queue: { queued: QueuedId; text: string; by: Actor }[];
   asks: Map<AskId, Choice[]>;
   /** Text streamed for blocks whose finished event has not come yet, by delta id. */
   partial: Map<string, { kind: "message" | "thinking"; text: string; parent?: CallId }>;
@@ -67,6 +70,10 @@ export class Session {
   /** Who gave the current title: a person (at creation or later) is never overridden. */
   private titledBy: "none" | "person" | "core" | "agent" = "none";
   private closed = false;
+  private archived = false;
+  private readonly changedFiles = new Set<string>();
+  private added = 0;
+  private removed = 0;
   private shape = "";
   private dirty = false;
 
@@ -132,7 +139,10 @@ export class Session {
         ...(a.resolved ? { resolved: a.resolved } : {}),
         ...(a.effort ? { effort: a.effort } : {}),
         ...(a.mode ? { mode: a.mode } : {}),
+        ...(a.queue.length ? { queued: a.queue.length } : {}),
       })),
+      ...(this.archived ? { archived: true as const } : {}),
+      ...(this.changedFiles.size ? { changed: { files: this.changedFiles.size, added: this.added, removed: this.removed } } : {}),
     };
   }
 
@@ -148,15 +158,58 @@ export class Session {
     this.subscribers.delete(subscriber);
   }
 
+  /** Starts a turn now. Refused while one runs: `send` queues instead. */
   prompt(by: Actor, agentId: AgentId | undefined, text: string): number {
     const agent = this.agent(agentId);
     if (agent.turn) throw new WispError("turn_running", `${agent.id} is still working`);
-    const event = this.record(by, { type: "prompt", agent: agent.id, text });
+    return this.start(agent, by, text);
+  }
+
+  /** Starts a turn now, or queues the prompt behind the running one. */
+  send(by: Actor, agentId: AgentId | undefined, text: string): { type: "prompted"; seq: number } | { type: "queued"; queued: QueuedId; seq: number } {
+    const agent = this.agent(agentId);
+    if (!agent.turn) return { type: "prompted", seq: this.start(agent, by, text) };
+    const queued = crypto.randomUUID().slice(0, 8);
+    const event = this.record(by, { type: "prompt_queued", agent: agent.id, queued, text });
+    return { type: "queued", queued, seq: event.seq };
+  }
+
+  unqueue(by: Actor, queued: QueuedId): void {
+    const agent = [...this.agents.values()].find((a) => a.queue.some((p) => p.queued === queued));
+    if (!agent) throw new WispError("bad_request", `no queued prompt ${queued}`);
+    this.record(by, { type: "prompt_unqueued", agent: agent.id, queued });
+  }
+
+  /** Starts the next queued prompt if no turn runs. A turn that ends any way but completed holds the queue. */
+  runQueue(agentId: AgentId | undefined): void {
+    const agent = this.agent(agentId);
+    const next = agent.queue[0];
+    if (!agent.turn && next) this.start(agent, next.by, next.text, next.queued);
+  }
+
+  archive(by: Actor, archived: boolean): void {
+    if (archived !== this.archived) this.record(by, { type: "session_archived", archived });
+  }
+
+  get busy(): boolean {
+    return [...this.agents.values()].some((a) => a.turn);
+  }
+
+  private start(agent: Agent, by: Actor, text: string, queued?: QueuedId): number {
+    const event = this.record(by, { type: "prompt", agent: agent.id, text, ...(queued ? { queued } : {}) });
     const title = titleFrom(text);
     if (this.titledBy === "none" && title) this.record(CORE, { type: "session_titled", title });
     agent.driver ??= this.startDriver(agent);
     agent.driver.prompt(text);
     return event.seq;
+  }
+
+  /** After a completed turn the next queued prompt starts, once the driver has finished its report. */
+  private release(agent: Agent): void {
+    queueMicrotask(() => {
+      const next = agent.queue[0];
+      if (!this.closed && !agent.turn && next) this.start(agent, next.by, next.text, next.queued);
+    });
   }
 
   setTitle(by: Actor, text: string): void {
@@ -268,7 +321,9 @@ export class Session {
       return;
     }
     if (out.type === "turn_ended") {
-      if (agent.turn) this.endTurn(agent, { kind: "agent", agent: agent.id }, out);
+      if (!agent.turn) return;
+      this.endTurn(agent, { kind: "agent", agent: agent.id }, out);
+      if (out.reason === "completed") this.release(agent);
       return;
     }
     if (out.type === "agent_state" && !isRunning(out.state)) {
@@ -315,7 +370,7 @@ export class Session {
   /** Tells the hooks, once per tick, that title, agents, a state or a waiting flag changed. */
   private noticeChange(): void {
     const info = this.info();
-    const shape = JSON.stringify([info.title, info.agents]);
+    const shape = JSON.stringify([info.title, info.agents, info.archived, info.changed]);
     if (shape === this.shape) return;
     this.shape = shape;
     if (this.dirty || !this.hooks.changed) return;
@@ -355,6 +410,7 @@ export class Session {
           state: "idle",
           chosen: {},
           turn: false,
+          queue: [],
           asks: new Map(),
           partial: new Map(),
         });
@@ -382,8 +438,29 @@ export class Session {
         if (event.by.kind !== "agent" || agent.chosen.mode !== undefined) agent.chosen.mode = event.mode;
         break;
       }
-      case "prompt":
-        this.agents.get(event.agent)!.turn = true;
+      case "prompt": {
+        const agent = this.agents.get(event.agent)!;
+        agent.turn = true;
+        if (event.queued) agent.queue = agent.queue.filter((p) => p.queued !== event.queued);
+        break;
+      }
+      case "prompt_queued":
+        this.agents.get(event.agent)!.queue.push({ queued: event.queued, text: event.text, by: event.by });
+        break;
+      case "prompt_unqueued": {
+        const agent = this.agents.get(event.agent)!;
+        agent.queue = agent.queue.filter((p) => p.queued !== event.queued);
+        break;
+      }
+      case "session_archived":
+        this.archived = event.archived;
+        break;
+      case "tool_result":
+        if (event.change) {
+          this.changedFiles.add(event.change.path);
+          this.added += event.change.added;
+          this.removed += event.change.removed;
+        }
         break;
       case "turn_ended":
         this.agents.get(event.agent)!.turn = false;
@@ -414,6 +491,11 @@ function isRunning(state: AgentState): boolean {
 
 export function logPath(data: string, id: SessionId): string {
   return join(data, "sessions", `${id}.jsonl`);
+}
+
+/** Removes what the core stores for a session: its log, the sidecar and stored images. Nothing of the backend's own. */
+export function removeSessionFiles(data: string, id: SessionId): void {
+  for (const path of [logPath(data, id), sidecarPath(data, id), join(data, "blobs", id)]) rmSync(path, { recursive: true, force: true });
 }
 
 function sidecarPath(data: string, id: SessionId): string {

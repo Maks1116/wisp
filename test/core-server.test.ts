@@ -57,7 +57,6 @@ test("a permission asked and allowed, then asked and rejected", async () => {
   await c.request({ type: "prompt", session: id, text: "write" });
   const asked = await c.waitFor(isEvent("asked", (e) => e.ask === "q1"));
   await expect(c.request({ type: "answer", session: id, ask: "q1", choice: "maybe" })).rejects.toMatchObject({ code: "bad_request" });
-  await expect(c.request({ type: "prompt", session: id, text: "hello" })).rejects.toMatchObject({ code: "turn_running" });
   await c.request({ type: "answer", session: id, ask: "q1", choice: "allow" });
   await c.waitFor(isEvent("turn_ended"));
   expect(c.events().find((e) => e.type === "tool_result")).toMatchObject({ ok: true, text: "wrote hello.txt" });

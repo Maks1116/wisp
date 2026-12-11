@@ -12,8 +12,8 @@ import {
 import { buildId } from "../build.ts";
 
 export type Update = Extract<CoreMessage, { type: "event" | "delta" }>;
-/** Pushed to every client: a session's summary changed, or the account's limits did. */
-export type Status = Extract<CoreMessage, { type: "session" | "limits" }>;
+/** Pushed to every client: a session's summary changed or it was deleted, or the account's limits changed. */
+export type Status = Extract<CoreMessage, { type: "session" | "session_deleted" | "limits" }>;
 type Welcome = Extract<CoreMessage, { type: "welcome" }>;
 
 type ResultFor<T extends RequestBody["type"]> = T extends "list_sessions"
@@ -21,10 +21,12 @@ type ResultFor<T extends RequestBody["type"]> = T extends "list_sessions"
   : T extends "create_session"
     ? Extract<Result, { type: "session" }>
     : T extends "prompt"
-      ? Extract<Result, { type: "prompted" }>
+      ? Extract<Result, { type: "prompted" | "queued" }>
       : T extends "agent_options"
         ? Extract<Result, { type: "agent_options" }>
-        : Extract<Result, { type: "done" }>;
+        : T extends "list_files"
+          ? Extract<Result, { type: "files" }>
+          : Extract<Result, { type: "done" }>;
 
 export class CoreError extends Error {
   constructor(
@@ -90,7 +92,7 @@ export async function connect(path: string, client = "wisp"): Promise<Connection
     }
     if (message.type === "error") return greet.reject(new CoreError(message.code, message.message));
     if (message.type === "limits") limits[message.backend] = message.windows;
-    if (message.type === "session" || message.type === "limits") status.push(message);
+    if (message.type === "session" || message.type === "session_deleted" || message.type === "limits") status.push(message);
     else updates.push(message);
   }
 

@@ -42,6 +42,7 @@ export const LIMITS: LimitWindow[] = [
  * `denied` has a tool call refused by a rule. `titled X` answers and then suggests the title X.
  * `planned` asks to leave plan mode with `PLAN` as Claude Code does: approved, it switches to
  * `default` and carries on. Rejected, it stays in plan. `compact` compacts as `/compact` does.
+ * `edit` edits b.txt, and writes a.txt in the driver's first turn, with changes as Claude Code reports them.
  * `background` starts a subagent that answers after the turn, then starts a turn of its own.
  * It starts on the chosen model and mode, `fake-1` and `default` when none was chosen, reports
  * the model as the backend resolves it, and refuses a model or effort that `MODELS` does not list.
@@ -161,6 +162,17 @@ export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx
         };
         emit({ type: "asked", ask: `q${n}`, call, title: "ExitPlanMode", choices: [...CHOICES] });
         return;
+      }
+      case "edit": {
+        const hunk = { oldStart: 1, oldLines: 5, newStart: 1, newLines: 6, lines: [" one", " two", "-three", "+THREE", "+3", " four", " five"] };
+        emit({ type: "tool_call", call: `e${n}`, name: "Edit", title: "Edit b.txt", input: { file_path: "b.txt" } });
+        emit({ type: "tool_result", call: `e${n}`, ok: true, text: "edited", change: { path: "b.txt", added: 2, removed: 1, hunks: [hunk] } });
+        if (n === 1) {
+          const lines = ["+alpha", "+beta", "+gamma"];
+          emit({ type: "tool_call", call: `w${n}`, name: "Write", title: "Write a.txt", input: { file_path: "a.txt" } });
+          emit({ type: "tool_result", call: `w${n}`, ok: true, text: "written", change: { path: "a.txt", added: 3, removed: 0, hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 3, lines }] } });
+        }
+        return end("completed");
       }
       case "compact":
         emit({ type: "compacted", auto: false, tokensBefore: 25652, tokensAfter: 7099 });

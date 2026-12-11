@@ -16,7 +16,8 @@ import type { AgentChoice, DriverFactory } from "./driver.ts";
 import { buildId } from "../build.ts";
 import { lockFile } from "./lock.ts";
 import { ensureDir } from "./log.ts";
-import { Session, WispError, logPath, titleFrom, type SessionHooks, type Subscriber } from "./session.ts";
+import { listFiles } from "./files.ts";
+import { Session, WispError, logPath, removeSessionFiles, titleFrom, type SessionHooks, type Subscriber } from "./session.ts";
 
 /** Bytes queued for one client past which it is dropped rather than buffered further. */
 export const MAX_BUFFERED = 4 * MAX_LINE;
@@ -164,8 +165,10 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     const by: Actor = { kind: "user", name: user };
     const done: Result = { type: "done" };
     switch (r.type) {
-      case "list_sessions":
-        return { type: "sessions", sessions: [...sessions.values()].map((s) => s.info()).sort((a, b) => b.updatedAt - a.updatedAt) };
+      case "list_sessions": {
+        const all = [...sessions.values()].map((s) => s.info()).filter((s) => r.archived === true || !s.archived);
+        return { type: "sessions", sessions: all.sort((a, b) => b.updatedAt - a.updatedAt) };
+      }
       case "create_session": {
         need(typeof r.cwd === "string" && isAbsolute(r.cwd) && isDir(r.cwd), "cwd must be an absolute path to a folder");
         need(r.title === undefined || typeof r.title === "string", "title must be a string");
@@ -199,7 +202,37 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         return done;
       case "prompt":
         need(typeof r.text === "string" && optionalString(r.agent), "prompt needs text");
-        return { type: "prompted", seq: find(r.session).prompt(by, r.agent, r.text) };
+        return find(r.session).send(by, r.agent, r.text);
+      case "unqueue":
+        need(typeof r.queued === "string", "unqueue needs queued");
+        find(r.session).unqueue(by, r.queued);
+        return done;
+      case "run_queue":
+        need(optionalString(r.agent), "agent must be a string");
+        find(r.session).runQueue(r.agent);
+        return done;
+      case "list_files": {
+        need(typeof r.query === "string", "list_files needs a query");
+        need(r.limit === undefined || (Number.isInteger(r.limit) && r.limit > 0), "limit must be a positive whole number");
+        const session = find(r.session);
+        return listFiles(session.info().cwd, r.query, Math.min(r.limit ?? 50, 1000)).then((files) => ({ type: "files", files }));
+      }
+      case "archive_session":
+        need(typeof r.archived === "boolean", "archive_session needs archived");
+        find(r.session).archive(by, r.archived);
+        return done;
+      case "delete_session": {
+        const session = find(r.session);
+        if (session.busy) throw new WispError("turn_running", "a turn is running in this session");
+        sessions.delete(r.session);
+        for (const c of conns) c.attached.delete(r.session);
+        return session.close().then(() => {
+          removeSessionFiles(data, r.session);
+          note(`session ${r.session} deleted`);
+          broadcast({ type: "session_deleted", session: r.session });
+          return done;
+        });
+      }
       case "answer":
         need(typeof r.ask === "string" && typeof r.choice === "string", "answer needs ask and choice");
         find(r.session).answer(by, r.ask, r.choice);

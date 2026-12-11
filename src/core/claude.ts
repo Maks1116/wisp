@@ -11,7 +11,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import type { AskId, CallId, Choice, Command, EndReason, Image, LimitWindow, ModelOption, Option, Usage } from "../protocol.ts";
+import type { AskId, CallId, Choice, Command, EndReason, FileChange, Image, LimitWindow, ModelOption, Option, Usage } from "../protocol.ts";
 import type { AgentChoice, Driver, DriverContext } from "./driver.ts";
 import { claudeConfigDir, readCatalog, type CatalogMarks } from "./catalog.ts";
 import { imageSize } from "./image.ts";
@@ -81,6 +81,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const windows = new Map<string, LimitWindow>();
   const denied = new Map<CallId, string | undefined>();
   const asked = new Set<CallId>();
+  /** Tool names by call, to read each result's structured output. */
+  const names = new Map<CallId, string>();
   let claudeSession: string | undefined;
   let context: { model: string; used: number } | undefined;
   let window: number | undefined;
@@ -199,7 +201,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           const id = `${m.message.id}:${index}`;
           if (block.type === "text") ctx.emit({ type: "message", id, text: block.text, parent });
           else if (block.type === "thinking" && block.thinking) ctx.emit({ type: "thinking", id, text: block.thinking, parent });
-          else if (block.type === "tool_use")
+          else if (block.type === "tool_use") {
+            names.set(block.id, block.name);
             ctx.emit({
               type: "tool_call",
               call: block.id,
@@ -208,6 +211,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
               input: block.input,
               parent,
             });
+          }
         }
         return;
       }
@@ -218,7 +222,9 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             const call = block.tool_use_id;
             const marker = denied.has(call) ? { denied: denied.get(call) ? { reason: denied.get(call) } : {} } : {};
             denied.delete(call);
-            ctx.emit({ type: "tool_result", call, ok: !block.is_error, ...resultContent(ctx.blobs, call, block.content), ...marker });
+            const change = block.is_error ? undefined : fileChange(names.get(call) ?? "", m.tool_use_result, ctx.cwd);
+            names.delete(call);
+            ctx.emit({ type: "tool_result", call, ok: !block.is_error, ...resultContent(ctx.blobs, call, block.content), ...marker, ...(change ? { change } : {}) });
           }
         return;
       }
@@ -406,6 +412,46 @@ export function modelOption(m: ModelInfo & { overflow?: boolean }, marks?: Map<s
 
 function command(c: SlashCommand): Command {
   return c.argumentHint ? { name: c.name, description: c.description, argumentHint: c.argumentHint } : { name: c.name, description: c.description };
+}
+
+type Patch = { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] };
+
+/**
+ * The file an Edit, Write or NotebookEdit result changed, from Claude Code's structured output
+ * (`tool_use_result`, typed in sdk-tools.d.ts as FileEditOutput, FileWriteOutput and
+ * NotebookEditOutput). Anything else, a staged edit, or an unexpected shape gives nothing.
+ */
+export function fileChange(name: string, result: unknown, cwd: string): FileChange | undefined {
+  if (typeof result !== "object" || result === null) return undefined;
+  const r = result as Record<string, unknown>;
+  if (r.staged === true) return undefined;
+  const where = (path: string) => (path.startsWith(cwd + "/") ? relative(cwd, path) : path);
+  if (name === "NotebookEdit") {
+    if (typeof r.notebook_path !== "string" || typeof r.new_source !== "string") return undefined;
+    const [added, removed] = lineCounts(typeof r.old_source === "string" ? r.old_source : "", r.new_source);
+    return { path: where(r.notebook_path), added, removed };
+  }
+  if ((name !== "Edit" && name !== "Write") || typeof r.filePath !== "string" || !Array.isArray(r.structuredPatch)) return undefined;
+  let hunks = r.structuredPatch as Patch[];
+  if (!hunks.every((h) => typeof h === "object" && h !== null && Array.isArray(h.lines) && h.lines.every((l) => typeof l === "string"))) return undefined;
+  if (name === "Write" && r.type === "create" && !hunks.length && typeof r.content === "string") {
+    const lines = r.content.split("\n");
+    if (lines.at(-1) === "") lines.pop();
+    hunks = lines.length ? [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: lines.length, lines: lines.map((l) => "+" + l) }] : [];
+  }
+  const count = (mark: string) => hunks.reduce((n, h) => n + h.lines.filter((l) => l.startsWith(mark)).length, 0);
+  return { path: where(r.filePath), added: count("+"), removed: count("-"), hunks };
+}
+
+/** Lines added and removed between two texts, around their common start and end. */
+function lineCounts(before: string, after: string): [number, number] {
+  const a = before ? before.split("\n") : [];
+  const b = after ? after.split("\n") : [];
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  return [b.length - start - end, a.length - start - end];
 }
 
 type Reported = { utilization?: number; resetsAt?: number };
