@@ -13,7 +13,7 @@ import { buildId } from "../build.ts";
 
 export type Update = Extract<CoreMessage, { type: "event" | "delta" }>;
 /** Pushed to every client: a session's summary changed or it was deleted, or the account's limits changed. */
-export type Status = Extract<CoreMessage, { type: "session" | "session_deleted" | "limits" | "agent_defaults" }>;
+export type Status = Extract<CoreMessage, { type: "session" | "session_deleted" | "limits" | "agent_defaults" | "profiles" | "core_info" }>;
 export type AgentDefaults = Extract<CoreMessage, { type: "agent_defaults" }>;
 type Welcome = Extract<CoreMessage, { type: "welcome" }>;
 
@@ -105,7 +105,14 @@ export async function connect(path: string, client = "wisp"): Promise<Connection
       profileLimits[message.profile] = message.windows;
     }
     if (message.type === "agent_defaults") agentDefaults[message.backend] = message;
-    if (message.type === "session" || message.type === "session_deleted" || message.type === "limits" || message.type === "agent_defaults")
+    if (
+      message.type === "session" ||
+      message.type === "session_deleted" ||
+      message.type === "limits" ||
+      message.type === "agent_defaults" ||
+      message.type === "profiles" ||
+      message.type === "core_info"
+    )
       status.push(message);
     else updates.push(message);
   }

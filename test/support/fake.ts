@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import type { AgentChoice, Driver, DriverContext, DriverFactory, DriverOutput } from "../../src/core/driver.ts";
+import type { ProfileSpec } from "../../src/core/profiles.ts";
 import type { Command, LimitWindow, ModelOption, Option, Usage } from "../../src/protocol.ts";
 
 export const USAGE: Usage = { input: 3, output: 5, cacheRead: 100, cacheWrite: 0, costUsd: 0.001, durationMs: 20 };
@@ -50,7 +51,9 @@ export const LIMITS: LimitWindow[] = [
  * It starts on the chosen model and mode, `fake-1` and `default` when none was chosen, reports
  * the model as the backend resolves it, and refuses a model or effort that `MODELS` does not list.
  */
-export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx: DriverContext; configured: AgentChoice[]; chosen: AgentChoice } {
+export function fakeDriver(
+  ctx: DriverContext,
+): Driver & { stopped: boolean; ctx: DriverContext; configured: AgentChoice[]; chosen: AgentChoice; readonly spec: ProfileSpec | undefined } {
   let started = false;
   let turn = 0;
   let onAnswer: ((choice: string) => void) | undefined;
@@ -233,6 +236,10 @@ export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx
 
   const driver = {
     ctx,
+    /** The folder the agent's profile names now, as a real driver would look it up. */
+    get spec() {
+      return ctx.profileSpec?.(chosen.profile ?? "default");
+    },
     stopped: false,
     configured: [] as AgentChoice[],
     /** What it starts on: the context's choice, then every change since. */

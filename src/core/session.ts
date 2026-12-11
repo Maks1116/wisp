@@ -19,6 +19,7 @@ import type {
 } from "../protocol.ts";
 import type { AgentChoice, Baseline, Driver, DriverFactory, DriverOutput } from "./driver.ts";
 import { openLog, type Log } from "./log.ts";
+import type { ProfileSpec } from "./profiles.ts";
 
 export class WispError extends Error {
   constructor(
@@ -70,7 +71,14 @@ export type SessionHooks = {
    * Account profiles. `limited`: profiles known to be at their limit, with when they reset (null
    * when not said), shared by every session of the core.
    */
-  profiles?: { list(): Profile[]; order: string[]; switchOnLimit: boolean; limited: Map<string, number | null> };
+  profiles?: {
+    list(): Profile[];
+    /** A profile's folder by id, kept for one removed from the config since. */
+    spec(id: string): ProfileSpec | undefined;
+    order: string[];
+    switchOnLimit: boolean;
+    limited: Map<string, number | null>;
+  };
   /** Recorded by the core for the agent of every new session. */
   defaults?: AgentChoice;
 };
@@ -388,6 +396,7 @@ export class Session {
         writeFileSync(sidecar, JSON.stringify(resumes), { mode: 0o600 });
       },
       emit: (out) => this.fromDriver(agent, out),
+      profileSpec: (id) => this.hooks.profiles?.spec(id),
     });
   }
 

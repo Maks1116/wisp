@@ -140,6 +140,11 @@ export type Request = { id: number } & RequestBody;
 export type RequestBody =
   /** What the core runs with, for a settings screen. */
   | { type: "core_info" }
+  /**
+   * Asks a profile's folder again: its models and its account. For after the owner signed in to it
+   * with Claude Code. Answers at once, then `profiles` and `core_info` are pushed.
+   */
+  | { type: "refresh_profile"; profile: string }
   /** Archived sessions are left out unless `archived` is true. */
   | { type: "list_sessions"; archived?: boolean }
   /** `like`: a session whose model, effort and mode the new one starts with. Ignored if it is gone. */
@@ -205,6 +210,10 @@ export type CoreMessage =
       mode?: string;
       profile: string;
     }
+  /** The profiles as they stand, sent to every client after the config changed or a profile was asked again. */
+  | { type: "profiles"; profiles: Profile[] }
+  /** What `core_info` answers, sent to every client after the config changed or a profile was asked again. */
+  | ({ type: "core_info" } & CoreInfo)
   /** One profile's usage limits as the backend last reported them. Sent to every client and never stored. */
   | { type: "limits"; backend: string; profile: string; windows: LimitWindow[] }
   /**
@@ -252,8 +261,9 @@ export type CoreInfo = {
   core: string;
   data: string;
   socket: string;
-  /** The config file read at start, whether or not it exists. */
+  /** The config file the core reads and watches, absolute, and whether it exists now. */
   config?: string;
+  configExists?: boolean;
   allowBypass: boolean;
   keepApiKey: boolean;
   /** The `[agent]` settings in force. `switchOrder` is the order the core would switch in. */

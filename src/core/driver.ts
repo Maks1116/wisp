@@ -1,3 +1,4 @@
+import type { ProfileSpec } from "./profiles.ts";
 import type { AgentId, AskId, CallId, Command, EventBody, LimitWindow, ModelOption, Option, SessionId } from "../protocol.ts";
 
 type WithoutAgent<T> = T extends unknown ? Omit<T, "agent"> : never;
@@ -43,6 +44,8 @@ export type DriverContext = {
   chosen: AgentChoice;
   remember(resume: string): void;
   emit(out: DriverOutput): void;
+  /** A profile's folder by id, as the config last named it, including one removed since. */
+  profileSpec?(id: string): ProfileSpec | undefined;
 };
 
 /** The session's view of one agent's backend. The driver starts its process on the first prompt. */

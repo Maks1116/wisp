@@ -74,6 +74,13 @@ export async function claudeAccount(profile: ProfileSpec, keepApiKey: boolean): 
   }
 }
 
+/** Drops what is kept for a profile's folder, so the next ask starts a fresh probe. */
+export function claudeForget(profile: ProfileSpec): void {
+  const dir = profile.dir ?? claudeConfigDir();
+  signedIn.delete(dir);
+  for (const key of [...probes.keys()]) if ((JSON.parse(key) as string[])[0] === dir) probes.delete(key);
+}
+
 /** Keeps a signed-in answer for the folder and forgets one that is not. */
 function remember(dir: string, info: AccountInfo): Account | undefined {
   const account = accountOf(info);
@@ -197,7 +204,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const modes = claudeModes(options.allowBypass ?? false);
   /** The conversation to resume at the next start. Cleared when it could not follow a profile change. */
   let resumeId = ctx.resume || undefined;
-  const profile = (): ProfileSpec => options.profiles?.find((p) => p.id === (chosen.profile ?? DEFAULT_PROFILE)) ?? { id: chosen.profile ?? DEFAULT_PROFILE };
+  const specOf = (id: string): ProfileSpec => ctx.profileSpec?.(id) ?? options.profiles?.find((p) => p.id === id) ?? { id };
+  const profile = (): ProfileSpec => specOf(chosen.profile ?? DEFAULT_PROFILE);
   /** Where Claude Code keeps this profile's files: its folder, or the default one. */
   const configDir = (p = profile()) => p.dir ?? claudeConfigDir();
 
@@ -481,7 +489,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
    */
   function moveTo(id: string) {
     const from = configDir();
-    const to = configDir(options.profiles?.find((p) => p.id === id) ?? { id });
+    const to = configDir(specOf(id));
     close();
     windows.clear();
     const conversation = claudeSession ?? resumeId;

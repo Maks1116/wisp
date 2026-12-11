@@ -3,9 +3,8 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { connect, connectOrStart, type Update } from "./client/connection.ts";
-import { claudeAccount, claudeBaseline, claudeDriver, claudeModes } from "./core/claude.ts";
-import { agentDefaults, configPath } from "./core/config.ts";
-import { readProfiles } from "./core/profiles.ts";
+import { claudeAccount, claudeBaseline, claudeDriver, claudeForget, claudeModes } from "./core/claude.ts";
+import { configPath, readConfig } from "./core/config.ts";
 import { AlreadyRunning, startCore } from "./core/server.ts";
 import type { AgentId, Event } from "./protocol.ts";
 
@@ -49,30 +48,30 @@ async function core(args: ReturnType<typeof parse>) {
   const keepApiKey = args.flags["--keep-api-key"] === true;
   const allowBypass = args.flags["--allow-bypass"] === true;
   const note = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);
-  const { defaults, problems } = agentDefaults(configPath(), allowBypass);
-  const { profiles, switchOnLimit, switchOrder, problems: profileProblems } = readProfiles(configPath());
-  if (defaults.profile && !profiles.some((p) => p.id === defaults.profile)) {
-    problems.push(`agent.profile ${defaults.profile} is not a profile`);
-    delete defaults.profile;
-  }
-  for (const problem of [...problems, ...profileProblems]) note(`config: ${problem}`);
+  const path = configPath();
+  const read = readConfig(path, allowBypass);
+  if (!read.ok) note(`config: ${read.problem}, so none of it applies until it does`);
+  const config = read.ok ? read.config : { defaults: {}, profiles: [], switchOnLimit: false, problems: [] };
+  for (const problem of config.problems) note(`config: ${problem}`);
   try {
     const running = await startCore({
       data: args.data,
       socket: args.socket,
       note,
-      defaults,
+      defaults: config.defaults,
       modes: { claude: claudeModes(allowBypass) },
-      profiles,
-      switchOnLimit,
-      switchOrder,
+      profiles: config.profiles,
+      switchOnLimit: config.switchOnLimit,
+      switchOrder: config.switchOrder,
+      reload: () => readConfig(path, allowBypass),
+      forget: (profile) => claudeForget(profile),
       account: (profile) => claudeAccount(profile, keepApiKey),
       baseline: (profile) => claudeBaseline(profile, keepApiKey),
-      config: configPath(),
+      config: path,
       flags: { allowBypass, keepApiKey },
       makeDriver: (backend, ctx) => {
         if (backend !== "claude") throw new Error(`unknown backend ${backend}`);
-        return claudeDriver(ctx, { keepApiKey, allowBypass, profiles });
+        return claudeDriver(ctx, { keepApiKey, allowBypass });
       },
     });
     for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void running.stop());

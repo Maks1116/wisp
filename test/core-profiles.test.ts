@@ -226,6 +226,7 @@ test("core_info gives what a settings screen shows, read only", async () => {
     data: fake.data,
     socket: fake.socket,
     config: join(dir.path, "config.toml"),
+    configExists: false,
     allowBypass: true,
     keepApiKey: false,
     defaults: { model: "fake-2", profile: "work", switchOnLimit: true, switchOrder: ["default", "work"] },

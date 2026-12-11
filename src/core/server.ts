@@ -1,6 +1,6 @@
 import type { Socket, UnixSocketListener } from "bun";
 import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import {
   MAX_LINE,
   PROTOCOL,
@@ -22,6 +22,7 @@ import { buildId } from "../build.ts";
 import { lockFile } from "./lock.ts";
 import { ensureDir } from "./log.ts";
 import { listFiles } from "./files.ts";
+import type { CoreConfig } from "./config.ts";
 import { DEFAULT_PROFILE, profileList, type ProfileSpec } from "./profiles.ts";
 import { Session, WispError, logPath, removeSessionFiles, titleFrom, type SessionHooks, type Subscriber } from "./session.ts";
 
@@ -49,9 +50,15 @@ export type CoreOptions = {
   account?(profile: ProfileSpec): Promise<Account | undefined>;
   /** What the backend runs with under a profile when nothing is chosen. Asked at start, never awaited by `welcome`. */
   baseline?(profile: ProfileSpec): Promise<Baseline | undefined>;
-  /** For `core_info`: the config file read at start and the flags the core was started with. */
+  /** Drops what the backend keeps for a profile, so the next ask probes it afresh. */
+  forget?(profile: ProfileSpec): void;
+  /** For `core_info`: the config file and the flags the core was started with. */
   config?: string;
   flags?: { allowBypass: boolean; keepApiKey: boolean };
+  /** Reads the config file again. The core watches `config` and calls it on each change. */
+  reload?(): { ok: true; config: CoreConfig } | { ok: false; problem: string };
+  /** How often the config file is looked at, in ms. */
+  watchMs?: number;
 };
 
 /** How long one profile's account may take to answer before it is shown without one. */
@@ -78,12 +85,20 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const build = buildId();
   const conns = new Set<Conn>();
   const limits = new Map<string, { backend: string; profile: string; windows: LimitWindow[] }>();
-  const given = options.profiles ?? [];
-  const specs: ProfileSpec[] = given.some((p) => p.id === DEFAULT_PROFILE) ? given : [{ id: DEFAULT_PROFILE }, ...given];
+  const withDefault = (given: ProfileSpec[]) => (given.some((p) => p.id === DEFAULT_PROFILE) ? given : [{ id: DEFAULT_PROFILE }, ...given]);
+  /** `[agent]` and `[profiles]` in force. Replaced whole when the config file changes. */
+  let settings: { defaults: AgentChoice; switchOnLimit: boolean; switchOrder?: string[] } = {
+    defaults: options.defaults ?? {},
+    switchOnLimit: options.switchOnLimit ?? false,
+    ...(options.switchOrder ? { switchOrder: options.switchOrder } : {}),
+  };
+  let specs: ProfileSpec[] = withDefault(options.profiles ?? []);
+  /** Every profile folder the config has named, so a session on a removed profile keeps running there. */
+  const named = new Map(specs.map((s) => [s.id, s]));
   /** Each profile's baseline once the backend answered. A failed ask is tried again on next use. */
   const baselines = new Map<string, Baseline>();
   const asking = new Map<string, Promise<Baseline | undefined>>();
-  const defaultProfile = options.defaults?.profile ?? DEFAULT_PROFILE;
+  const defaultProfile = () => settings.defaults.profile ?? DEFAULT_PROFILE;
   function baselineOf(profile: string): Baseline | undefined {
     const known = baselines.get(profile);
     if (known) return known;
@@ -95,7 +110,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         if (!b) return undefined;
         baselines.set(profile, b);
         for (const session of sessions.values()) if (session.profileOf() === profile) session.fill(b);
-        if (profile === defaultProfile) broadcast(agentDefaults()!);
+        if (profile === defaultProfile()) broadcast(agentDefaults()!);
         return b;
       })
       .catch(() => {
@@ -108,9 +123,9 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   }
   /** What a prompt in a new session would run with, once the backend answered for the default profile. */
   function agentDefaults(): CoreMessage | undefined {
-    const b = baselines.get(defaultProfile);
+    const b = baselines.get(defaultProfile());
     if (!b) return undefined;
-    const d = options.defaults ?? {};
+    const d = settings.defaults;
     const model = d.model ?? b.model;
     const entry = b.models.find((m) => m.id === model);
     const mode = d.mode ?? b.mode;
@@ -122,8 +137,51 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       ...(entry?.name ? { modelName: entry.name } : {}),
       ...(d.effort ? { effort: d.effort } : {}),
       ...(mode ? { mode } : {}),
-      profile: defaultProfile,
+      profile: defaultProfile(),
     };
+  }
+  /** What `core_info` answers and pushes. */
+  function coreInfo(profiles: Profile[]): { type: "core_info" } & CoreInfo {
+    const { defaults, switchOnLimit } = settings;
+    return {
+      type: "core_info",
+      core: build,
+      data,
+      socket: path,
+      ...(options.config ? { config: resolve(options.config), configExists: existsSync(options.config) } : {}),
+      allowBypass: options.flags?.allowBypass ?? false,
+      keepApiKey: options.flags?.keepApiKey ?? false,
+      defaults: { ...defaults, switchOnLimit, switchOrder: hooks.profiles!.order },
+      profiles,
+    };
+  }
+  /** Puts a changed config in force: new sessions take it, running ones keep their choices. */
+  function apply(config: CoreConfig) {
+    const before = new Map(specs.map((s) => [s.id, s.dir]));
+    settings = { defaults: config.defaults, switchOnLimit: config.switchOnLimit, ...(config.switchOrder ? { switchOrder: config.switchOrder } : {}) };
+    specs = withDefault(config.profiles);
+    for (const spec of specs) {
+      if (before.has(spec.id) && before.get(spec.id) === spec.dir) continue;
+      // A new folder, or one moved: what was known of the old one does not hold.
+      baselines.delete(spec.id);
+      accounts.delete(spec.id);
+    }
+    for (const spec of specs) named.set(spec.id, spec);
+    hooks.defaults = settings.defaults;
+    hooks.profiles!.order = settings.switchOrder ?? specs.map((p) => p.id);
+    hooks.profiles!.switchOnLimit = settings.switchOnLimit;
+    for (const problem of config.problems) note(`config: ${problem}`);
+    note("config reloaded");
+    broadcast({ type: "profiles", profiles: withKnown(profileList(specs)) });
+    broadcast(coreInfo(withKnown(profileList(specs))));
+    const known = agentDefaults();
+    if (known) broadcast(known);
+    else baselineOf(defaultProfile());
+    // Accounts of new folders, then everything again with them.
+    void profilesNow().then((profiles) => {
+      broadcast({ type: "profiles", profiles });
+      broadcast(coreInfo(profiles));
+    });
   }
   /** The last account each profile reported, for the welcome. Kept in memory only. */
   const accounts = new Map<string, Account>();
@@ -165,8 +223,9 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     },
     profiles: {
       list: () => profileList(specs),
-      order: options.switchOrder ?? specs.map((p) => p.id),
-      switchOnLimit: options.switchOnLimit ?? false,
+      spec: (id) => named.get(id),
+      order: settings.switchOrder ?? specs.map((p) => p.id),
+      switchOnLimit: settings.switchOnLimit,
       limited: new Map(),
     },
   };
@@ -183,7 +242,36 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     const id = file.slice(0, -".jsonl".length);
     sessions.set(id, Session.open(id, hooks));
   }
-  baselineOf(defaultProfile); // warmed now, so a first frame need not wait for it
+  baselineOf(defaultProfile()); // warmed now, so a first frame need not wait for it
+  const stopWatching = watchConfig();
+  /**
+   * Looks at the config file every `watchMs` and reloads it after a change. Polling the file's
+   * size and time sees a file written in place, replaced whole, created, or removed alike.
+   */
+  function watchConfig(): () => void {
+    const file = options.config;
+    const reload = options.reload;
+    if (!file || !reload) return () => {};
+    const stamp = () => {
+      try {
+        const s = statSync(file);
+        return `${s.mtimeMs} ${s.size} ${s.ino}`;
+      } catch {
+        return "none";
+      }
+    };
+    let seen = stamp();
+    const timer = setInterval(() => {
+      const now = stamp();
+      if (now === seen) return;
+      seen = now;
+      const read = reload();
+      if (read.ok) apply(read.config);
+      else note(`config: ${read.problem}. The core kept the settings in force`);
+    }, options.watchMs ?? 500);
+    timer.unref?.();
+    return () => clearInterval(timer);
+  }
 
   let stopping: Promise<void> | undefined;
   let finished!: () => void;
@@ -246,7 +334,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       for (const { backend, profile, windows } of limits.values()) send(conn, { type: "limits", backend, profile, windows });
       const known = agentDefaults();
       if (known) send(conn, known);
-      else baselineOf(defaultProfile); // asked again if the warm-up failed: pushed when it answers
+      else baselineOf(defaultProfile()); // asked again if the warm-up failed: pushed when it answers
       return;
     }
     const id = typeof message?.id === "number" ? message.id : undefined;
@@ -376,21 +464,21 @@ export async function startCore(options: CoreOptions): Promise<Core> {
           .then(() => done);
       }
       case "core_info": {
-        const { switchOnLimit, order } = hooks.profiles!;
-        const defaults: CoreInfo["defaults"] = { ...(options.defaults ?? {}), switchOnLimit, switchOrder: order };
-        return profilesNow().then(
-          (profiles): Result => ({
-            type: "core_info",
-            core: build,
-            data,
-            socket: path,
-            ...(options.config ? { config: options.config } : {}),
-            allowBypass: options.flags?.allowBypass ?? false,
-            keepApiKey: options.flags?.keepApiKey ?? false,
-            defaults,
-            profiles,
-          }),
-        );
+        return profilesNow().then((profiles): Result => coreInfo(profiles));
+      }
+      case "refresh_profile": {
+        need(typeof r.profile === "string" && r.profile !== "", "profile must be a name");
+        const spec = specs.find((s) => s.id === r.profile);
+        if (!spec) throw new WispError("bad_request", `no profile ${r.profile}`);
+        options.forget?.(spec);
+        baselines.delete(spec.id);
+        accounts.delete(spec.id);
+        baselineOf(spec.id);
+        void profilesNow().then((profiles) => {
+          broadcast({ type: "profiles", profiles });
+          broadcast(coreInfo(profiles));
+        });
+        return done;
       }
       case "shutdown":
         return done;
@@ -469,6 +557,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       }
       listener.stop();
       if (existsSync(path)) unlinkSync(path);
+      stopWatching();
       unlock();
       note("core stopped");
       finished();

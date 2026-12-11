@@ -2,14 +2,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AgentChoice } from "./driver.ts";
+import { readProfiles, type ProfileSpec } from "./profiles.ts";
 
-/** The file the faces read their settings from. The core reads only its `[agent]` table. */
+/** The file the faces read their settings from. The core reads its `[agent]` and `[profiles]` tables. */
 export function configPath(env = process.env): string {
   return join(env.XDG_CONFIG_HOME || join(homedir(), ".config"), "wisp", "config.toml");
 }
 
 /**
- * Model, effort, mode and profile for new sessions, from `[agent]`. Read once when the core starts. Anything
+ * Model, effort, mode and profile for new sessions, from `[agent]`. Read at start and on each change. Anything
  * it cannot use is left out and named in `problems`, so the backend's own defaults apply instead.
  */
 export function agentDefaults(path: string, allowBypass: boolean): { defaults: AgentChoice; problems: string[] } {
@@ -33,4 +34,35 @@ export function agentDefaults(path: string, allowBypass: boolean): { defaults: A
     else defaults[key] = value;
   }
   return { defaults, problems };
+}
+
+/** What the core takes from the config file: `[agent]` and `[profiles]`. */
+export type CoreConfig = {
+  defaults: AgentChoice;
+  profiles: ProfileSpec[];
+  switchOnLimit: boolean;
+  switchOrder?: string[];
+  /** Values left out, by name, for the core log. */
+  problems: string[];
+};
+
+/**
+ * Reads `[agent]` and `[profiles]`. A file that does not parse, as one half written, is not a
+ * config: the caller keeps what it had. A missing file is the empty config.
+ */
+export function readConfig(path: string, allowBypass: boolean): { ok: true; config: CoreConfig } | { ok: false; problem: string } {
+  if (existsSync(path)) {
+    try {
+      Bun.TOML.parse(readFileSync(path, "utf8"));
+    } catch (error) {
+      return { ok: false, problem: `${path} does not parse (${(error as Error).message})` };
+    }
+  }
+  const { defaults, problems } = agentDefaults(path, allowBypass);
+  const { profiles, switchOnLimit, switchOrder, problems: more } = readProfiles(path);
+  if (defaults.profile && !profiles.some((p) => p.id === defaults.profile)) {
+    problems.push(`agent.profile ${defaults.profile} is not a profile`);
+    delete defaults.profile;
+  }
+  return { ok: true, config: { defaults, profiles, switchOnLimit, ...(switchOrder ? { switchOrder } : {}), problems: [...problems, ...more] } };
 }
