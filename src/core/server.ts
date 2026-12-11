@@ -169,8 +169,10 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       case "create_session": {
         need(typeof r.cwd === "string" && isAbsolute(r.cwd) && isDir(r.cwd), "cwd must be an absolute path to a folder");
         need(r.title === undefined || typeof r.title === "string", "title must be a string");
+        need(optionalString(r.like), "like must be a session id");
         const id = newId();
-        const session = Session.create(id, r.cwd, titleFrom(r.title ?? ""), by, hooks);
+        const like = r.like === undefined ? undefined : sessions.get(r.like)?.choices();
+        const session = Session.create(id, r.cwd, titleFrom(r.title ?? ""), by, hooks, like);
         sessions.set(id, session);
         note(`session ${id} created in ${r.cwd}`);
         return { type: "session", session: session.info() };

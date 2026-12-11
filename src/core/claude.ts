@@ -13,6 +13,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { AskId, CallId, Choice, Command, EndReason, Image, LimitWindow, ModelOption, Option, Usage } from "../protocol.ts";
 import type { AgentChoice, Driver, DriverContext } from "./driver.ts";
+import { claudeConfigDir, readCatalog, type CatalogMarks } from "./catalog.ts";
 import { imageSize } from "./image.ts";
 
 /** `allowBypass`: offer the mode that skips every permission check. Off unless the core was started with --allow-bypass. */
@@ -371,8 +372,9 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     },
     async options() {
       const { models, commands } = await lists();
+      const marks = readCatalog(claudeConfigDir());
       return {
-        models: models.map(modelOption),
+        models: models.map((m) => modelOption(m, marks)),
         modes,
         commands: commands.map(command),
       };
@@ -387,11 +389,18 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   };
 }
 
-/** `overflow` is in Claude Code's answer but not in the SDK's type. */
-export function modelOption(m: ModelInfo & { overflow?: boolean }): ModelOption {
+/**
+ * `overflow` is in Claude Code's answer but not in the SDK's type. `marks` come from its model
+ * catalog, matched by the id the row resolves to, so an alias gets its model's badge.
+ */
+export function modelOption(m: ModelInfo & { overflow?: boolean }, marks?: Map<string, CatalogMarks>): ModelOption {
   const option: ModelOption = { id: m.value, name: m.displayName, description: m.description, efforts: m.supportedEffortLevels ?? [] };
   if (m.resolvedModel && m.resolvedModel !== m.value) option.resolved = m.resolvedModel;
   if (m.overflow) option.overflow = true;
+  const mark = marks?.get(m.resolvedModel ?? m.value);
+  if (mark?.badge) option.badge = mark.badge;
+  if (mark?.note) option.note = mark.note;
+  if (mark?.program) option.program = true;
   return option;
 }
 

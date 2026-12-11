@@ -158,3 +158,28 @@ test("the Claude driver refuses an unknown effort, and the bypass mode without -
   expect(await allowed.configure({ mode: "bypassPermissions" })).toEqual({ mode: "bypassPermissions" });
   expect(CLAUDE_MODES.map((m) => m.id)).toEqual(["default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"]);
 });
+
+test("a session created like another copies its choices, recorded by the person who asked", async () => {
+  dir = tempDir();
+  const c = await setup({ defaults: { model: "fake-2", mode: "plan" } });
+  const first = await created(c);
+  await c.request({ type: "configure_agent", session: first, model: "fake-1", effort: "high" });
+  const { session } = await c.request({ type: "create_session", cwd: dir.path, like: first });
+  await c.request({ type: "attach", session: session.id, from: 0 });
+  await c.waitFor((u) => u.type === "event" && u.session === session.id && u.event.type === "agent_mode");
+  const own = c.seen.flatMap((u) => (u.type === "event" && u.session === session.id ? [u.event] : []));
+  // The first session's mode came from the defaults, but it is that session's choice now.
+  expect(settings(own)).toEqual(["user model fake-1", "user effort high", "user mode plan"]);
+  const [info] = (await c.request({ type: "list_sessions" })).sessions.filter((s) => s.id === session.id);
+  expect(info!.agents[0]).toMatchObject({ model: "fake-1", effort: "high", mode: "plan" });
+  await turn(c, session.id, "hello");
+  expect(fake!.factory.drivers.at(-1)!.chosen).toEqual({ model: "fake-1", effort: "high", mode: "plan" });
+});
+
+test("a session created like one that is gone starts with the defaults and no error", async () => {
+  dir = tempDir();
+  const c = await setup({ defaults: { mode: "plan" } });
+  const { session } = await c.request({ type: "create_session", cwd: dir.path, like: "nosuchsession" });
+  expect(session.agents[0]).toMatchObject({ mode: "plan" });
+  expect(session.agents[0]!.model).toBeUndefined();
+});

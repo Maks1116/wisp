@@ -79,15 +79,29 @@ export class Session {
   }
 
   /** An empty `title` means none: the first prompt will give one. */
-  static create(id: SessionId, cwd: string, title: string, by: Actor, hooks: SessionHooks): Session {
+  /**
+   * `like`: choices copied from another session, recorded by `by`. The config defaults fill what
+   * it leaves out, recorded by the core.
+   */
+  static create(id: SessionId, cwd: string, title: string, by: Actor, hooks: SessionHooks, like: AgentChoice = {}): Session {
     const session = new Session(id, openLog(logPath(hooks.data, id)), hooks);
     session.record(by, { type: "session_created", cwd, title });
     session.record(CORE, { type: "agent_added", agent: "a1", backend: "claude" });
-    const { model, effort, mode } = hooks.defaults ?? {};
-    if (model) session.record(CORE, { type: "agent_model", agent: "a1", model });
-    if (effort) session.record(CORE, { type: "agent_effort", agent: "a1", effort });
-    if (mode) session.record(CORE, { type: "agent_mode", agent: "a1", mode });
+    const defaults = hooks.defaults ?? {};
+    const who = (key: keyof AgentChoice) => (like[key] ? by : CORE);
+    const model = like.model || defaults.model;
+    const effort = like.effort || defaults.effort;
+    const mode = like.mode || defaults.mode;
+    if (model) session.record(who("model"), { type: "agent_model", agent: "a1", model });
+    if (effort) session.record(who("effort"), { type: "agent_effort", agent: "a1", effort });
+    if (mode) session.record(who("mode"), { type: "agent_mode", agent: "a1", mode });
     return session;
+  }
+
+  /** What was chosen for the session's first agent, to start another session like it. */
+  choices(): AgentChoice {
+    const agent = this.agents.values().next().value;
+    return agent ? { ...agent.chosen } : {};
   }
 
   /** Opens a stored session and closes whatever the core that wrote it left running. */

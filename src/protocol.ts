@@ -120,7 +120,8 @@ export type Request = { id: number } & RequestBody;
 
 export type RequestBody =
   | { type: "list_sessions" }
-  | { type: "create_session"; cwd: string; title?: string }
+  /** `like`: a session whose model, effort and mode the new one starts with. Ignored if it is gone. */
+  | { type: "create_session"; cwd: string; title?: string; like?: SessionId }
   /** Stored events from seq `from` on, then live ones, in order with no gap. The reply follows the stored ones. */
   | { type: "attach"; session: SessionId; from: number }
   | { type: "detach"; session: SessionId }
@@ -182,8 +183,19 @@ export type Command = { name: string; description: string; argumentHint?: string
 export type Option = { id: string; name: string; description: string };
 
 /** `efforts`: the levels this model takes, empty when it has none. `resolved`: the model id it stands for, when `id` is an alias. */
-/** `overflow`: the backend lists it below its main choices. */
-export type ModelOption = Option & { efforts: string[]; resolved?: string; overflow?: boolean };
+/**
+ * `overflow`: the backend lists it below its main choices. `badge`: a program it is offered under
+ * ("CVP: Defense Access"). `note`: a short remark such as "Leaves Dec 17". `program`: offered only
+ * through a program.
+ */
+export type ModelOption = Option & {
+  efforts: string[];
+  resolved?: string;
+  overflow?: boolean;
+  badge?: string;
+  note?: string;
+  program?: boolean;
+};
 
 export type SessionInfo = {
   id: SessionId;
