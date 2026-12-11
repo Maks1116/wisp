@@ -22,17 +22,18 @@ export const MODES = [
 ];
 
 /** Answers as the core does: a change is recorded as the agent's events. */
-export function fakeBackend(state: State) {
+export function fakeBackend(state: State, models = MODELS) {
   const calls: Change[] = [];
   let refuse: CoreError | undefined;
   const backend: Backend = {
     options: async () => ({
-      models: MODELS,
+      models,
       modes: MODES,
       commands: [
         { name: "compact", description: "summarise the conversation to free context" },
         { name: "review", description: "review a pull request", argumentHint: "<pr>" },
         { name: "model", description: "the backend's own model command" },
+        { name: "clear", description: "the backend's own clear command" },
       ],
     }),
     configure: async (id, change) => {

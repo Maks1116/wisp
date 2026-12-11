@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { ModelOption } from "../src/protocol.ts";
 import type { Backend } from "../src/tui/backend.ts";
 import { HOME, feed, opened, session, shot, testState } from "./support/tui.ts";
 import { MODELS, MODES, fakeBackend, press, send, sessionState, typeText } from "./support/tui-pickers.ts";
@@ -140,4 +141,58 @@ test("a late subagent message redraws the older turn that holds its call", () =>
   const late = rows.findIndex((r) => r.includes("counted to three"));
   expect(late).toBeGreaterThan(rows.findIndex((r) => r.includes("Agent: count")));
   expect(late).toBeLessThan(rows.findIndex((r) => r.includes("meanwhile")));
+});
+
+const CATALOG: ModelOption[] = [
+  { id: "default", name: "Default", description: "Sonnet 5.5 · the default", efforts: [], resolved: "claude-sonnet-5-5" },
+  { id: "opus", name: "Opus", description: "Opus 5.5 · the most capable", efforts: [], resolved: "claude-opus-5-5", note: "Leaves Dec 17" },
+  { id: "claude-opus-4-1-20250805", name: "Opus 4.1", description: "an older Opus", efforts: [], overflow: true },
+  { id: "claude-mythos-5-2", name: "Mythos 5.2", description: "", efforts: [], overflow: true, program: true, badge: "CVP: Defense Access" },
+  { id: "claude-mythos-5-2-1m", name: "Mythos 5.2 1M", description: "Mythos with a long context", efforts: [], overflow: true, program: true, badge: "CVP: Defense Access", note: "Leaves Dec 17" },
+];
+
+test("program models sit after the main rows and above older ones, with their badge and note shown quietly", async () => {
+  const state = sessionState(130, 24);
+  const { backend } = fakeBackend(state, CATALOG);
+  await send(state, backend, press("p", { alt: true }));
+  const s = shot(state);
+  expect(s.text).toMatchSnapshot();
+  const rows = s.grid.rows().map((r) => r.trimEnd());
+  const at = (text: string) => rows.findIndex((r) => r.includes(text));
+  expect(at("Mythos 5.2   ")).toBeGreaterThan(at("Opus   "));
+  expect(at("Mythos 5.2 1M")).toBeLessThan(at("│   older"));
+  expect(at("│   older")).toBeLessThan(at("Opus 4.1"));
+  expect(rows[at("Mythos 5.2   ")]).toMatch(/Mythos 5\.2 {6}CVP: Defense Access$/);
+  expect(rows[at("Mythos 5.2 1M")]).toContain("Mythos with a long context   CVP: Defense Access   Leaves Dec 17");
+  expect(rows[at("Opus     ")]).toContain("the most capable   Leaves Dec 17");
+  expect(s.grid.roleOf("CVP: Defense Access")).toBe("textDim");
+  expect(s.text.toLowerCase()).not.toContain("early");
+});
+
+test("on a narrow picker the description gives way before the badge", async () => {
+  const state = sessionState(60, 24);
+  state.sidebar = false;
+  const { backend } = fakeBackend(state, CATALOG);
+  await send(state, backend, press("p", { alt: true }));
+  const row = shot(state).grid.rows().find((r) => r.includes("Mythos 5.2 1M"))!.trimEnd();
+  expect(row).toContain("CVP: Defense Access   Leaves Dec 17");
+  expect(row).not.toContain("long context");
+});
+
+test("/clear starts a fresh session like the open one and opens it, and is never sent to the backend", async () => {
+  const state = sessionState();
+  const { backend } = fakeBackend(state);
+  await typeText(state, backend, "/clear");
+  expect(state.panel!.rows!.filter((r) => r.label === "/clear")).toHaveLength(1);
+  const effects = await send(state, backend, press("enter"));
+  expect(effects).toEqual([{ kind: "create", cwd: `${HOME}/x`, like: "s1" }]);
+  expect(state.editor.text).toBe("");
+  state.panel = undefined;
+  state.editor = { text: "/clear", cursor: 6 };
+  state.slashDismissed = "/clear";
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "create", cwd: `${HOME}/x`, like: "s1" }]);
+  state.open = undefined;
+  state.editor = { text: "/clear", cursor: 6 };
+  expect(await send(state, backend, press("enter"))).toEqual([]);
+  expect(state.open).toBeUndefined();
 });

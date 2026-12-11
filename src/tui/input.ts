@@ -145,6 +145,10 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       state.newCwd = view?.transcript.cwd || state.cwd;
       state.open = undefined;
       return true;
+    case "clearSession":
+      if (state.open === undefined) return perform(state, "newSession", key, effects);
+      effects.push({ kind: "create", cwd: view?.transcript.cwd || state.cwd, like: state.open });
+      return true;
     case "nextSession":
     case "previousSession": {
       const ids = ordered(state).flatMap((g) => g.sessions.map((s) => s.id));

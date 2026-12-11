@@ -45,3 +45,30 @@ exports[`a compaction is a quiet line where it happened, with its trigger and si
  ›
   opus-4-5    ~/x   $0.0010   8 tokens"
 `;
+
+exports[`program models sit after the main rows and above older ones, with their badge and note shown quietly 1`] = `
+" x                         │  ada  hello
+ ▌ tidy                    │
+                           │ Hi.
+                           │
+                           │ 0.9s   3 in  5 out   $0.0010
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────────────────────────────────────────────
+                           │ ›
+                           ├──────────────────────────────────────────────────────────────────────────────────────────────────────
+                           │ Model
+                           │ ✓ Default         Sonnet 5.5   the default
+                           │   Opus            Opus 5.5   the most capable   Leaves Dec 17
+                           │   Mythos 5.2      CVP: Defense Access
+                           │   Mythos 5.2 1M   Mythos with a long context   CVP: Defense Access   Leaves Dec 17
+                           │   older
+                           │   Opus 4.1        an older Opus"
+`;

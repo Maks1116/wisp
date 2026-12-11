@@ -50,10 +50,12 @@ export function drawPanel(state: State, grid: Grid, area: { x: number; y: number
     const used = width(spans.map((s) => s.text).join(""));
     const detail = row.detail ? `  ${row.detail}` : "";
     const room = area.width - mark - 1 - labelWidth - 3 - width(detail);
-    if (row.description && room > 4) {
-      spans.push({ text: " ".repeat(mark + 1 + labelWidth - used + 3), style: { bg } });
-      spans.push({ text: truncate(shownDescription(row.description), room, glyphs.ellipsis), style: { fg: fg("textMute"), bg } });
-    }
+    const tags = row.tags?.join("   ") ?? "";
+    const left = room - (tags ? width(tags) + 3 : 0);
+    const description = row.description && left > 4 ? truncate(shownDescription(row.description), left, glyphs.ellipsis) : "";
+    if ((description || tags) && room > 4) spans.push({ text: " ".repeat(mark + 1 + labelWidth - used + 3), style: { bg } });
+    if (description && room > 4) spans.push({ text: description, style: { fg: fg("textMute"), bg } });
+    if (tags && room > 4) spans.push({ text: (description ? "   " : "") + truncate(tags, room, glyphs.ellipsis), style: { fg: fg("textDim"), bg } });
     grid.line(area.x, y, spans, end);
     if (detail) grid.put(end - width(detail), y, detail, { fg: fg("textMute"), bg }, end);
   });

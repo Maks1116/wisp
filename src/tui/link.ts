@@ -115,8 +115,8 @@ export function startLink(state: State, opts: LinkOptions) {
     return creating;
   }
 
-  async function make(c: Connection, cwd: string): Promise<SessionId> {
-    const created = (await c.request({ type: "create_session", cwd })).session;
+  async function make(c: Connection, cwd: string, like?: SessionId): Promise<SessionId> {
+    const created = (await c.request({ type: "create_session", cwd, ...(like ? { like } : {}) })).session;
     applySession(state, created);
     if (state.open === undefined) state.open = created.id;
     await attach(created.id);
@@ -138,6 +138,9 @@ export function startLink(state: State, opts: LinkOptions) {
           await c.request({ type: "prompt", session, text: effect.text });
           return;
         }
+        case "create":
+          state.open = await make(c, effect.cwd, effect.like);
+          return;
         case "cancel":
           await c.request({ type: "cancel", session: effect.session });
           return;

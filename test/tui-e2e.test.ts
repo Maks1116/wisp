@@ -240,3 +240,27 @@ test("a picker closed without a choice leaves its session for the first prompt, 
   expect(state.sessions).toHaveLength(2);
   expect(sidebarRows(state, 26).filter((r) => r.session !== undefined).map((r) => r.session)).toEqual([null, first!]);
 });
+
+test("/clear against a real core: a fresh session with the same model and mode, opened, the old one kept", async () => {
+  dir = tempDir();
+  fake = await startFake(dir.path, { modes: { claude: MODES } });
+  stops.push(() => fake.core.stop());
+  const state = initialState(resolve({}).settings, { width: 100, height: 30 }, dir.path, "/nowhere");
+  const { type, until } = ui(state);
+  await until(() => state.connection.state === "connected", "the connection");
+  await type("hello\r");
+  await until((t) => t.includes("Hello"), "the first turn");
+  const first = state.open!;
+  await type("\x1bp");
+  await until((t) => t.includes("Fake 2"), "the model list");
+  await type("\x1b[B\r");
+  await until((t) => t.includes("model: Fake 2"), "the model change");
+  await type("/clear");
+  await type("\r");
+  await until(() => state.open !== first && state.open !== undefined, "the fresh session");
+  const fresh = await until((t) => t.includes(" Fake 2 "), "the copied model");
+  expect(fresh).not.toContain("Hello");
+  expect(state.sessions.map((s) => s.id)).toContain(first);
+  expect(sidebarRows(state, 26).some((r) => r.session === first)).toBe(true);
+  expect([...state.views.values()].flatMap((v) => v.transcript.turns.map((t) => t.prompt))).toEqual(["hello"]);
+});

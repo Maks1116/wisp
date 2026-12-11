@@ -91,6 +91,8 @@ export type PanelRow = {
   action?: Action;
   /** A model's effort levels. */
   efforts?: string[];
+  /** Short quiet words after the description, such as a model's badge and note. */
+  tags?: string[];
   /** Listed below the main choices, under a heading. */
   overflow?: boolean;
   /** A heading between rows: never selected or chosen. */
@@ -123,6 +125,8 @@ export type Effect =
   | { kind: "load"; panel: PanelKind }
   | { kind: "configure"; change: Change; label: string }
   | { kind: "cycleMode" }
+  /** A new session started like `like` (its model, effort and mode), then opened. */
+  | { kind: "create"; cwd: string; like: SessionId }
   | { kind: "quit" };
 
 export function initialState(settings: Settings, size: State["size"], cwd: string, home: string): State {

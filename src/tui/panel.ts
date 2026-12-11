@@ -13,6 +13,7 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/mode", description: "pick the permission mode", action: "modePicker" },
   { name: "/rename", description: "rename this session", action: "rename" },
   { name: "/new", description: "start a new session in this folder", action: "newSession" },
+  { name: "/clear", description: "start a fresh session here with the same model and mode", action: "clearSession" },
   { name: "/keys", description: "show the key bindings", action: "help" },
   { name: "/sidebar", description: "show or hide the sidebar", action: "toggleSidebar" },
   { name: "/quit", description: "leave wisp while the core keeps running", action: "quitIfEmpty" },

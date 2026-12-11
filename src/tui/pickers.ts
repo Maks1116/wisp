@@ -52,7 +52,8 @@ function fill(state: State, choices: Choices) {
 }
 
 /**
- * Every model the backend offers, in its order. The current row has the agent's model as its id.
+ * Every model the backend offers: its main ones, then those offered through a program, then the
+ * rest it lists below, each group in its order. Badge and note are tags after the description. The current row has the agent's model as its id.
  * Only when none has, the backend's id (`resolved`, else the model) finds it. A model without a
  * description shows its id.
  */
@@ -61,12 +62,18 @@ export function modelRows(models: ModelOption[], agent: AgentView | undefined): 
   const backendId = agent?.resolved ?? model;
   const exact = models.findIndex((m) => m.id === model);
   const current = !model ? -1 : exact !== -1 ? exact : models.findIndex((m) => m.id === backendId || m.resolved === backendId);
-  return models.map((m, i) => ({
-    id: m.id,
-    label: m.name,
-    description: m.description || m.id,
-    current: i === current,
-    efforts: m.efforts,
-    ...(m.overflow ? { overflow: true } : {}),
-  }));
+  const rows = models.map((m, i): PanelRow & { group: number } => {
+    const tags = [m.badge, m.note].filter((t): t is string => !!t);
+    return {
+      id: m.id,
+      label: m.name,
+      description: m.description || (tags.length ? undefined : m.id),
+      current: i === current,
+      efforts: m.efforts,
+      ...(tags.length ? { tags } : {}),
+      ...(m.overflow && !m.program ? { overflow: true } : {}),
+      group: m.program ? 1 : m.overflow ? 2 : 0,
+    };
+  });
+  return rows.sort((a, b) => a.group - b.group).map(({ group: _, ...row }) => row);
 }

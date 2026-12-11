@@ -43,7 +43,8 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
   switch (segment) {
     case "model":
       if (!agent?.model) return [];
-      const name = state.choices.get(state.open ?? "")?.models.find((m) => m.id === agent.model)?.name ?? agent.model.replace(/^claude-/, "");
+      const lists = [state.choices.get(state.open ?? ""), ...state.choices.values()];
+      const name = lists.map((c) => c?.models.find((m) => m.id === agent.model)?.name).find(Boolean) ?? agent.model.replace(/^claude-/, "");
       return [pill(name, modelRole(agent.resolved ?? agent.model), glyphs)];
     case "mode": {
       const mode = agent?.mode;
