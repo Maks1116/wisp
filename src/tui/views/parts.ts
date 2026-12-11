@@ -14,7 +14,8 @@ export function pill(text: string, role: string, glyphs: Glyphs, fg = "onAccent"
  * Ten cells: what is used in `meterSpent`, what is left in `success`, `warn` or `error` by how
  * much is left. `role` is that status colour, for the number beside the meter.
  */
-export function meter(left: number, glyphs: Glyphs, usedFirst = true, size = 10): { spans: Span[]; role: string } {
+/** `mark`: a share of the whole, drawn as `meterMark` in that cell whether it is used or left. */
+export function meter(left: number, glyphs: Glyphs, usedFirst = true, size = 10, mark?: number): { spans: Span[]; role: string } {
   const fraction = Math.max(0, Math.min(1, left));
   const kept = Math.round(fraction * size);
   const role = fraction >= 0.5 ? "success" : fraction >= 0.2 ? "warn" : "error";
@@ -22,6 +23,7 @@ export function meter(left: number, glyphs: Glyphs, usedFirst = true, size = 10)
     ...Array.from({ length: size - kept }, () => ({ char: glyphs.meterUsed, role: "meterSpent" })),
     ...Array.from({ length: kept }, () => ({ char: glyphs.meterLeft, role })),
   ];
+  if (mark !== undefined && mark > 0 && mark < 1) cells[Math.min(size - 1, Math.floor(mark * size))] = { char: glyphs.meterMark, role: "text" };
   if (!usedFirst) cells.reverse();
   const spans: Span[] = [];
   for (const cell of cells) {

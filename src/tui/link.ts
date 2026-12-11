@@ -47,6 +47,7 @@ export function startLink(state: State, opts: LinkOptions) {
     if (failure && state.notice === failure) state.notice = undefined;
     state.connection = { state: "connected" };
     state.me = c.welcome.user;
+    state.modes = c.welcome.modes ?? {};
     const mine = ownBuild();
     state.staleCore = mine !== undefined && c.welcome.core !== mine;
     state.limits = { ...c.limits };

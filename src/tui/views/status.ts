@@ -1,6 +1,6 @@
 import type { Segment } from "../defaults.ts";
 import type { Line, Span } from "../grid.ts";
-import { markOf, openQuestion, openView, running, type State } from "../state.ts";
+import { markOf, modesOf, openQuestion, openView, running, type State } from "../state.ts";
 import { cost, home, joined, meter, modelRole, pill, resetTime, spinner, tokens, windowLabel } from "./parts.ts";
 
 /**
@@ -42,11 +42,13 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
   const agent = agents[0];
   switch (segment) {
     case "model":
-      return agent?.model ? [pill(agent.model.replace(/^claude-/, ""), modelRole(agent.model), glyphs)] : [];
+      if (!agent?.model) return [];
+      const name = state.choices.get(state.open ?? "")?.models.find((m) => m.id === agent.model)?.name ?? agent.model.replace(/^claude-/, "");
+      return [pill(name, modelRole(agent.resolved ?? agent.model), glyphs)];
     case "mode": {
       const mode = agent?.mode;
       if (!mode || mode === "default") return [];
-      const name = state.choices.get(state.open ?? "")?.modes.find((m) => m.id === mode)?.name ?? mode;
+      const name = modesOf(state).find((m) => m.id === mode)?.name ?? mode;
       return [pill(name, state.settings.layout.modeRoles[mode] ?? "warn", glyphs)];
     }
     case "state": {
@@ -67,7 +69,7 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
     case "context": {
       const c = agent?.context;
       if (!c || c.windowTokens <= 0) return [];
-      const bar = meter(1 - c.usedTokens / c.windowTokens, glyphs, state.settings.layout.meterUsedFirst);
+      const bar = meter(1 - c.usedTokens / c.windowTokens, glyphs, state.settings.layout.meterUsedFirst, 10, c.compactAt && c.compactAt / c.windowTokens);
       return [[{ text: "ctx ", style: { fg: "textMute" } }, ...bar.spans, { text: ` ${tokens(c.usedTokens)}/${tokens(c.windowTokens)}`, style: { fg: bar.role } }]];
     }
     case "limits": {

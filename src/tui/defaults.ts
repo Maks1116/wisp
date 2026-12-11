@@ -31,6 +31,7 @@ export const DEFAULTS = {
       cross: "┼",
       meterLeft: "━",
       meterUsed: "━",
+      meterMark: "┃",
       spinner: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
       active: "▌",
       waiting: "?",
@@ -58,6 +59,7 @@ export const DEFAULTS = {
       untitled: "new session",
       approvePlan: "approve the plan",
       keepPlanning: "keep planning",
+      olderModels: "older",
     },
   },
   layout: {

@@ -14,7 +14,6 @@ exports[`/model and enter opens the model picker under the prompt, the current o
                            │
                            │
                            │
-                           │
                            ├────────────────────────────────────────────────────────────────────────
                            │ ›
                            ├────────────────────────────────────────────────────────────────────────
@@ -23,6 +22,7 @@ exports[`/model and enter opens the model picker under the prompt, the current o
                            │   Opus         Opus 5.5   the most capable, for complex work
                            │ ✓ Sonnet       Sonnet 5.5   fast and capable
                            │   Haiku        Haiku 5.5   the fastest, for quick answers
+                           │   older
                            │   Opus 4.1     an older Opus
                            │   Sonnet 4.5   an older Sonnet"
 `;

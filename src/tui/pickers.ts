@@ -3,7 +3,7 @@ import type { AgentView } from "../client/transcript.ts";
 import type { ModelOption, SessionId } from "../protocol.ts";
 import type { Backend, Choices } from "./backend.ts";
 import { DEFAULT_EFFORT, shownRows, slashRows } from "./panel.ts";
-import { notice, openAgent, type Effect, type PanelRow, type State } from "./state.ts";
+import { modesOf, notice, openAgent, type Effect, type PanelRow, type State } from "./state.ts";
 
 /**
  * Runs the pickers' effects. `session` gives the open session, creating it first when there is
@@ -22,11 +22,10 @@ export async function runPicker(state: State, effect: Extract<Effect, { kind: "l
       await backend.configure(id, effect.change);
       return notice(state, effect.label);
     }
-    const choices = state.choices.get(id) ?? (await backend.options(id));
-    state.choices.set(id, choices);
-    if (!choices.modes.length) return notice(state, "this core offers no permission modes", "warn");
-    const now = choices.modes.findIndex((m) => m.id === (openAgent(state)?.mode ?? "default"));
-    const next = choices.modes[(now + 1) % choices.modes.length]!;
+    const modes = modesOf(state);
+    if (!modes.length) return notice(state, "this core offers no permission modes", "warn");
+    const now = modes.findIndex((m) => m.id === (openAgent(state)?.mode ?? "default"));
+    const next = modes[(now + 1) % modes.length]!;
     await backend.configure(id, { mode: next.id });
     notice(state, `mode: ${next.name}`);
   } catch (error) {
@@ -53,19 +52,21 @@ function fill(state: State, choices: Choices) {
 }
 
 /**
- * Every model the backend offers is listed, in its order. The current row is the one whose id or
- * resolved id is the agent's model, an exact id first. With no model known yet, `default` is. A
- * model without a description shows its id.
+ * Every model the backend offers, in its order. The current row has the agent's model as its id.
+ * Only when none has, the backend's id (`resolved`, else the model) finds it. A model without a
+ * description shows its id.
  */
 export function modelRows(models: ModelOption[], agent: AgentView | undefined): PanelRow[] {
-  const model = agent?.model ?? "default";
-  const current =
-    [models.findIndex((m) => m.id === model), models.findIndex((m) => m.resolved === model && m.id !== "default"), models.findIndex((m) => m.resolved === model)].find((i) => i !== -1) ?? -1;
+  const model = agent?.model;
+  const backendId = agent?.resolved ?? model;
+  const exact = models.findIndex((m) => m.id === model);
+  const current = !model ? -1 : exact !== -1 ? exact : models.findIndex((m) => m.id === backendId || m.resolved === backendId);
   return models.map((m, i) => ({
     id: m.id,
     label: m.name,
     description: m.description || m.id,
     current: i === current,
     efforts: m.efforts,
+    ...(m.overflow ? { overflow: true } : {}),
   }));
 }

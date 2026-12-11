@@ -43,13 +43,20 @@ export function closePanel(state: State) {
   state.panel = undefined;
 }
 
-/** The rows the filter leaves: those whose label starts with it first, then those containing it. */
+/**
+ * The rows the filter leaves: those whose label starts with it first, then those containing it.
+ * Unfiltered, a dim heading comes before the rows the backend lists below its main choices.
+ */
 export function shownRows(state: State): PanelRow[] {
   const panel = state.panel;
   if (!panel?.rows) return [];
   const text = state.editor.text.toLowerCase();
   const filter = panel.kind === "slash" ? text.slice(1) : text.trim();
-  if (!filter) return panel.rows;
+  if (!filter) {
+    const at = panel.rows.findIndex((r) => r.overflow);
+    if (at === -1) return panel.rows;
+    return [...panel.rows.slice(0, at), { id: "", label: state.settings.strings.olderModels, heading: true }, ...panel.rows.slice(at)];
+  }
   const name = (r: PanelRow) => (panel.kind === "slash" ? r.label.slice(1) : r.label).toLowerCase();
   const starts = panel.rows.filter((r) => name(r).startsWith(filter));
   const contains = panel.rows.filter((r) => !starts.includes(r) && (name(r).includes(filter) || r.id.toLowerCase().includes(filter) || r.description?.toLowerCase().includes(filter)));
@@ -61,7 +68,7 @@ export function panelWindow(state: State): { rows: PanelRow[]; top: number; visi
   const panel = state.panel!;
   const rows = shownRows(state);
   const visible = Math.max(1, Math.min(state.settings.layout.panelMaxRows, rows.length || 1));
-  panel.selected = Math.max(0, Math.min(panel.selected, rows.length - 1));
+  panel.selected = step(rows, Math.max(0, Math.min(panel.selected, rows.length - 1)), 0);
   panel.top = Math.max(0, Math.min(panel.top, rows.length - visible));
   if (panel.selected < panel.top) panel.top = panel.selected;
   if (panel.selected >= panel.top + visible) panel.top = panel.selected - visible + 1;
@@ -77,10 +84,10 @@ export function panelKey(state: State, key: Key, run: (action: Action, effects: 
   const actions = state.settings.bindings.get(chord(key)) ?? [];
   const has = (...names: Action[]) => names.some((a) => actions.includes(a));
   const { rows, visible } = panelWindow(state);
-  if (has("up", "scrollUp")) panel.selected = Math.max(0, panel.selected - 1);
-  else if (has("down", "scrollDown")) panel.selected = Math.min(rows.length - 1, panel.selected + 1);
-  else if (has("pageUp")) panel.selected = Math.max(0, panel.selected - visible);
-  else if (has("pageDown")) panel.selected = Math.min(rows.length - 1, panel.selected + visible);
+  if (has("up", "scrollUp")) panel.selected = step(rows, panel.selected, -1);
+  else if (has("down", "scrollDown")) panel.selected = step(rows, panel.selected, 1);
+  else if (has("pageUp")) panel.selected = step(rows, panel.selected, -visible);
+  else if (has("pageDown")) panel.selected = step(rows, panel.selected, visible);
   else if (panel.effort !== undefined && has("left", "right")) {
     const levels = effortsOf(rows[panel.selected]);
     if (levels.length) panel.effort = levels[(Math.max(0, levels.indexOf(panel.effort)) + (has("left") ? levels.length - 1 : 1)) % levels.length]!;
@@ -97,11 +104,22 @@ export function panelKey(state: State, key: Key, run: (action: Action, effects: 
   return true;
 }
 
-/** Runs or applies the row at `index` of the filtered list, and closes the picker. */
+/** The row `by` rows from `from`, kept in the list and moved on past a heading. */
+function step(rows: PanelRow[], from: number, by: number): number {
+  const dir = by < 0 ? -1 : 1;
+  let at = Math.max(0, Math.min(rows.length - 1, from + by));
+  while (rows[at]?.heading) at += dir;
+  if (at >= 0 && at < rows.length) return at;
+  for (at = from; rows[at]?.heading; at -= dir);
+  return Math.max(0, at);
+}
+
+/** Runs or applies the row at `index` of the filtered list, and closes the picker. A heading does nothing. */
 export function choose(state: State, index: number, run: (action: Action, effects: Effect[]) => void, effects: Effect[]) {
   const panel = state.panel!;
   const row = shownRows(state)[index];
   if (!row) return closePanel(state);
+  if (row.heading) return;
   closePanel(state);
   if (panel.kind === "slash") {
     if (row.action) {
@@ -150,7 +168,7 @@ export function panelMouse(state: State, m: Extract<Input, { type: "mouse" }>, a
   const panel = state.panel!;
   const inside = m.x >= area.x && m.x < area.x + area.width && m.y >= area.y && m.y < area.y + area.height;
   if (m.button === "wheelUp" || m.button === "wheelDown") {
-    if (inside) panel.selected = Math.max(0, panel.selected + (m.button === "wheelUp" ? -1 : 1));
+    if (inside) panel.selected = step(shownRows(state), panel.selected, m.button === "wheelUp" ? -1 : 1);
     return effects;
   }
   if (m.release || m.button !== "left") return effects;

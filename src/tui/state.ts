@@ -1,6 +1,6 @@
 import type { Update } from "../client/connection.ts";
 import { Transcript, type AgentView, type Item } from "../client/transcript.ts";
-import type { AskId, LimitWindow, SessionId, SessionInfo } from "../protocol.ts";
+import type { AskId, LimitWindow, Option, SessionId, SessionInfo } from "../protocol.ts";
 import { emptyEditor, type Editor } from "./editor.ts";
 import type { ImageFile } from "./kitty.ts";
 import type { Settings } from "./settings.ts";
@@ -20,9 +20,14 @@ export type SessionView = {
   folded: Set<string>;
   /** Expanded tool calls shown in full, past the line cap. */
   full: Set<string>;
+  /** Every compaction, at the turn and top-level item it came after. */
+  compactions: Compaction[];
   /** Where Up has walked to in this session's earlier prompts, and what was typed before. */
   history?: { at: number; draft: Editor };
 };
+
+/** `turn`: the seq of the turn it happened in. `at`: how many of that turn's items came before it. */
+export type Compaction = { turn: number; at: number; auto: boolean; tokensBefore: number; tokensAfter?: number };
 
 export type Graphics = {
   /** The terminal answered the kitty graphics query with Unicode placeholder support. */
@@ -68,6 +73,8 @@ export type State = {
   slashDismissed?: string;
   /** What each session's agent can be set to, once a picker asked. */
   choices: Map<SessionId, Choices>;
+  /** Each backend's permission modes, from the core's welcome. */
+  modes: Record<string, Option[]>;
   /** A session title being edited in its sidebar row. */
   renaming?: { session: SessionId; editor: Editor };
 };
@@ -84,6 +91,10 @@ export type PanelRow = {
   action?: Action;
   /** A model's effort levels. */
   efforts?: string[];
+  /** Listed below the main choices, under a heading. */
+  overflow?: boolean;
+  /** A heading between rows: never selected or chosen. */
+  heading?: boolean;
 };
 
 export type Panel = {
@@ -133,13 +144,14 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
     limits: {},
     helpTop: 0,
     choices: new Map(),
+    modes: {},
   };
 }
 
 export function viewOf(state: State, session: SessionId): SessionView {
   let view = state.views.get(session);
   if (!view) {
-    view = { transcript: new Transcript(), lastSeq: -1, scroll: { follow: true, top: 0, seen: 0 }, expanded: new Set(), folded: new Set(), full: new Set() };
+    view = { transcript: new Transcript(), lastSeq: -1, scroll: { follow: true, top: 0, seen: 0 }, expanded: new Set(), folded: new Set(), full: new Set(), compactions: [] };
     state.views.set(session, view);
   }
   return view;
@@ -147,6 +159,12 @@ export function viewOf(state: State, session: SessionId): SessionView {
 
 export function openView(state: State): SessionView | undefined {
   return state.open === undefined ? undefined : state.views.get(state.open);
+}
+
+/** The permission modes of the open session's backend, or of the only backend when none is open. */
+export function modesOf(state: State): Option[] {
+  const backend = openAgent(state)?.backend ?? Object.keys(state.modes)[0];
+  return backend ? (state.modes[backend] ?? []) : [];
 }
 
 /** The open session's agent, while it has one. */
@@ -162,6 +180,10 @@ export function applyUpdate(state: State, session: SessionId, update: Update) {
     view.lastSeq = update.event.seq;
   }
   view.transcript.apply(update);
+  if (update.type !== "event" || update.event.type !== "compacted") return;
+  const e = update.event;
+  const turn = view.transcript.turns.findLast((t) => t.agent === e.agent);
+  view.compactions.push({ turn: turn?.seq ?? -1, at: turn?.items.length ?? 0, auto: e.auto, tokensBefore: e.tokensBefore, ...(e.tokensAfter ? { tokensAfter: e.tokensAfter } : {}) });
 }
 
 /** A `session` push: the listing of one session, new or changed. */

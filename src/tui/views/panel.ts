@@ -35,9 +35,10 @@ export function drawPanel(state: State, grid: Grid, area: { x: number; y: number
     return;
   }
   const mark = Math.max(width(glyphs.current), 1);
-  const labelWidth = Math.min(Math.max(...rows.map((r) => width(r.label))), Math.floor(area.width / 2));
+  const labelWidth = Math.min(Math.max(...rows.filter((r) => !r.heading).map((r) => width(r.label))), Math.floor(area.width / 2));
   rows.slice(top, top + visible).forEach((row, i) => {
     const y = area.y + 1 + i;
+    if (row.heading) return void grid.put(area.x + mark + 1, y, truncate(row.label, area.width - mark - 1, glyphs.ellipsis), { fg: "textMute" }, end);
     const selected = top + i === panel.selected;
     const bg = selected ? "accent" : "none";
     const fg = (role: string) => (selected ? "onAccent" : role);

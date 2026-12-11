@@ -50,6 +50,7 @@ async function printFrame(args: UiArgs, size: { width: number; height: number })
   const state = initialState(settings, size, process.cwd(), homedir());
   const conn = await connect(args.socket, "wisp ui --frame");
   state.me = conn.welcome.user;
+  state.modes = conn.welcome.modes ?? {};
   state.connection = { state: "connected" };
   state.sessions = (await conn.request({ type: "list_sessions" })).sessions;
   state.limits = { ...conn.limits };

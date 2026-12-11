@@ -1,0 +1,47 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`older models sit under a dim heading the selection steps over, and the filter drops the heading 1`] = `
+" x                         │  ada  hello
+ ▌ tidy                    │
+                           │ Hi.
+                           │
+                           │ 0.9s   3 in  5 out   $0.0010
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├────────────────────────────────────────────────────────────────────────
+                           │ ›
+                           ├────────────────────────────────────────────────────────────────────────
+                           │ Model   effort default  low  medium  high   left right
+                           │   Default      Sonnet 5.5   the default
+                           │   Opus         Opus 5.5   the most capable, for complex work
+                           │ ✓ Sonnet       Sonnet 5.5   fast and capable
+                           │   Haiku        Haiku 5.5   the fastest, for quick answers
+                           │   older
+                           │   Opus 4.1     an older Opus
+                           │   Sonnet 4.5   an older Sonnet"
+`;
+
+exports[`a compaction is a quiet line where it happened, with its trigger and sizes 1`] = `
+"  ada  build it
+
+ Working on it.
+
+ ── compacted automatically  412k to 38k ──────────────────────────────────────
+
+ Done.
+
+ 0.9s   3 in  5 out   $0.0010
+
+  ada  /compact
+
+ ── compacted on request  from 26k ────────────────────────────────────────────
+────────────────────────────────────────────────────────────────────────────────
+ ›
+  opus-4-5    ~/x   $0.0010   8 tokens"
+`;

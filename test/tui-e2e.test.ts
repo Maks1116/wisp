@@ -9,7 +9,7 @@ import { initialState, type State } from "../src/tui/state.ts";
 import { idColor, imageSender, PLACEHOLDER } from "../src/tui/kitty.ts";
 import { frame } from "../src/tui/views/frame.ts";
 import { sidebarRows } from "../src/tui/views/sidebar.ts";
-import { fakeFactory } from "./support/fake.ts";
+import { MODES, fakeFactory } from "./support/fake.ts";
 import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
@@ -190,7 +190,7 @@ test("an image: placeholder cells at its size, sent once, kept across scrolling 
 
 test("pickers against a real core: model and effort before the first prompt, the mode, and leaving plan mode", async () => {
   dir = tempDir();
-  fake = await startFake(dir.path);
+  fake = await startFake(dir.path, { modes: { claude: MODES } });
   stops.push(() => fake.core.stop());
   const state = initialState(resolve({}).settings, { width: 100, height: 30 }, dir.path, "/nowhere");
   const { type, until } = ui(state);
@@ -202,7 +202,7 @@ test("pickers against a real core: model and effort before the first prompt, the
   await type("\x1b[C\x1b[C");
   expect(frame(state).grid.text()).toContain("effort default  low  high");
   await type("\r");
-  await until((t) => t.includes(" fake-1 ") && t.includes("model: Fake 1, effort: high"), "the model pill");
+  await until((t) => t.includes(" Fake 1    ") && t.includes("model: Fake 1, effort: high"), "the model pill");
   expect(state.views.get(state.open!)!.transcript.agents.a1!.effort).toBe("high");
 
   await type("\x1b[Z");

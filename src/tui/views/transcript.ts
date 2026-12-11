@@ -4,7 +4,7 @@ import { wrap } from "../inline.ts";
 import type { Box } from "../kitty.ts";
 import { codeLines, markdown } from "../markdown.ts";
 import type { Settings } from "../settings.ts";
-import type { Graphics } from "../state.ts";
+import type { Compaction, Graphics } from "../state.ts";
 import type { Target } from "../targets.ts";
 import { clean, truncate, width as textWidth } from "../text.ts";
 import { cost, pill, seconds, spinner, tokens } from "./parts.ts";
@@ -25,6 +25,7 @@ export type Ctx = {
   graphics: Graphics;
   /** This turn's questions by the call they ask about, shown with that call. */
   questions?: Map<string, Question>;
+  compactions?: Compaction[];
 };
 
 export type Push = (line: Line, extra?: Partial<Row>) => void;
@@ -62,19 +63,22 @@ export function transcriptRows(t: Transcript, ctx: Ctx, width: number): Row[] {
 
 function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   const { glyphs } = ctx.settings;
-  const name = turn.by.kind === "user" ? turn.by.name : turn.by.kind === "agent" ? turn.by.agent : "core";
-  const head = pill(name, "accent2", glyphs);
-  const indent = textWidth(head.map((s) => s.text).join("")) + 1;
-  const prompt = memo(turn, `${width}|${name}`, ctx.settings, () =>
-    wrap([{ text: clean(turn.prompt) }], width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]).map((line): Row => ({ line, menu: { kind: "prompt", seq: turn.seq } })),
-  );
-  rows.push(...prompt);
+  rows.push(...memo(turn, `${width}`, ctx.settings, () => promptRows(turn, width, glyphs)));
   const questions = new Map<string, Question>();
   const calls = new Set<string>();
   collect(turn.items, questions, calls);
   const turnCtx = { ...ctx, questions };
-  const items = turn.items.filter((i) => !(i.kind === "question" && calls.has(i.call)));
-  itemsRows(items, turnCtx, width, [], rows, "prompt");
+  const shown = (items: Item[]) => items.filter((i) => !(i.kind === "question" && calls.has(i.call)));
+  let from = 0;
+  let previous: Kind = "prompt";
+  for (const c of (ctx.compactions ?? []).filter((c) => c.turn === turn.seq)) {
+    previous = itemsRows(shown(turn.items.slice(from, c.at)), turnCtx, width, [], rows, previous);
+    if (gap(previous, "block")) rows.push({ line: [] });
+    rows.push({ line: compactedLine(c, width, glyphs) });
+    previous = "block";
+    from = c.at;
+  }
+  itemsRows(shown(turn.items.slice(from)), turnCtx, width, [], rows, previous);
   if (!turn.ended) {
     const what = turn.cancelRequested ? "cancelling" : "working";
     rows.push({ line: [] }, { line: [{ text: spinner(glyphs, ctx.now), style: { fg: "accent" } }, { text: ` ${what}`, style: { fg: "textMute" } }] });
@@ -82,6 +86,26 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   }
   const end = endLine(turn, width, glyphs);
   if (end.length) rows.push({ line: [] }, { line: end });
+}
+
+/** A person's prompt under their name. A turn the agent started itself shows why, quietly. */
+function promptRows(turn: Turn, width: number, glyphs: Settings["glyphs"]): Row[] {
+  const menu = { kind: "prompt" as const, seq: turn.seq };
+  if (turn.by.kind === "agent") return wrap([{ text: clean(turn.prompt), style: { fg: "textMute" } }], width).map((line) => ({ line, menu }));
+  const head = pill(turn.by.kind === "user" ? turn.by.name : "core", "accent2", glyphs);
+  const indent = textWidth(head.map((s) => s.text).join("")) + 1;
+  return wrap([{ text: clean(turn.prompt) }], width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]).map((line) => ({ line, menu }));
+}
+
+/** A rule with the compaction's trigger and sizes in it. */
+function compactedLine(c: Compaction, width: number, glyphs: Settings["glyphs"]): Line {
+  const sizes = c.tokensAfter ? `${tokens(c.tokensBefore)} to ${tokens(c.tokensAfter)}` : `from ${tokens(c.tokensBefore)}`;
+  const text = truncate(` compacted ${c.auto ? "automatically" : "on request"}  ${sizes} `, Math.max(1, width - 4), glyphs.ellipsis);
+  return [
+    { text: glyphs.rule.repeat(2), style: { fg: "border" } },
+    { text, style: { fg: "textMute" } },
+    { text: glyphs.rule.repeat(Math.max(0, width - 2 - textWidth(text))), style: { fg: "border" } },
+  ];
 }
 
 function collect(items: Item[], questions: Map<string, Question>, calls: Set<string>) {
@@ -95,7 +119,7 @@ function collect(items: Item[], questions: Map<string, Question>, calls: Set<str
 }
 
 /** Items in order, with the blank rows `gap` asks for between neighbours. */
-export function itemsRows(items: Item[], ctx: Ctx, width: number, prefix: Span[], rows: Row[], before: Kind = "step") {
+export function itemsRows(items: Item[], ctx: Ctx, width: number, prefix: Span[], rows: Row[], before: Kind = "step"): Kind {
   let previous = before;
   for (const item of items) {
     const kind = kindOf(item, ctx.expanded);
@@ -117,6 +141,7 @@ export function itemsRows(items: Item[], ctx: Ctx, width: number, prefix: Span[]
     }
     previous = kind;
   }
+  return previous;
 }
 
 function endLine(turn: Turn, width: number, glyphs: Settings["glyphs"]): Line {
