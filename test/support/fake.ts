@@ -8,7 +8,17 @@ export const USAGE: Usage = { input: 3, output: 5, cacheRead: 100, cacheWrite: 0
 export const MODELS: ModelOption[] = [
   { id: "fake-1", name: "Fake 1", description: "The default", efforts: ["low", "high"] },
   { id: "fake-2", name: "Fake 2", description: "Takes no effort", efforts: [] },
+  { id: "fast", name: "Fast", description: "An alias", efforts: [], resolved: "fake-3" },
 ];
+
+/** The plan the `planned` script asks to leave plan mode with. */
+export const PLAN = "# Plan\n\n1. Write `a.txt` with the word hi.\n";
+
+const CHOICES = [
+  { id: "allow", label: "Allow", kind: "allow" },
+  { id: "allow_always", label: "Always allow", kind: "allow_always" },
+  { id: "reject", label: "Reject", kind: "reject" },
+] as const;
 export const MODES: Option[] = [
   { id: "default", name: "Ask", description: "Asks" },
   { id: "plan", name: "Plan", description: "Plans" },
@@ -30,9 +40,11 @@ export const LIMITS: LimitWindow[] = [
  * `nested` runs a subagent tool. `hang` streams then waits for cancel. `die` dies mid-turn. `count N` says
  * N messages. `image` returns a PNG from a tool. `context` reports context use. `limits` reports limits.
  * `denied` has a tool call refused by a rule. `titled X` answers and then suggests the title X.
- * `planned` leaves plan mode on its own, as Claude Code does when a plan is approved.
- * It starts on the chosen model and mode, `fake-1` and `default` when none was chosen, and refuses
- * a model or effort that `MODELS` does not list.
+ * `planned` asks to leave plan mode with `PLAN` as Claude Code does: approved, it switches to
+ * `default` and carries on. Rejected, it stays in plan. `compact` compacts as `/compact` does.
+ * `background` starts a subagent that answers after the turn, then starts a turn of its own.
+ * It starts on the chosen model and mode, `fake-1` and `default` when none was chosen, reports
+ * the model as the backend resolves it, and refuses a model or effort that `MODELS` does not list.
  */
 export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx: DriverContext; configured: AgentChoice[]; chosen: AgentChoice } {
   let started = false;
@@ -55,7 +67,8 @@ export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx
       started = true;
       emit({ type: "agent_state", state: "starting" });
       ctx.remember(`fake-${ctx.session}`);
-      emit({ type: "agent_model", model: chosen.model ?? "fake-1" });
+      const model = MODELS.find((m) => m.id === (chosen.model ?? "fake-1"));
+      emit({ type: "agent_model", model: model?.resolved ?? model?.id ?? "fake-1" });
       emit({ type: "agent_mode", mode: chosen.mode ?? "default" });
       await tick();
     }
@@ -85,11 +98,7 @@ export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx
           ask: `q${n}`,
           call,
           title: "Write hello.txt",
-          choices: [
-            { id: "allow", label: "Allow", kind: "allow" },
-            { id: "allow_always", label: "Always allow", kind: "allow_always" },
-            { id: "reject", label: "Reject", kind: "reject" },
-          ],
+          choices: [...CHOICES],
         });
         return;
       }
@@ -136,10 +145,42 @@ export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx
         emit({ type: "turn_ended", reason: "completed", usage: USAGE });
         emit({ type: "agent_context", usedTokens: 20744, windowTokens: 1000000 });
         return emit({ type: "agent_state", state: "ready" });
-      case "planned":
-        emit({ type: "agent_mode", mode: "default" });
-        emit({ type: "message", id: `m${n}`, text: "Planned and done." });
+      case "planned": {
+        const call = `p${n}`;
+        emit({ type: "tool_call", call, name: "ExitPlanMode", title: "ExitPlanMode", input: { plan: PLAN, planFilePath: "/plans/fake.md" } });
+        onAnswer = (choice) => {
+          onAnswer = undefined;
+          if (choice === "reject") {
+            emit({ type: "tool_result", call, ok: false, text: "The user rejected this." });
+            return end("completed");
+          }
+          emit({ type: "agent_mode", mode: "default" });
+          emit({ type: "tool_result", call, ok: true, text: "User has approved your plan. You can now start coding." });
+          emit({ type: "message", id: `m${n}`, text: "Done as planned." });
+          end("completed");
+        };
+        emit({ type: "asked", ask: `q${n}`, call, title: "ExitPlanMode", choices: [...CHOICES] });
+        return;
+      }
+      case "compact":
+        emit({ type: "compacted", auto: false, tokensBefore: 25652, tokensAfter: 7099 });
+        onCancel = undefined;
+        emit({ type: "turn_ended", reason: "completed", usage: USAGE });
+        emit({ type: "agent_context", usedTokens: 21763, windowTokens: 1000000, compactAt: 967000 });
+        return emit({ type: "agent_state", state: "ready" });
+      case "background": {
+        const call = `b${n}`;
+        emit({ type: "tool_call", call, name: "Agent", title: "Agent: count", input: { description: "count" } });
+        emit({ type: "tool_result", call, ok: true, text: "Async agent launched successfully." });
+        end("completed");
+        await tick();
+        emit({ type: "message", id: `s${n}`, text: "3", parent: call });
+        await tick();
+        emit({ type: "woke", text: "Background task done: count" });
+        emit({ type: "agent_state", state: "working" });
+        emit({ type: "message", id: `w${n}`, text: "It counted 3." });
         return end("completed");
+      }
       case "limits":
         emit({ type: "limits", windows: LIMITS });
         return end("completed");

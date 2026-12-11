@@ -30,11 +30,15 @@ export type AgentView = {
   state: AgentState;
   message?: string;
   model?: string;
+  /** The backend's id for `model`, when it differs. */
+  resolved?: string;
   /** The effort chosen. Absent: the backend's default. */
   effort?: string;
   mode?: string;
-  /** Tokens in the context after the last turn, and the model's window. */
-  context?: { usedTokens: number; windowTokens: number };
+  /** Tokens in the context after the last turn, the model's window, and where the backend compacts. */
+  context?: { usedTokens: number; windowTokens: number; compactAt?: number };
+  /** The last compaction, if any. */
+  compacted?: { seq: number; auto: boolean; tokensBefore: number; tokensAfter?: number };
   usage: Usage;
 };
 
@@ -74,16 +78,25 @@ export class Transcript {
         this.agents[e.agent] = { ...this.agents[e.agent]!, state: e.state, message: e.message };
         return;
       case "agent_context":
-        this.agents[e.agent] = { ...this.agents[e.agent]!, context: { usedTokens: e.usedTokens, windowTokens: e.windowTokens } };
+        this.agents[e.agent] = {
+          ...this.agents[e.agent]!,
+          context: { usedTokens: e.usedTokens, windowTokens: e.windowTokens, ...(e.compactAt ? { compactAt: e.compactAt } : {}) },
+        };
         return;
       case "agent_model":
-        this.agents[e.agent] = { ...this.agents[e.agent]!, model: e.model };
+        this.agents[e.agent] = { ...this.agents[e.agent]!, model: e.model, resolved: e.resolved };
         return;
       case "agent_effort":
         this.agents[e.agent] = { ...this.agents[e.agent]!, effort: e.effort ?? undefined };
         return;
       case "agent_mode":
         this.agents[e.agent] = { ...this.agents[e.agent]!, mode: e.mode };
+        return;
+      case "compacted":
+        this.agents[e.agent] = {
+          ...this.agents[e.agent]!,
+          compacted: { seq: e.seq, auto: e.auto, tokensBefore: e.tokensBefore, ...(e.tokensAfter ? { tokensAfter: e.tokensAfter } : {}) },
+        };
         return;
       case "prompt":
         this.turns.push({ seq: e.seq, agent: e.agent, by: e.by, prompt: e.text, items: [], cancelRequested: false });
@@ -97,7 +110,7 @@ export class Transcript {
         this.title = e.title;
         return;
     }
-    const turn = this.#open(e.agent);
+    const turn = this.#open(e.agent) ?? this.#late(e);
     if (!turn) return;
     switch (e.type) {
       case "thinking":
@@ -147,6 +160,20 @@ export class Transcript {
   #open(agent: AgentId): Turn | undefined {
     const turn = this.turns.findLast((t) => t.agent === agent);
     return turn && !turn.ended ? turn : undefined;
+  }
+
+  /**
+   * The turn that holds the tool a late subagent event belongs to. A subagent sent to the background
+   * can still speak after the turn that started it has ended.
+   */
+  #late(e: Event): Turn | undefined {
+    const parent = "parent" in e ? e.parent : undefined;
+    const tool = parent === undefined ? undefined : this.#tools.get(parent);
+    return tool && this.turns.findLast((t) => "agent" in e && t.agent === e.agent && this.#holds(t.items, tool));
+  }
+
+  #holds(items: Item[], target: Item): boolean {
+    return items.some((i) => i === target || (i.kind === "tool" && this.#holds(i.children, target)));
   }
 
   #place(turn: Turn, item: Item, parent: CallId | undefined) {

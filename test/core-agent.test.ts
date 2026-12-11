@@ -93,7 +93,10 @@ test("a choice survives a core restart, and the backend leaving plan mode is kep
   let c = await setup();
   const id = await created(c);
   await c.request({ type: "configure_agent", session: id, model: "fake-2", mode: "plan" });
-  await turn(c, id, "planned");
+  const { seq } = await c.request({ type: "prompt", session: id, text: "planned" });
+  const asked = await c.waitFor(isEvent("asked"));
+  await c.request({ type: "answer", session: id, ask: asked.type === "event" && asked.event.type === "asked" ? asked.event.ask : "", choice: "allow" });
+  await c.waitFor(isEvent("agent_state", (e) => e.seq > seq && e.state === "ready"));
   expect(settings(c.events()).slice(-1)).toEqual(["agent mode default"]);
   c.close();
   await fake!.core.stop();

@@ -22,6 +22,11 @@ const EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 
 const BYPASS = "bypassPermissions";
 
+/** The modes this core offers: the bypass mode only with --allow-bypass. */
+export function claudeModes(allowBypass: boolean): Option[] {
+  return MODES.filter((m) => m.id !== BYPASS || allowBypass).map(({ id, name, description }) => ({ id, name, description }));
+}
+
 /** Claude Code's permission modes, in the order its own Shift+Tab cycles through the common ones. */
 export const MODES: (Option & { id: PermissionMode })[] = [
   { id: "default", name: "Ask", description: "Asks before edits and commands that are not allowed yet" },
@@ -77,9 +82,13 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const asked = new Set<CallId>();
   let claudeSession: string | undefined;
   let context: { model: string; used: number } | undefined;
+  let window: number | undefined;
+  /** Background tasks that finished since the last turn, as Claude Code tells them. */
+  const tasks = new Map<string, string>();
+  const finished: string[] = [];
   const chosen: AgentChoice = { ...ctx.chosen };
   let probed: Promise<{ models: ModelInfo[]; commands: SlashCommand[] }> | undefined;
-  const modes = MODES.filter((m) => m.id !== BYPASS || options.allowBypass);
+  const modes = claudeModes(options.allowBypass ?? false);
 
   function start() {
     const inbox = createInbox<SDKUserMessage>();
@@ -153,8 +162,16 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           ctx.emit({ type: "agent_model", model: m.model });
           ctx.emit({ type: "agent_mode", mode: m.permissionMode });
           if (starting) ctx.emit({ type: "agent_state", state: turn ? "working" : "ready" });
+          else if (!turn && !stopping) wake();
           starting = false;
         } else if (m.subtype === "status" && m.permissionMode) ctx.emit({ type: "agent_mode", mode: m.permissionMode });
+        else if (m.subtype === "compact_boundary") {
+          const { trigger, pre_tokens, post_tokens } = m.compact_metadata;
+          // What was measured before no longer holds. The next request, or Claude Code's own count, says.
+          context = undefined;
+          ctx.emit({ type: "compacted", auto: trigger === "auto", tokensBefore: pre_tokens, ...(post_tokens ? { tokensAfter: post_tokens } : {}) });
+        } else if (m.subtype === "task_started") tasks.set(m.task_id, m.description);
+        else if (m.subtype === "task_notification") finished.push(`Background task ${m.status}: ${tasks.get(m.task_id) ?? m.summary}`);
         else if (m.subtype === "model_refusal_no_fallback") refused = true;
         else if (m.subtype === "permission_denied" && !asked.has(m.tool_use_id))
           denied.set(m.tool_use_id, m.decision_reason || m.decision_reason_type);
@@ -231,9 +248,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         else if (m.stop_reason === "max_tokens") end("max_tokens", undefined, usage);
         else if (failure !== undefined) end("failed", failure, usage);
         else end("completed", undefined, usage);
-        const window = context && m.modelUsage[context.model]?.contextWindow;
-        if (context && window) ctx.emit({ type: "agent_context", usedTokens: context.used, windowTokens: window });
-        ctx.emit({ type: "agent_state", state: "ready" });
+        window = (context && m.modelUsage[context.model]?.contextWindow) ?? window;
+        void measure(run!.q, context?.used, window);
         return;
       }
       case "rate_limit_event": {
@@ -242,6 +258,29 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         return;
       }
     }
+  }
+
+  /**
+   * Records the context after a turn, then the agent as ready. Claude Code's own count (local, a few
+   * ms) gives the size at which it compacts, and the size itself when no request measured it, as
+   * after `/compact`.
+   */
+  async function measure(q: Query, used: number | undefined, windowTokens: number | undefined) {
+    const counted = await Promise.race([q.getContextUsage({ detail: "summary" }), Bun.sleep(2000).then(() => undefined)]).catch(() => undefined);
+    if (stopping) return;
+    const compactAt = counted?.isAutoCompactEnabled ? counted.autoCompactThreshold : undefined;
+    const usedTokens = used ?? counted?.totalTokens;
+    const size = windowTokens ?? counted?.rawMaxTokens;
+    if (usedTokens !== undefined && size) ctx.emit({ type: "agent_context", usedTokens, windowTokens: size, ...(compactAt ? { compactAt } : {}) });
+    if (!turn && run?.q === q) ctx.emit({ type: "agent_state", state: "ready" });
+  }
+
+  /** Claude Code started a turn with no prompt: a background task finished and it reports back. */
+  function wake() {
+    turn = true;
+    cancelled = refused = loggedOut = false;
+    ctx.emit({ type: "woke", text: finished.splice(0).join("\n") || "The agent started a turn on its own" });
+    ctx.emit({ type: "agent_state", state: "working" });
   }
 
   /** Claude Code writes its own title into its transcript during the first turn. Offer it once it is there. */
@@ -315,6 +354,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   return {
     prompt(text) {
       turn = true;
+      finished.length = 0;
       cancelled = refused = loggedOut = false;
       if (run) ctx.emit({ type: "agent_state", state: "working" });
       else start();
@@ -333,7 +373,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       const { models, commands } = await lists();
       return {
         models: models.map(modelOption),
-        modes: modes.map(({ id, name, description }) => ({ id, name, description })),
+        modes,
         commands: commands.map(command),
       };
     },
@@ -347,9 +387,11 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   };
 }
 
-function modelOption(m: ModelInfo): ModelOption {
+/** `overflow` is in Claude Code's answer but not in the SDK's type. */
+export function modelOption(m: ModelInfo & { overflow?: boolean }): ModelOption {
   const option: ModelOption = { id: m.value, name: m.displayName, description: m.description, efforts: m.supportedEffortLevels ?? [] };
   if (m.resolvedModel && m.resolvedModel !== m.value) option.resolved = m.resolvedModel;
+  if (m.overflow) option.overflow = true;
   return option;
 }
 

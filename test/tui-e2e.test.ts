@@ -209,7 +209,9 @@ test("pickers against a real core: model and effort before the first prompt, the
   const planning = await until((t) => t.includes(" Plan "), "the mode pill");
   expect(planning).toContain("mode: Plan");
   await type("planned\r");
-  const done = await until((t) => t.includes("Planned and done."), "the planned turn");
+  await until((t) => t.includes("y approve the plan"), "the plan question");
+  await type("y");
+  const done = await until((t) => t.includes("Done as planned."), "the planned turn");
   expect(done).not.toContain(" Plan ");
   expect(state.sessions).toHaveLength(1);
   expect(fake.factory.drivers.at(-1)!.chosen).toMatchObject({ model: "fake-1", effort: "high" });

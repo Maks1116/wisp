@@ -7,10 +7,12 @@ export type DriverOutput =
   | WithoutAgent<
       Extract<
         EventBody,
-        { type: "agent_state" | "agent_model" | "agent_mode" | "agent_context" | "thinking" | "message" | "tool_call" | "tool_result" | "asked" | "turn_ended" }
+        { type: "agent_state" | "agent_model" | "agent_mode" | "agent_context" | "compacted" | "thinking" | "message" | "tool_call" | "tool_result" | "asked" | "turn_ended" }
       >
     >
   | { type: "delta"; id: string; kind: "message" | "thinking"; text: string; parent?: CallId }
+  /** The backend started a turn on its own, for example because a background task finished. */
+  | { type: "woke"; text: string }
   /** A title the backend made up for the conversation. The session decides whether to use it. */
   | { type: "title"; title: string }
   /** The account's usage limits as the backend reports them: every window it knows, not stored. */

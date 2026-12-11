@@ -34,6 +34,7 @@ type Agent = {
   backend: string;
   state: AgentState;
   model?: string;
+  resolved?: string;
   effort?: string;
   mode?: string;
   /** What a person or the core chose, replayed from the log and applied at every start. */
@@ -114,6 +115,7 @@ export class Session {
         state: a.state,
         waiting: a.asks.size > 0,
         ...(a.model ? { model: a.model } : {}),
+        ...(a.resolved ? { resolved: a.resolved } : {}),
         ...(a.effort ? { effort: a.effort } : {}),
         ...(a.mode ? { mode: a.mode } : {}),
       })),
@@ -259,7 +261,17 @@ export class Session {
       if (agent.turn) this.endTurn(agent, CORE, { type: "turn_ended", reason: "failed", message: out.message });
       this.closeAsks(agent);
     }
-    if (out.type === "agent_model" && out.model === agent.model) return;
+    if (out.type === "woke") {
+      if (!agent.turn) this.record({ kind: "agent", agent: agent.id }, { type: "prompt", agent: agent.id, text: out.text });
+      return;
+    }
+    if (out.type === "agent_model") {
+      // The model stays as chosen. What the backend runs goes beside it.
+      const model = agent.chosen.model ?? out.model;
+      const resolved = out.resolved ?? (out.model !== model ? out.model : undefined);
+      if (model === agent.model && resolved === agent.resolved) return;
+      return void this.record({ kind: "agent", agent: agent.id }, { type: "agent_model", agent: agent.id, model, ...(resolved ? { resolved } : {}) });
+    }
     if (out.type === "agent_mode" && out.mode === agent.mode) return;
     this.record({ kind: "agent", agent: agent.id }, { ...out, agent: agent.id } as EventBody);
   }
@@ -339,6 +351,7 @@ export class Session {
       case "agent_model": {
         const agent = this.agents.get(event.agent)!;
         agent.model = event.model;
+        agent.resolved = event.resolved;
         if (event.by.kind !== "agent") agent.chosen.model = event.model;
         break;
       }

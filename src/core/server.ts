@@ -7,6 +7,7 @@ import {
   type Actor,
   type CoreMessage,
   type LimitWindow,
+  type Option,
   type Request,
   type Result,
   type SessionId,
@@ -27,6 +28,8 @@ export type CoreOptions = {
   note(line: string): void;
   /** Model, effort and mode for the agent of every new session. */
   defaults?: AgentChoice;
+  /** Each backend's permission modes, for the welcome. */
+  modes?: Record<string, Option[]>;
 };
 
 export type Core = { stop(): Promise<void>; stopped: Promise<void> };
@@ -133,7 +136,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         return refuse(conn, "unsupported", `this core speaks protocol ${PROTOCOL}, not ${message.protocol}`);
       conn.greeted = true;
       note(`client ${String(message.client)} connected`);
-      send(conn, { type: "welcome", protocol: PROTOCOL, core: build, user });
+      send(conn, { type: "welcome", protocol: PROTOCOL, core: build, user, modes: options.modes ?? {} });
       for (const [backend, windows] of limits) send(conn, { type: "limits", backend, windows });
       return;
     }

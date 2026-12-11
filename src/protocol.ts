@@ -30,14 +30,16 @@ export type EventBody =
   | { type: "agent_added"; agent: AgentId; backend: string }
   | { type: "agent_state"; agent: AgentId; state: AgentState; message?: string }
   /**
-   * The model the agent runs on. By the agent: what the backend reports. By a person or the core:
-   * a choice, kept for the session and applied again when the agent restarts.
+   * The model the agent runs on. By a person or the core: a choice, kept for the session and applied
+   * again when the agent restarts. By the agent: the chosen id if there is one, else the backend's,
+   * with `resolved` naming the backend's id when it differs from `model`.
    */
-  | { type: "agent_model"; agent: AgentId; model: string }
+  | { type: "agent_model"; agent: AgentId; model: string; resolved?: string }
   /** The effort chosen for the agent, by a person or the core. `null` is the backend's default. */
   | { type: "agent_effort"; agent: AgentId; effort: string | null }
   /** The permission mode, as chosen (by a person or the core) or as the backend reports it (by the agent). */
   | { type: "agent_mode"; agent: AgentId; mode: string }
+  /** A turn starts. By a person: what they sent. By the agent: the backend started a turn on its own, `text` says why. */
   | { type: "prompt"; agent: AgentId; text: string }
   | { type: "thinking"; agent: AgentId; id: string; text: string; parent?: CallId }
   | { type: "message"; agent: AgentId; id: string; text: string; parent?: CallId }
@@ -68,8 +70,13 @@ export type EventBody =
       title: string;
       choices: Choice[];
     }
-  /** How full the agent's context is, recorded after a turn when the backend tells. */
-  | { type: "agent_context"; agent: AgentId; usedTokens: number; windowTokens: number }
+  /**
+   * How full the agent's context is, recorded after a turn when the backend tells. `compactAt`: the
+   * size at which the backend compacts on its own, absent when it does not or does not say.
+   */
+  | { type: "agent_context"; agent: AgentId; usedTokens: number; windowTokens: number; compactAt?: number }
+  /** The backend compacted the conversation, on its own (`auto`) or because it was asked to. */
+  | { type: "compacted"; agent: AgentId; auto: boolean; tokensBefore: number; tokensAfter?: number }
   /** `choice` is null when the question was withdrawn: the turn was cancelled or the agent died. */
   | { type: "answered"; agent: AgentId; ask: AskId; choice: string | null }
   | { type: "cancel_requested"; agent: AgentId }
@@ -132,8 +139,11 @@ export type RequestBody =
 // ── Core → client ───────────────────────────────────────────────────────────────────────────
 
 export type CoreMessage =
-  /** The answer to `hello`. `user` is who the core takes this connection to be. */
-  | { type: "welcome"; protocol: number; core: string; user: string }
+  /**
+   * The answer to `hello`. `user` is who the core takes this connection to be. `modes`: each
+   * backend's permission modes, so a mode id can be shown by name without asking.
+   */
+  | { type: "welcome"; protocol: number; core: string; user: string; modes: Record<string, Option[]> }
   | { type: "reply"; id: number; result: Result }
   | { type: "error"; id?: number; code: ErrorCode; message: string }
   | { type: "event"; session: SessionId; event: Event }
@@ -172,7 +182,8 @@ export type Command = { name: string; description: string; argumentHint?: string
 export type Option = { id: string; name: string; description: string };
 
 /** `efforts`: the levels this model takes, empty when it has none. `resolved`: the model id it stands for, when `id` is an alias. */
-export type ModelOption = Option & { efforts: string[]; resolved?: string };
+/** `overflow`: the backend lists it below its main choices. */
+export type ModelOption = Option & { efforts: string[]; resolved?: string; overflow?: boolean };
 
 export type SessionInfo = {
   id: SessionId;
@@ -188,6 +199,8 @@ export type SessionInfo = {
     state: AgentState;
     waiting: boolean;
     model?: string;
+    /** The backend's id for `model`, when it differs. */
+    resolved?: string;
     effort?: string;
     mode?: string;
   }[];
