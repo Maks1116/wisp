@@ -42,6 +42,9 @@ export const LIMITS: LimitWindow[] = [
  * `denied` has a tool call refused by a rule. `titled X` answers and then suggests the title X.
  * `planned` asks to leave plan mode with `PLAN` as Claude Code does: approved, it switches to
  * `default` and carries on. Rejected, it stays in plan. `compact` compacts as `/compact` does.
+ * `heavy` fails on its profile's limit when the profile's name starts with `full`, else says
+ * which profile it ran on. Moving to a profile named `empty...` cannot carry the conversation.
+ * `growing` reports its context twice during the turn, the first size twice over.
  * `edit` edits b.txt, and writes a.txt in the driver's first turn, with changes as Claude Code reports them.
  * `background` starts a subagent that answers after the turn, then starts a turn of its own.
  * It starts on the chosen model and mode, `fake-1` and `default` when none was chosen, reports
@@ -140,6 +143,24 @@ export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx
         emit({ type: "message", id: `m${n}`, text: "Sure." });
         end("completed");
         return emit({ type: "title", title: text.trim().split(/\s+/).slice(1).join(" ") });
+      case "heavy": {
+        const profile = chosen.profile ?? "default";
+        if (profile.startsWith("full")) {
+          emit({ type: "limit_status", rejected: true, resetsAt: profile === "full-a" ? 1796985600000 : 1797000000000 });
+          onCancel = undefined;
+          emit({ type: "turn_ended", reason: "failed", message: "You've hit your limit" });
+          return emit({ type: "agent_state", state: "ready" });
+        }
+        emit({ type: "message", id: `m${n}`, text: `Done on ${profile}` });
+        return end("completed");
+      }
+      case "growing":
+        emit({ type: "agent_context", usedTokens: 21000, windowTokens: 1000000 });
+        emit({ type: "message", id: `m${n}`, text: "First." });
+        emit({ type: "agent_context", usedTokens: 21000, windowTokens: 1000000 });
+        emit({ type: "agent_context", usedTokens: 23500, windowTokens: 1000000 });
+        emit({ type: "message", id: `n${n}`, text: "Second." });
+        return end("completed");
       case "context":
         emit({ type: "message", id: `m${n}`, text: "Measured." });
         onCancel = undefined;
@@ -236,6 +257,7 @@ export function fakeDriver(ctx: DriverContext): Driver & { stopped: boolean; ctx
       if (!model) throw new Error(`no model ${change.model}`);
       if (change.effort != null && !model.efforts.includes(change.effort)) throw new Error(`${model.id} has no effort ${change.effort}`);
       if (change.mode !== undefined && !MODES.some((m) => m.id === change.mode)) throw new Error(`no mode ${change.mode}`);
+      if (change.profile?.startsWith("empty")) emit({ type: "fresh", reason: "nothing to carry in the fake" });
       Object.assign(chosen, change);
       driver.configured.push(change);
       return change;

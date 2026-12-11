@@ -40,6 +40,13 @@ export type EventBody =
   /** The permission mode, as chosen (by a person or the core) or as the backend reports it (by the agent). */
   | { type: "agent_mode"; agent: AgentId; mode: string }
   /**
+   * The account profile the agent runs under, chosen by a person or the core. `reason` when the core
+   * moved it on its own, as when a profile reached its limit.
+   */
+  | { type: "agent_profile"; agent: AgentId; profile: string; reason?: string }
+  /** The backend could not carry the conversation over: the next turn starts without its context. */
+  | { type: "agent_fresh"; agent: AgentId; reason: string }
+  /**
    * A turn starts. By a person: what they sent, with `queued` when it waited in the queue. By the
    * agent: the backend started a turn on its own, `text` says why.
    */
@@ -154,7 +161,15 @@ export type RequestBody =
   /** What the agent can be set to. Replies `agent_options`. */
   | { type: "agent_options"; session: SessionId; agent?: AgentId }
   /** Sets what is given, for the running process if there is one and for every later start. */
-  | { type: "configure_agent"; session: SessionId; agent?: AgentId; model?: string; effort?: string | null; mode?: string }
+  | {
+      type: "configure_agent";
+      session: SessionId;
+      agent?: AgentId;
+      model?: string;
+      effort?: string | null;
+      mode?: string;
+      profile?: string;
+    }
   /** Stops every agent and the core. */
   | { type: "shutdown" };
 
@@ -165,7 +180,7 @@ export type CoreMessage =
    * The answer to `hello`. `user` is who the core takes this connection to be. `modes`: each
    * backend's permission modes, so a mode id can be shown by name without asking.
    */
-  | { type: "welcome"; protocol: number; core: string; user: string; modes: Record<string, Option[]> }
+  | { type: "welcome"; protocol: number; core: string; user: string; modes: Record<string, Option[]>; profiles: Profile[] }
   | { type: "reply"; id: number; result: Result }
   | { type: "error"; id?: number; code: ErrorCode; message: string }
   | { type: "event"; session: SessionId; event: Event }
@@ -173,8 +188,8 @@ export type CoreMessage =
   | { type: "session"; session: SessionInfo }
   /** A session was deleted. Sent to every client. */
   | { type: "session_deleted"; session: SessionId }
-  /** The account's usage limits as the backend last reported them. Sent to every client and never stored. */
-  | { type: "limits"; backend: string; windows: LimitWindow[] }
+  /** One profile's usage limits as the backend last reported them. Sent to every client and never stored. */
+  | { type: "limits"; backend: string; profile: string; windows: LimitWindow[] }
   /**
    * Text as it is written, never stored. The finished `message` or `thinking` with the same
    * `id` replaces it. A client that attaches mid-block gets only the rest of that block's text.
@@ -200,7 +215,13 @@ export type Result =
   /** The prompt waits behind the running turn. `seq` is its `prompt_queued` event. */
   | { type: "queued"; queued: QueuedId; seq: number }
   | { type: "files"; files: FileEntry[] }
-  | { type: "agent_options"; models: ModelOption[]; modes: Option[]; commands: Command[] };
+  | { type: "agent_options"; models: ModelOption[]; modes: Option[]; commands: Command[]; profiles: Profile[] };
+
+/**
+ * An account profile: a backend config folder the owner signed into. `default` has no `dir`.
+ * `reason` says why one is not available, with what to do about it.
+ */
+export type Profile = { id: string; dir?: string; available: boolean; reason?: string };
 
 /** A slash command the backend takes as a prompt, `name` without the slash. `argumentHint` such as `<file>`. */
 export type Command = { name: string; description: string; argumentHint?: string };
@@ -241,6 +262,7 @@ export type SessionInfo = {
     resolved?: string;
     effort?: string;
     mode?: string;
+    profile?: string;
     /** Prompts waiting in its queue, absent when none. */
     queued?: number;
   }[];

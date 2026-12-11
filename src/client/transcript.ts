@@ -35,6 +35,7 @@ export type AgentView = {
   /** The effort chosen. Absent: the backend's default. */
   effort?: string;
   mode?: string;
+  profile?: string;
   /** Tokens in the context after the last turn, the model's window, and where the backend compacts. */
   context?: { usedTokens: number; windowTokens: number; compactAt?: number };
   /** The last compaction, if any. */
@@ -100,6 +101,9 @@ export class Transcript {
         return;
       case "agent_mode":
         this.agents[e.agent] = { ...this.agents[e.agent]!, mode: e.mode };
+        return;
+      case "agent_profile":
+        this.agents[e.agent] = { ...this.agents[e.agent]!, profile: e.profile };
         return;
       case "compacted":
         this.agents[e.agent] = {

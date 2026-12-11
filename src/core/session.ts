@@ -12,6 +12,7 @@ import type {
   Event,
   EventBody,
   LimitWindow,
+  Profile,
   QueuedId,
   SessionId,
   SessionInfo,
@@ -41,6 +42,14 @@ type Agent = {
   /** What a person or the core chose, replayed from the log and applied at every start. */
   chosen: AgentChoice;
   turn: boolean;
+  profile?: string;
+  /** The prompt of the running or last turn, to run it again under another profile. */
+  last?: { by: Actor; text: string; queued?: QueuedId };
+  /** Profiles this prompt has tried, and whether the running turn hit its profile's limit. */
+  tried: Set<string>;
+  limitHit: boolean;
+  /** The last context recorded, to skip a repeat. */
+  context?: string;
   /** Prompts sent during a turn, oldest first, with who sent them. */
   queue: { queued: QueuedId; text: string; by: Actor }[];
   asks: Map<AskId, Choice[]>;
@@ -55,7 +64,12 @@ export type SessionHooks = {
   note(line: string): void;
   /** Called once per tick in which the session's `SessionInfo` changed beyond `updatedAt`. */
   changed?(session: Session): void;
-  limits?(backend: string, windows: LimitWindow[]): void;
+  limits?(backend: string, profile: string, windows: LimitWindow[]): void;
+  /**
+   * Account profiles. `limited`: profiles known to be at their limit, with when they reset (null
+   * when not said), shared by every session of the core.
+   */
+  profiles?: { list(): Profile[]; order: string[]; switchOnLimit: boolean; limited: Map<string, number | null> };
   /** Recorded by the core for the agent of every new session. */
   defaults?: AgentChoice;
 };
@@ -99,9 +113,11 @@ export class Session {
     const model = like.model || defaults.model;
     const effort = like.effort || defaults.effort;
     const mode = like.mode || defaults.mode;
+    const profile = like.profile || defaults.profile;
     if (model) session.record(who("model"), { type: "agent_model", agent: "a1", model });
     if (effort) session.record(who("effort"), { type: "agent_effort", agent: "a1", effort });
     if (mode) session.record(who("mode"), { type: "agent_mode", agent: "a1", mode });
+    if (profile) session.record(who("profile"), { type: "agent_profile", agent: "a1", profile });
     return session;
   }
 
@@ -139,6 +155,7 @@ export class Session {
         ...(a.resolved ? { resolved: a.resolved } : {}),
         ...(a.effort ? { effort: a.effort } : {}),
         ...(a.mode ? { mode: a.mode } : {}),
+        ...(a.profile ? { profile: a.profile } : {}),
         ...(a.queue.length ? { queued: a.queue.length } : {}),
       })),
       ...(this.archived ? { archived: true as const } : {}),
@@ -195,7 +212,10 @@ export class Session {
     return [...this.agents.values()].some((a) => a.turn);
   }
 
-  private start(agent: Agent, by: Actor, text: string, queued?: QueuedId): number {
+  private start(agent: Agent, by: Actor, text: string, queued?: QueuedId, retry = false): number {
+    if (!retry) agent.tried = new Set([agent.profile ?? "default"]);
+    agent.last = { by, text, queued };
+    agent.limitHit = false;
     const event = this.record(by, { type: "prompt", agent: agent.id, text, ...(queued ? { queued } : {}) });
     const title = titleFrom(text);
     if (this.titledBy === "none" && title) this.record(CORE, { type: "session_titled", title });
@@ -250,8 +270,10 @@ export class Session {
    */
   async configure(by: Actor, agentId: AgentId | undefined, change: AgentChoice): Promise<void> {
     const agent = this.agent(agentId);
-    if (agent.turn && (change.model !== undefined || change.effort !== undefined))
-      throw new WispError("turn_running", `${agent.id} is still working: change the model or effort after the turn`);
+    if (agent.turn && (change.model !== undefined || change.effort !== undefined || change.profile !== undefined))
+      throw new WispError("turn_running", `${agent.id} is still working: change the model, effort or profile after the turn`);
+    if (change.profile !== undefined && this.hooks.profiles && !this.hooks.profiles.list().some((p) => p.id === change.profile))
+      throw new WispError("bad_request", `no profile ${change.profile}`);
     agent.driver ??= this.startDriver(agent);
     const applied = await agent.driver.configure(change).catch((error) => {
       throw new WispError("bad_request", error instanceof Error ? error.message : String(error));
@@ -263,6 +285,45 @@ export class Session {
       this.record(by, { type: "agent_effort", agent: agent.id, effort: applied.effort });
     if (applied.mode !== undefined && (applied.mode !== agent.mode || agent.chosen.mode === undefined))
       this.record(by, { type: "agent_mode", agent: agent.id, mode: applied.mode });
+    if (applied.profile !== undefined && applied.profile !== agent.profile)
+      this.record(by, { type: "agent_profile", agent: agent.id, profile: applied.profile });
+  }
+
+  /**
+   * After a turn that failed on its profile's limit: the next profile in order that this prompt has
+   * not tried, that is available and not known to be at its limit, or undefined.
+   */
+  private nextProfile(agent: Agent): string | undefined {
+    const profiles = this.hooks.profiles;
+    if (!profiles?.switchOnLimit) return undefined;
+    const now = Date.now();
+    const available = new Set(profiles.list().filter((p) => p.available).map((p) => p.id));
+    return profiles.order.find((id) => {
+      const resets = profiles.limited.get(id);
+      const out = resets === null || (resets !== undefined && resets > now);
+      return !agent.tried.has(id) && available.has(id) && !out;
+    });
+  }
+
+  /** Moves the agent to `profile` and runs the prompt that hit the limit again, once. */
+  private async switchProfile(agent: Agent, profile: string, from: string): Promise<void> {
+    agent.tried.add(profile);
+    try {
+      await agent.driver!.configure({ profile });
+    } catch (error) {
+      this.hooks.note(`${this.id} ${agent.id} could not move to ${profile}: ${error}`);
+      return;
+    }
+    if (this.closed) return;
+    this.record(CORE, { type: "agent_profile", agent: agent.id, profile, reason: `${from} reached its limit` });
+    const last = agent.last;
+    if (last && !agent.turn) this.start(agent, last.by, last.text, undefined, true);
+  }
+
+  /** The failure to record when switching is on and no profile is left. */
+  private allOut(): string {
+    const resets = [...(this.hooks.profiles?.limited.values() ?? [])].filter((t): t is number => typeof t === "number").sort((a, b) => a - b);
+    return `Every profile is at its limit.${resets.length ? ` The earliest resets at ${new Date(resets[0]!).toISOString()}.` : ""}`;
   }
 
   async close(): Promise<void> {
@@ -305,7 +366,18 @@ export class Session {
 
   private fromDriver(agent: Agent, out: DriverOutput): void {
     if (this.closed) return;
-    if (out.type === "limits") return this.hooks.limits?.(agent.backend, out.windows);
+    if (out.type === "limits") return this.hooks.limits?.(agent.backend, agent.profile ?? "default", out.windows);
+    if (out.type === "limit_status") {
+      const profile = agent.profile ?? "default";
+      if (out.rejected) this.hooks.profiles?.limited.set(profile, out.resetsAt ?? null);
+      else this.hooks.profiles?.limited.delete(profile);
+      if (out.rejected && agent.turn) agent.limitHit = true;
+      return;
+    }
+    if (out.type === "fresh") {
+      this.record({ kind: "agent", agent: agent.id }, { type: "agent_fresh", agent: agent.id, reason: out.reason });
+      return;
+    }
     if (out.type === "title") {
       const title = titleFrom(out.title);
       if (title && title !== this.title && this.titledBy !== "person")
@@ -322,6 +394,15 @@ export class Session {
     }
     if (out.type === "turn_ended") {
       if (!agent.turn) return;
+      if (agent.limitHit && out.reason === "failed" && this.hooks.profiles?.switchOnLimit) {
+        const from = agent.profile ?? "default";
+        const next = this.nextProfile(agent);
+        if (next) {
+          this.endTurn(agent, { kind: "agent", agent: agent.id }, out);
+          void this.switchProfile(agent, next, from);
+        } else this.endTurn(agent, CORE, { ...out, message: this.allOut() });
+        return;
+      }
       this.endTurn(agent, { kind: "agent", agent: agent.id }, out);
       if (out.reason === "completed") this.release(agent);
       return;
@@ -342,6 +423,11 @@ export class Session {
       return void this.record({ kind: "agent", agent: agent.id }, { type: "agent_model", agent: agent.id, model, ...(resolved ? { resolved } : {}) });
     }
     if (out.type === "agent_mode" && out.mode === agent.mode) return;
+    if (out.type === "agent_context") {
+      const shape = `${out.usedTokens} ${out.windowTokens} ${out.compactAt ?? ""}`;
+      if (shape === agent.context) return;
+      agent.context = shape;
+    }
     this.record({ kind: "agent", agent: agent.id }, { ...out, agent: agent.id } as EventBody);
   }
 
@@ -410,6 +496,8 @@ export class Session {
           state: "idle",
           chosen: {},
           turn: false,
+          tried: new Set(),
+          limitHit: false,
           queue: [],
           asks: new Map(),
           partial: new Map(),
@@ -429,6 +517,12 @@ export class Session {
         const agent = this.agents.get(event.agent)!;
         agent.effort = event.effort ?? undefined;
         agent.chosen.effort = event.effort;
+        break;
+      }
+      case "agent_profile": {
+        const agent = this.agents.get(event.agent)!;
+        agent.profile = event.profile;
+        agent.chosen.profile = event.profile;
         break;
       }
       case "agent_mode": {

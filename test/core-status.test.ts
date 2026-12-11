@@ -82,7 +82,7 @@ test("limits go to every client when they change, and to a new client right afte
   await turn(a, session.id, "limits");
   await Bun.sleep(5);
   expect(a.limits).toEqual({ claude: LIMITS });
-  expect(a.statuses.filter((s) => s.type === "limits")).toEqual([{ type: "limits", backend: "claude", windows: LIMITS }]);
+  expect(a.statuses.filter((s) => s.type === "limits")).toEqual([{ type: "limits", backend: "claude", profile: "default", windows: LIMITS }]);
   const b = await fake.client();
   await b.request({ type: "list_sessions" });
   expect(b.limits).toEqual({ claude: LIMITS });
@@ -111,4 +111,21 @@ test("a call refused by a rule carries denied, and the transcript shows it", asy
   const t = new Transcript();
   for (const u of c.seen) t.apply(u);
   expect(t.turns[0]!.items[0]).toMatchObject({ kind: "tool", result: { ok: false, denied: { reason: "Bash(rm:*) is denied" } } });
+});
+
+test("context use is recorded during a turn each time it changes, not only at its end", async () => {
+  await setup();
+  const c = await fake.client();
+  const { session } = await c.request({ type: "create_session", cwd: dir.path });
+  await c.request({ type: "attach", session: session.id, from: 0 });
+  await turn(c, session.id, "growing");
+  const sizes = c.events().flatMap((e): (number | string)[] => (e.type === "agent_context" ? [e.usedTokens] : e.type === "turn_ended" ? ["end"] : []));
+  expect(sizes).toEqual([21000, 23500, "end"]);
+  const view = new Transcript();
+  const shown: number[] = [];
+  for (const event of c.events()) {
+    view.apply({ type: "event", session: session.id, event });
+    if (event.type === "message") shown.push(view.agents.a1!.context!.usedTokens);
+  }
+  expect(shown).toEqual([21000, 23500]);
 });

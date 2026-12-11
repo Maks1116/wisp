@@ -5,6 +5,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { connect, connectOrStart, type Update } from "./client/connection.ts";
 import { claudeDriver, claudeModes } from "./core/claude.ts";
 import { agentDefaults, configPath } from "./core/config.ts";
+import { readProfiles } from "./core/profiles.ts";
 import { AlreadyRunning, startCore } from "./core/server.ts";
 import type { AgentId, Event } from "./protocol.ts";
 
@@ -49,7 +50,12 @@ async function core(args: ReturnType<typeof parse>) {
   const allowBypass = args.flags["--allow-bypass"] === true;
   const note = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);
   const { defaults, problems } = agentDefaults(configPath(), allowBypass);
-  for (const problem of problems) note(`config: ${problem}`);
+  const { profiles, switchOnLimit, switchOrder, problems: profileProblems } = readProfiles(configPath());
+  if (defaults.profile && !profiles.some((p) => p.id === defaults.profile)) {
+    problems.push(`agent.profile ${defaults.profile} is not a profile`);
+    delete defaults.profile;
+  }
+  for (const problem of [...problems, ...profileProblems]) note(`config: ${problem}`);
   try {
     const running = await startCore({
       data: args.data,
@@ -57,9 +63,12 @@ async function core(args: ReturnType<typeof parse>) {
       note,
       defaults,
       modes: { claude: claudeModes(allowBypass) },
+      profiles,
+      switchOnLimit,
+      switchOrder,
       makeDriver: (backend, ctx) => {
         if (backend !== "claude") throw new Error(`unknown backend ${backend}`);
-        return claudeDriver(ctx, { keepApiKey, allowBypass });
+        return claudeDriver(ctx, { keepApiKey, allowBypass, profiles });
       },
     });
     for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void running.stop());

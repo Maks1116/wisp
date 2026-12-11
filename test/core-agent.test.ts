@@ -43,7 +43,13 @@ test("agent_options lists the backend's models, modes and commands without start
   dir = tempDir();
   const c = await setup();
   const id = await created(c);
-  expect(await c.request({ type: "agent_options", session: id })).toEqual({ type: "agent_options", models: MODELS, modes: MODES, commands: COMMANDS });
+  expect(await c.request({ type: "agent_options", session: id })).toEqual({
+    type: "agent_options",
+    models: MODELS,
+    modes: MODES,
+    commands: COMMANDS,
+    profiles: [{ id: "default", available: true }],
+  });
   expect(c.events().map((e) => e.type)).toEqual(["session_created", "agent_added"]);
 });
 

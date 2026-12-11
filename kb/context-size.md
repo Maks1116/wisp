@@ -4,8 +4,10 @@ date: 2026-12-11
 ---
 # Context use comes from the last request, the rest from Claude Code's own count
 
-After each turn the driver records `agent_context`. `usedTokens` is input + cache read + cache
-write of the last main-thread `message_start`, and `windowTokens` is `result.modelUsage[<that
+During a turn the driver records `agent_context` at each main-thread `message_start` and again at
+its assistant message, once the window is known. `usedTokens` is input + cache read + cache write +
+output of that one request. Subagent requests (parent set) are left out, and the session drops a
+repeat. After each turn it records it again, and `windowTokens` is `result.modelUsage[<that
 model>].contextWindow`. Then it asks `getContextUsage({ detail: "summary" })`, which answers
 locally in a few ms with no request to the API. That gives `compactAt` (`autoCompactThreshold`
 when `isAutoCompactEnabled`), and `totalTokens` as the size when no request measured it, as after

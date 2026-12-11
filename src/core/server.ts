@@ -17,6 +17,7 @@ import { buildId } from "../build.ts";
 import { lockFile } from "./lock.ts";
 import { ensureDir } from "./log.ts";
 import { listFiles } from "./files.ts";
+import { DEFAULT_PROFILE, profileList, type ProfileSpec } from "./profiles.ts";
 import { Session, WispError, logPath, removeSessionFiles, titleFrom, type SessionHooks, type Subscriber } from "./session.ts";
 
 /** Bytes queued for one client past which it is dropped rather than buffered further. */
@@ -31,6 +32,11 @@ export type CoreOptions = {
   defaults?: AgentChoice;
   /** Each backend's permission modes, for the welcome. */
   modes?: Record<string, Option[]>;
+  /** Account profiles. `default` is added first when missing. */
+  profiles?: ProfileSpec[];
+  /** Move an agent to the next profile when its own reaches its limit, in `switchOrder` (else listing) order. */
+  switchOnLimit?: boolean;
+  switchOrder?: string[];
 };
 
 export type Core = { stop(): Promise<void>; stopped: Promise<void> };
@@ -53,17 +59,26 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const user = process.env.USER ?? "unknown";
   const build = buildId();
   const conns = new Set<Conn>();
-  const limits = new Map<string, LimitWindow[]>();
+  const limits = new Map<string, { backend: string; profile: string; windows: LimitWindow[] }>();
+  const given = options.profiles ?? [];
+  const specs: ProfileSpec[] = given.some((p) => p.id === DEFAULT_PROFILE) ? given : [{ id: DEFAULT_PROFILE }, ...given];
   const hooks: SessionHooks = {
     data,
     makeDriver: options.makeDriver,
     note,
     defaults: options.defaults,
     changed: (session) => broadcast({ type: "session", session: session.info() }),
-    limits(backend, windows) {
-      if (JSON.stringify(limits.get(backend)) === JSON.stringify(windows)) return;
-      limits.set(backend, windows);
-      broadcast({ type: "limits", backend, windows });
+    limits(backend, profile, windows) {
+      const key = JSON.stringify([backend, profile]);
+      if (JSON.stringify(limits.get(key)?.windows) === JSON.stringify(windows)) return;
+      limits.set(key, { backend, profile, windows });
+      broadcast({ type: "limits", backend, profile, windows });
+    },
+    profiles: {
+      list: () => profileList(specs),
+      order: options.switchOrder ?? specs.map((p) => p.id),
+      switchOnLimit: options.switchOnLimit ?? false,
+      limited: new Map(),
     },
   };
   claimSocket(path);
@@ -137,8 +152,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         return refuse(conn, "unsupported", `this core speaks protocol ${PROTOCOL}, not ${message.protocol}`);
       conn.greeted = true;
       note(`client ${String(message.client)} connected`);
-      send(conn, { type: "welcome", protocol: PROTOCOL, core: build, user, modes: options.modes ?? {} });
-      for (const [backend, windows] of limits) send(conn, { type: "limits", backend, windows });
+      send(conn, { type: "welcome", protocol: PROTOCOL, core: build, user, modes: options.modes ?? {}, profiles: profileList(specs) });
+      for (const { backend, profile, windows } of limits.values()) send(conn, { type: "limits", backend, profile, windows });
       return;
     }
     const id = typeof message?.id === "number" ? message.id : undefined;
@@ -245,17 +260,22 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         need(optionalString(r.agent), "agent must be a string");
         return find(r.session)
           .options(r.agent)
-          .then((o) => ({ type: "agent_options", ...o }));
+          .then((o): Result => ({ type: "agent_options", ...o, profiles: profileList(specs) }));
       case "configure_agent": {
         need(optionalString(r.agent), "agent must be a string");
         need(r.model === undefined || (typeof r.model === "string" && r.model !== ""), "model must be a name");
         need(r.effort === undefined || r.effort === null || (typeof r.effort === "string" && r.effort !== ""), "effort must be a level or null");
         need(r.mode === undefined || (typeof r.mode === "string" && r.mode !== ""), "mode must be a name");
-        need(r.model !== undefined || r.effort !== undefined || r.mode !== undefined, "configure_agent needs a model, an effort or a mode");
+        need(r.profile === undefined || (typeof r.profile === "string" && r.profile !== ""), "profile must be a name");
+        need(
+          r.model !== undefined || r.effort !== undefined || r.mode !== undefined || r.profile !== undefined,
+          "configure_agent needs a model, an effort, a mode or a profile",
+        );
         const change: AgentChoice = {};
         if (r.model !== undefined) change.model = r.model;
         if (r.effort !== undefined) change.effort = r.effort;
         if (r.mode !== undefined) change.mode = r.mode;
+        if (r.profile !== undefined) change.profile = r.profile;
         return find(r.session)
           .configure(by, r.agent, change)
           .then(() => done);

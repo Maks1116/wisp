@@ -46,8 +46,10 @@ export type Connection = {
   updates: AsyncIterable<Update>;
   /** `session` and `limits` pushes in the order the core sent them. One reader. */
   status: AsyncIterable<Status>;
-  /** The latest limits per backend, kept current whether or not `status` is read. */
+  /** The latest limits per backend, from whichever profile reported last. Kept current whether or not `status` is read. */
   limits: Record<string, LimitWindow[]>;
+  /** The latest limits per profile. */
+  profileLimits: Record<string, LimitWindow[]>;
   close(): void;
   closed: Promise<void>;
 };
@@ -57,6 +59,7 @@ export async function connect(path: string, client = "wisp"): Promise<Connection
   const updates = stream<Update>();
   const status = stream<Status>();
   const limits: Record<string, LimitWindow[]> = {};
+  const profileLimits: Record<string, LimitWindow[]> = {};
   let ended = false;
   let nextId = 1;
   let input = "";
@@ -91,7 +94,10 @@ export async function connect(path: string, client = "wisp"): Promise<Connection
       return;
     }
     if (message.type === "error") return greet.reject(new CoreError(message.code, message.message));
-    if (message.type === "limits") limits[message.backend] = message.windows;
+    if (message.type === "limits") {
+      limits[message.backend] = message.windows;
+      profileLimits[message.profile] = message.windows;
+    }
     if (message.type === "session" || message.type === "session_deleted" || message.type === "limits") status.push(message);
     else updates.push(message);
   }
@@ -143,6 +149,7 @@ export async function connect(path: string, client = "wisp"): Promise<Connection
     updates,
     status,
     limits,
+    profileLimits,
     close() {
       socket.end();
     },

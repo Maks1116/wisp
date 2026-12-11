@@ -11,6 +11,10 @@ export type DriverOutput =
       >
     >
   | { type: "delta"; id: string; kind: "message" | "thinking"; text: string; parent?: CallId }
+  /** How the profile stands against its limit, each time the backend tells. */
+  | { type: "limit_status"; rejected: boolean; resetsAt?: number }
+  /** The conversation could not be carried to another profile. The next turn starts fresh. */
+  | { type: "fresh"; reason: string }
   /** The backend started a turn on its own, for example because a background task finished. */
   | { type: "woke"; text: string }
   /** A title the backend made up for the conversation. The session decides whether to use it. */
@@ -19,7 +23,7 @@ export type DriverOutput =
   | { type: "limits"; windows: LimitWindow[] };
 
 /** What a person or the config chose for an agent. A key left out is not chosen. `effort: null` is the backend's default. */
-export type AgentChoice = { model?: string; effort?: string | null; mode?: string };
+export type AgentChoice = { model?: string; effort?: string | null; mode?: string; profile?: string };
 
 export type DriverContext = {
   session: SessionId;

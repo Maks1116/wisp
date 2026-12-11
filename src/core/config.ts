@@ -9,7 +9,7 @@ export function configPath(env = process.env): string {
 }
 
 /**
- * Model, effort and mode for new sessions, from `[agent]`. Read once when the core starts. Anything
+ * Model, effort, mode and profile for new sessions, from `[agent]`. Read once when the core starts. Anything
  * it cannot use is left out and named in `problems`, so the backend's own defaults apply instead.
  */
 export function agentDefaults(path: string, allowBypass: boolean): { defaults: AgentChoice; problems: string[] } {
@@ -26,7 +26,8 @@ export function agentDefaults(path: string, allowBypass: boolean): { defaults: A
   if (table === undefined) return { defaults, problems };
   if (typeof table !== "object" || table === null || Array.isArray(table)) return { defaults, problems: ["agent should be a table"] };
   for (const [key, value] of Object.entries(table)) {
-    if (key !== "model" && key !== "effort" && key !== "mode") problems.push(`unknown key agent.${key}`);
+    if (key === "switchOnLimit" || key === "switchOrder") continue; // read with the profiles
+    if (key !== "model" && key !== "effort" && key !== "mode" && key !== "profile") problems.push(`unknown key agent.${key}`);
     else if (typeof value !== "string" || !value) problems.push(`agent.${key} should be a name`);
     else if (key === "mode" && value === "bypassPermissions" && !allowBypass) problems.push("agent.mode bypassPermissions needs --allow-bypass");
     else defaults[key] = value;
