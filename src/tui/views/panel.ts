@@ -51,7 +51,7 @@ export function drawPanel(state: State, grid: Grid, area: { x: number; y: number
     if (selected) grid.fill(area.x, y, area.width, 1, { fg: "onAccent", bg });
     const spans: Span[] = [
       { text: row.current ? glyphs.current : " ".repeat(mark), style: { fg: fg("success"), bg } },
-      { text: " " + truncate(row.label, labelWidth, glyphs.ellipsis), style: { fg: fg("text"), bg, bold: selected } },
+      { text: " " + truncate(row.label, labelWidth, glyphs.ellipsis), style: { fg: fg(row.unavailable ? "textMute" : "text"), bg, bold: selected } },
     ];
     const used = width(spans.map((s) => s.text).join(""));
     const detail = row.detail ? `  ${row.detail}` : "";

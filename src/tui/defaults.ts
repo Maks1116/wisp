@@ -75,8 +75,8 @@ export const DEFAULTS = {
     sidebarWidth: 28,
     sidebarShown: true,
     statusSpan: "main",
-    status: ["model", "mode", "state", "changes", "folder", "context", "limits", "cost", "tokens", "connection", "core", "notice"],
-    statusPriority: ["connection", "core", "notice", "state", "mode", "model", "changes", "context", "limits", "folder", "cost", "tokens", "title", "help"],
+    status: ["model", "profile", "mode", "state", "changes", "folder", "context", "limits", "cost", "tokens", "connection", "core", "notice"],
+    statusPriority: ["connection", "core", "notice", "state", "mode", "model", "profile", "changes", "context", "limits", "folder", "cost", "tokens", "title", "help"],
     promptMaxLines: 10,
     imageMaxRows: 14,
     imageMaxCols: 72,
@@ -153,6 +153,7 @@ export const DEFAULTS = {
     rename: ["f2"],
     modelPicker: ["alt+p"],
     modePicker: ["alt+m"],
+    profilePicker: ["alt+a"],
     cycleMode: ["shift+tab"],
     showAll: [] as string[],
     copyInput: [] as string[],
@@ -176,7 +177,7 @@ export type Layout = Omit<typeof DEFAULTS.layout, "sidebar" | "statusSpan" | "st
   sidebar: "left" | "right";
   statusSpan: "main" | "full"; status: Segment[]; statusPriority: Segment[] };
 
-export const SEGMENTS = ["model", "mode", "state", "changes", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
+export const SEGMENTS = ["model", "profile", "mode", "state", "changes", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
 export type Segment = (typeof SEGMENTS)[number];
 
 /** What each action does, for the bindings overlay. */
@@ -228,6 +229,7 @@ export const DESCRIPTIONS: Record<Action, string> = {
   rename: "rename the open session (or the one right-clicked)",
   modelPicker: "pick the model (and its effort)",
   modePicker: "pick the permission mode",
+  profilePicker: "pick the account profile",
   cycleMode: "switch to the next permission mode",
   showAll: "show the last tool call in full",
   copyInput: "copy the last tool call's command, path or input",

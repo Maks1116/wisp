@@ -297,3 +297,16 @@ test("against a real core: @ lists the folder's files, an edit shows in the chan
   await until((t) => !t.includes("↳ hello"), "the prompt taken back");
   expect(state.editor.text).toBe("hello");
 });
+
+test("a context size that arrives alone during a turn redraws the status line", async () => {
+  dir = tempDir();
+  fake = await startFake(dir.path);
+  stops.push(() => fake.core.stop());
+  const state = initialState(resolve({}).settings, { width: 140, height: 30 }, dir.path, "/nowhere");
+  const { frames, type, until } = ui(state);
+  await until((t) => t.includes("No session open.") && state.connection.state === "connected", "the empty state");
+  await type("growing\r");
+  await until((t) => t.includes("Second.") && !t.includes("working"), "the turn's end");
+  const grown = frames.find((f) => f.includes("24k/1M") && !f.includes("Second."));
+  expect(grown).toContain("working");
+});

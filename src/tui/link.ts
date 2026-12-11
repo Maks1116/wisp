@@ -53,6 +53,8 @@ export function startLink(state: State, opts: LinkOptions) {
     const mine = ownBuild();
     state.staleCore = mine !== undefined && c.welcome.core !== mine;
     state.limits = { ...c.limits };
+    state.profileLimits = { ...c.profileLimits };
+    state.profiles = c.welcome.profiles ?? [];
     const reader = read(c);
     const pushes = follow(c);
     const { sessions } = await c.request({ type: "list_sessions" });
@@ -72,7 +74,10 @@ export function startLink(state: State, opts: LinkOptions) {
   async function follow(c: Connection) {
     for await (const push of c.status) {
       if (push.type === "session") applySession(state, push.session);
-      else if (push.type === "limits") state.limits = { ...state.limits, [push.backend]: push.windows };
+      else if (push.type === "limits") {
+        state.limits = { ...state.limits, [push.backend]: push.windows };
+        state.profileLimits = { ...state.profileLimits, [push.profile]: push.windows };
+      }
       else if (push.type === "session_deleted") {
         removeSession(state, push.session);
         attached.delete(push.session);

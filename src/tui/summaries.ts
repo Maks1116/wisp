@@ -1,4 +1,4 @@
-import type { Image } from "../protocol.ts";
+import type { FileChange, Image } from "../protocol.ts";
 import { diffCounts, hunkFrom } from "./diff.ts";
 
 /**
@@ -24,13 +24,22 @@ const SUMMARIES: Record<string, (input: Record<string, unknown>, text: string, g
 
 type Marks = { plus: string; minus: string };
 
-/** Images speak for a result that has them. An empty result says nothing. */
-export function summary(tool: string, input: unknown, text: string, g: Marks & { times: string }, images: Image[] = []): string {
+const FILE_TOOLS = new Set(["Edit", "MultiEdit", "Write"]);
+
+/** What an Edit is about to change, counted from its strings while it runs. */
+export function pendingSummary(tool: string, input: unknown, g: Marks): string {
+  if (tool !== "Edit" && tool !== "MultiEdit") return "";
+  return SUMMARIES[tool]!(typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {}, "", g);
+}
+
+/** Images speak for a result that has them, then the file change the core counted. An empty result says nothing. */
+export function summary(tool: string, input: unknown, text: string, g: Marks & { times: string }, images: Image[] = [], change?: FileChange): string {
   if (images.length > 1) return `${images.length} images`;
   if (images.length === 1) {
     const { width, height } = images[0]!;
     return width && height ? `image ${width}${g.times}${height}` : "image";
   }
+  if (change && FILE_TOOLS.has(tool)) return `${g.plus}${change.added} ${g.minus}${change.removed}`;
   if (!text.trim()) return "";
   const make = SUMMARIES[tool];
   if (make) return make(typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {}, text, g);

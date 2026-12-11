@@ -73,7 +73,7 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   if (m.button !== "left") return effects;
   if (m.y === g.status.y && !inSidebar) {
     const hit = statusLayout(state, g.status.width).at.find((a) => m.x - g.status.x >= a.from && m.x - g.status.x < a.to);
-    if (hit?.segment === "model" || hit?.segment === "mode") openPanel(state, hit.segment, effects);
+    if (hit?.segment === "model" || hit?.segment === "mode" || hit?.segment === "profile") openPanel(state, hit.segment, effects);
     if (hit?.segment === "changes") openPanel(state, "changes", effects);
     return effects;
   }

@@ -1,3 +1,5 @@
+import type { AgentView } from "../../client/transcript.ts";
+import type { LimitWindow } from "../../protocol.ts";
 import type { Segment } from "../defaults.ts";
 import type { Line, Span } from "../grid.ts";
 import { markOf, modesOf, openQuestion, openView, running, type State } from "../state.ts";
@@ -52,6 +54,8 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       const lists = [state.choices.get(state.open ?? ""), ...state.choices.values()];
       const name = lists.map((c) => c?.models.find((m) => m.id === agent.model)?.name).find(Boolean) ?? agent.model.replace(/^claude-/, "");
       return [pill(name, modelRole(agent.resolved ?? agent.model), glyphs)];
+    case "profile":
+      return state.profiles.length > 1 ? [pill(agent?.profile ?? "default", "accent2", glyphs)] : [];
     case "mode": {
       const mode = agent?.mode;
       if (!mode || mode === "default") return [];
@@ -85,10 +89,8 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       return [[{ text: "ctx ", style: { fg: "textMute" } }, ...bar.spans, { text: ` ${tokens(c.usedTokens)}/${tokens(c.windowTokens)}`, style: { fg: bar.role } }]];
     }
     case "limits": {
-      const only = Object.keys(state.limits).length === 1 ? Object.keys(state.limits)[0] : undefined;
-      const backend = agent?.backend ?? only;
       const { limits, limitLabels } = state.settings.layout;
-      const windows = (backend ? (state.limits[backend] ?? []) : []).filter((w) => limits.includes(w.name));
+      const windows = limitWindows(state, agent).filter((w) => limits.includes(w.name));
       return windows.sort((a, b) => limits.indexOf(a.name) - limits.indexOf(b.name)).map((w) => {
         const left = Math.max(0, Math.min(100, Math.round(100 - w.usedPercent)));
         const bar = meter(left / 100, glyphs, state.settings.layout.meterUsedFirst);
@@ -121,4 +123,12 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
     case "help":
       return [[{ text: `${state.settings.keys.help[0] ?? ""} keys`, style: { fg: "textMute" } }]];
   }
+}
+
+/** The open agent's profile's limits. Per backend only from a core that does not say the profile. */
+function limitWindows(state: State, agent: AgentView | undefined): LimitWindow[] {
+  if (Object.keys(state.profileLimits).length) return state.profileLimits[agent?.profile ?? "default"] ?? [];
+  const only = Object.keys(state.limits).length === 1 ? Object.keys(state.limits)[0] : undefined;
+  const backend = agent?.backend ?? only;
+  return backend ? (state.limits[backend] ?? []) : [];
 }

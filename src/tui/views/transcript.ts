@@ -4,7 +4,7 @@ import { wrap } from "../inline.ts";
 import type { Box } from "../kitty.ts";
 import { codeLines, markdown } from "../markdown.ts";
 import type { Settings } from "../settings.ts";
-import type { Compaction, Graphics } from "../state.ts";
+import type { Graphics, Landmark } from "../state.ts";
 import type { Target } from "../targets.ts";
 import { clean, truncate, width as textWidth } from "../text.ts";
 import { cost, pill, seconds, spinner, tokens } from "./parts.ts";
@@ -25,7 +25,7 @@ export type Ctx = {
   graphics: Graphics;
   /** This turn's questions by the call they ask about, shown with that call. */
   questions?: Map<string, Question>;
-  compactions?: Compaction[];
+  marks?: Landmark[];
 };
 
 export type Push = (line: Line, extra?: Partial<Row>) => void;
@@ -71,10 +71,10 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   const shown = (items: Item[]) => items.filter((i) => !(i.kind === "question" && calls.has(i.call)));
   let from = 0;
   let previous: Kind = "prompt";
-  for (const c of (ctx.compactions ?? []).filter((c) => c.turn === turn.seq)) {
+  for (const c of (ctx.marks ?? []).filter((c) => c.turn === turn.seq)) {
     previous = itemsRows(shown(turn.items.slice(from, c.at)), turnCtx, width, [], rows, previous);
     if (gap(previous, "block")) rows.push({ line: [] });
-    rows.push({ line: compactedLine(c, width, glyphs) });
+    rows.push({ line: markLine(c, width, glyphs) });
     previous = "block";
     from = c.at;
   }
@@ -97,13 +97,18 @@ function promptRows(turn: Turn, width: number, glyphs: Settings["glyphs"]): Row[
   return wrap([{ text: clean(turn.prompt) }], width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]).map((line) => ({ line, menu }));
 }
 
-/** A rule with the compaction's trigger and sizes in it. */
-function compactedLine(c: Compaction, width: number, glyphs: Settings["glyphs"]): Line {
-  const sizes = c.tokensAfter ? `${tokens(c.tokensBefore)} to ${tokens(c.tokensAfter)}` : `from ${tokens(c.tokensBefore)}`;
-  const text = truncate(` compacted ${c.auto ? "automatically" : "on request"}  ${sizes} `, Math.max(1, width - 4), glyphs.ellipsis);
+/**
+ * A rule with what happened in it: a compaction's trigger and sizes, a profile the core moved to and
+ * why, or (in `warn`) why the conversation's context was not carried over.
+ */
+function markLine(c: Landmark, width: number, glyphs: Settings["glyphs"]): Line {
+  const sizes = c.kind === "compacted" ? (c.tokensAfter ? `${tokens(c.tokensBefore)} to ${tokens(c.tokensAfter)}` : `from ${tokens(c.tokensBefore)}`) : "";
+  const said =
+    c.kind === "compacted" ? `compacted ${c.auto ? "automatically" : "on request"}  ${sizes}` : c.kind === "profile" ? `profile ${c.profile}   ${clean(c.reason)}` : `context not carried over   ${clean(c.reason)}`;
+  const text = truncate(` ${said} `, Math.max(1, width - 4), glyphs.ellipsis);
   return [
     { text: glyphs.rule.repeat(2), style: { fg: "border" } },
-    { text, style: { fg: "textMute" } },
+    { text, style: { fg: c.kind === "fresh" ? "warn" : "textMute" } },
     { text: glyphs.rule.repeat(Math.max(0, width - 2 - textWidth(text))), style: { fg: "border" } },
   ];
 }

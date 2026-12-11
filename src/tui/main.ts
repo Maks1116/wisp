@@ -54,6 +54,8 @@ async function printFrame(args: UiArgs, size: { width: number; height: number })
   state.connection = { state: "connected" };
   state.sessions = (await conn.request({ type: "list_sessions" })).sessions;
   state.limits = { ...conn.limits };
+  state.profileLimits = { ...conn.profileLimits };
+  state.profiles = conn.welcome.profiles ?? [];
   state.open = args.session ?? state.sessions.filter((s) => s.cwd === state.cwd).sort((a, b) => b.updatedAt - a.updatedAt)[0]?.id;
   if (state.open) {
     const reading = (async () => {

@@ -169,8 +169,9 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       return true;
     case "modelPicker":
     case "modePicker":
+    case "profilePicker":
       if (typing && state.editor.text) return false;
-      openPanel(state, action === "modelPicker" ? "model" : "mode", effects);
+      openPanel(state, action === "modelPicker" ? "model" : action === "modePicker" ? "mode" : "profile", effects);
       return true;
     case "cycleMode":
       if (question) return false;

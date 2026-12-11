@@ -1,0 +1,55 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the profile picker lists profiles, an unavailable one dimmed with its reason, and enter on it only says why 1`] = `
+" x                         │  ada  hello
+ ▌ tidy                    │
+                           │ Hi.
+                           │
+                           │ 0.9s   3 in  5 out   $0.0010
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────────────────────────────────────────────
+                           │ ›
+                           ├──────────────────────────────────────────────────────────────────────────────────────────────────────
+                           │ Profile
+                           │ ✓ default
+                           │   work      ~/.claude-work
+                           │   spare     not signed in: run CLAUDE_CONFIG_DIR=~/.claude-spare claude"
+`;
+
+exports[`a switch the core made, and a fresh start, are quiet lines where they happened, the fresh one in warn 1`] = `
+" x                         │  ada  hello
+ ▌ tidy                    │
+                           │ Hi.
+                           │
+                           │ 0.9s   3 in  5 out   $0.0010
+                           │
+                           │  ada  go on
+                           │
+                           │ ── profile work   default reached its limit ──────────────────────────
+                           │
+                           │ ── context not carried over   could not copy it to work ──────────────
+                           │
+                           │ Starting over.
+                           │
+                           │ 0.9s   3 in  5 out   $0.0010
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├────────────────────────────────────────────────────────────────────────
+                           │ ›
+                           │  sonnet     default    ~/x   $0.0020   16 tokens"
+`;

@@ -3,7 +3,7 @@ import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import { fit } from "../kitty.ts";
 import type { Strings } from "../defaults.ts";
-import { summary } from "../summaries.ts";
+import { pendingSummary, summary } from "../summaries.ts";
 import { clean, truncate, width as textWidth } from "../text.ts";
 import { expandedRows } from "./expanded.ts";
 import { spinner } from "./parts.ts";
@@ -50,8 +50,9 @@ export function toolRows(item: Item & { kind: "tool" }, ctx: Ctx, width: number,
   else if (result && !open) {
     const text = result.text;
     if (failed) tail(clean(firstLine(text)), "error", layout.failureWidth);
-    else tail([choice?.kind === "allow_always" ? "always allowed" : choice ? glyphs.allowed : "", clean(summary(item.name, item.input, text, glyphs, result.images)).trim()].filter(Boolean).join("  "), "textMute", layout.summaryWidth);
-  } else if (choice?.kind === "allow_always") tail("always allowed", "textMute", layout.summaryWidth);
+    else tail([choice?.kind === "allow_always" ? "always allowed" : choice ? glyphs.allowed : "", clean(summary(item.name, item.input, text, glyphs, result.images, result.change)).trim()].filter(Boolean).join("  "), "textMute", layout.summaryWidth);
+  } else if (!result && !open && pendingSummary(item.name, item.input, glyphs)) tail(pendingSummary(item.name, item.input, glyphs), "textMute", layout.summaryWidth);
+  else if (choice?.kind === "allow_always") tail("always allowed", "textMute", layout.summaryWidth);
   push(head, { target: item.call });
   const pad: Span = { text: "  " };
   const asking = question && question.answer === undefined;

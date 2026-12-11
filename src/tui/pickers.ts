@@ -29,7 +29,8 @@ export async function runPicker(state: State, effect: Extract<Effect, { kind: "l
     await backend.configure(id, { mode: next.id });
     notice(state, `mode: ${next.name}`);
   } catch (error) {
-    const what = effect.kind === "configure" && effect.change.mode === undefined ? (effect.change.model !== undefined ? "model" : "effort") : "mode";
+    const change = effect.kind === "configure" ? effect.change : { mode: "" };
+    const what = change.profile !== undefined ? "profile" : change.mode !== undefined ? "mode" : change.model !== undefined ? "model" : "effort";
     if (error instanceof CoreError && error.code === "turn_running") return notice(state, `the ${what} changes after this turn`, "warn");
     if (effect.kind === "load") return notice(state, "could not list the choices", "warn", 6000, (error as Error).message);
     notice(state, `could not change the ${what}`, "warn", 6000, (error as Error).message);
@@ -41,7 +42,9 @@ function fill(state: State, choices: Choices) {
   const panel = state.panel;
   if (!panel) return;
   const agent = openAgent(state);
+  if (choices.profiles) state.profiles = choices.profiles;
   if (panel.kind === "slash") panel.rows = slashRows(state);
+  else if (panel.kind === "profile") panel.rows = profileRows(state);
   else if (panel.kind === "mode")
     panel.rows = choices.modes.map((m) => ({ id: m.id, label: m.name, description: m.description, current: m.id === (agent?.mode ?? "default") }));
   else {
@@ -49,6 +52,17 @@ function fill(state: State, choices: Choices) {
     panel.effort = agent?.effort ?? DEFAULT_EFFORT;
   }
   if (panel.kind !== "slash") panel.selected = Math.max(0, shownRows(state).findIndex((r) => r.current));
+}
+
+/** The core's profiles, the agent's marked, one that cannot be used dimmed with the reason. */
+export function profileRows(state: State): PanelRow[] {
+  const current = openAgent(state)?.profile ?? "default";
+  return state.profiles.map((p) => ({
+    id: p.id,
+    label: p.id,
+    ...(p.available ? (p.dir ? { description: p.dir } : {}) : { description: p.reason ?? "not available", unavailable: p.reason ?? "not available" }),
+    current: p.id === current,
+  }));
 }
 
 /**

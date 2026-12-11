@@ -1,6 +1,6 @@
 import type { Update } from "../client/connection.ts";
 import { Transcript, type AgentView, type Item } from "../client/transcript.ts";
-import type { AskId, LimitWindow, Option, SessionId, SessionInfo } from "../protocol.ts";
+import type { AskId, LimitWindow, Option, Profile, SessionId, SessionInfo } from "../protocol.ts";
 import { emptyEditor, type Editor } from "./editor.ts";
 import type { ImageFile } from "./kitty.ts";
 import type { Settings } from "./settings.ts";
@@ -20,14 +20,18 @@ export type SessionView = {
   folded: Set<string>;
   /** Expanded tool calls shown in full, past the line cap. */
   full: Set<string>;
-  /** Every compaction, at the turn and top-level item it came after. */
-  compactions: Compaction[];
+  /** Compactions, switches the core made and fresh starts, at the turn and top-level item they came after. */
+  marks: Landmark[];
   /** Where Up has walked to in this session's earlier prompts, and what was typed before. */
   history?: { at: number; draft: Editor };
 };
 
 /** `turn`: the seq of the turn it happened in. `at`: how many of that turn's items came before it. */
-export type Compaction = { turn: number; at: number; auto: boolean; tokensBefore: number; tokensAfter?: number };
+export type Landmark = { turn: number; at: number } & (
+  | { kind: "compacted"; auto: boolean; tokensBefore: number; tokensAfter?: number }
+  | { kind: "profile"; profile: string; reason: string }
+  | { kind: "fresh"; reason: string }
+);
 
 export type Graphics = {
   /** The terminal answered the kitty graphics query with Unicode placeholder support. */
@@ -60,6 +64,10 @@ export type State = {
   graphics: Graphics;
   /** The latest usage limits per backend, as the core pushed them. */
   limits: Record<string, LimitWindow[]>;
+  /** The latest usage limits per account profile. */
+  profileLimits: Record<string, LimitWindow[]>;
+  /** The core's account profiles, from the welcome, refreshed by each options reply. */
+  profiles: Profile[];
   /** The first sidebar row shown once the wheel moved it. Undefined keeps the open session in view. */
   sidebarTop?: number;
   helpTop: number;
@@ -85,7 +93,7 @@ export type State = {
   renaming?: { session: SessionId; editor: Editor };
 };
 
-export type PanelKind = "model" | "mode" | "slash" | "files" | "changes";
+export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -101,6 +109,8 @@ export type PanelRow = {
   tags?: string[];
   /** Listed below the main choices, under a heading. */
   overflow?: boolean;
+  /** Shown dimmed, and not chosen: enter says why. */
+  unavailable?: string;
   /** A folder in the file list. */
   dir?: boolean;
   /** A heading between rows: never selected or chosen. */
@@ -162,6 +172,8 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
     now: Date.now(),
     graphics: { supported: false, cell: { width: 8, height: 16 }, files: new WeakMap() },
     limits: {},
+    profileLimits: {},
+    profiles: [],
     helpTop: 0,
     choices: new Map(),
     modes: {},
@@ -171,7 +183,7 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
 export function viewOf(state: State, session: SessionId): SessionView {
   let view = state.views.get(session);
   if (!view) {
-    view = { transcript: new Transcript(), lastSeq: -1, scroll: { follow: true, top: 0, seen: 0 }, expanded: new Set(), folded: new Set(), full: new Set(), compactions: [] };
+    view = { transcript: new Transcript(), lastSeq: -1, scroll: { follow: true, top: 0, seen: 0 }, expanded: new Set(), folded: new Set(), full: new Set(), marks: [] };
     state.views.set(session, view);
   }
   return view;
@@ -200,10 +212,14 @@ export function applyUpdate(state: State, session: SessionId, update: Update) {
     view.lastSeq = update.event.seq;
   }
   view.transcript.apply(update);
-  if (update.type !== "event" || update.event.type !== "compacted") return;
+  if (update.type !== "event") return;
   const e = update.event;
+  if (e.type !== "compacted" && e.type !== "agent_fresh" && !(e.type === "agent_profile" && e.reason)) return;
   const turn = view.transcript.turns.findLast((t) => t.agent === e.agent);
-  view.compactions.push({ turn: turn?.seq ?? -1, at: turn?.items.length ?? 0, auto: e.auto, tokensBefore: e.tokensBefore, ...(e.tokensAfter ? { tokensAfter: e.tokensAfter } : {}) });
+  const at = { turn: turn?.seq ?? -1, at: turn?.items.length ?? 0 };
+  if (e.type === "compacted") view.marks.push({ ...at, kind: "compacted", auto: e.auto, tokensBefore: e.tokensBefore, ...(e.tokensAfter ? { tokensAfter: e.tokensAfter } : {}) });
+  else if (e.type === "agent_fresh") view.marks.push({ ...at, kind: "fresh", reason: e.reason });
+  else if (e.type === "agent_profile") view.marks.push({ ...at, kind: "profile", profile: e.profile, reason: e.reason ?? "" });
 }
 
 /** A `session` push: the listing of one session, new or changed. */

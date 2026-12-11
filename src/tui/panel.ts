@@ -4,6 +4,7 @@ import { chord, type Input, type Key } from "./keys.ts";
 import type { Change } from "./backend.ts";
 import { changesRows, showChange } from "./changes.ts";
 import { dismissMention, insertMention } from "./mentions.ts";
+import { profileRows } from "./pickers.ts";
 import { notice, openAgent, type Effect, type PanelKind, type PanelRow, type State } from "./state.ts";
 
 /** The effort row's stand-in for `null`, the backend's own level. */
@@ -13,6 +14,7 @@ export const DEFAULT_EFFORT = "default";
 export const WISP_COMMANDS: { name: string; description: string; action: Action }[] = [
   { name: "/model", description: "pick the model and its effort", action: "modelPicker" },
   { name: "/mode", description: "pick the permission mode", action: "modePicker" },
+  { name: "/profile", description: "pick the account profile", action: "profilePicker" },
   { name: "/rename", description: "rename this session", action: "rename" },
   { name: "/new", description: "start a new session in this folder", action: "newSession" },
   { name: "/clear", description: "start a fresh session here with the same model and mode", action: "clearSession" },
@@ -26,15 +28,16 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/delete", description: "delete this session, after asking", action: "deleteSession" },
 ];
 
-const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", slash: "Commands", files: "Files", changes: "Changes" };
+const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", profile: "Profile", slash: "Commands", files: "Files", changes: "Changes" };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
 export function openPanel(state: State, kind: PanelKind, effects: Effect[]) {
   const saved = kind === "slash" ? undefined : state.editor;
   if (kind !== "slash") state.editor = ed.emptyEditor();
-  const rows = kind === "slash" ? slashRows(state) : kind === "changes" ? changesRows(state) : undefined;
+  const rows = kind === "slash" ? slashRows(state) : kind === "changes" ? changesRows(state) : kind === "profile" ? profileRows(state) : undefined;
   state.panel = { kind, title: TITLES[kind], rows, selected: 0, top: 0, saved };
-  if (kind === "model" || kind === "mode" || kind === "slash") effects.push({ kind: "load", panel: kind });
+  if (kind === "model" || kind === "mode" || kind === "profile" || kind === "slash") effects.push({ kind: "load", panel: kind });
+  if (kind === "profile") state.panel.selected = Math.max(0, rows!.findIndex((r) => r.current));
 }
 
 export function slashRows(state: State): PanelRow[] {
@@ -131,6 +134,7 @@ export function choose(state: State, index: number, run: (action: Action, effect
   const row = shownRows(state)[index];
   if (!row) return closePanel(state);
   if (row.heading) return;
+  if (row.unavailable) return notice(state, `${row.label} is not available`, "warn", 8000, row.unavailable);
   closePanel(state);
   if (panel.kind === "files") return insertMention(state, row, effects);
   if (panel.kind === "changes") return showChange(state, row.id);
