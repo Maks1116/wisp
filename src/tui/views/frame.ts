@@ -11,6 +11,7 @@ import { drawMenu } from "./menu.ts";
 import { drawPanel } from "./panel.ts";
 import { joinRules } from "./rules.ts";
 import { statusLine } from "./status.ts";
+import { drawSettings } from "./settings.ts";
 import { queueRows } from "../queue.ts";
 import { transcriptRows, type Row } from "./transcript.ts";
 
@@ -42,7 +43,7 @@ export function geometry(state: State): Geometry {
   const bottom = panelH ? height - panelH : full ? height - 2 : height - 1;
   const promptH = promptBox(state, mainW - 2).lines.length;
   const promptY = bottom - promptH;
-  const queueH = state.help ? 0 : queueRows(state, mainW - 2).length;
+  const queueH = state.help || state.settingsView ? 0 : queueRows(state, mainW - 2).length;
   return {
     sidebar: side ? { x: layout.sidebar === "left" ? 0 : width - side, width: side, height: full ? height - 2 : height } : undefined,
     pane: { x: mainX + 1, y: 0, width: Math.max(1, mainW - 2), height: Math.max(0, promptY - 1 - queueH) },
@@ -83,7 +84,7 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
     grid.put(x, y, glyph.repeat(n), { fg: "border" });
     for (let k = 0; k < n; k++) rules.add(y * width + x + k * Bun.stringWidth(glyph));
   };
-  if (g.sidebar && !state.help) {
+  if (g.sidebar && !state.help && !state.settingsView) {
     const rows = sidebarRows(state, g.sidebar.width - 3);
     const top = state.sidebarTop ?? sidebarTop(rows, state.open, g.sidebar.height);
     const left = state.settings.layout.sidebar === "left";
@@ -95,7 +96,8 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
     const ruleX = left ? g.sidebar.x + g.sidebar.width - 1 : g.sidebar.x;
     for (let y = 0; y < g.sidebar.height; y++) rule(ruleX, y, 1, glyphs.ruleVertical);
   }
-  if (state.help) help(state, grid, helpPane(state, g));
+  if (state.settingsView) drawSettings(state, grid, helpPane(state, g));
+  else if (state.help) help(state, grid, helpPane(state, g));
   else if (!openView(state)) empty(state, grid, g);
   else {
     const { rows, top, newBelow } = transcriptWindow(state, g);
@@ -117,7 +119,7 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   rule(mainX, g.prompt.y - 1, mainW, glyphs.rule);
   const box = promptBox(state, g.prompt.width);
   box.lines.forEach((line, y) => grid.line(g.prompt.x, g.prompt.y + y, line, g.prompt.x + g.prompt.width));
-  if (box.cursor && !state.help && !state.renaming) grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
+  if (box.cursor && !state.help && !state.settingsView && !state.renaming) grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
   if (g.statusRule !== undefined) rule(0, g.statusRule, width, glyphs.rule);
   if (g.panel) {
     rule(g.panel.x - 1, g.panel.y, g.panel.width + 2, glyphs.rule);

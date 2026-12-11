@@ -6,6 +6,7 @@ import { imageFile } from "./kitty.ts";
 import { filesListed } from "./mentions.ts";
 import { runPicker } from "./pickers.ts";
 import { removeSession } from "./sessions.ts";
+import { infoArrived } from "./settings-screen.ts";
 import { applySession, applyUpdate, notice, viewOf, type Effect, type State } from "./state.ts";
 
 export type LinkOptions = {
@@ -54,6 +55,7 @@ export function startLink(state: State, opts: LinkOptions) {
     state.staleCore = mine !== undefined && c.welcome.core !== mine;
     state.limits = { ...c.limits };
     state.profileLimits = { ...c.profileLimits };
+    state.agentDefaults = { ...c.agentDefaults };
     state.profiles = c.welcome.profiles ?? [];
     const reader = read(c);
     const pushes = follow(c);
@@ -78,6 +80,7 @@ export function startLink(state: State, opts: LinkOptions) {
         state.limits = { ...state.limits, [push.backend]: push.windows };
         state.profileLimits = { ...state.profileLimits, [push.profile]: push.windows };
       }
+      else if (push.type === "agent_defaults") state.agentDefaults = { ...state.agentDefaults, [push.backend]: push };
       else if (push.type === "session_deleted") {
         removeSession(state, push.session);
         attached.delete(push.session);
@@ -172,6 +175,14 @@ export function startLink(state: State, opts: LinkOptions) {
         case "configure":
         case "cycleMode":
           return await runPicker(state, effect, (opts.backend ?? connectionBackend)(c), async () => state.open ?? (await create(c, state.newCwd)));
+        case "coreInfo":
+          try {
+            infoArrived(state, await c.request({ type: "core_info" }));
+          } catch (error) {
+            if (state.settingsView) state.settingsView.error = (error as Error).message;
+          }
+          opts.changed();
+          return;
         case "unqueue":
           await c.request({ type: "unqueue", session: effect.session, queued: effect.queued });
           return;

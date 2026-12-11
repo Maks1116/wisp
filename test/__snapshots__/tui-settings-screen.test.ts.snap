@@ -1,0 +1,48 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the screen: accounts by label with plan and meters, the open profile marked, no email unless asked 1`] = `
+" Settings
+
+ Account
+ ✓ Ann               max   Ann's Organization   profile default
+                     5h ━━━━━━━━━━ 72% Thu 23:40   7d ━━━━━━━━━━ 66% Mon 02:00
+   acc 2             team   Corp Example   profile work
+   acc 3             not signed in   CLAUDE_CONFIG_DIR=~/.claude-spare claude   profile spare
+
+ Agent defaults
+   model             sonnet
+   effort            high
+   mode              default
+   profile           Ann
+   switch on limit   on
+   switch order      Ann, acc 2
+                     read by the core at start: a change takes effect after wisp restart
+   config file       ~/.config/wisp/config.toml
+
+ Interface
+   sidebarShown      on
+   sidebar           left
+   statusSpan        main
+   meterUsedFirst    on
+   showEmail         off
+   panelMaxRows      8
+   queueMaxRows      4
+   account pill      off   add "account" to [layout] status
+
+ Keys
+   keys              /keys lists them, [keys] in the config file changes them
+
+ Core
+   build             0.1.0+abc123
+   data folder       ~/.local/share/wisp
+   socket            /run/user/1000/wisp.sock
+   allow bypass      off
+   keep API key      off
+
+
+
+
+                            ──────────────────────────────────────────────────────────────────────────────────
+                             ›
+                              sonnet     Ann    x   5h ━━━━━━━━━━ 72% Thu 23:40   7d ━━━━━━━━━━ 66% Mon 02:00"
+`;

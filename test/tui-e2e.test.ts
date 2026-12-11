@@ -203,7 +203,7 @@ test("pickers against a real core: model and effort before the first prompt, the
   await type("\x1b[C\x1b[C");
   expect(frame(state).grid.text()).toContain("effort default  low  high");
   await type("\r");
-  await until((t) => t.includes(" Fake 1    ") && t.includes("model: Fake 1, effort: high"), "the model pill");
+  await until((t) => t.includes(" Fake 1 high    ") && t.includes("model: Fake 1, effort: high"), "the model pill");
   expect(state.views.get(state.open!)!.transcript.agents.a1!.effort).toBe("high");
 
   await type("\x1b[Z");

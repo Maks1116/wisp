@@ -9,6 +9,7 @@ import { syncMention } from "./mentions.ts";
 import { WISP_COMMANDS, openPanel, panelKey, syncSlash } from "./panel.ts";
 import { queueOf, takeBack } from "./queue.ts";
 import { deleteKey } from "./sessions.ts";
+import { openSettings, settingsKey } from "./settings-screen.ts";
 import { renameKey, startRename } from "./rename.ts";
 import { notice, openQuestion, openView, ordered, running, type Effect, type State } from "./state.ts";
 import { current, type Target } from "./targets.ts";
@@ -18,7 +19,7 @@ import { geometry, helpLayout, helpPane, transcriptWindow } from "./views/frame.
 export function handle(state: State, input: Input): Effect[] {
   if (input.type === "key") return onKey(state, input.key);
   if (input.type === "paste") {
-    if (state.menu || state.help) return [];
+    if (state.menu || state.help || state.settingsView) return [];
     if (state.renaming) state.renaming.editor = ed.insert(state.renaming.editor, input.text.replace(/[\x00-\x1f\x7f]+/g, " "));
     else if (!openQuestion(openView(state))) state.editor = ed.insert(state.editor, input.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
     const effects: Effect[] = [];
@@ -34,6 +35,10 @@ function onKey(state: State, key: Key): Effect[] {
   if (state.menu) return menuKey(state, key, act);
   if (state.renaming) return renameKey(state, key);
   if (state.deleting) return deleteKey(state, key);
+  if (state.settingsView) {
+    const effects: Effect[] = [];
+    if (settingsKey(state, key, effects)) return effects;
+  }
   if (state.help) {
     const actions = state.settings.bindings.get(chord(key)) ?? [];
     const g = geometry(state);
@@ -107,6 +112,10 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       effects.push({ kind: "answer", session: state.open, ask: question.ask, choice: choice.id });
       return true;
     }
+    case "settings":
+      if (typing && state.editor.text) return false;
+      openSettings(state, effects);
+      return true;
     case "help":
       if (typing && state.editor.text) return false;
       state.help = true;

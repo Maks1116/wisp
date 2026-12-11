@@ -10,7 +10,7 @@ import { AlreadyRunning, startCore } from "./core/server.ts";
 import type { AgentId, Event } from "./protocol.ts";
 
 const USAGE = `usage:
-  wisp [ui] [--socket PATH] [--data DIR] [--session ID] [--frame WxH [--ansi]] [--print-defaults]   the terminal UI
+  wisp [ui] [--socket PATH] [--data DIR] [--session ID] [--frame WxH [--ansi] [--settings]] [--print-defaults]   the terminal UI
   wisp core [--data DIR] [--socket PATH] [--keep-api-key] [--allow-bypass]   run the core in the foreground
   wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] <text>
   wisp sessions [--socket PATH]                             list sessions

@@ -22,9 +22,9 @@ exports[`the profile picker lists profiles, an unavailable one dimmed with its r
                            │ ›
                            ├──────────────────────────────────────────────────────────────────────────────────────────────────────
                            │ Profile
-                           │ ✓ default
-                           │   work      ~/.claude-work
-                           │   spare     not signed in: run CLAUDE_CONFIG_DIR=~/.claude-spare claude"
+                           │ ✓ Ann     max
+                           │   acc 2   ~/.claude-work   team
+                           │   acc 3   not signed in: run CLAUDE_CONFIG_DIR=~/.claude-spare claude"
 `;
 
 exports[`a switch the core made, and a fresh start, are quiet lines where they happened, the fresh one in warn 1`] = `
@@ -36,7 +36,7 @@ exports[`a switch the core made, and a fresh start, are quiet lines where they h
                            │
                            │  ada  go on
                            │
-                           │ ── profile work   default reached its limit ──────────────────────────
+                           │ ── profile acc 2   default reached its limit ─────────────────────────
                            │
                            │ ── context not carried over   could not copy it to work ──────────────
                            │
@@ -51,5 +51,5 @@ exports[`a switch the core made, and a fresh start, are quiet lines where they h
                            │
                            ├────────────────────────────────────────────────────────────────────────
                            │ ›
-                           │  sonnet     default    ~/x   $0.0020   16 tokens"
+                           │  sonnet     Ann    ~/x   $0.0020   16 tokens"
 `;

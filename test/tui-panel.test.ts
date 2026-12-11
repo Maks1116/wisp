@@ -34,7 +34,7 @@ test("/model and enter opens the model picker under the prompt, the current one 
   expect(calls).toEqual([{ model: "opus", effort: "medium" }]);
   expect(state.panel).toBeUndefined();
   expect(state.notice?.text).toBe("model: Opus, effort: medium");
-  expect(shot(state).line(23)).toContain(" Opus    ~/x");
+  expect(shot(state).line(23)).toContain(" Opus medium    ~/x");
   await send(state, backend, press("p", { alt: true }));
   expect(shot(state).grid.roleOf("medium")).toBe("accent");
   await send(state, backend, press("left"));
@@ -82,7 +82,7 @@ test("typing / lists wisp's commands, then the backend's; enter runs ours and in
   await typeText(state, backend, "/");
   const s = shot(state);
   expect(s.text).toMatchSnapshot();
-  expect(state.panel!.rows!.map((r) => r.label)).toEqual(["/model", "/mode", "/profile", "/rename", "/new", "/clear", "/keys", "/sidebar", "/quit", "/exit", "/changes", "/archive", "/archived", "/delete", "/compact", "/review"]);
+  expect(state.panel!.rows!.map((r) => r.label)).toEqual(["/model", "/mode", "/profile", "/rename", "/new", "/clear", "/keys", "/settings", "/sidebar", "/quit", "/exit", "/changes", "/archive", "/archived", "/delete", "/compact", "/review"]);
   await typeText(state, backend, "com");
   await send(state, backend, press("enter"));
   expect(state.panel).toBeUndefined();

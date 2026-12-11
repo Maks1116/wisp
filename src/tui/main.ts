@@ -6,13 +6,16 @@ import { ansiLines } from "./paint.ts";
 import { configPath, defaultsToml, load } from "./settings.ts";
 import { applyUpdate, initialState } from "./state.ts";
 import { frame } from "./views/frame.ts";
+import { infoArrived } from "./settings-screen.ts";
+import type { Profile } from "../protocol.ts";
 
 /** Takes the UI's own flags out of argv. The rest are the shared ones `main.ts` parses. */
-export function uiFlags(argv: string[]): { frame?: { width: number; height: number }; ansi: boolean; printDefaults: boolean; rest: string[] } {
+export function uiFlags(argv: string[]): { frame?: { width: number; height: number }; ansi: boolean; printDefaults: boolean; settings: boolean; rest: string[] } {
   const rest: string[] = [];
   let size: { width: number; height: number } | undefined;
   let ansi = false;
   let printDefaults = false;
+  let settings = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--frame") {
@@ -21,9 +24,10 @@ export function uiFlags(argv: string[]): { frame?: { width: number; height: numb
       size = { width: Number(m[1]), height: Number(m[2]) };
     } else if (arg === "--ansi") ansi = true;
     else if (arg === "--print-defaults") printDefaults = true;
+    else if (arg === "--settings") settings = true;
     else rest.push(arg);
   }
-  return { frame: size, ansi, printDefaults, rest };
+  return { frame: size, ansi, printDefaults, settings, rest };
 }
 
 export type UiArgs = ReturnType<typeof uiFlags> & { socket: string; data: string; session?: string; coreCommand: string[] };
@@ -55,8 +59,14 @@ async function printFrame(args: UiArgs, size: { width: number; height: number })
   state.sessions = (await conn.request({ type: "list_sessions" })).sessions;
   state.limits = { ...conn.limits };
   state.profileLimits = { ...conn.profileLimits };
-  state.profiles = conn.welcome.profiles ?? [];
+  for (let waited = 0; !Object.keys(conn.agentDefaults).length && waited < 500; waited += 20) await Bun.sleep(20);
+  state.agentDefaults = { ...conn.agentDefaults };
+  state.profiles = (conn.welcome.profiles ?? []).map(withoutEmail);
   state.open = args.session ?? state.sessions.filter((s) => s.cwd === state.cwd).sort((a, b) => b.updatedAt - a.updatedAt)[0]?.id;
+  if (args.settings) {
+    state.settingsView = { top: 0 };
+    infoArrived(state, await conn.request({ type: "core_info" }));
+  }
   if (state.open) {
     const reading = (async () => {
       for await (const u of conn.updates) applyUpdate(state, u.session, u);
@@ -68,6 +78,13 @@ async function printFrame(args: UiArgs, size: { width: number; height: number })
   } else conn.close();
   const { grid } = frame(state);
   process.stdout.write((args.ansi ? ansiLines(grid, settings.colors) : plainLines(grid)) + "\n");
+}
+
+/** A printed frame shows an email only when it is the settings screen. */
+export function withoutEmail(profile: Profile): Profile {
+  if (!profile.account?.email) return profile;
+  const { email: _, ...account } = profile.account;
+  return { ...profile, account };
 }
 
 function plainLines(grid: Grid): string {

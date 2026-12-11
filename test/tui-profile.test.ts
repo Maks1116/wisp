@@ -8,8 +8,8 @@ import { feed, shot } from "./support/tui.ts";
 import { fakeBackend, press, send, sessionState, typeText } from "./support/tui-pickers.ts";
 
 const PROFILES: Profile[] = [
-  { id: "default", available: true },
-  { id: "work", dir: "~/.claude-work", available: true },
+  { id: "default", available: true, account: { email: "ann@example.com", organization: "Ann's Organization", plan: "max" } },
+  { id: "work", dir: "~/.claude-work", available: true, account: { email: "ann@corp.example", organization: "Corp Example", plan: "team" } },
   { id: "spare", dir: "~/.claude-spare", available: false, reason: "not signed in: run CLAUDE_CONFIG_DIR=~/.claude-spare claude" },
 ];
 const usage = { input: 3, output: 5, cacheRead: 0, cacheWrite: 0, costUsd: 0.001, durationMs: 900 };
@@ -30,10 +30,10 @@ function profiled(width = 100) {
 
 test("the profile pill sits beside the model only when there is more than one profile", () => {
   const { state } = profiled();
-  expect(shot(state).line(23)).toMatch(/ sonnet +default +~\/x/);
-  expect(shot(state).grid.roleOf("default ")).toBe("onAccent/accent2");
+  expect(shot(state).line(23)).toMatch(/ sonnet +Ann +~\/x/);
+  expect(shot(state).grid.roleOf("Ann ")).toBe("onAccent/accent2");
   state.profiles = [PROFILES[0]!];
-  expect(shot(state).line(23)).not.toContain("default");
+  expect(shot(state).line(23)).not.toContain("Ann");
 });
 
 test("the profile picker lists profiles, an unavailable one dimmed with its reason, and enter on it only says why", async () => {
@@ -42,13 +42,14 @@ test("the profile picker lists profiles, an unavailable one dimmed with its reas
   expect(state.panel?.kind).toBe("profile");
   const s = shot(state);
   expect(s.text).toMatchSnapshot();
-  expect(s.grid.roleOf("spare")).toBe("textMute");
+  expect(s.grid.roleOf("acc 3")).toBe("textMute");
+  expect(s.text).not.toContain("@");
   expect(s.text).toContain("not signed in: run CLAUDE_CONFIG_DIR=~/.claude-spare claude");
   await send(state, backend, press("down"));
   await send(state, backend, press("down"));
   await send(state, backend, press("enter"));
   expect(calls).toEqual([]);
-  expect(state.notice).toMatchObject({ text: "spare is not available", detail: PROFILES[2]!.reason });
+  expect(state.notice).toMatchObject({ text: "acc 3 is not available", detail: PROFILES[2]!.reason });
   expect(state.panel?.kind).toBe("profile");
   await send(state, backend, press("escape"));
   await typeText(state, backend, "/profile");
@@ -57,8 +58,8 @@ test("the profile picker lists profiles, an unavailable one dimmed with its reas
   await send(state, backend, press("down"));
   await send(state, backend, press("enter"));
   expect(calls).toEqual([{ profile: "work" }]);
-  expect(state.notice?.text).toBe("profile: work");
-  expect(shot(state).line(23)).toContain(" work ");
+  expect(state.notice?.text).toBe("profile: acc 2");
+  expect(shot(state).line(23)).toContain(" acc 2 ");
 });
 
 test("a profile change during a turn waits, like the model", async () => {
@@ -93,13 +94,13 @@ test("a switch the core made, and a fresh start, are quiet lines where they happ
   const s = shot(state);
   expect(s.text).toMatchSnapshot();
   const rows = s.grid.rows();
-  const moved = rows.findIndex((r) => r.includes("profile work   default reached its limit"));
+  const moved = rows.findIndex((r) => r.includes("profile acc 2   default reached its limit"));
   const fresh = rows.findIndex((r) => r.includes("context not carried over   could not copy it to work"));
   expect(moved).toBeGreaterThan(rows.findIndex((r) => r.includes("go on")));
   expect(fresh).toBeGreaterThan(moved);
   expect(fresh).toBeLessThan(rows.findIndex((r) => r.includes("Starting over.")));
   expect(s.grid.roleOf("context not carried over")).toBe("warn");
-  expect(s.grid.roleOf("profile work")).toBe("textMute");
+  expect(s.grid.roleOf("profile acc 2")).toBe("textMute");
   expect(rows.filter((r) => r.includes("profile default")).length).toBe(0);
 });
 
@@ -137,7 +138,7 @@ test("a running Edit row counts its strings, and the core's change replaces them
 
 test("a click on the profile pill opens its picker", async () => {
   const { state, backend } = profiled();
-  const at = shot(state).line(23).indexOf(" default ");
+  const at = shot(state).line(23).indexOf(" Ann ");
   await send(state, backend, { type: "mouse", button: "left", release: false, x: at + 2, y: 23 });
   expect(state.panel?.kind).toBe("profile");
 });

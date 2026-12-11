@@ -1,3 +1,4 @@
+import { profileLabel } from "./accounts.ts";
 import { CoreError } from "../client/connection.ts";
 import type { AgentView } from "../client/transcript.ts";
 import type { ModelOption, SessionId } from "../protocol.ts";
@@ -59,7 +60,8 @@ export function profileRows(state: State): PanelRow[] {
   const current = openAgent(state)?.profile ?? "default";
   return state.profiles.map((p) => ({
     id: p.id,
-    label: p.id,
+    label: profileLabel(state.profiles, p.id),
+    ...(p.account?.plan ? { tags: [p.account.plan] } : {}),
     ...(p.available ? (p.dir ? { description: p.dir } : {}) : { description: p.reason ?? "not available", unavailable: p.reason ?? "not available" }),
     current: p.id === current,
   }));

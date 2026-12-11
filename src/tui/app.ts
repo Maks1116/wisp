@@ -9,6 +9,7 @@ import { load, watchConfig } from "./settings.ts";
 import { applySettings, initialState, markOf, notice, openView, running, type State } from "./state.ts";
 import { enterTerminal, osc52, type Terminal } from "./term.ts";
 import { startLink } from "./link.ts";
+import { writeConfig } from "./settings-screen.ts";
 import { frame } from "./views/frame.ts";
 
 export type AppOptions = { connect(): Promise<Connection>; session?: string; configPath: string };
@@ -79,6 +80,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     for (const effect of handle(state, input)) {
       if (effect.kind === "quit") return quit();
       if (effect.kind === "copy") term.write(osc52(effect.text));
+      else if (effect.kind === "writeConfig") writeConfig(state, effect, opts.configPath);
       else if (effect.kind === "openFile") Bun.spawn(["xdg-open", effect.path], { stdio: ["ignore", "ignore", "ignore"], detached: true }).unref();
       else void link.run(effect);
     }

@@ -1,0 +1,144 @@
+import { expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { CoreInfo } from "../src/protocol.ts";
+import { infoArrived, writeConfig } from "../src/tui/settings-screen.ts";
+import { resolve } from "../src/tui/settings.ts";
+import { applySettings, initialState } from "../src/tui/state.ts";
+import { LIMITS } from "./support/fake.ts";
+import { startFake, tempDir } from "./support/harness.ts";
+import { connect } from "../src/client/connection.ts";
+import { handle } from "../src/tui/input.ts";
+import { startLink } from "../src/tui/link.ts";
+import { frame } from "../src/tui/views/frame.ts";
+import { feed, shot } from "./support/tui.ts";
+import { fakeBackend, press, send, sessionState, typeText } from "./support/tui-pickers.ts";
+
+const INFO: CoreInfo = {
+  core: "0.1.0+abc123",
+  data: "/home/ada/.local/share/wisp",
+  socket: "/run/user/1000/wisp.sock",
+  config: "/home/ada/.config/wisp/config.toml",
+  allowBypass: false,
+  keepApiKey: false,
+  defaults: { model: "sonnet", effort: "high", switchOnLimit: true, switchOrder: ["default", "work"] },
+  profiles: [
+    { id: "default", available: true, account: { email: "ann@example.com", organization: "Ann's Organization", plan: "max" } },
+    { id: "work", dir: "~/.claude-work", available: true, account: { email: "ann@corp.example", organization: "Corp Example", plan: "team" } },
+    { id: "spare", dir: "~/.claude-spare", available: false, reason: "not signed in: run CLAUDE_CONFIG_DIR=~/.claude-spare claude" },
+  ],
+};
+
+async function opened(width = 110, height = 44) {
+  const state = sessionState(width, height);
+  const { backend, calls } = fakeBackend(state);
+  const effects = await send(state, backend, press(",", { alt: true }));
+  return { state, backend, calls, effects };
+}
+
+test("alt+comma, ctrl+comma and /settings open the screen, which asks the core and says loading until it answers", async () => {
+  const { state, backend, effects } = await opened();
+  expect(effects).toEqual([{ kind: "coreInfo" }]);
+  expect(shot(state).text).toContain(" Settings\n loading");
+  expect(shot(state).text).not.toContain("tidy");
+  await send(state, backend, press("escape"));
+  expect(state.settingsView).toBeUndefined();
+  expect(await send(state, backend, press(",", { ctrl: true }))).toEqual([{ kind: "coreInfo" }]);
+  await send(state, backend, press("escape"));
+  await typeText(state, backend, "/settings");
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "coreInfo" }]);
+  expect(state.settingsView).toBeDefined();
+});
+
+test("the screen: accounts by label with plan and meters, the open profile marked, no email unless asked", async () => {
+  const { state } = await opened();
+  state.profileLimits = { default: LIMITS };
+  infoArrived(state, structuredClone(INFO));
+  const s = shot(state);
+  expect(s.text).toMatchSnapshot();
+  expect(s.text).not.toContain("@");
+  expect(s.text).toContain("✓ Ann");
+  expect(s.text).toContain("not signed in   CLAUDE_CONFIG_DIR=~/.claude-spare claude");
+  applySettings(state, resolve({ layout: { showEmail: true } }).settings);
+  expect(shot(state).text).toContain("max   ann@example.com   Ann's Organization");
+  expect(shot(state).text).toContain("team   ann@corp.example   Corp Example");
+});
+
+test("enter on a profile switches the open session like the picker, and an unavailable one only says why", async () => {
+  const { state, backend, calls } = await opened();
+  infoArrived(state, structuredClone(INFO));
+  await send(state, backend, press("down"));
+  await send(state, backend, press("enter"));
+  expect(calls).toEqual([{ profile: "work" }]);
+  expect(state.notice?.text).toBe("profile: acc 2");
+  await send(state, backend, press("down"));
+  await send(state, backend, press("enter"));
+  expect(calls).toHaveLength(1);
+  expect(state.notice).toMatchObject({ text: "acc 3 is not available", detail: INFO.profiles[2]!.reason });
+});
+
+test("enter on a switch writes the one key to the config file and applies it, or shows the line to add", async () => {
+  using dir = tempDir();
+  const path = join(dir.path, "config.toml");
+  writeFileSync(path, "# mine\n[layout]\nwheelLines = 5 # slow\n");
+  const { state, backend } = await opened();
+  infoArrived(state, structuredClone(INFO));
+  state.settingsView!.selected = "layout.showEmail";
+  const effects = await send(state, backend, press("enter"));
+  expect(effects).toEqual([{ kind: "writeConfig", table: "layout", key: "showEmail", value: true }]);
+  writeConfig(state, effects[0] as Extract<(typeof effects)[0], { kind: "writeConfig" }>, path);
+  expect(readFileSync(path, "utf8")).toBe("# mine\n[layout]\nwheelLines = 5 # slow\nshowEmail = true\n");
+  expect(state.settings.layout.showEmail).toBe(true);
+  writeFileSync(path, "layout = { wheelLines = 5 }\n");
+  writeConfig(state, { kind: "writeConfig", table: "layout", key: "showEmail", value: false }, path);
+  expect(state.settings.layout.showEmail).toBe(true);
+  expect(shot(state).text).toContain("could not change the file safely, add this line:  [layout] showEmail = false");
+});
+
+test("the wheel scrolls, a click selects, a right-click copies a value", async () => {
+  const { state, backend } = await opened(110, 20);
+  infoArrived(state, structuredClone(INFO));
+  await send(state, backend, { type: "mouse", button: "wheelDown", release: false, x: 10, y: 5 });
+  expect(state.settingsView!.top).toBe(3);
+  const rows = shot(state).grid.rows();
+  const socket = rows.findIndex((r) => r.includes("  socket"));
+  const sidebar = rows.findIndex((r) => r.includes("  sidebar "));
+  await send(state, backend, { type: "mouse", button: "left", release: false, x: 10, y: sidebar });
+  expect(state.settingsView!.selected).toBe("layout.sidebar");
+  if (socket === -1) {
+    for (let i = 0; i < 20; i++) await send(state, backend, press("down"));
+  }
+  const at = shot(state).grid.rows().findIndex((r) => r.includes("  socket"));
+  await send(state, backend, { type: "mouse", button: "right", release: false, x: 10, y: at });
+  expect(state.menu?.items.map((i) => i.label)).toEqual(["copy text"]);
+  const effects = await send(state, backend, press("enter"));
+  expect(effects).toEqual([{ kind: "copy", text: "/run/user/1000/wisp.sock" }]);
+});
+
+test("the account pill is off by default and shows the label and plan, never the email", () => {
+  const state = sessionState(140, 24);
+  state.profiles = structuredClone(INFO.profiles);
+  expect(shot(state).line(23)).not.toContain("max");
+  applySettings(state, resolve({ layout: { showEmail: true, status: ["model", "account", "folder"] } }).settings);
+  expect(shot(state).line(23)).toContain(" Ann max ");
+  expect(shot(state).line(23)).not.toContain("@");
+  feed(state, "s1", [{ type: "agent_profile", agent: "a1", profile: "spare" }]);
+  expect(shot(state).line(23)).toContain("not signed in");
+});
+
+test("the screen asks a real core and shows its answer", async () => {
+  using dir = tempDir();
+  const fake = await startFake(dir.path);
+  const state = initialState(resolve({}).settings, { width: 100, height: 40 }, dir.path, "/nowhere");
+  const link = startLink(state, { connect: () => connect(fake.socket, "test ui"), changed: () => {} });
+  try {
+    for (let waited = 0; waited < 3000 && state.connection.state !== "connected"; waited += 10) await Bun.sleep(10);
+    const effects = handle(state, press(",", { alt: true }));
+    for (const e of effects) await link.run(e);
+    expect(state.settingsView?.info?.socket).toBe(fake.socket);
+    expect(frame(state).grid.text()).toContain("Agent defaults");
+  } finally {
+    await link.stop();
+    await fake.core.stop();
+  }
+});

@@ -76,7 +76,7 @@ export const DEFAULTS = {
     sidebarShown: true,
     statusSpan: "main",
     status: ["model", "profile", "mode", "state", "changes", "folder", "context", "limits", "cost", "tokens", "connection", "core", "notice"],
-    statusPriority: ["connection", "core", "notice", "state", "mode", "model", "profile", "changes", "context", "limits", "folder", "cost", "tokens", "title", "help"],
+    statusPriority: ["connection", "core", "notice", "state", "mode", "model", "profile", "account", "changes", "context", "limits", "folder", "cost", "tokens", "title", "help"],
     promptMaxLines: 10,
     imageMaxRows: 14,
     imageMaxCols: 72,
@@ -93,6 +93,7 @@ export const DEFAULTS = {
     menuMinWidth: 18,
     panelMaxRows: 8,
     queueMaxRows: 4,
+    showEmail: false,
     modeRoles: { acceptEdits: "warn", plan: "info", bypassPermissions: "error" } as Record<string, string>,
   },
   /** What a right-click offers, by what is under the pointer. Each row shows the action's key. */
@@ -103,8 +104,9 @@ export const DEFAULTS = {
     prompt: ["copyText"],
     session: ["openSession", "rename", "archive", "unarchive", "deleteSession"],
     queued: ["editQueued", "removeQueued"],
+    setting: ["copyText"],
     elsewhere: ["newSession", "toggleSidebar", "help"],
-  } as Record<"tool" | "image" | "message" | "prompt" | "session" | "queued" | "elsewhere", string[]>,
+  } as Record<"tool" | "image" | "message" | "prompt" | "session" | "queued" | "setting" | "elsewhere", string[]>,
   keys: {
     send: ["enter"],
     newline: ["shift+enter", "alt+enter", "ctrl+j"],
@@ -154,6 +156,7 @@ export const DEFAULTS = {
     modelPicker: ["alt+p"],
     modePicker: ["alt+m"],
     profilePicker: ["alt+a"],
+    settings: ["ctrl+,", "alt+,"],
     cycleMode: ["shift+tab"],
     showAll: [] as string[],
     copyInput: [] as string[],
@@ -166,7 +169,7 @@ export const DEFAULTS = {
   },
 };
 
-export const MENU_TARGETS = ["tool", "image", "message", "prompt", "session", "queued", "elsewhere"] as const;
+export const MENU_TARGETS = ["tool", "image", "message", "prompt", "session", "queued", "setting", "elsewhere"] as const;
 export type MenuTarget = (typeof MENU_TARGETS)[number];
 
 export type Action = keyof typeof DEFAULTS.keys;
@@ -177,7 +180,7 @@ export type Layout = Omit<typeof DEFAULTS.layout, "sidebar" | "statusSpan" | "st
   sidebar: "left" | "right";
   statusSpan: "main" | "full"; status: Segment[]; statusPriority: Segment[] };
 
-export const SEGMENTS = ["model", "profile", "mode", "state", "changes", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
+export const SEGMENTS = ["model", "profile", "account", "mode", "state", "changes", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
 export type Segment = (typeof SEGMENTS)[number];
 
 /** What each action does, for the bindings overlay. */
@@ -188,6 +191,7 @@ export const DESCRIPTIONS: Record<Action, string> = {
   quit: "quit (press twice)",
   quitIfEmpty: "quit when the box is empty",
   help: "show these keys",
+  settings: "show the settings",
   newSession: "new session in this folder",
   clearSession: "fresh session in this folder with the same model and mode",
   archive: "archive the session (hide it from the list)",

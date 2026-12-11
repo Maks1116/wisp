@@ -1,6 +1,7 @@
-import type { Update } from "../client/connection.ts";
+import { profileLabel } from "./accounts.ts";
+import type { AgentDefaults, Update } from "../client/connection.ts";
 import { Transcript, type AgentView, type Item } from "../client/transcript.ts";
-import type { AskId, LimitWindow, Option, Profile, SessionId, SessionInfo } from "../protocol.ts";
+import type { AskId, CoreInfo, LimitWindow, Option, Profile, SessionId, SessionInfo } from "../protocol.ts";
 import { emptyEditor, type Editor } from "./editor.ts";
 import type { ImageFile } from "./kitty.ts";
 import type { Settings } from "./settings.ts";
@@ -41,6 +42,17 @@ export type Graphics = {
   files: WeakMap<object, ImageFile>;
 };
 
+export type SettingsView = {
+  /** The core's answer to `core_info`. Absent while it is asked. */
+  info?: CoreInfo;
+  error?: string;
+  /** The id of the row selected. */
+  selected?: string;
+  top: number;
+  /** A change that could not be written, as the line to add by hand. */
+  hint?: string;
+};
+
 export type Connection = { state: "connecting" | "connected" | "lost"; retryAt?: number };
 
 export type State = {
@@ -68,6 +80,8 @@ export type State = {
   profileLimits: Record<string, LimitWindow[]>;
   /** The core's account profiles, from the welcome, refreshed by each options reply. */
   profiles: Profile[];
+  /** Per backend, what a prompt in a new session would run with, for the empty state. */
+  agentDefaults: Record<string, AgentDefaults>;
   /** The first sidebar row shown once the wheel moved it. Undefined keeps the open session in view. */
   sidebarTop?: number;
   helpTop: number;
@@ -77,6 +91,8 @@ export type State = {
   staleCore?: boolean;
   /** The picker under the prompt box, while open. */
   panel?: Panel;
+  /** The settings screen in the transcript's place, while open. */
+  settingsView?: SettingsView;
   /** A `/` prompt whose command list was closed: it stays closed until the text changes. */
   slashDismissed?: string;
   /** What each session's agent can be set to, once a picker asked. */
@@ -153,6 +169,8 @@ export type Effect =
   | { kind: "listSessions"; archived: boolean }
   /** A new session started like `like` (its model, effort and mode), then opened. */
   | { kind: "create"; cwd: string; like: SessionId }
+  | { kind: "coreInfo" }
+  | { kind: "writeConfig"; table: string; key: string; value: boolean | string | number }
   | { kind: "quit" };
 
 export function initialState(settings: Settings, size: State["size"], cwd: string, home: string): State {
@@ -174,6 +192,7 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
     limits: {},
     profileLimits: {},
     profiles: [],
+    agentDefaults: {},
     helpTop: 0,
     choices: new Map(),
     modes: {},
@@ -200,9 +219,15 @@ export function modesOf(state: State): Option[] {
 }
 
 /** The open session's agent, while it has one. */
+/** The open session's agent, else what a prompt in a new session would run with, once the core said. */
 export function openAgent(state: State): AgentView | undefined {
   const view = openView(state);
-  return view ? Object.values(view.transcript.agents)[0] : undefined;
+  const agent = view ? Object.values(view.transcript.agents)[0] : undefined;
+  if (agent) return agent;
+  const d = state.agentDefaults.claude ?? Object.values(state.agentDefaults)[0];
+  if (!d) return undefined;
+  const { type: _, ...known } = d;
+  return { ...known, state: "idle", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, durationMs: 0 }, queue: [] };
 }
 
 export function applyUpdate(state: State, session: SessionId, update: Update) {
@@ -219,7 +244,7 @@ export function applyUpdate(state: State, session: SessionId, update: Update) {
   const at = { turn: turn?.seq ?? -1, at: turn?.items.length ?? 0 };
   if (e.type === "compacted") view.marks.push({ ...at, kind: "compacted", auto: e.auto, tokensBefore: e.tokensBefore, ...(e.tokensAfter ? { tokensAfter: e.tokensAfter } : {}) });
   else if (e.type === "agent_fresh") view.marks.push({ ...at, kind: "fresh", reason: e.reason });
-  else if (e.type === "agent_profile") view.marks.push({ ...at, kind: "profile", profile: e.profile, reason: e.reason ?? "" });
+  else if (e.type === "agent_profile") view.marks.push({ ...at, kind: "profile", profile: profileLabel(state.profiles, e.profile), reason: e.reason ?? "" });
 }
 
 /** A `session` push: the listing of one session, new or changed. */

@@ -2,8 +2,9 @@ import type { AgentView } from "../../client/transcript.ts";
 import type { LimitWindow } from "../../protocol.ts";
 import type { Segment } from "../defaults.ts";
 import type { Line, Span } from "../grid.ts";
-import { markOf, modesOf, openQuestion, openView, running, type State } from "../state.ts";
+import { markOf, modesOf, openAgent, openQuestion, openView, running, type State } from "../state.ts";
 import { changeTotals } from "../changes.ts";
+import { profileLabel } from "../accounts.ts";
 import { cost, folderName, home, joined, meter, modelRole, pill, resetTime, spinner, tokens, windowLabel } from "./parts.ts";
 
 /**
@@ -47,15 +48,19 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
   const { glyphs } = state.settings;
   const view = openView(state);
   const agents = view ? Object.values(view.transcript.agents) : [];
-  const agent = agents[0];
+  const agent = openAgent(state);
   switch (segment) {
     case "model":
       if (!agent?.model) return [];
-      const lists = [state.choices.get(state.open ?? ""), ...state.choices.values()];
-      const name = lists.map((c) => c?.models.find((m) => m.id === agent.model)?.name).find(Boolean) ?? agent.model.replace(/^claude-/, "");
-      return [pill(name, modelRole(agent.resolved ?? agent.model), glyphs)];
+      return [pill([modelLabel(state, agent), agent.effort].filter(Boolean).join(" "), modelRole(agent.resolved ?? agent.model), glyphs)];
     case "profile":
-      return state.profiles.length > 1 ? [pill(agent?.profile ?? "default", "accent2", glyphs)] : [];
+      return state.profiles.length > 1 ? [pill(profileLabel(state.profiles, agent?.profile ?? "default"), "accent2", glyphs)] : [];
+    case "account": {
+      const id = agent?.profile ?? "default";
+      const account = state.profiles.find((p) => p.id === id)?.account;
+      if (!account) return state.profiles.length ? [[{ text: "not signed in", style: { fg: "warn" } }]] : [];
+      return [pill([profileLabel(state.profiles, id), account.plan].filter(Boolean).join(" "), "info", glyphs)];
+    }
     case "mode": {
       const mode = agent?.mode;
       if (!mode || mode === "default") return [];
@@ -88,17 +93,8 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       const bar = meter(1 - c.usedTokens / c.windowTokens, glyphs, state.settings.layout.meterUsedFirst, 10, c.compactAt && c.compactAt / c.windowTokens);
       return [[{ text: "ctx ", style: { fg: "textMute" } }, ...bar.spans, { text: ` ${tokens(c.usedTokens)}/${tokens(c.windowTokens)}`, style: { fg: bar.role } }]];
     }
-    case "limits": {
-      const { limits, limitLabels } = state.settings.layout;
-      const windows = limitWindows(state, agent).filter((w) => limits.includes(w.name));
-      return windows.sort((a, b) => limits.indexOf(a.name) - limits.indexOf(b.name)).map((w) => {
-        const left = Math.max(0, Math.min(100, Math.round(100 - w.usedPercent)));
-        const bar = meter(left / 100, glyphs, state.settings.layout.meterUsedFirst);
-        const group: Span[] = [{ text: `${windowLabel(w.name, limitLabels)} `, style: { fg: "textMute" } }, ...bar.spans, { text: ` ${left}%`, style: { fg: bar.role } }];
-        if (w.resetsAt) group.push({ text: ` ${resetTime(w.resetsAt, state.now)}`, style: { fg: "textMute" } });
-        return group;
-      });
-    }
+    case "limits":
+      return limitGroups(state, limitWindows(state, agent));
     case "cost": {
       const usd = agents.reduce((sum, a) => sum + (a.usage.costUsd ?? 0), 0);
       return usd ? [[{ text: cost(usd), style: { fg: "textDim" } }]] : [];
@@ -131,4 +127,38 @@ function limitWindows(state: State, agent: AgentView | undefined): LimitWindow[]
   const only = Object.keys(state.limits).length === 1 ? Object.keys(state.limits)[0] : undefined;
   const backend = agent?.backend ?? only;
   return backend ? (state.limits[backend] ?? []) : [];
+}
+
+/** Limit windows as meters with their labels and reset times, one group each. */
+export function limitGroups(state: State, list: LimitWindow[]): Span[][] {
+  const { glyphs } = state.settings;
+  const { limits, limitLabels } = state.settings.layout;
+  const windows = list.filter((w) => limits.includes(w.name));
+  return windows.sort((a, b) => limits.indexOf(a.name) - limits.indexOf(b.name)).map((w) => {
+    const left = Math.max(0, Math.min(100, Math.round(100 - w.usedPercent)));
+    const bar = meter(left / 100, glyphs, state.settings.layout.meterUsedFirst);
+    const group: Span[] = [{ text: `${windowLabel(w.name, limitLabels)} `, style: { fg: "textMute" } }, ...bar.spans, { text: ` ${left}%`, style: { fg: bar.role } }];
+    if (w.resetsAt) group.push({ text: ` ${resetTime(w.resetsAt, state.now)}`, style: { fg: "textMute" } });
+    return group;
+  });
+}
+
+/**
+ * The model's name for its pill: from a loaded list, else the backend's name. `default` shows the
+ * model it resolves to, since "Default (recommended)" says nothing on a pill.
+ */
+export function modelLabel(state: State, agent: AgentView): string {
+  const lists = [state.choices.get(state.open ?? ""), ...state.choices.values()];
+  const listed = (id: string) => lists.map((c) => c?.models.find((m) => m.id === id)?.name).find(Boolean);
+  const model = agent.model ?? "";
+  if (model === "default" && agent.resolved) return listed(agent.resolved) ?? readableModel(agent.resolved);
+  return listed(model) ?? agent.modelName ?? model.replace(/^claude-/, "");
+}
+
+/** `claude-opus-5-5` as "Opus 5.5", a date suffix dropped. */
+export function readableModel(id: string): string {
+  const parts = id.replace(/^claude-/, "").replace(/\[.*\]$/, "").split("-").filter((p) => p && !/^\d{8}$/.test(p));
+  const words = parts.filter((p) => !/^\d+$/.test(p)).map((p) => p[0]!.toUpperCase() + p.slice(1));
+  const version = parts.filter((p) => /^\d+$/.test(p)).join(".");
+  return [...words, version].filter(Boolean).join(" ");
 }

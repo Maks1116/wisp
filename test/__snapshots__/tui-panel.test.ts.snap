@@ -78,7 +78,7 @@ exports[`typing / lists wisp's commands, then the backend's; enter runs ours and
                            │   /new        start a new session in this folder
                            │   /clear      start a fresh session here with the same model and mode
                            │   /keys       show the key bindings
-                           │   /sidebar    show or hide the sidebar"
+                           │   /settings   accounts, defaults and the interface"
 `;
 
 exports[`the picker on a narrow terminal, capped in height and scrolled to the selection 1`] = `

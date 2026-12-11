@@ -12,6 +12,7 @@ export type Target =
   | { kind: "session"; session: SessionId }
   | { kind: "queued"; queued: string; text: string }
   | { kind: "image"; path: string }
+  | { kind: "setting"; text: string }
   | { kind: "elsewhere" };
 
 type Tool = Item & { kind: "tool" };
@@ -85,5 +86,6 @@ export function copyText(state: State, action: Action, target: Target): string |
   }
   if (target.kind === "prompt" && action === "copyText") return findTurn(view, target.seq)?.prompt;
   if (target.kind === "image" && action === "copyPath") return target.path;
+  if (target.kind === "setting" && action === "copyText") return target.text;
   return undefined;
 }
