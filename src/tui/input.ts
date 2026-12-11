@@ -4,7 +4,7 @@ import * as ed from "./editor.ts";
 import { chord, key, type Input, type Key } from "./keys.ts";
 import { copy, menuKey } from "./menu.ts";
 import { onMouse } from "./mouse.ts";
-import { openPanel, panelKey, syncSlash } from "./panel.ts";
+import { WISP_COMMANDS, openPanel, panelKey, syncSlash } from "./panel.ts";
 import { renameKey, startRename } from "./rename.ts";
 import { notice, openQuestion, openView, ordered, running, type Effect, type State } from "./state.ts";
 import { current, type Target } from "./targets.ts";
@@ -108,6 +108,12 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       if (question) return false;
       const text = state.editor.text;
       if (!text.trim()) return true;
+      const own = WISP_COMMANDS.find((c) => c.name === text.trim());
+      if (own) {
+        state.editor = ed.emptyEditor();
+        act(state, own.action, current(state, own.action), effects);
+        return true;
+      }
       if (state.connection.state === "lost") return notice(state, "not connected to the core", "warn", 4000, "your text is kept"), true;
       if (running(view)) return notice(state, "a turn is running", "textDim", 4000, `${keys.cancel[0] ?? ""} cancels it`), true;
       effects.push({ kind: "prompt", session: state.open, cwd: state.newCwd, text });

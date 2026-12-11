@@ -203,3 +203,24 @@ test("a command name filters by name, not by what the descriptions mention", asy
   await typeText(state, backend, "/quit");
   expect(shownRows(state).map((r) => r.label)).toEqual(["/quit"]);
 });
+
+test("/quit and enter leaves wisp and sends nothing", async () => {
+  for (const name of ["/quit", "/exit"]) {
+    const state = sessionState();
+    const { backend } = fakeBackend(state);
+    await typeText(state, backend, name);
+    const effects = await send(state, backend, press("enter"));
+    expect(effects.map((e) => e.kind)).toEqual(["quit"]);
+  }
+});
+
+test("one of wisp's commands is never sent as a prompt, with the list closed or a space after it", async () => {
+  const state = sessionState();
+  const { backend } = fakeBackend(state);
+  await typeText(state, backend, "/quit ");
+  expect(state.panel).toBeUndefined();
+  expect((await send(state, backend, press("enter"))).map((e) => e.kind)).toEqual(["quit"]);
+  await typeText(state, backend, "/exit");
+  await send(state, backend, press("escape"));
+  expect((await send(state, backend, press("enter"))).map((e) => e.kind)).toEqual(["quit"]);
+});
