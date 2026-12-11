@@ -1,8 +1,14 @@
 import type { Grid, Span } from "../grid.ts";
 import { shownDescription } from "../backend.ts";
 import { effortsOf, panelWindow } from "../panel.ts";
-import type { State } from "../state.ts";
+import type { PanelKind, State } from "../state.ts";
 import { truncate, width } from "../text.ts";
+
+const EMPTY: Partial<Record<PanelKind, string>> = {
+  slash: "no command matches   enter sends the text as it is",
+  files: "no file matches   escape closes the list",
+  changes: "this session changed no files yet",
+};
 
 /**
  * The picker: a title row (with the effort levels on the model picker, and how many rows the
@@ -27,10 +33,10 @@ export function drawPanel(state: State, grid: Grid, area: { x: number; y: number
     x = grid.put(x, area.y, `   ${keys.left[0] ?? ""} ${keys.right[0] ?? ""}`, { fg: "textMute" }, end);
   }
   const total = panel.rows?.length ?? 0;
-  const count = !panel.rows ? "loading" : state.editor.text.replace(/^\//, "") ? `${rows.length} of ${total}` : "";
+  const count = !panel.rows ? "loading" : panel.kind !== "files" && state.editor.text.replace(/^\//, "") ? `${rows.length} of ${total}` : "";
   if (count && x + width(count) + 3 <= end) grid.put(end - width(count), area.y, count, { fg: "textMute" });
   if (!rows.length) {
-    const empty = !panel.rows ? "" : panel.kind === "slash" ? "no command matches   enter sends the text as it is" : total ? "nothing matches the filter" : "this core offers none";
+    const empty = !panel.rows ? "" : (panel.kind === "changes" && total ? undefined : EMPTY[panel.kind]) ?? (total ? "nothing matches the filter" : "this core offers none");
     grid.put(area.x + 2, area.y + 1, truncate(empty, area.width - 2, glyphs.ellipsis), { fg: "textMute" }, end);
     return;
   }

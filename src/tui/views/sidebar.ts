@@ -37,9 +37,13 @@ export function sidebarRows(state: State, width: number): SidebarRow[] {
         rows.push({ ...renameRow(state.renaming.editor, marker, width), session: info.id });
         continue;
       }
+      if (state.deleting === info.id) {
+        rows.push({ line: [marker, { text: " " + truncate("delete? y/n", width - 2, glyphs.ellipsis), style: { fg: "warn", bold: true } }], session: info.id });
+        continue;
+      }
       const tail = active && mark !== "idle" ? (mark === "working" ? spinner(glyphs, state.now) : mark === "waiting" ? glyphs.waiting : glyphs.failed) : "";
       const room = width - 2 - (tail ? 2 : 0);
-      const line: Line = [marker, { text: " " + truncate((title || strings.untitled).replace(/\s+/g, " "), room, glyphs.ellipsis), style: { fg } }];
+      const line: Line = [marker, { text: " " + truncate((title || strings.untitled).replace(/\s+/g, " "), room, glyphs.ellipsis), style: { fg: info.archived && !active ? "textMute" : fg } }];
       if (tail) line.push({ text: " " + tail, style: { fg: mark === "working" ? "accent" : mark === "waiting" ? "warn" : "error" } });
       rows.push({ line, session: info.id });
     }

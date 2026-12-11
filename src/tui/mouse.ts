@@ -1,3 +1,4 @@
+import { queueRows, runQueue, takeBack } from "./queue.ts";
 import { act, open, scroll, scrollHelp, toggle } from "./input.ts";
 import type { Input } from "./keys.ts";
 import { menuMouse, openMenu } from "./menu.ts";
@@ -56,6 +57,13 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   }
   if (m.release) return [];
   const effects: Effect[] = [];
+  if (g.queue && m.y >= g.queue.y && m.y < g.queue.y + g.queue.height && m.x >= g.queue.x - 1 && !inSidebar) {
+    const target = queueRows(state, g.queue.width)[m.y - g.queue.y]?.target;
+    if (m.button === "right" && target?.kind === "queued") openMenu(state, { kind: "queued", queued: target.queued, text: target.text }, m.x, m.y);
+    else if (m.button === "left" && target?.kind === "queued") takeBack(state, target, effects);
+    else if (m.button === "left" && target?.kind === "run") runQueue(state, effects);
+    return effects;
+  }
   if (m.button === "right") {
     const session = inSidebar ? sidebarRow()?.session : undefined;
     const target: Target = session ? { kind: "session", session } : inSidebar ? { kind: "elsewhere" } : (paneTarget() ?? { kind: "elsewhere" });
@@ -66,6 +74,7 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   if (m.y === g.status.y && !inSidebar) {
     const hit = statusLayout(state, g.status.width).at.find((a) => m.x - g.status.x >= a.from && m.x - g.status.x < a.to);
     if (hit?.segment === "model" || hit?.segment === "mode") openPanel(state, hit.segment, effects);
+    if (hit?.segment === "changes") openPanel(state, "changes", effects);
     return effects;
   }
   if (inSidebar) {

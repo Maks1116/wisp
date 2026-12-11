@@ -1,4 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { connect } from "../src/client/connection.ts";
 import { startCore } from "../src/core/server.ts";
 import { handle } from "../src/tui/input.ts";
@@ -72,15 +74,14 @@ test("type, send, stream, answer, cancel, and open a second session, over the re
 
   await type("hang\r");
   await until((t) => t.includes("thinking forever"), "the hanging turn");
-  await type("next one");
+  await type("hello");
   await type("\r");
-  expect(frame(state).grid.text()).toContain("a turn is running   escape cancels it");
-  expect(state.editor.text).toBe("next one");
-  await type("\x1b[27u");
-  await until((t) => t.includes("cancelled") && !t.includes("working"), "the cancelled turn");
-  expect(state.editor.text).toBe("next one");
-  await type("\x1b[27u");
+  await until((t) => t.includes("↳ hello   up takes it back"), "the queued prompt");
   expect(state.editor.text).toBe("");
+  await type("\x1b[27u");
+  await until((t) => t.includes("cancelled") && t.includes("? queue held   alt+r runs it"), "the held queue");
+  await type("\x1br");
+  await until((t) => !t.includes("↳") && t.split("Hello").length === 3 && !t.includes("working"), "the queue run");
 
   const first = state.open;
   await type("\x0e");
@@ -263,4 +264,36 @@ test("/clear against a real core: a fresh session with the same model and mode, 
   expect(state.sessions.map((s) => s.id)).toContain(first);
   expect(sidebarRows(state, 26).some((r) => r.session === first)).toBe(true);
   expect([...state.views.values()].flatMap((v) => v.transcript.turns.map((t) => t.prompt))).toEqual(["hello"]);
+});
+
+test("against a real core: @ lists the folder's files, an edit shows in the changes pill and list, a queued prompt comes back on up", async () => {
+  dir = tempDir();
+  mkdirSync(join(dir.path, "src"));
+  writeFileSync(join(dir.path, "src", "app.ts"), "x");
+  writeFileSync(join(dir.path, "readme.md"), "x");
+  fake = await startFake(dir.path, { modes: { claude: MODES } });
+  stops.push(() => fake.core.stop());
+  const state = initialState(resolve({}).settings, { width: 100, height: 30 }, dir.path, "/nowhere");
+  const { type, until } = ui(state);
+  await until(() => state.connection.state === "connected", "the connection");
+  await type("edit\r");
+  await until((t) => t.includes("+5 −1") && !t.includes("working"), "the changes pill");
+  await type("look at @sr");
+  await until((t) => t.includes("src/app.ts"), "the file list");
+  await type("\t");
+  await until((t) => t.includes("› look at @src/") && t.includes("src/app.ts"), "the folder's files");
+  await type("\r");
+  expect(state.editor.text).toBe("look at @src/app.ts ");
+  state.editor = { text: "", cursor: 0 };
+  await type("/changes\r");
+  const list = await until((t) => t.includes("Changes") && t.includes("a.txt"), "the changes list");
+  expect(list.indexOf("b.txt")).toBeLessThan(list.indexOf("a.txt"));
+  await type("\x1b");
+  await type("hang\r");
+  await until((t) => t.includes("thinking forever"), "the hanging turn");
+  await type("hello\r");
+  await until((t) => t.includes("↳ hello"), "the queued prompt");
+  await type("\x1b[A");
+  await until((t) => !t.includes("↳ hello"), "the prompt taken back");
+  expect(state.editor.text).toBe("hello");
 });

@@ -3,7 +3,9 @@ import type { SessionId } from "../protocol.ts";
 import { ownBuild } from "./build.ts";
 import { connectionBackend, type Backend } from "./backend.ts";
 import { imageFile } from "./kitty.ts";
+import { filesListed } from "./mentions.ts";
 import { runPicker } from "./pickers.ts";
+import { removeSession } from "./sessions.ts";
 import { applySession, applyUpdate, notice, viewOf, type Effect, type State } from "./state.ts";
 
 export type LinkOptions = {
@@ -71,6 +73,11 @@ export function startLink(state: State, opts: LinkOptions) {
     for await (const push of c.status) {
       if (push.type === "session") applySession(state, push.session);
       else if (push.type === "limits") state.limits = { ...state.limits, [push.backend]: push.windows };
+      else if (push.type === "session_deleted") {
+        removeSession(state, push.session);
+        attached.delete(push.session);
+        if (state.open) await attach(state.open);
+      }
       opts.changed();
     }
   }
@@ -160,6 +167,26 @@ export function startLink(state: State, opts: LinkOptions) {
         case "configure":
         case "cycleMode":
           return await runPicker(state, effect, (opts.backend ?? connectionBackend)(c), async () => state.open ?? (await create(c, state.newCwd)));
+        case "unqueue":
+          await c.request({ type: "unqueue", session: effect.session, queued: effect.queued });
+          return;
+        case "runQueue":
+          await c.request({ type: "run_queue", session: effect.session });
+          return;
+        case "listFiles": {
+          const session = state.open ?? (await create(c, state.newCwd));
+          filesListed(state, effect.query, (await c.request({ type: "list_files", session, query: effect.query })).files);
+          return;
+        }
+        case "archive":
+          await c.request({ type: "archive_session", session: effect.session, archived: effect.archived });
+          return;
+        case "delete":
+          await c.request({ type: "delete_session", session: effect.session }).catch((error: Error) => notice(state, "could not delete the session", "warn", 6000, error.message));
+          return;
+        case "listSessions":
+          for (const info of (await c.request({ type: "list_sessions", archived: effect.archived })).sessions) applySession(state, info);
+          return;
         case "copy":
         case "openFile":
         case "quit":

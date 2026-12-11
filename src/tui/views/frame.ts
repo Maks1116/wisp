@@ -11,6 +11,7 @@ import { drawMenu } from "./menu.ts";
 import { drawPanel } from "./panel.ts";
 import { joinRules } from "./rules.ts";
 import { statusLine } from "./status.ts";
+import { queueRows } from "../queue.ts";
 import { transcriptRows, type Row } from "./transcript.ts";
 
 export const MIN_WIDTH = 24;
@@ -21,6 +22,8 @@ export type Geometry = {
   /** The transcript pane, inside its margins. */
   pane: { x: number; y: number; width: number; height: number };
   prompt: { x: number; y: number; width: number; height: number };
+  /** Queued prompts, between the transcript and the prompt box's rule. */
+  queue?: { x: number; y: number; width: number; height: number };
   status: { x: number; y: number; width: number };
   /** The row of the full-width rule above a full-width status line, when there is one. */
   statusRule?: number;
@@ -39,9 +42,11 @@ export function geometry(state: State): Geometry {
   const bottom = panelH ? height - panelH : full ? height - 2 : height - 1;
   const promptH = promptBox(state, mainW - 2).lines.length;
   const promptY = bottom - promptH;
+  const queueH = state.help ? 0 : queueRows(state, mainW - 2).length;
   return {
     sidebar: side ? { x: layout.sidebar === "left" ? 0 : width - side, width: side, height: full ? height - 2 : height } : undefined,
-    pane: { x: mainX + 1, y: 0, width: Math.max(1, mainW - 2), height: Math.max(0, promptY - 1) },
+    pane: { x: mainX + 1, y: 0, width: Math.max(1, mainW - 2), height: Math.max(0, promptY - 1 - queueH) },
+    queue: queueH ? { x: mainX + 1, y: promptY - 1 - queueH, width: mainW - 2, height: queueH } : undefined,
     prompt: { x: mainX + 1, y: promptY, width: mainW - 2, height: promptH },
     status: full ? { x: 1, y: height - 1, width: width - 2 } : { x: mainX + 1, y: height - 1, width: mainW - 2 },
     statusRule: full ? height - 2 : undefined,
@@ -106,6 +111,7 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
       grid.put(g.pane.x + g.pane.width - Bun.stringWidth(text), g.pane.height - 1, text, { fg: "accent", bold: true });
     }
   }
+  if (g.queue) queueRows(state, g.queue.width).forEach((row, y) => grid.line(g.queue!.x, g.queue!.y + y, row.line, g.queue!.x + g.queue!.width));
   const mainX = g.prompt.x - 1;
   const mainW = g.prompt.width + 2;
   rule(mainX, g.prompt.y - 1, mainW, glyphs.rule);

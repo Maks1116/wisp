@@ -17,6 +17,11 @@ const LABELS: Partial<Record<Action, string>> = {
   rename: "rename",
   newSession: "new session",
   help: "keys",
+  archive: "archive",
+  unarchive: "unarchive",
+  deleteSession: "delete",
+  editQueued: "edit",
+  removeQueued: "remove",
 };
 
 /** The rows a target's menu offers: the `[menu]` list for its kind, less what does not apply. */
@@ -34,6 +39,9 @@ export function menuItems(state: State, target: Target): Menu["items"] {
     } else if (action === "copyInput") {
       if (!tool) continue;
       label = `copy ${inputText(tool).what}`;
+    } else if (action === "archive" || action === "unarchive") {
+      const archived = target.kind === "session" && state.sessions.find((s) => s.id === target.session)?.archived;
+      if (target.kind !== "session" || !!archived !== (action === "unarchive")) continue;
     } else if (action === "toggleSidebar") label = state.sidebar ? "hide sidebar" : "show sidebar";
     else if (action.startsWith("copy") && copyText(state, action, target) === undefined) continue;
     items.push({ action, label });

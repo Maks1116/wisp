@@ -2,6 +2,8 @@ import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
 import { chord, type Input, type Key } from "./keys.ts";
 import type { Change } from "./backend.ts";
+import { changesRows, showChange } from "./changes.ts";
+import { dismissMention, insertMention } from "./mentions.ts";
 import { notice, openAgent, type Effect, type PanelKind, type PanelRow, type State } from "./state.ts";
 
 /** The effort row's stand-in for `null`, the backend's own level. */
@@ -18,16 +20,21 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/sidebar", description: "show or hide the sidebar", action: "toggleSidebar" },
   { name: "/quit", description: "leave wisp while the core keeps running", action: "quitIfEmpty" },
   { name: "/exit", description: "leave wisp while the core keeps running", action: "quitIfEmpty" },
+  { name: "/changes", description: "list the files this session changed", action: "changes" },
+  { name: "/archive", description: "archive this session, hidden from the list", action: "archive" },
+  { name: "/archived", description: "show or hide archived sessions", action: "toggleArchived" },
+  { name: "/delete", description: "delete this session, after asking", action: "deleteSession" },
 ];
 
-const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", slash: "Commands" };
+const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", slash: "Commands", files: "Files", changes: "Changes" };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
 export function openPanel(state: State, kind: PanelKind, effects: Effect[]) {
   const saved = kind === "slash" ? undefined : state.editor;
   if (kind !== "slash") state.editor = ed.emptyEditor();
-  state.panel = { kind, title: TITLES[kind], rows: kind === "slash" ? slashRows(state) : undefined, selected: 0, top: 0, saved };
-  effects.push({ kind: "load", panel: kind });
+  const rows = kind === "slash" ? slashRows(state) : kind === "changes" ? changesRows(state) : undefined;
+  state.panel = { kind, title: TITLES[kind], rows, selected: 0, top: 0, saved };
+  if (kind === "model" || kind === "mode" || kind === "slash") effects.push({ kind: "load", panel: kind });
 }
 
 export function slashRows(state: State): PanelRow[] {
@@ -51,6 +58,7 @@ export function closePanel(state: State) {
 export function shownRows(state: State): PanelRow[] {
   const panel = state.panel;
   if (!panel?.rows) return [];
+  if (panel.kind === "files") return panel.rows;
   const text = state.editor.text.toLowerCase();
   const filter = panel.kind === "slash" ? text.slice(1) : text.trim();
   if (!filter) {
@@ -95,9 +103,10 @@ export function panelKey(state: State, key: Key, run: (action: Action, effects: 
     if (levels.length) panel.effort = levels[(Math.max(0, levels.indexOf(panel.effort)) + (has("left") ? levels.length - 1 : 1)) % levels.length]!;
   } else if (has("cancel")) {
     if (panel.kind === "slash") state.slashDismissed = state.editor.text;
+    if (panel.kind === "files") dismissMention(state);
     closePanel(state);
-  } else if (has("send")) {
-    if (panel.kind === "slash" && !rows.length) {
+  } else if (has("send", "complete")) {
+    if ((panel.kind === "slash" || panel.kind === "files") && !rows.length) {
       state.panel = undefined;
       return false;
     }
@@ -123,6 +132,8 @@ export function choose(state: State, index: number, run: (action: Action, effect
   if (!row) return closePanel(state);
   if (row.heading) return;
   closePanel(state);
+  if (panel.kind === "files") return insertMention(state, row, effects);
+  if (panel.kind === "changes") return showChange(state, row.id);
   if (panel.kind === "slash") {
     if (row.action) {
       state.editor = ed.emptyEditor();

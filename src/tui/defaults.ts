@@ -61,6 +61,7 @@ export const DEFAULTS = {
       pillRight: "",
       allowed: "",
       current: "✓",
+      queued: "↳",
     },
     strings: {
       untitled: "new session",
@@ -74,8 +75,8 @@ export const DEFAULTS = {
     sidebarWidth: 28,
     sidebarShown: true,
     statusSpan: "main",
-    status: ["model", "mode", "state", "folder", "context", "limits", "cost", "tokens", "connection", "core", "notice"],
-    statusPriority: ["connection", "core", "notice", "state", "mode", "model", "context", "limits", "folder", "cost", "tokens", "title", "help"],
+    status: ["model", "mode", "state", "changes", "folder", "context", "limits", "cost", "tokens", "connection", "core", "notice"],
+    statusPriority: ["connection", "core", "notice", "state", "mode", "model", "changes", "context", "limits", "folder", "cost", "tokens", "title", "help"],
     promptMaxLines: 10,
     imageMaxRows: 14,
     imageMaxCols: 72,
@@ -91,6 +92,7 @@ export const DEFAULTS = {
     copyMaxBytes: 1_000_000,
     menuMinWidth: 18,
     panelMaxRows: 8,
+    queueMaxRows: 4,
     modeRoles: { acceptEdits: "warn", plan: "info", bypassPermissions: "error" } as Record<string, string>,
   },
   /** What a right-click offers, by what is under the pointer. Each row shows the action's key. */
@@ -99,9 +101,10 @@ export const DEFAULTS = {
     image: ["openFile", "copyPath"],
     message: ["copyText", "copyCode"],
     prompt: ["copyText"],
-    session: ["openSession", "rename"],
+    session: ["openSession", "rename", "archive", "unarchive", "deleteSession"],
+    queued: ["editQueued", "removeQueued"],
     elsewhere: ["newSession", "toggleSidebar", "help"],
-  } as Record<"tool" | "image" | "message" | "prompt" | "session" | "elsewhere", string[]>,
+  } as Record<"tool" | "image" | "message" | "prompt" | "session" | "queued" | "elsewhere", string[]>,
   keys: {
     send: ["enter"],
     newline: ["shift+enter", "alt+enter", "ctrl+j"],
@@ -111,6 +114,15 @@ export const DEFAULTS = {
     help: ["f1", "?"],
     newSession: ["ctrl+n"],
     clearSession: [],
+    archive: [],
+    unarchive: [],
+    deleteSession: [],
+    toggleArchived: [],
+    runQueue: ["alt+r"],
+    editQueued: [],
+    removeQueued: [],
+    complete: ["tab"],
+    changes: [],
     nextSession: ["alt+down", "ctrl+pagedown"],
     previousSession: ["alt+up", "ctrl+pageup"],
     toggleSidebar: ["ctrl+b"],
@@ -153,7 +165,7 @@ export const DEFAULTS = {
   },
 };
 
-export const MENU_TARGETS = ["tool", "image", "message", "prompt", "session", "elsewhere"] as const;
+export const MENU_TARGETS = ["tool", "image", "message", "prompt", "session", "queued", "elsewhere"] as const;
 export type MenuTarget = (typeof MENU_TARGETS)[number];
 
 export type Action = keyof typeof DEFAULTS.keys;
@@ -164,7 +176,7 @@ export type Layout = Omit<typeof DEFAULTS.layout, "sidebar" | "statusSpan" | "st
   sidebar: "left" | "right";
   statusSpan: "main" | "full"; status: Segment[]; statusPriority: Segment[] };
 
-export const SEGMENTS = ["model", "mode", "state", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
+export const SEGMENTS = ["model", "mode", "state", "changes", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
 export type Segment = (typeof SEGMENTS)[number];
 
 /** What each action does, for the bindings overlay. */
@@ -177,6 +189,15 @@ export const DESCRIPTIONS: Record<Action, string> = {
   help: "show these keys",
   newSession: "new session in this folder",
   clearSession: "fresh session in this folder with the same model and mode",
+  archive: "archive the session (hide it from the list)",
+  unarchive: "bring an archived session back",
+  deleteSession: "delete the session, after asking",
+  toggleArchived: "show or hide archived sessions",
+  runQueue: "run the queued prompts after a cancel or a failure",
+  editQueued: "take a queued prompt back into the box",
+  removeQueued: "remove a queued prompt",
+  complete: "complete the file under the cursor",
+  changes: "list the files this session changed",
   nextSession: "next session",
   previousSession: "previous session",
   toggleSidebar: "show or hide the sidebar",

@@ -1,0 +1,36 @@
+import type { Action } from "./defaults.ts";
+import { openPanel } from "./panel.ts";
+import { removeQueued, runQueue, takeBack } from "./queue.ts";
+import { askDelete, toggleArchived } from "./sessions.ts";
+import type { Effect, State } from "./state.ts";
+import type { Target } from "./targets.ts";
+import { geometry } from "./views/frame.ts";
+
+/** Session, queue and changes actions on a target. False for any other action. */
+export function actMore(state: State, action: Action, target: Target, effects: Effect[]): boolean {
+  switch (action) {
+    case "archive":
+    case "unarchive":
+      if (target.kind === "session") effects.push({ kind: "archive", session: target.session, archived: action === "archive" });
+      return true;
+    case "deleteSession":
+      if (target.kind === "session") askDelete(state, target.session, !!geometry(state).sidebar);
+      return true;
+    case "editQueued":
+      if (target.kind === "queued") takeBack(state, target, effects);
+      return true;
+    case "removeQueued":
+      if (target.kind === "queued") removeQueued(state, target, effects);
+      return true;
+    case "toggleArchived":
+      toggleArchived(state, effects);
+      return true;
+    case "runQueue":
+      runQueue(state, effects);
+      return true;
+    case "changes":
+      openPanel(state, "changes", effects);
+      return true;
+  }
+  return false;
+}

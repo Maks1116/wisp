@@ -1,0 +1,76 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`queued prompts sit as quiet rows over the prompt box, and up in an empty box takes the newest back 1`] = `
+"  ada  first
+
+ Working.
+
+ ⠋ working
+
+
+
+
+
+
+
+
+
+
+ ↳ second prompt
+ ↳ third prompt with a second line   up takes it back
+──────────────────────────────────────────────────────────────────────────────────────────
+ › escape cancels the running turn
+  opus-4-5    ⠋ working   ~/x"
+`;
+
+exports[`@ opens the file list at any word start, drops stale replies, and tab goes into folders 1`] = `
+"  ada  first
+
+ Working.
+
+ 0.9s   3 in  5 out   $0.0010
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────
+ › look at
+   @sr
+──────────────────────────────────────────────────────────────────────────────────────────
+ Files
+   src/
+   src/a.ts
+   scripts/run.sh"
+`;
+
+exports[`a click on the changes pill lists files, newest change first, and enter shows that call 1`] = `
+" tui                       │
+ ▌ x                       │ line 23
+                           │
+                           │ line 24
+                           │
+                           │ line 25
+                           │
+                           │ line 26
+                           │
+                           │ line 27
+                           │
+                           │ line 28
+                           │
+                           │ line 29
+                           │
+                           │ 0.9s   3 in  5 out   $0.0010
+                           ├────────────────────────────────────────────────────────────────────────
+                           │ ›
+                           ├────────────────────────────────────────────────────────────────────────
+                           │ Changes
+                           │   b.ts                                                           +2 −0
+                           │   a.ts                                                           +3 −1"
+`;

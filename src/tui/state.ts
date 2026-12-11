@@ -75,11 +75,17 @@ export type State = {
   choices: Map<SessionId, Choices>;
   /** Each backend's permission modes, from the core's welcome. */
   modes: Record<string, Option[]>;
+  /** A session whose sidebar row asks to confirm its deletion. */
+  deleting?: SessionId;
+  /** Archived sessions are listed, dimmed. */
+  showArchived?: boolean;
+  /** An `@` word whose file list was closed: it stays closed until the word changes. */
+  mentionDismissed?: string;
   /** A session title being edited in its sidebar row. */
   renaming?: { session: SessionId; editor: Editor };
 };
 
-export type PanelKind = "model" | "mode" | "slash";
+export type PanelKind = "model" | "mode" | "slash" | "files" | "changes";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -95,6 +101,8 @@ export type PanelRow = {
   tags?: string[];
   /** Listed below the main choices, under a heading. */
   overflow?: boolean;
+  /** A folder in the file list. */
+  dir?: boolean;
   /** A heading between rows: never selected or chosen. */
   heading?: boolean;
 };
@@ -108,6 +116,8 @@ export type Panel = {
   top: number;
   /** The prompt as it was before the picker took it over as its filter. */
   saved?: Editor;
+  /** The file list's query, the `@` word without its `@`. Replies for any other are dropped. */
+  query?: string;
   /** The effort level picked on the model picker, `default` for the backend's own. */
   effort?: string;
 };
@@ -125,6 +135,12 @@ export type Effect =
   | { kind: "load"; panel: PanelKind }
   | { kind: "configure"; change: Change; label: string }
   | { kind: "cycleMode" }
+  | { kind: "unqueue"; session: SessionId; queued: string }
+  | { kind: "runQueue"; session: SessionId }
+  | { kind: "listFiles"; query: string }
+  | { kind: "archive"; session: SessionId; archived: boolean }
+  | { kind: "delete"; session: SessionId }
+  | { kind: "listSessions"; archived: boolean }
   /** A new session started like `like` (its model, effort and mode), then opened. */
   | { kind: "create"; cwd: string; like: SessionId }
   | { kind: "quit" };
@@ -239,7 +255,7 @@ export function markOf(state: State, info: SessionInfo): Mark {
  */
 export function ordered(state: State): { cwd: string; sessions: SessionInfo[] }[] {
   const groups = new Map<string, SessionInfo[]>();
-  const listed = state.sessions.filter((s) => s.id === state.open || titleOf(state, s));
+  const listed = state.sessions.filter((s) => s.id === state.open || (titleOf(state, s) && (!s.archived || state.showArchived)));
   for (const s of listed.sort((a, b) => b.createdAt - a.createdAt)) groups.set(s.cwd, [...(groups.get(s.cwd) ?? []), s]);
   return [...groups].map(([cwd, sessions]) => ({ cwd, sessions }));
 }

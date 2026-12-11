@@ -10,6 +10,7 @@ export type Target =
   | { kind: "message"; id: string; code?: number }
   | { kind: "prompt"; seq: number }
   | { kind: "session"; session: SessionId }
+  | { kind: "queued"; queued: string; text: string }
   | { kind: "image"; path: string }
   | { kind: "elsewhere" };
 
@@ -42,7 +43,7 @@ export function findTurn(view: SessionView | undefined, seq: number): Turn | und
 /** What a key press acts on when there is no pointer: the last tool call, message or code block. */
 export function current(state: State, action: Action): Target {
   const view = openView(state);
-  if (action === "rename") return state.open ? { kind: "session", session: state.open } : { kind: "elsewhere" };
+  if (action === "rename" || action === "archive" || action === "unarchive" || action === "deleteSession") return state.open ? { kind: "session", session: state.open } : { kind: "elsewhere" };
   let tool: Tool | undefined;
   let message: Message | undefined;
   for (const turn of view?.transcript.turns ?? [])

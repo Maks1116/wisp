@@ -17,12 +17,14 @@ type Show = (input: Input, tool: Tool, b: Builder) => void;
 const FORMS: Record<string, Show> = {
   Write: (input, tool, b) => {
     b.dim(str(input.file_path));
-    b.code(str(input.content), lang(input.file_path));
+    const real = coreHunks(tool);
+    if (real) b.diff(real, lang(input.file_path));
+    else b.code(str(input.content), lang(input.file_path));
     if (tool.result && !tool.result.ok) b.text(tool.result.text, "error");
   },
   Edit: (input, tool, b) => {
     b.dim(str(input.file_path));
-    b.diff([hunkFrom(str(input.old_string), str(input.new_string))], lang(input.file_path));
+    b.diff(coreHunks(tool) ?? [hunkFrom(str(input.old_string), str(input.new_string))], lang(input.file_path));
     if (tool.result && !tool.result.ok) b.text(tool.result.text, "error");
   },
   MultiEdit: (input, tool, b) => {
@@ -48,6 +50,13 @@ const FORMS: Record<string, Show> = {
   Task: (input, _, b) => b.markdown(str(input.prompt ?? input.description)),
   ExitPlanMode: (input, _, b) => b.markdown(str(input.plan)),
 };
+
+/** The hunks the core recorded for the call's change, with their line numbers, if it gave any. */
+function coreHunks(tool: Tool): Hunk[] | undefined {
+  const hunks = tool.result?.change?.hunks;
+  if (!hunks?.length) return undefined;
+  return hunks.map((h) => ({ oldStart: h.oldStart, newStart: h.newStart, lines: h.lines.map((l) => ({ kind: l[0] === "-" || l[0] === "+" ? l[0] : " ", text: l.slice(1) })) }));
+}
 
 function search(input: Input, tool: Tool, b: Builder) {
   b.dim([str(input.pattern), str(input.path)].filter(Boolean).join("  "));

@@ -4,7 +4,11 @@ import * as ed from "./editor.ts";
 import { chord, key, type Input, type Key } from "./keys.ts";
 import { copy, menuKey } from "./menu.ts";
 import { onMouse } from "./mouse.ts";
+import { actMore } from "./commands.ts";
+import { syncMention } from "./mentions.ts";
 import { WISP_COMMANDS, openPanel, panelKey, syncSlash } from "./panel.ts";
+import { queueOf, takeBack } from "./queue.ts";
+import { deleteKey } from "./sessions.ts";
 import { renameKey, startRename } from "./rename.ts";
 import { notice, openQuestion, openView, ordered, running, type Effect, type State } from "./state.ts";
 import { current, type Target } from "./targets.ts";
@@ -19,6 +23,7 @@ export function handle(state: State, input: Input): Effect[] {
     else if (!openQuestion(openView(state))) state.editor = ed.insert(state.editor, input.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
     const effects: Effect[] = [];
     syncSlash(state, effects);
+    syncMention(state, effects);
     return effects;
   }
   if (input.type === "mouse") return onMouse(state, input);
@@ -28,6 +33,7 @@ export function handle(state: State, input: Input): Effect[] {
 function onKey(state: State, key: Key): Effect[] {
   if (state.menu) return menuKey(state, key, act);
   if (state.renaming) return renameKey(state, key);
+  if (state.deleting) return deleteKey(state, key);
   if (state.help) {
     const actions = state.settings.bindings.get(chord(key)) ?? [];
     const g = geometry(state);
@@ -41,6 +47,7 @@ function onKey(state: State, key: Key): Effect[] {
   if (state.panel && panelKey(state, key, (action, out) => act(state, action, current(state, action), out), effects)) return effects;
   typed(state, key, effects);
   syncSlash(state, effects);
+  syncMention(state, effects);
   return effects;
 }
 
@@ -54,6 +61,7 @@ function typed(state: State, key: Key, effects: Effect[]) {
 
 /** An action on a given target: from a menu row, or from a key with the current item as target. */
 export function act(state: State, action: Action, target: Target, effects: Effect[]) {
+  if (actMore(state, action, target, effects)) return;
   const view = openView(state);
   switch (action) {
     case "expand":
@@ -115,7 +123,6 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
         return true;
       }
       if (state.connection.state === "lost") return notice(state, "not connected to the core", "warn", 4000, "your text is kept"), true;
-      if (running(view)) return notice(state, "a turn is running", "textDim", 4000, `${keys.cancel[0] ?? ""} cancels it`), true;
       effects.push({ kind: "prompt", session: state.open, cwd: state.newCwd, text });
       state.editor = ed.emptyEditor();
       if (view) {
@@ -168,6 +175,14 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "cycleMode":
       if (question) return false;
       effects.push({ kind: "cycleMode" });
+      return true;
+    case "archive":
+    case "unarchive":
+    case "deleteSession":
+    case "toggleArchived":
+    case "runQueue":
+    case "changes":
+      act(state, action, current(state, action), effects);
       return true;
     case "showAll":
     case "copyInput":
@@ -237,8 +252,11 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "deleteToEnd":
       return edit(state, ed.deleteToEnd);
     case "up":
-    case "down":
+    case "down": {
+      const newest = queueOf(state).at(-1);
+      if (action === "up" && newest && !state.editor.text) return takeBack(state, newest, effects), true;
       return vertical(state, action === "up" ? -1 : 1);
+    }
   }
   return false;
 }

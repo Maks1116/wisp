@@ -1,11 +1,13 @@
 import type { Segment } from "../defaults.ts";
 import type { Line, Span } from "../grid.ts";
 import { markOf, modesOf, openQuestion, openView, running, type State } from "../state.ts";
-import { cost, home, joined, meter, modelRole, pill, resetTime, spinner, tokens, windowLabel } from "./parts.ts";
+import { changeTotals } from "../changes.ts";
+import { cost, folderName, home, joined, meter, modelRole, pill, resetTime, spinner, tokens, windowLabel } from "./parts.ts";
 
 /**
  * The row under the prompt box: the segments `[layout].status` names, in its order. When they do
- * not fit, whole groups go, least important segment first by `[layout].statusPriority`.
+ * not fit, whole groups go, least important segment first by `[layout].statusPriority`. The
+ * folder's turn comes twice: first it shortens to its name, then it goes.
  */
 export function statusLine(state: State, width: number): Line {
   return statusLayout(state, width).line;
@@ -17,10 +19,14 @@ export function statusLayout(state: State, width: number): { line: Line; at: { s
   const priority = state.settings.layout.statusPriority;
   const rank = (s: Segment) => (priority.includes(s) ? priority.indexOf(s) : priority.length);
   const size = () => Bun.stringWidth(joined(parts.flatMap((p) => p.groups)).map((s) => s.text).join(""));
+  let short = false;
   while (size() > width) {
     const victim = parts.filter((p) => p.groups.length).sort((a, b) => rank(b.segment) - rank(a.segment))[0];
     if (!victim) break;
-    victim.groups.pop();
+    if (victim.segment === "folder" && !short) {
+      short = true;
+      victim.groups = [[{ text: folderName(openView(state)?.transcript.cwd || state.newCwd, state.home), style: { fg: "accent2" } }]];
+    } else victim.groups.pop();
   }
   const at: { segment: Segment; from: number; to: number }[] = [];
   let x = 0;
@@ -51,6 +57,11 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       if (!mode || mode === "default") return [];
       const name = modesOf(state).find((m) => m.id === mode)?.name ?? mode;
       return [pill(name, state.settings.layout.modeRoles[mode] ?? "warn", glyphs)];
+    }
+    case "changes": {
+      const totals = changeTotals(state);
+      if (!totals) return [];
+      return [[{ text: `${glyphs.plus}${totals.added}`, style: { fg: "diffAdded" } }, { text: ` ${glyphs.minus}${totals.removed}`, style: { fg: "diffRemoved" } }]];
     }
     case "state": {
       const groups: Span[][] = [];
