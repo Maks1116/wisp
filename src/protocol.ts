@@ -105,6 +105,11 @@ export type EventBody =
       reason: EndReason;
       message?: string;
       usage?: Usage;
+      /**
+       * The profile whose account answered the turn, by id. Set on every new turn, absent in logs
+       * from before. A turn run again after a switch names the profile it ended on.
+       */
+      profile?: string;
     };
 
 /**

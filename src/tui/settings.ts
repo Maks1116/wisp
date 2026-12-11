@@ -39,6 +39,7 @@ export function resolve(raw: unknown): { settings: Settings; problems: string[] 
   const layout = merge(DEFAULTS.layout, table(root.layout, "layout", problems), "layout", problems, (v, d, k) => {
     if (k === "sidebar") return v === "left" || v === "right" ? v : undefined;
     if (k === "statusSpan") return v === "main" || v === "full" ? v : undefined;
+    if (k === "accountLabel") return v === "auto" || v === "always" || v === "never" ? v : undefined;
     if (k === "status" || k === "statusPriority") return Array.isArray(v) && v.every((s) => (SEGMENTS as readonly unknown[]).includes(s)) ? v : undefined;
     if (k === "limits") return Array.isArray(v) && v.every((s) => typeof s === "string") ? v : undefined;
     if (k === "limitLabels" || k === "modeRoles")

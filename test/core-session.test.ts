@@ -81,3 +81,25 @@ test("the backend's conversation id is kept beside the log for the next core", a
   Session.open("s1", later).prompt(USER, "a1", "hello");
   expect(later.factory.drivers[0]!.ctx.resume).toBe("fake-s1");
 });
+
+test("a log from before turns named their profile opens and replays as it was", async () => {
+  using dir = tempDir();
+  const h = hooks(dir.path);
+  const bodies: [EventBody, Event["by"]][] = [
+    [{ type: "session_created", cwd: "/w", title: "w" }, USER],
+    [{ type: "agent_added", agent: "a1", backend: "claude" }, { kind: "core" }],
+    [{ type: "prompt", agent: "a1", text: "hello" }, USER],
+    [{ type: "turn_ended", agent: "a1", reason: "completed" }, { kind: "agent", agent: "a1" }],
+  ];
+  writeFileSync(logPath(dir.path, "s1"), bodies.map(([body, by], seq) => JSON.stringify({ seq, at: seq, by, ...body }) + "\n").join(""));
+  const session = Session.open("s1", h);
+  const seen: CoreMessage[] = [];
+  session.attach((m) => seen.push(m), 0);
+  const ended = seen.flatMap((m) => (m.type === "event" && m.event.type === "turn_ended" ? [m.event] : []));
+  expect(ended).toHaveLength(1);
+  expect(ended[0]!.profile).toBeUndefined();
+  expect(session.info().agents[0]).toMatchObject({ state: "idle", profile: "default" });
+  session.prompt(USER, "a1", "again");
+  expect(readFileSync(logPath(dir.path, "s1"), "utf8")).toContain('"text":"again"');
+  await session.close();
+});

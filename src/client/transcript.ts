@@ -23,6 +23,8 @@ export type Turn = {
   items: Item[];
   cancelRequested: boolean;
   ended?: { reason: EndReason; message?: string; usage?: Usage };
+  /** The profile whose account finished the turn. Absent while it runs and in old logs. */
+  profile?: string;
 };
 
 export type AgentView = {
@@ -176,6 +178,7 @@ export class Transcript {
       case "turn_ended": {
         for (const [id, partial] of this.#partial) if (this.#remove(turn.items, partial)) this.#partial.delete(id);
         turn.ended = { reason: e.reason, message: e.message, usage: e.usage };
+        if (e.profile) turn.profile = e.profile;
         const agent = this.agents[e.agent];
         if (agent && e.usage) agent.usage = addUsage(agent.usage, e.usage);
         return;

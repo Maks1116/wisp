@@ -25,6 +25,7 @@ exports[`the screen: accounts by label with plan and meters, the open profile ma
    statusSpan        main
    meterUsedFirst    on
    showEmail         off
+   accountLabel      auto
    account pill      off
    sidebarWidth      28
    promptMaxLines    10
@@ -41,7 +42,6 @@ exports[`the screen: accounts by label with plan and meters, the open profile ma
    build             0.1.0+abc123
    config file       ~/.config/wisp/config.toml
    data folder       ~/.local/share/wisp
-   socket            /run/user/1000/wisp.sock
                             ──────────────────────────────────────────────────────────────────────────────────
                              ›
                               sonnet     Ann    x   5h ━━━━━━━━━━ 72% Thu 23:40   7d ━━━━━━━━━━ 66% Mon 02:00"

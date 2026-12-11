@@ -26,6 +26,8 @@ export type Ctx = {
   /** This turn's questions by the call they ask about, shown with that call. */
   questions?: Map<string, Question>;
   marks?: Landmark[];
+  /** The account label a turn's response is shown with, if responses are labelled. */
+  account?: (turn: Turn) => string | undefined;
 };
 
 export type Push = (line: Line, extra?: Partial<Row>) => void;
@@ -81,10 +83,11 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   itemsRows(shown(turn.items.slice(from)), turnCtx, width, [], rows, previous);
   if (!turn.ended) {
     const what = turn.cancelRequested ? "cancelling" : "working";
-    rows.push({ line: [] }, { line: [{ text: spinner(glyphs, ctx.now), style: { fg: "accent" } }, { text: ` ${what}`, style: { fg: "textMute" } }] });
+    const by = ctx.account?.(turn);
+    rows.push({ line: [] }, { line: [{ text: spinner(glyphs, ctx.now), style: { fg: "accent" } }, { text: ` ${what}`, style: { fg: "textMute" } }, ...(by ? [{ text: `   ${by}`, style: { fg: "textMute" } }] : [])] });
     return;
   }
-  const end = endLine(turn, width, glyphs);
+  const end = endLine(turn, width, glyphs, ctx.account?.(turn));
   if (end.length) rows.push({ line: [] }, { line: end });
 }
 
@@ -149,7 +152,8 @@ export function itemsRows(items: Item[], ctx: Ctx, width: number, prefix: Span[]
   return previous;
 }
 
-function endLine(turn: Turn, width: number, glyphs: Settings["glyphs"]): Line {
+/** What a finished turn ended with and spent, then the account that answered. */
+function endLine(turn: Turn, width: number, glyphs: Settings["glyphs"], account?: string): Line {
   const end = turn.ended!;
   const parts: Span[] = [];
   if (end.reason !== "completed") parts.push({ text: end.reason + (end.message ? `: ${clean(end.message)}` : ""), style: { fg: end.reason === "failed" ? "error" : "textDim" } });
@@ -160,6 +164,7 @@ function endLine(turn: Turn, width: number, glyphs: Settings["glyphs"]): Line {
     parts.push({ text: `${tokens(u.input + u.cacheRead + u.cacheWrite)} in  ${tokens(u.output)} out`, style: { fg: "textMute" } });
     if (u.costUsd !== undefined) parts.push({ text: cost(u.costUsd), style: { fg: "textMute" } });
   }
+  if (account) parts.push({ text: account, style: { fg: "textMute" } });
   const line = parts.flatMap((p, i) => (i ? [{ text: "   " }, p] : [p]));
   let used = 0;
   return line.map((s) => {

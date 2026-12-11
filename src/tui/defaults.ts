@@ -94,6 +94,7 @@ export const DEFAULTS = {
     panelMaxRows: 8,
     queueMaxRows: 4,
     showEmail: false,
+    accountLabel: "auto",
     modeRoles: { acceptEdits: "warn", plan: "info", bypassPermissions: "error" } as Record<string, string>,
   },
   /** What a right-click offers, by what is under the pointer. Each row shows the action's key. */
@@ -181,9 +182,11 @@ export type MenuTarget = (typeof MENU_TARGETS)[number];
 export type Action = keyof typeof DEFAULTS.keys;
 export type Glyphs = typeof DEFAULTS.theme.glyphs;
 export type Strings = typeof DEFAULTS.theme.strings;
-export type Layout = Omit<typeof DEFAULTS.layout, "sidebar" | "statusSpan" | "status" | "statusPriority" | "limits"> & {
+export type Layout = Omit<typeof DEFAULTS.layout, "sidebar" | "statusSpan" | "accountLabel" | "status" | "statusPriority" | "limits"> & {
   limits: string[];
   sidebar: "left" | "right";
+  /** Which account produced a response: `auto` names it only with more than one profile. */
+  accountLabel: "auto" | "always" | "never";
   statusSpan: "main" | "full"; status: Segment[]; statusPriority: Segment[] };
 
 export const SEGMENTS = ["model", "profile", "account", "mode", "state", "changes", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;

@@ -477,7 +477,7 @@ export class Session {
       if (text) this.record({ kind: "agent", agent: agent.id }, { type: kind, agent: agent.id, id, text, parent });
     agent.partial.clear();
     this.closeAsks(agent);
-    this.record(by, { ...end, agent: agent.id });
+    this.record(by, { ...end, agent: agent.id, profile: agent.profile ?? "default" });
   }
 
   private closeAsks(agent: Agent): void {

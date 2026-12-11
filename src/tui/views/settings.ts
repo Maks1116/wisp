@@ -62,6 +62,7 @@ export function settingsRows(state: State): SettingRow[] {
   set("statusSpan", ["main", "full"]);
   set("meterUsedFirst", [true, false]);
   set("showEmail", [false, true]);
+  set("accountLabel", ["auto", "always", "never"]);
   rows.push(row("layout.account", "account pill", shown(layout.status.includes("account")), { kind: "segment" }));
   for (const key of NUMBERS) {
     const input = view.input?.id === `layout.${key}` ? view.input : undefined;

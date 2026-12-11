@@ -249,3 +249,26 @@ test("an account is what Claude Code reports, without where its token came from,
   expect(accountOf({ apiProvider: "firstParty" })).toBeUndefined();
   expect(accountOf({ tokenSource: "none" })).toBeUndefined();
 });
+
+test("each turn names the profile whose account answered it, by id only", async () => {
+  dir = tempDir();
+  const c = await setup(["work"]);
+  const id = await created(c);
+  let { seq } = await c.request({ type: "prompt", session: id, text: "hello" });
+  await idle(c, seq);
+  await c.request({ type: "configure_agent", session: id, profile: "work" });
+  ({ seq } = await c.request({ type: "prompt", session: id, text: "heavy" }));
+  await idle(c, seq);
+  const ended = c.events().flatMap((e) => (e.type === "turn_ended" ? [e.profile] : []));
+  expect(ended).toEqual(["default", "work"]);
+});
+
+test("a turn run again after a switch on limit names the profile that finished it", async () => {
+  dir = tempDir();
+  const c = await setup(["full-a", "b"], { defaultProfile: "full-a", switchOnLimit: true, order: ["full-a", "b"] });
+  const id = await created(c);
+  await c.request({ type: "prompt", session: id, text: "heavy" });
+  await c.waitFor(isEvent("turn_ended", (e) => e.reason === "completed"));
+  const ended = c.events().flatMap((e) => (e.type === "turn_ended" ? [`${e.reason} ${e.profile}`] : []));
+  expect(ended).toEqual(["failed full-a", "completed b"]);
+});

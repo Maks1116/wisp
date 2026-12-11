@@ -2,6 +2,8 @@ import { DESCRIPTIONS, type Action } from "../defaults.ts";
 import { Grid, type Line } from "../grid.ts";
 import { idColor, placeholder, type Box } from "../kitty.ts";
 import { openView, type State } from "../state.ts";
+import type { Transcript, Turn } from "../../client/transcript.ts";
+import { responseNamer } from "../accounts.ts";
 import { truncate } from "../text.ts";
 import { home } from "./parts.ts";
 import { promptBox } from "./prompt.ts";
@@ -57,11 +59,17 @@ export function geometry(state: State): Geometry {
 
 export const helpPane = (state: State, g: Geometry) => ({ x: 1, y: 0, width: state.size.width - 2, height: g.pane.height });
 
+/** Each turn's account label: the profile that finished it, or for a running turn the agent's now. */
+function accountOf(state: State, t: Transcript): ((turn: Turn) => string | undefined) | undefined {
+  const name = responseNamer(state.profiles, state.settings.layout.accountLabel);
+  return name && ((turn) => name(turn.ended ? turn.profile : t.agents[turn.agent]?.profile));
+}
+
 /** The transcript rows and the first one shown, following the end unless scrolled away. */
 export function transcriptWindow(state: State, g: Geometry): { rows: Row[]; top: number; newBelow: boolean } {
   const view = openView(state);
   if (!view) return { rows: [], top: 0, newBelow: false };
-  const rows = transcriptRows(view.transcript, { settings: state.settings, me: state.me, now: state.now, expanded: view.expanded, folded: view.folded, full: view.full, graphics: state.graphics, marks: view.marks }, g.pane.width);
+  const rows = transcriptRows(view.transcript, { settings: state.settings, me: state.me, now: state.now, expanded: view.expanded, folded: view.folded, full: view.full, graphics: state.graphics, marks: view.marks, account: accountOf(state, view.transcript) }, g.pane.width);
   const bottom = Math.max(0, rows.length - g.pane.height);
   const top = view.scroll.follow ? bottom : Math.min(view.scroll.top, bottom);
   return { rows, top, newBelow: !view.scroll.follow && rows.length > view.scroll.seen && top < bottom };
