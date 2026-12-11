@@ -148,7 +148,7 @@ test("typing / lists wisp's commands, then the backend's; enter runs ours and in
   await typeText(state, backend, "/");
   const s = shot(state);
   expect(s.text).toMatchSnapshot();
-  expect(state.panel!.rows!.map((r) => r.label)).toEqual(["/model", "/mode", "/rename", "/new", "/keys", "/sidebar", "/quit", "/compact", "/review"]);
+  expect(state.panel!.rows!.map((r) => r.label)).toEqual(["/model", "/mode", "/rename", "/new", "/keys", "/sidebar", "/quit", "/exit", "/compact", "/review"]);
   await typeText(state, backend, "com");
   await send(state, backend, press("enter"));
   expect(state.panel).toBeUndefined();
