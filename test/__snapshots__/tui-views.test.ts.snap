@@ -172,7 +172,7 @@ exports[`a finished turn: a tool call, a failed call, a nested call, and the end
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
                            │ ›
-                           │  sonnet-4-5    ~/Projects/wisp   $0.0123   6.5k tokens"
+                           │  sonnet-4-5    ~/Projects/wisp"
 `;
 
 exports[`a finished turn: a tool call, a failed call, a nested call, and the end line 2`] = `
@@ -207,7 +207,7 @@ border@27
 border@27
 border@27
 border@27 accent@29
-border@27 onAccent/modelSonnet@29 accent2@44 textDim@62 textMute@72"
+border@27 onAccent/modelSonnet@29 accent2@44"
 `;
 
 exports[`an open question is a warn block with its keys, and the prompt box shows the keys 1`] = `
@@ -294,7 +294,7 @@ exports[`a narrow terminal drops the sidebar and wraps to the pane. A tiny one s
 
 ────────────────────────────────────────
  ›
-  opus-4-5    ~/Projects/wisp   $0.0123"
+  opus-4-5    ~/Projects/wisp"
 `;
 
 exports[`the sidebar: three sessions in two folders, one working, one waiting, the open one active 1`] = `
@@ -359,7 +359,7 @@ exports[`spacing: calls in a run sit together, text and the end line are set apa
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
                            │ ›
-                           │  opus-4-5    ~/Projects/wisp   $0.0123   6.5k tokens"
+                           │  opus-4-5    ~/Projects/wisp"
 `;
 
 exports[`a rejected call reads as rejected by the person, in warn, not as a failure 1`] = `
@@ -386,7 +386,7 @@ exports[`a rejected call reads as rejected by the person, in warn, not as a fail
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
                            │ ›
-                           │  opus-4-5    ~/Projects/wisp   $0.0123   6.5k tokens"
+                           │  opus-4-5    ~/Projects/wisp"
 `;
 
 exports[`an open question sits right under its call. A withdrawn one is a dim word on the call 1`] = `

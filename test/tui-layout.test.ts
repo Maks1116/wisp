@@ -11,7 +11,7 @@ const LIMITS = [
   { name: "seven_day", usedPercent: 85, resetsAt: NOW + 3 * 86400_000 },
 ];
 
-function layoutState(overrides: unknown, width = 72, height = 10) {
+function layoutState(overrides: Record<string, unknown>, width = 72, height = 10) {
   const state = testState(width, height, overrides);
   opened(state, session("s1", `${HOME}/Projects/wisp`, "rules", 1));
   return state;

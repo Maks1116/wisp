@@ -7,8 +7,19 @@ import { frame } from "../../src/tui/views/frame.ts";
 export const HOME = "/home/ada";
 export const NOW = 1_800_000_000_000;
 
-export function testState(width = 110, height = 32, overrides: unknown = {}): State {
-  const state = initialState(resolve(overrides).settings, { width, height }, `${HOME}/Projects/wisp`, HOME);
+/**
+ * The prompt without padding or a rule under it, as before they were defaults, so tests about
+ * anything else keep their rows. Tests of the spacing set it themselves.
+ */
+export const COMPACT = { promptPadding: 0, promptRule: false };
+
+/** Settings over the compact prompt: `layout` keys given win. */
+export function testSettings(overrides: Record<string, unknown> = {}) {
+  return resolve({ ...overrides, layout: { ...COMPACT, ...((overrides.layout as object) ?? {}) } }).settings;
+}
+
+export function testState(width = 110, height = 32, overrides: Record<string, unknown> = {}): State {
+  const state = initialState(testSettings(overrides), { width, height }, `${HOME}/Projects/wisp`, HOME);
   state.me = "ada";
   state.now = NOW;
   state.connection = { state: "connected" };

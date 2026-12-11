@@ -70,6 +70,14 @@ test("numbers step with left and right or are typed in place, and the account pi
   expect((edit as { value: string[] }).value.slice(0, 3)).toEqual(["model", "profile", "account"]);
 });
 
+test("the prompt's padding steps as a number and its rule toggles, both written under [layout]", async () => {
+  const { on, key } = await screen();
+  on("layout.promptPadding");
+  expect(writes(await key("right"))).toEqual([{ table: "layout", key: "promptPadding", value: 1 }]);
+  on("layout.promptRule");
+  expect(writes(await key("enter"))).toEqual([{ table: "layout", key: "promptRule", value: true }]);
+});
+
 test("About holds the facts: dim, marked rather than highlighted when selected, and enter copies", async () => {
   const { on, key, state } = await screen(110, 60);
   on("about.socket");

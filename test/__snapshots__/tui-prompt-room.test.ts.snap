@@ -1,0 +1,52 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the prompt has a blank row above and below its text, and a rule sets the status line apart 1`] = `
+"                           ├────────────────────────────────────────────────────────────────────────
+                           │                                                                        
+                           │ ›                                                                      
+                           │                                                                        
+                           ├────────────────────────────────────────────────────────────────────────
+                           │  opus-4-5    ~/x                                                       "
+`;
+
+exports[`the defaults are the roomy look, and zeros give the old compact one back 1`] = `
+"                           ├────────────────────────────────────────────────────────────────────────
+                           │ ›                                                                      
+                           │  opus-4-5    ~/x                                                       "
+`;
+
+exports[`a picker takes the status line's place under the padded prompt, with no second rule 1`] = `
+"                           │                                                                        
+                           │                                                                        
+                           ├────────────────────────────────────────────────────────────────────────
+                           │                                                                        
+                           │ › /mo                                                                  
+                           │                                                                        
+                           ├────────────────────────────────────────────────────────────────────────
+                           │ Commands                                                       2 of 15 
+                           │   /model   pick the model and its effort                               
+                           │   /mode    pick the permission mode                                    "
+`;
+
+exports[`queued prompts sit above the padded box and the file list below it 1`] = `
+"                           │                                                                        
+                           │ ↳ second prompt   up takes it back                                     
+                           ├────────────────────────────────────────────────────────────────────────
+                           │                                                                        
+                           │ › escape cancels the running turn                                      
+                           │                                                                        
+                           ├────────────────────────────────────────────────────────────────────────
+                           │  opus-4-5    ⠋ working   ~/x                                           "
+`;
+
+exports[`queued prompts sit above the padded box and the file list below it 2`] = `
+"                           │                                                                        
+                           ├────────────────────────────────────────────────────────────────────────
+                           │                                                                        
+                           │ › @s                                                                   
+                           │                                                                        
+                           ├────────────────────────────────────────────────────────────────────────
+                           │ Files                                                                  
+                           │   src/                                                                 
+                           │   styles.css                                                           "
+`;

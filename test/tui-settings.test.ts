@@ -5,8 +5,11 @@ import { DEFAULTS } from "../src/tui/defaults.ts";
 import { handle } from "../src/tui/input.ts";
 import { key } from "../src/tui/keys.ts";
 import { configPath, defaultsToml, load, resolve, watchConfig } from "../src/tui/settings.ts";
+import { openSettings } from "../src/tui/settings-screen.ts";
+import { configProblems } from "../src/tui/state.ts";
 import { tempDir } from "./support/harness.ts";
 import { opened, session, shot, testState } from "./support/tui.ts";
+import { sessionState } from "./support/tui-pickers.ts";
 
 const MAIN = join(import.meta.dir, "..", "src", "main.ts");
 
@@ -48,6 +51,15 @@ test("an override changes a colour, a glyph, a key and the status line's segment
   expect(state.sidebar).toBe(false);
 });
 
+test("cost and tokens are left out of the bar by default and drawn when listed", () => {
+  expect(DEFAULTS.layout.status).not.toContain("cost");
+  expect(DEFAULTS.layout.status).not.toContain("tokens");
+  const state = sessionState(100, 24);
+  expect(shot(state).line(23)).not.toContain("tokens");
+  state.settings.layout.status = ["model", "cost", "tokens"];
+  expect(shot(state).line(23)).toEndWith("sonnet    $0.0010   8 tokens");
+});
+
 test("unknown keys and bad values are reported and left at their defaults", () => {
   const { settings, problems } = resolve({
     theme: { colors: { warn: "yellow", shiny: "#ffffff" }, extra: 1 },
@@ -84,12 +96,22 @@ test("a broken file says what is wrong and gives the defaults. A missing one is 
   expect(settings.colors.warn).toBe(DEFAULTS.theme.colors.warn);
 });
 
-test("a problem shows in the status line instead of stopping anything", () => {
-  const state = testState(110, 10);
-  state.notice = { text: "config: unknown key keys.fly", role: "warn", until: state.now + 1000 };
-  const s = shot(state);
-  expect(s.line(9)).toContain("config: unknown key keys.fly");
-  expect(s.grid.roleOf("config:")).toBe("warn");
+test("problems are a short notice that fades, and the settings screen lists each one", () => {
+  const state = testState(110, 24);
+  expect(configProblems(state, ["unknown key keys.fly", "layout.sidebarWidth should be a number"])).toBe(true);
+  let s = shot(state);
+  expect(s.line(23)).toContain("the config file has 2 problems, /settings lists them");
+  expect(s.line(23)).not.toContain("keys.fly");
+  expect(s.grid.roleOf("the config file")).toBe("warn");
+  state.now += 6000;
+  expect(shot(state).line(23)).not.toContain("config");
+  openSettings(state, []);
+  s = shot(state);
+  expect(s.text).toContain("config: unknown key keys.fly");
+  expect(s.text).toContain("config: layout.sidebarWidth should be a number");
+  expect(s.grid.roleOf("config: unknown")).toBe("warn");
+  expect(configProblems(state, [])).toBe(false);
+  expect(shot(state).text).not.toContain("keys.fly");
 });
 
 test("saving the file, even by replacing it, calls back so the UI re-applies it", async () => {
@@ -122,6 +144,10 @@ test("a settings folder that does not exist yet is picked up when it is created"
   expect(calls).toBeGreaterThan(0);
   expect(load(path).settings.layout.statusSpan).toBe("full");
   expect(resolve({ layout: { statusSpan: "wide" } }).problems).toEqual(['bad value for layout.statusSpan: "wide"']);
+});
+
+test("[profiles] tables belong to the core and the settings screen writes them: no problem", () => {
+  expect(resolve({ profiles: { work: { dir: "~/.claude-work", label: "Work" }, spare: { dir: "~/.claude-spare" } } }).problems).toEqual([]);
 });
 
 test("[agent] belongs to the core: accepted without complaint, and shown commented out in the defaults", () => {

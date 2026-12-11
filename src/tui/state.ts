@@ -101,6 +101,8 @@ export type State = {
   staleCore?: boolean;
   /** The picker under the prompt box, while open. */
   panel?: Panel;
+  /** What the UI could not use in the config file, listed on the settings screen. */
+  configProblems: string[];
   /** The status line pill that has focus, after down from the prompt's last line. */
   barFocus?: Segment;
   /** The settings screen in the transcript's place, while open. */
@@ -141,6 +143,7 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
     profileLimits: {},
     profiles: [],
     agentDefaults: {},
+    configProblems: [],
     helpTop: 0,
     choices: new Map(),
     modes: {},
@@ -267,6 +270,13 @@ export function titleOf(state: State, info: SessionInfo): string {
 }
 
 /** New settings from a reloaded file. A changed `sidebarShown` applies at once. */
+/** Keeps the config file's problems for the settings screen and says so briefly. True when there are some. */
+export function configProblems(state: State, problems: string[]): boolean {
+  state.configProblems = problems;
+  if (problems.length) notice(state, `the config file has ${problems.length === 1 ? "a problem" : `${problems.length} problems`}, /settings lists them`, "warn", 6000);
+  return problems.length > 0;
+}
+
 export function applySettings(state: State, settings: Settings) {
   if (settings.layout.sidebarShown !== state.settings.layout.sidebarShown) state.sidebar = settings.layout.sidebarShown;
   state.settings = settings;

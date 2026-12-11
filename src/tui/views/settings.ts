@@ -23,7 +23,7 @@ export type SettingAct =
 export type SettingRow = { line: Line; id?: string; act?: SettingAct; copy?: string; about?: boolean; hint?: string; cursor?: number };
 
 /** The numeric `[layout]` values the screen changes with left and right or by typing. */
-export const NUMBERS = ["sidebarWidth", "promptMaxLines", "panelMaxRows", "queueMaxRows", "wheelLines", "imageMaxRows", "summaryWidth"] as const;
+export const NUMBERS = ["sidebarWidth", "promptMaxLines", "promptPadding", "panelMaxRows", "queueMaxRows", "wheelLines", "imageMaxRows", "summaryWidth"] as const;
 
 export const LABEL = 20;
 const shown = (v: unknown) => (v === true ? "on" : v === false ? "off" : String(v));
@@ -32,6 +32,7 @@ const shown = (v: unknown) => (v === true ? "on" : v === false ? "off" : String(
 export function settingsRows(state: State): SettingRow[] {
   const view = state.settingsView;
   const rows: SettingRow[] = [heading("Settings")];
+  for (const problem of state.configProblems) rows.push({ line: [{ text: `config: ${problem}`, style: { fg: "warn" } }], copy: problem });
   if (!view?.info) {
     rows.push(view?.error ? { line: [{ text: `could not read the core's settings: ${view.error}`, style: { fg: "error" } }] } : { line: [{ text: "loading", style: { fg: "textMute" } }] });
     return rows;
@@ -62,6 +63,7 @@ export function settingsRows(state: State): SettingRow[] {
   set("statusSpan", ["main", "full"]);
   set("meterUsedFirst", [true, false]);
   set("showEmail", [false, true]);
+  set("promptRule", [true, false]);
   set("accountLabel", ["auto", "always", "never"]);
   rows.push(row("layout.account", "account pill", shown(layout.status.includes("account")), { kind: "segment" }));
   for (const key of NUMBERS) {

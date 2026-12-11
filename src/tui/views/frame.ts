@@ -30,6 +30,10 @@ export type Geometry = {
   status: { x: number; y: number; width: number };
   /** The row of the full-width rule above a full-width status line, when there is one. */
   statusRule?: number;
+  /** The first row inside the prompt box, padding included. Its rule is the row above. */
+  promptTop: number;
+  /** The rule between the prompt box and the status line, when there is room for one. */
+  promptRule?: number;
   /** The picker in the status line's place, its rule first. */
   panel?: { x: number; y: number; width: number; height: number };
 };
@@ -44,17 +48,35 @@ export function geometry(state: State): Geometry {
   const full = side > 0 && layout.statusSpan === "full" && !panelH;
   const bottom = panelH ? height - panelH : full ? height - 2 : height - 1;
   const promptH = promptBox(state, mainW - 2).lines.length;
-  const promptY = bottom - promptH;
   const queueH = state.help || state.settingsView ? 0 : queueRows(state, mainW - 2).length;
+  const { pad, rule } = promptRoom(state, height, bottom - promptH - 1 - queueH, !panelH && !full);
+  const promptY = bottom - rule - pad - promptH;
+  const top = promptY - pad;
   return {
     sidebar: side ? { x: layout.sidebar === "left" ? 0 : width - side, width: side, height: full ? height - 2 : height } : undefined,
-    pane: { x: mainX + 1, y: 0, width: Math.max(1, mainW - 2), height: Math.max(0, promptY - 1 - queueH) },
-    queue: queueH ? { x: mainX + 1, y: promptY - 1 - queueH, width: mainW - 2, height: queueH } : undefined,
+    pane: { x: mainX + 1, y: 0, width: Math.max(1, mainW - 2), height: Math.max(0, top - 1 - queueH) },
+    queue: queueH ? { x: mainX + 1, y: top - 1 - queueH, width: mainW - 2, height: queueH } : undefined,
     prompt: { x: mainX + 1, y: promptY, width: mainW - 2, height: promptH },
+    promptTop: top,
+    promptRule: rule ? bottom - 1 : undefined,
     status: full ? { x: 1, y: height - 1, width: width - 2 } : { x: mainX + 1, y: height - 1, width: mainW - 2 },
     statusRule: full ? height - 2 : undefined,
     panel: panelH ? { x: mainX + 1, y: height - panelH, width: mainW - 2, height: panelH } : undefined,
   };
+}
+
+/** The transcript keeps this many rows before the prompt's padding, then its rule below, give way. */
+export const MIN_PANE = 6;
+
+/**
+ * Blank rows above and below the prompt's text and a rule under it, as `[layout]` asks, less on a
+ * short terminal. No rule under it when a picker or a full-width rule already sits there.
+ */
+function promptRoom(state: State, height: number, pane: number, ruleFits: boolean): { pad: number; rule: number } {
+  const want = { pad: state.settings.layout.promptPadding, rule: ruleFits && state.settings.layout.promptRule ? 1 : 0 };
+  if (pane - 2 * want.pad - want.rule >= MIN_PANE) return want;
+  if (pane - want.rule >= MIN_PANE) return { pad: 0, rule: want.rule };
+  return { pad: 0, rule: 0 };
 }
 
 export const helpPane = (state: State, g: Geometry) => ({ x: 1, y: 0, width: state.size.width - 2, height: g.pane.height });
@@ -124,7 +146,8 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   if (g.queue) queueRows(state, g.queue.width).forEach((row, y) => grid.line(g.queue!.x, g.queue!.y + y, row.line, g.queue!.x + g.queue!.width));
   const mainX = g.prompt.x - 1;
   const mainW = g.prompt.width + 2;
-  rule(mainX, g.prompt.y - 1, mainW, glyphs.rule);
+  rule(mainX, g.promptTop - 1, mainW, glyphs.rule);
+  if (g.promptRule !== undefined) rule(mainX, g.promptRule, mainW, glyphs.rule);
   const box = promptBox(state, g.prompt.width);
   box.lines.forEach((line, y) => grid.line(g.prompt.x, g.prompt.y + y, line, g.prompt.x + g.prompt.width));
   if (box.cursor && !state.help && !state.settingsView && !state.renaming && !state.barFocus) grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };

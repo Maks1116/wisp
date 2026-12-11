@@ -11,7 +11,7 @@ const click = (x: number, y: number, button: "left" | "right" = "left") => ({ ty
 const press = (name: string, mods = {}) => ({ type: "key" as const, key: key(name, mods) });
 const typeText = (text: string) => ({ type: "key" as const, key: key(text, { text }) });
 
-function withTool(width = 90, height = 16, overrides: unknown = {}) {
+function withTool(width = 90, height = 16, overrides: Record<string, unknown> = {}) {
   const state = testState(width, height, overrides);
   opened(state, session("s1", `${HOME}/x`, "tidy", 1));
   feed(state, "s1", [

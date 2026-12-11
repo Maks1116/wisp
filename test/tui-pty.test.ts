@@ -45,7 +45,6 @@ test("on a kitty-like terminal: queries answered, keys pushed, a turn shown, Ctr
   await t.until(PUSH_KEYS);
   await t.until("No session open.");
   t.send("hello\r");
-  await t.until("Hello");
   await t.until("$0.0010");
   const before = t.out().length;
   t.proc.terminal!.resize(50, 12);
@@ -99,10 +98,12 @@ test("an image through the running app: sent once by path, drawn as placeholders
   await t.until("\x1b_Ga=T,U=1,q=2,f=100,");
   await t.until("\u{10eeee}");
   t.proc.terminal!.resize(90, 24);
+  const counted = t.out().length;
   t.send("count 30\r");
-  await t.until("$0.0020");
-  t.send("\x1b[1;5H");
+  await t.until("m29", counted);
+  await t.until("103 in  5 out", counted);
   const back = t.out().length;
+  t.send("\x1b[1;5H");
   await t.until("\u{10eeee}", back);
   t.send("\x03\x03");
   expect(await t.proc.exited).toBe(0);

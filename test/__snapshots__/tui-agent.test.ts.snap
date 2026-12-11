@@ -43,7 +43,7 @@ exports[`a compaction is a quiet line where it happened, with its trigger and si
  ── compacted on request  from 26k ────────────────────────────────────────────
 ────────────────────────────────────────────────────────────────────────────────
  ›
-  opus-4-5    ~/x   $0.0010   8 tokens"
+  opus-4-5    ~/x"
 `;
 
 exports[`program models sit after the main rows and above older ones, with their badge and note shown quietly 1`] = `

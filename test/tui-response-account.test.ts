@@ -9,7 +9,7 @@ import { resolve } from "../src/tui/settings.ts";
 import { applySettings, initialState } from "../src/tui/state.ts";
 import { frame } from "../src/tui/views/frame.ts";
 import { startFake, tempDir } from "./support/harness.ts";
-import { feed, shot } from "./support/tui.ts";
+import { feed, shot, testSettings } from "./support/tui.ts";
 import { press, send, sessionState, fakeBackend } from "./support/tui-pickers.ts";
 import { INFO } from "./support/tui-settings.ts";
 import { infoArrived } from "../src/tui/settings-screen.ts";
@@ -27,7 +27,7 @@ const turn = (text: string, profile?: string): EventBody[] => [
 
 function labelled(layout: Record<string, unknown> = {}) {
   const state = sessionState(100, 30);
-  applySettings(state, resolve({ layout }).settings);
+  applySettings(state, testSettings({ layout }));
   state.profiles = PROFILES;
   return state;
 }
@@ -66,10 +66,10 @@ test("auto labels only with more than one profile, always and never do what they
   feed(state, "s1", turn("first", "work"));
   state.profiles = [PROFILES[0]!];
   expect(shot(state).text).not.toContain("$0.0010   ");
-  applySettings(state, resolve({ layout: { accountLabel: "always" } }).settings);
+  applySettings(state, testSettings({ layout: { accountLabel: "always" } }));
   expect(shot(state).text).toContain("$0.0010   work");
   state.profiles = PROFILES;
-  applySettings(state, resolve({ layout: { accountLabel: "never" } }).settings);
+  applySettings(state, testSettings({ layout: { accountLabel: "never" } }));
   expect(shot(state).text).not.toContain("office");
 });
 

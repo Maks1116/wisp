@@ -6,7 +6,7 @@ import { reader, type Input } from "./keys.ts";
 import { graphicsSupport, imageSender } from "./kitty.ts";
 import { paint } from "./paint.ts";
 import { load, watchConfig } from "./settings.ts";
-import { applySettings, initialState, markOf, notice, openView, running, type Effect, type State } from "./state.ts";
+import { applySettings, configProblems, initialState, markOf, notice, openView, running, type Effect, type State } from "./state.ts";
 import { enterTerminal, osc52, type Terminal } from "./term.ts";
 import { startLink } from "./link.ts";
 import { runWrite } from "./settings-edit.ts";
@@ -21,7 +21,7 @@ const size = () => ({ width: process.stdout.columns || 80, height: process.stdou
 export async function runApp(opts: AppOptions): Promise<void> {
   const loaded = load(opts.configPath);
   const state = initialState(loaded.settings, size(), process.cwd(), homedir());
-  if (loaded.problems.length) notice(state, `config: ${loaded.problems.join(", ")}`, "warn", 15_000);
+  configProblems(state, loaded.problems);
 
   const term = enterTerminal();
   try {
@@ -151,7 +151,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
   watchConfig(opts.configPath, () => {
     const next = load(opts.configPath);
     applySettings(state, next.settings);
-    notice(state, next.problems.length ? `config: ${next.problems.join(", ")}` : "config reloaded", next.problems.length ? "warn" : "textDim", next.problems.length ? 15_000 : 2000);
+    if (!configProblems(state, next.problems)) notice(state, "config reloaded", "textDim", 2000);
     prev = null;
     changed();
   });

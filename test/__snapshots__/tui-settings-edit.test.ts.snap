@@ -16,5 +16,5 @@ exports[`adding an account asks for a name in place, writes its table, then offe
    profile           Ann
                             ──────────────────────────────────────────────────────────────────────────────────
                              ›
-                              sonnet     Ann    ~/x   $0.0010   a name takes letters, digits and dashes"
+                              sonnet     Ann    ~/x   a name takes letters, digits and dashes"
 `;
