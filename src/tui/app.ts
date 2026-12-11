@@ -6,10 +6,11 @@ import { reader, type Input } from "./keys.ts";
 import { graphicsSupport, imageSender } from "./kitty.ts";
 import { paint } from "./paint.ts";
 import { load, watchConfig } from "./settings.ts";
-import { applySettings, initialState, markOf, notice, openView, running, type State } from "./state.ts";
+import { applySettings, initialState, markOf, notice, openView, running, type Effect, type State } from "./state.ts";
 import { enterTerminal, osc52, type Terminal } from "./term.ts";
 import { startLink } from "./link.ts";
-import { writeConfig } from "./settings-screen.ts";
+import { runWrite } from "./settings-edit.ts";
+import { launchEnv, signInPlan } from "./signin.ts";
 import { frame } from "./views/frame.ts";
 
 export type AppOptions = { connect(): Promise<Connection>; session?: string; configPath: string };
@@ -38,8 +39,11 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
   let prev: Grid | null = null;
   let scheduled = false;
 
+  let away = false;
+
   function render() {
     scheduled = false;
+    if (away) return;
     state.now = Date.now();
     const { grid, images: boxes } = frame(state);
     const { imageLimit, imageForgetSeconds } = state.settings.layout;
@@ -62,6 +66,45 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     process.exit(0);
   }
 
+  /** The terminal back as it was: modes on, the whole screen and every image drawn again. */
+  function returned() {
+    away = false;
+    term.resume();
+    prev = null;
+    changed();
+  }
+
+  function leaveScreen() {
+    away = true;
+    term.suspend();
+  }
+
+  function suspend() {
+    leaveScreen();
+    process.once("SIGCONT", returned);
+    process.kill(process.pid, "SIGSTOP");
+  }
+
+  /**
+   * Claude Code on the profile's folder, in the foreground on this terminal, for the owner to sign
+   * in with its own /login. wisp passes it the folder and nothing else, and reads nothing it prints.
+   */
+  async function signIn(effect: Extract<Effect, { kind: "signIn" }>) {
+    const plan = signInPlan(state.settingsView?.info, opts.configPath, Bun.which, effect.dir);
+    if ("byHand" in plan) {
+      if (state.settingsView) state.settingsView.hint = plan.byHand;
+      return changed();
+    }
+    leaveScreen();
+    term.write(`Sign in with /login, then exit Claude Code to come back to wisp.\n`);
+    try {
+      await Bun.spawn([plan.run], { env: launchEnv(process.env, effect.dir), stdio: ["inherit", "inherit", "inherit"] }).exited;
+    } finally {
+      returned();
+    }
+    void link.run({ kind: "refreshProfile", profile: effect.profile });
+  }
+
   function apply(input: Input) {
     switch (input.type) {
       case "keyboardFlags":
@@ -80,7 +123,9 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     for (const effect of handle(state, input)) {
       if (effect.kind === "quit") return quit();
       if (effect.kind === "copy") term.write(osc52(effect.text));
-      else if (effect.kind === "writeConfig") writeConfig(state, effect, opts.configPath);
+      else if (effect.kind === "writeConfig") runWrite(state, effect, opts.configPath);
+      else if (effect.kind === "signIn") void signIn(effect);
+      else if (effect.kind === "suspend") suspend();
       else if (effect.kind === "openFile") Bun.spawn(["xdg-open", effect.path], { stdio: ["ignore", "ignore", "ignore"], detached: true }).unref();
       else void link.run(effect);
     }

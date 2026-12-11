@@ -11,6 +11,8 @@ export type Change = { model?: string; effort?: string | null; mode?: string; pr
 export type Backend = {
   options(session: SessionId): Promise<Choices>;
   configure(session: SessionId, change: Change): Promise<void>;
+  /** Asks the core to read a profile's account again, after a sign-in. */
+  refreshProfile(profile: string): Promise<void>;
 };
 
 export function connectionBackend(conn: Connection): Backend {
@@ -21,6 +23,10 @@ export function connectionBackend(conn: Connection): Backend {
     },
     async configure(session, change) {
       await conn.request({ type: "configure_agent", session, ...change });
+    },
+    async refreshProfile(profile) {
+      const request = { type: "refresh_profile", profile } as unknown as Parameters<Connection["request"]>[0];
+      await conn.request(request);
     },
   };
 }

@@ -20,6 +20,7 @@ function profiled(width = 100) {
   const { backend, calls, refuse } = fakeBackend(state);
   const withProfiles: Backend = {
     options: async (id) => ({ ...(await backend.options(id)), profiles: PROFILES }),
+    refreshProfile: backend.refreshProfile,
     configure: async (id, change) => {
       await backend.configure(id, change);
       if (change.profile) feed(state, id, [{ type: "agent_profile", agent: "a1", profile: change.profile }]);

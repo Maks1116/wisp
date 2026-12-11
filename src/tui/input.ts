@@ -35,10 +35,6 @@ function onKey(state: State, key: Key): Effect[] {
   if (state.menu) return menuKey(state, key, act);
   if (state.renaming) return renameKey(state, key);
   if (state.deleting) return deleteKey(state, key);
-  if (state.settingsView) {
-    const effects: Effect[] = [];
-    if (settingsKey(state, key, effects)) return effects;
-  }
   if (state.help) {
     const actions = state.settings.bindings.get(chord(key)) ?? [];
     const g = geometry(state);
@@ -50,6 +46,7 @@ function onKey(state: State, key: Key): Effect[] {
   }
   const effects: Effect[] = [];
   if (state.panel && panelKey(state, key, (action, out) => act(state, action, current(state, action), out), effects)) return effects;
+  if (state.settingsView && !state.panel && settingsKey(state, key, effects)) return effects;
   typed(state, key, effects);
   syncSlash(state, effects);
   syncMention(state, effects);
@@ -112,6 +109,9 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       effects.push({ kind: "answer", session: state.open, ask: question.ask, choice: choice.id });
       return true;
     }
+    case "suspend":
+      effects.push({ kind: "suspend" });
+      return true;
     case "settings":
       if (typing && state.editor.text) return false;
       openSettings(state, effects);

@@ -14,7 +14,7 @@ export function startRename(state: State, session: string) {
   state.renaming = { session, editor: { text: title, cursor: title.length } };
 }
 
-const EDITS: Partial<Record<Action, (e: ed.Editor) => ed.Editor>> = {
+export const EDITS: Partial<Record<Action, (e: ed.Editor) => ed.Editor>> = {
   left: ed.left,
   right: ed.right,
   wordLeft: ed.wordLeft,
@@ -27,6 +27,14 @@ const EDITS: Partial<Record<Action, (e: ed.Editor) => ed.Editor>> = {
   deleteToStart: ed.deleteToStart,
   deleteToEnd: ed.deleteToEnd,
 };
+
+/** An editing key applied to a one-line editor, or typed text inserted. Undefined for any other key. */
+export function editLine(editor: ed.Editor, key: Key, actions: Action[]): ed.Editor | undefined {
+  const edit = actions.map((a) => EDITS[a]).find(Boolean);
+  if (edit) return edit(editor);
+  if (key.text && !key.ctrl && !key.alt && !key.super) return ed.insert(editor, key.text);
+  return undefined;
+}
 
 /** Keys while a title is edited: the send key saves, the cancel key drops it, editing keys edit. */
 export function renameKey(state: State, key: Key): Effect[] {

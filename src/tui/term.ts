@@ -8,6 +8,18 @@ export const ENTER = `${CSI}?1049h${CSI}?25l${CSI}?7l${CSI}?2004h${CSI}?1000h${C
 export const PUSH_KEYS = `${CSI}>1u`;
 export const POP_KEYS = `${CSI}<u`;
 export const LEAVE = `${CSI}?1006l${CSI}?1000l${CSI}?2004l${CSI}?7h${CSI}0m${CSI}?25h${CSI}?1049l`;
+/** ENTER without the queries, for coming back: their answers are known. */
+export const RETURN = `${CSI}?1049h${CSI}?25l${CSI}?7l${CSI}?2004h${CSI}?1000h${CSI}?1006h`;
+
+/** Giving the terminal back: keyboard flags popped, images deleted, then every mode undone. */
+export function suspendBytes(pushed: boolean, images: string): string {
+  return (pushed ? POP_KEYS : "") + images + LEAVE;
+}
+
+/** Taking it again: every mode redone, keyboard flags pushed again. The next frame repaints and resends images. */
+export function resumeBytes(pushed: boolean): string {
+  return RETURN + (pushed ? PUSH_KEYS : "");
+}
 
 /** Puts text on the system clipboard through the terminal (OSC 52). */
 export function osc52(text: string): string {
@@ -21,6 +33,9 @@ export type Terminal = {
   /** Sequences to send on leaving, before the screen is restored (deleting images). */
   onLeave(extra: () => string): void;
   leave(): void;
+  /** Hands the terminal to another program, or the shell on ctrl+z, until `resume`. */
+  suspend(): void;
+  resume(): void;
 };
 
 /** Writes all of it before returning, so nothing queued can land after the screen is restored. */
@@ -44,16 +59,18 @@ export function enterTerminal(): Terminal {
   if (stdin.isTTY) stdin.setRawMode(true);
   write(ENTER);
 
+  let away = false;
   function leave() {
     if (left) return;
     left = true;
-    write((pushed ? POP_KEYS : "") + extra() + LEAVE);
+    if (!away) write(suspendBytes(pushed, extra()));
     if (stdin.isTTY) stdin.setRawMode(false);
   }
 
   const signals = { SIGTERM: 15, SIGHUP: 1, SIGINT: 2, SIGQUIT: 3 } as const;
   for (const [signal, n] of Object.entries(signals))
     process.on(signal, () => {
+      if (away && (signal === "SIGINT" || signal === "SIGQUIT")) return;
       leave();
       process.exit(128 + n);
     });
@@ -80,5 +97,19 @@ export function enterTerminal(): Terminal {
       extra = fn;
     },
     leave,
+    suspend() {
+      if (away || left) return;
+      away = true;
+      write(suspendBytes(pushed, extra()));
+      if (stdin.isTTY) stdin.setRawMode(false);
+      stdin.pause();
+    },
+    resume() {
+      if (!away || left) return;
+      away = false;
+      if (stdin.isTTY) stdin.setRawMode(true);
+      stdin.resume();
+      write(resumeBytes(pushed));
+    },
   };
 }

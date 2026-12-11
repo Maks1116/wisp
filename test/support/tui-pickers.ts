@@ -24,6 +24,7 @@ export const MODES = [
 /** Answers as the core does: a change is recorded as the agent's events. */
 export function fakeBackend(state: State, models = MODELS) {
   const calls: Change[] = [];
+  const refreshed: string[] = [];
   let refuse: CoreError | undefined;
   const backend: Backend = {
     options: async () => ({
@@ -43,8 +44,9 @@ export function fakeBackend(state: State, models = MODELS) {
       if (change.effort !== undefined) feed(state, id, [{ type: "agent_effort", agent: "a1", effort: change.effort }]);
       if (change.mode !== undefined) feed(state, id, [{ type: "agent_mode", agent: "a1", mode: change.mode }]);
     },
+    refreshProfile: async (profile) => void refreshed.push(profile),
   };
-  return { backend, calls, refuse: (e?: CoreError) => (refuse = e) };
+  return { backend, calls, refreshed, refuse: (e?: CoreError) => (refuse = e) };
 }
 
 /** Sends input and runs the picker effects it asks for, as the link would. */

@@ -4,7 +4,7 @@ import type { AgentView } from "../client/transcript.ts";
 import type { ModelOption, SessionId } from "../protocol.ts";
 import type { Backend, Choices } from "./backend.ts";
 import { DEFAULT_EFFORT, shownRows, slashRows } from "./panel.ts";
-import { modesOf, notice, openAgent, type Effect, type PanelRow, type State } from "./state.ts";
+import { modesOf, notice, openAgent, pickerAgent, type Effect, type PanelRow, type State } from "./state.ts";
 
 /**
  * Runs the pickers' effects. `session` gives the open session, creating it first when there is
@@ -42,7 +42,7 @@ export async function runPicker(state: State, effect: Extract<Effect, { kind: "l
 function fill(state: State, choices: Choices) {
   const panel = state.panel;
   if (!panel) return;
-  const agent = openAgent(state);
+  const agent = pickerAgent(state);
   if (choices.profiles) state.profiles = choices.profiles;
   if (panel.kind === "slash") panel.rows = slashRows(state);
   else if (panel.kind === "profile") panel.rows = profileRows(state);
@@ -57,7 +57,7 @@ function fill(state: State, choices: Choices) {
 
 /** The core's profiles, the agent's marked, one that cannot be used dimmed with the reason. */
 export function profileRows(state: State): PanelRow[] {
-  const current = openAgent(state)?.profile ?? "default";
+  const current = pickerAgent(state)?.profile ?? "default";
   return state.profiles.map((p) => ({
     id: p.id,
     label: profileLabel(state.profiles, p.id),
@@ -73,7 +73,7 @@ export function profileRows(state: State): PanelRow[] {
  * Only when none has, the backend's id (`resolved`, else the model) finds it. A model without a
  * description shows its id.
  */
-export function modelRows(models: ModelOption[], agent: AgentView | undefined): PanelRow[] {
+export function modelRows(models: ModelOption[], agent: Partial<AgentView> | undefined): PanelRow[] {
   const model = agent?.model;
   const backendId = agent?.resolved ?? model;
   const exact = models.findIndex((m) => m.id === model);

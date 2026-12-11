@@ -2,80 +2,118 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 export type Scalar = boolean | string | number;
+export type Value = Scalar | string[];
 
-const literal = (v: Scalar) => (typeof v === "string" ? JSON.stringify(v) : String(v));
-const SIMPLE = String.raw`(true|false|-?\d+(\.\d+)?|"[^"\\]*"|'[^']*')`;
+/** One change to the config file: set or remove a key in a table, or remove a whole table. */
+export type ConfigEdit = { table: string; key: string; value: Value } | { table: string; key: string; unset: true } | { table: string; drop: true };
+
+const literal = (v: Value): string => (Array.isArray(v) ? `[${v.map(literal).join(", ")}]` : typeof v === "string" ? JSON.stringify(v) : String(v));
+const STRING = String.raw`("[^"\\]*"|'[^']*')`;
+const SIMPLE = String.raw`(true|false|-?\d+(\.\d+)?|${STRING}|\[\s*(${STRING}(\s*,\s*${STRING})*\s*,?)?\s*\])`;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** The line to add by hand when the file cannot be changed safely. */
-export const lineToAdd = (table: string, key: string, value: Scalar) => `[${table}] ${key} = ${literal(value)}`;
+/** What to do by hand when the file cannot be changed safely. */
+export function byHand(edit: ConfigEdit): string {
+  if ("drop" in edit) return `remove the [${edit.table}] table`;
+  if ("unset" in edit) return `remove ${edit.key} from [${edit.table}]`;
+  return `[${edit.table}] ${edit.key} = ${literal(edit.value)}`;
+}
 
 /**
- * `text` with one key set in one table and nothing else touched: the value replaced in place,
- * else a line added after the table's last key, else the table added at the end. Undefined when
- * that cannot be done safely, checked by parsing both and comparing everything else.
+ * `text` with one edit and nothing else touched: a value replaced in place keeping its comment, a
+ * key added after its table's last key, a table added after its siblings or at the end, a line or
+ * a table taken out. Undefined when that cannot be done safely, checked by parsing both.
  */
-export function setKey(text: string, table: string, key: string, value: Scalar): string | undefined {
+export function applyEdit(text: string, edit: ConfigEdit): string | undefined {
   let before: Record<string, unknown>;
   try {
     before = Bun.TOML.parse(text) as Record<string, unknown>;
   } catch {
     return undefined;
   }
-  const lines = text.split("\n");
-  const header = new RegExp(String.raw`^\s*\[\s*${escape(table)}\s*\]\s*(#.*)?$`);
-  const anyHeader = /^\s*\[/;
-  const keyLine = new RegExp(String.raw`^(\s*(${escape(key)}|"${escape(key)}")\s*=\s*)${SIMPLE}(\s*(#.*)?)$`);
-  const starts = lines.flatMap((l, i) => (header.test(l) ? [i] : []));
-  if (starts.length > 1) return undefined;
-  let out: string[];
-  if (!starts.length) {
-    const set = [`[${table}]`, `${key} = ${literal(value)}`, ""];
-    out = text.trim() ? [text.replace(/\n+$/, ""), "", ...set] : set;
-  } else {
-    const start = starts[0]!;
-    let end = lines.findIndex((l, i) => i > start && anyHeader.test(l));
-    if (end === -1) end = lines.length;
-    const found = lines.flatMap((l, i) => (i > start && i < end && new RegExp(String.raw`^\s*("?)${escape(key)}\1\s*=`).test(l) ? [i] : []));
-    if (found.length > 1) return undefined;
-    out = [...lines];
-    if (found.length) {
-      const m = keyLine.exec(lines[found[0]!]!);
-      if (!m) return undefined;
-      out[found[0]!] = `${m[1]}${literal(value)}${m[5] ?? ""}`;
-    } else {
-      let last = start;
-      for (let i = start + 1; i < end; i++) if (lines[i]!.trim() && !lines[i]!.trim().startsWith("#")) last = i;
-      out.splice(last + 1, 0, `${key} = ${literal(value)}`);
-    }
-  }
+  const out = lines(text, edit);
+  if (out === undefined) return undefined;
   const result = out.join("\n");
   try {
-    const after = Bun.TOML.parse(result) as Record<string, unknown>;
     const expected = structuredClone(before);
     let at: Record<string, unknown> = expected;
-    for (const part of table.split(".")) {
+    const path = edit.table.split(".");
+    const last = "drop" in edit ? path.pop()! : undefined;
+    for (const part of path) {
       if (at[part] === undefined) at[part] = {};
       if (typeof at[part] !== "object" || at[part] === null || Array.isArray(at[part])) return undefined;
       at = at[part] as Record<string, unknown>;
     }
-    at[key] = value;
-    return Bun.deepEquals(after, expected) ? result : undefined;
+    if (last !== undefined) delete at[last];
+    else if ("unset" in edit) delete at[edit.key];
+    else if ("value" in edit) at[edit.key] = edit.value;
+    return Bun.deepEquals(Bun.TOML.parse(result), expected, true) ? result : undefined;
   } catch {
     return undefined;
   }
 }
 
-/** Sets one key in the config file, creating it if missing. On failure says the line to add instead. */
-export function writeSetting(path: string, table: string, key: string, value: Scalar): { ok: true } | { ok: false; line: string } {
+function lines(text: string, edit: ConfigEdit): string[] | undefined {
+  const all = text.split("\n");
+  const header = (name: string) => new RegExp(String.raw`^\s*\[\s*${escape(name)}\s*\]\s*(#.*)?$`);
+  const starts = all.flatMap((l, i) => (header(edit.table).test(l) ? [i] : []));
+  if (starts.length > 1) return undefined;
+  const endOf = (start: number) => {
+    const end = all.findIndex((l, i) => i > start && /^\s*\[/.test(l));
+    return end === -1 ? all.length : end;
+  };
+  if (!starts.length) {
+    if (!("value" in edit)) return all;
+    const block = [`[${edit.table}]`, `${edit.key} = ${literal(edit.value)}`];
+    const parent = edit.table.includes(".") ? edit.table.slice(0, edit.table.lastIndexOf(".") + 1) : undefined;
+    const siblings = parent ? all.flatMap((l, i) => (new RegExp(String.raw`^\s*\[\s*${escape(parent)}[^.\]]+\s*\]`).test(l) ? [i] : [])) : [];
+    if (siblings.length) {
+      const after = lastContent(all, siblings.at(-1)!, endOf(siblings.at(-1)!));
+      return [...all.slice(0, after + 1), "", ...block, ...all.slice(after + 1)];
+    }
+    return text.trim() ? [text.replace(/\n+$/, ""), "", ...block, ""] : [...block, ""];
+  }
+  const start = starts[0]!;
+  const end = endOf(start);
+  if ("drop" in edit) {
+    let to = lastContent(all, start, end) + 1;
+    let from = start;
+    if (to < all.length - 1 && !all[to]!.trim()) to++;
+    else if (start > 0 && !all[start - 1]!.trim()) from--;
+    return [...all.slice(0, from), ...all.slice(to)];
+  }
+  const found = all.flatMap((l, i) => (i > start && i < end && new RegExp(String.raw`^\s*("?)${escape(edit.key)}\1\s*=`).test(l) ? [i] : []));
+  if (found.length > 1) return undefined;
+  if (found.length) {
+    const m = new RegExp(String.raw`^(\s*("?)${escape(edit.key)}\2\s*=\s*)${SIMPLE}(\s*(#.*)?)$`).exec(all[found[0]!]!);
+    if (!m) return undefined;
+    if ("unset" in edit) return all.filter((_, i) => i !== found[0]);
+    if (!("value" in edit)) return undefined;
+    return all.map((l, i) => (i === found[0] ? `${m[1]}${literal(edit.value)}${m.at(-2) ?? ""}` : l));
+  }
+  if (!("value" in edit)) return all;
+  const at = lastContent(all, start, end);
+  return [...all.slice(0, at + 1), `${edit.key} = ${literal(edit.value)}`, ...all.slice(at + 1)];
+}
+
+/** The last line of a table that is neither blank nor a comment, else its header. */
+function lastContent(all: string[], start: number, end: number): number {
+  let last = start;
+  for (let i = start + 1; i < end; i++) if (all[i]!.trim() && !all[i]!.trim().startsWith("#")) last = i;
+  return last;
+}
+
+/** Applies the edits in order to the config file, all or none, creating the file if missing. */
+export function writeEdits(path: string, edits: ConfigEdit[]): { ok: true } | { ok: false; byHand: string[] } {
+  const failed = { ok: false as const, byHand: edits.map(byHand) };
   try {
-    const text = existsSync(path) ? readFileSync(path, "utf8") : "";
-    const next = setKey(text, table, key, value);
-    if (next === undefined) return { ok: false, line: lineToAdd(table, key, value) };
+    let text: string | undefined = existsSync(path) ? readFileSync(path, "utf8") : "";
+    for (const edit of edits) text = text === undefined ? undefined : applyEdit(text, edit);
+    if (text === undefined) return failed;
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, next);
+    writeFileSync(path, text);
     return { ok: true };
   } catch {
-    return { ok: false, line: lineToAdd(table, key, value) };
+    return failed;
   }
 }

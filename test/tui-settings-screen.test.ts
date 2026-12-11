@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CoreInfo } from "../src/protocol.ts";
-import { infoArrived, writeConfig } from "../src/tui/settings-screen.ts";
+import { infoArrived } from "../src/tui/settings-screen.ts";
+import { runWrite } from "../src/tui/settings-edit.ts";
 import { resolve } from "../src/tui/settings.ts";
 import { applySettings, initialState } from "../src/tui/state.ts";
 import { LIMITS } from "./support/fake.ts";
@@ -12,29 +12,8 @@ import { handle } from "../src/tui/input.ts";
 import { startLink } from "../src/tui/link.ts";
 import { frame } from "../src/tui/views/frame.ts";
 import { feed, shot } from "./support/tui.ts";
-import { fakeBackend, press, send, sessionState, typeText } from "./support/tui-pickers.ts";
-
-const INFO: CoreInfo = {
-  core: "0.1.0+abc123",
-  data: "/home/ada/.local/share/wisp",
-  socket: "/run/user/1000/wisp.sock",
-  config: "/home/ada/.config/wisp/config.toml",
-  allowBypass: false,
-  keepApiKey: false,
-  defaults: { model: "sonnet", effort: "high", switchOnLimit: true, switchOrder: ["default", "work"] },
-  profiles: [
-    { id: "default", available: true, account: { email: "ann@example.com", organization: "Ann's Organization", plan: "max" } },
-    { id: "work", dir: "~/.claude-work", available: true, account: { email: "ann@corp.example", organization: "Corp Example", plan: "team" } },
-    { id: "spare", dir: "~/.claude-spare", available: false, reason: "not signed in: run CLAUDE_CONFIG_DIR=~/.claude-spare claude" },
-  ],
-};
-
-async function opened(width = 110, height = 44) {
-  const state = sessionState(width, height);
-  const { backend, calls } = fakeBackend(state);
-  const effects = await send(state, backend, press(",", { alt: true }));
-  return { state, backend, calls, effects };
-}
+import { press, send, sessionState, typeText } from "./support/tui-pickers.ts";
+import { INFO, opened } from "./support/tui-settings.ts";
 
 test("alt+comma, ctrl+comma and /settings open the screen, which asks the core and says loading until it answers", async () => {
   const { state, backend, effects } = await opened();
@@ -85,14 +64,14 @@ test("enter on a switch writes the one key to the config file and applies it, or
   infoArrived(state, structuredClone(INFO));
   state.settingsView!.selected = "layout.showEmail";
   const effects = await send(state, backend, press("enter"));
-  expect(effects).toEqual([{ kind: "writeConfig", table: "layout", key: "showEmail", value: true }]);
-  writeConfig(state, effects[0] as Extract<(typeof effects)[0], { kind: "writeConfig" }>, path);
+  expect(effects).toEqual([{ kind: "writeConfig", edits: [{ table: "layout", key: "showEmail", value: true }] }]);
+  runWrite(state, effects[0] as Extract<(typeof effects)[0], { kind: "writeConfig" }>, path);
   expect(readFileSync(path, "utf8")).toBe("# mine\n[layout]\nwheelLines = 5 # slow\nshowEmail = true\n");
   expect(state.settings.layout.showEmail).toBe(true);
   writeFileSync(path, "layout = { wheelLines = 5 }\n");
-  writeConfig(state, { kind: "writeConfig", table: "layout", key: "showEmail", value: false }, path);
+  runWrite(state, { kind: "writeConfig", edits: [{ table: "layout", key: "showEmail", value: false }] }, path);
   expect(state.settings.layout.showEmail).toBe(true);
-  expect(shot(state).text).toContain("could not change the file safely, add this line:  [layout] showEmail = false");
+  expect(shot(state).text).toContain("by hand:  [layout] showEmail = false");
 });
 
 test("the wheel scrolls, a click selects, a right-click copies a value", async () => {

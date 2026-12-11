@@ -166,6 +166,11 @@ export function imageSender(byPath: boolean) {
         }
       return out;
     },
-    removeAll: () => [...sent.keys()].map(remove).join(""),
+    /** Deletes every image and forgets them, so the next frame sends them again. */
+    removeAll: () => {
+      const out = [...sent.keys()].map(remove).join("");
+      sent.clear();
+      return out;
+    },
   };
 }

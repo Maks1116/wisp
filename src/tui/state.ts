@@ -1,4 +1,5 @@
 import { profileLabel } from "./accounts.ts";
+import type { ConfigEdit } from "./config-write.ts";
 import type { AgentDefaults, Update } from "../client/connection.ts";
 import { Transcript, type AgentView, type Item } from "../client/transcript.ts";
 import type { AskId, CoreInfo, LimitWindow, Option, Profile, SessionId, SessionInfo } from "../protocol.ts";
@@ -49,8 +50,14 @@ export type SettingsView = {
   /** The id of the row selected. */
   selected?: string;
   top: number;
-  /** A change that could not be written, as the line to add by hand. */
+  /** A change that could not be written, or a command to run, said by hand. */
   hint?: string;
+  /** A value being typed in place: an account's name, a label or a number. */
+  input?: { id: string; kind: "name" | "label" | "number"; editor: Editor };
+  /** The profile whose removal waits for y or n. */
+  confirm?: string;
+  /** A profile just added, offered to sign in. */
+  offer?: { profile: string; dir: string };
 };
 
 export type Connection = { state: "connecting" | "connected" | "lost"; retryAt?: number };
@@ -146,6 +153,8 @@ export type Panel = {
   query?: string;
   /** The effort level picked on the model picker, `default` for the backend's own. */
   effort?: string;
+  /** Picks the `[agent]` default in the config file, not the open session's. */
+  defaults?: boolean;
 };
 
 export type Menu = { x: number; y: number; target: Target; items: { action: Action; label: string }[]; selected: number };
@@ -170,7 +179,10 @@ export type Effect =
   /** A new session started like `like` (its model, effort and mode), then opened. */
   | { kind: "create"; cwd: string; like: SessionId }
   | { kind: "coreInfo" }
-  | { kind: "writeConfig"; table: string; key: string; value: boolean | string | number }
+  | { kind: "writeConfig"; edits: ConfigEdit[] }
+  | { kind: "signIn"; profile: string; dir?: string }
+  | { kind: "refreshProfile"; profile: string }
+  | { kind: "suspend" }
   | { kind: "quit" };
 
 export function initialState(settings: Settings, size: State["size"], cwd: string, home: string): State {
@@ -219,6 +231,13 @@ export function modesOf(state: State): Option[] {
 }
 
 /** The open session's agent, while it has one. */
+/** What a picker marks as current: the `[agent]` defaults for a defaults picker, else the open agent. */
+export function pickerAgent(state: State): Partial<AgentView> | undefined {
+  const d = state.panel?.defaults ? state.settingsView?.info?.defaults : undefined;
+  if (!d) return openAgent(state);
+  return { model: d.model, effort: d.effort ?? undefined, mode: d.mode, profile: d.profile ?? "default" };
+}
+
 /** The open session's agent, else what a prompt in a new session would run with, once the core said. */
 export function openAgent(state: State): AgentView | undefined {
   const view = openView(state);

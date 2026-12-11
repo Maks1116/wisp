@@ -5,7 +5,8 @@ import type { Change } from "./backend.ts";
 import { changesRows, showChange } from "./changes.ts";
 import { dismissMention, insertMention } from "./mentions.ts";
 import { profileRows } from "./pickers.ts";
-import { notice, openAgent, type Effect, type PanelKind, type PanelRow, type State } from "./state.ts";
+import type { ConfigEdit } from "./config-write.ts";
+import { notice, pickerAgent, type Effect, type PanelKind, type PanelRow, type State } from "./state.ts";
 
 /** The effort row's stand-in for `null`, the backend's own level. */
 export const DEFAULT_EFFORT = "default";
@@ -32,13 +33,14 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
 const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", profile: "Profile", slash: "Commands", files: "Files", changes: "Changes" };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
-export function openPanel(state: State, kind: PanelKind, effects: Effect[]) {
+export function openPanel(state: State, kind: PanelKind, effects: Effect[], defaults = false) {
   const saved = kind === "slash" ? undefined : state.editor;
   if (kind !== "slash") state.editor = ed.emptyEditor();
   const rows = kind === "slash" ? slashRows(state) : kind === "changes" ? changesRows(state) : kind === "profile" ? profileRows(state) : undefined;
-  state.panel = { kind, title: TITLES[kind], rows, selected: 0, top: 0, saved };
+  state.panel = { kind, title: defaults ? `Default ${TITLES[kind].toLowerCase()}` : TITLES[kind], rows, selected: 0, top: 0, saved, ...(defaults ? { defaults } : {}) };
+  if (kind === "profile") state.panel.rows = profileRows(state);
   if (kind === "model" || kind === "mode" || kind === "profile" || kind === "slash") effects.push({ kind: "load", panel: kind });
-  if (kind === "profile") state.panel.selected = Math.max(0, rows!.findIndex((r) => r.current));
+  if (kind === "profile") state.panel.selected = Math.max(0, state.panel.rows!.findIndex((r) => r.current));
 }
 
 export function slashRows(state: State): PanelRow[] {
@@ -156,13 +158,19 @@ export function choose(state: State, index: number, run: (action: Action, effect
   const levels = effortsOf(row);
   if (panel.kind === "model" && levels.length) {
     const effort = levels.includes(panel.effort ?? "") ? panel.effort! : DEFAULT_EFFORT;
-    if (effort !== (openAgent(state)?.effort ?? DEFAULT_EFFORT)) {
+    if (effort !== (pickerAgent(state)?.effort ?? DEFAULT_EFFORT)) {
       change.effort = effort === DEFAULT_EFFORT ? null : effort;
       said.push(`effort: ${effort}`);
     }
   }
-  if (said.length) effects.push({ kind: "configure", change, label: said.join(", ") });
+  if (said.length && panel.defaults) effects.push({ kind: "writeConfig", edits: defaultEdits(change) });
+  else if (said.length) effects.push({ kind: "configure", change, label: said.join(", ") });
   else notice(state, `${row.label} is already in use`);
+}
+
+/** A change to the `[agent]` table: an effort of `null` takes the key out, back to the backend's own. */
+function defaultEdits(change: Change): ConfigEdit[] {
+  return Object.entries(change).map(([key, value]) => (value === null ? { table: "agent", key, unset: true as const } : { table: "agent", key, value: value as string }));
 }
 
 /** The effort levels a model row offers, `default` first. Empty when it has none. */

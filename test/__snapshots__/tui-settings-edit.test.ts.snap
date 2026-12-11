@@ -1,0 +1,20 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`adding an account asks for a name in place, writes its table, then offers to open Claude Code there 1`] = `
+" Settings
+
+ Account
+ ✓ Ann               max   Ann's Organization   profile default
+   acc 2             team   Corp Example   profile work
+   acc 3             not signed in   CLAUDE_CONFIG_DIR=~/.claude-spare claude   profile spare
+   name              travel   folder ~/.claude-travel   letters, digits and dashes
+
+ Agent defaults
+   model             sonnet
+   effort            high
+   mode              default
+   profile           Ann
+                            ──────────────────────────────────────────────────────────────────────────────────
+                             ›
+                              sonnet     Ann    ~/x   $0.0010   a name takes letters, digits and dashes"
+`;

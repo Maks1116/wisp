@@ -175,6 +175,13 @@ export function startLink(state: State, opts: LinkOptions) {
         case "configure":
         case "cycleMode":
           return await runPicker(state, effect, (opts.backend ?? connectionBackend)(c), async () => state.open ?? (await create(c, state.newCwd)));
+        case "refreshProfile":
+          try {
+            await (opts.backend ?? connectionBackend)(c).refreshProfile(effect.profile);
+          } catch {}
+          infoArrived(state, await c.request({ type: "core_info" }));
+          opts.changed();
+          return;
         case "coreInfo":
           try {
             infoArrived(state, await c.request({ type: "core_info" }));

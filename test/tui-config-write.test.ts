@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { profileLabel } from "../src/tui/accounts.ts";
-import { setKey, writeSetting } from "../src/tui/config-write.ts";
+import { applyEdit, writeEdits, type Value } from "../src/tui/config-write.ts";
+
+const setKey = (text: string, table: string, key: string, value: Value) => applyEdit(text, { table, key, value });
 import { tempDir } from "./support/harness.ts";
 
 const OWNED = `# my wisp
@@ -40,10 +42,42 @@ test("a shape it cannot change safely is left alone", () => {
 test("the file is written, created when missing, and a refusal names the line to add", () => {
   using dir = tempDir();
   const path = join(dir.path, "wisp", "config.toml");
-  expect(writeSetting(path, "layout", "showEmail", true)).toEqual({ ok: true });
+  expect(writeEdits(path, [{ table: "layout", key: "showEmail", value: true }])).toEqual({ ok: true });
   expect(readFileSync(path, "utf8")).toBe("[layout]\nshowEmail = true\n");
   writeFileSync(path, "layout = {}\n");
-  expect(writeSetting(path, "layout", "showEmail", false)).toEqual({ ok: false, line: "[layout] showEmail = false" });
+  expect(writeEdits(path, [{ table: "layout", key: "showEmail", value: false }])).toEqual({ ok: false, byHand: ["[layout] showEmail = false"] });
+});
+
+const PROFILES = `[agent]
+model = "opus" # mine
+switchOrder = ["default", "work"]
+
+# accounts
+[profiles.work]
+dir = "~/.claude-work"
+label = "office"
+
+[profiles.home]
+dir = "~/.claude-home"
+
+[layout]
+sidebar = "left"
+`;
+
+test("strings, numbers and lists change in place, and a key can be taken out", () => {
+  expect(setKey(PROFILES, "agent", "model", "sonnet")).toBe(PROFILES.replace(`"opus" # mine`, `"sonnet" # mine`));
+  expect(setKey(PROFILES, "agent", "switchOrder", ["work", "default"])).toBe(PROFILES.replace(`["default", "work"]`, `["work", "default"]`));
+  expect(setKey(PROFILES, "layout", "panelMaxRows", 12)).toBe(PROFILES.replace(`sidebar = "left"\n`, `sidebar = "left"\npanelMaxRows = 12\n`));
+  expect(applyEdit(PROFILES, { table: "agent", key: "model", unset: true })).toBe(PROFILES.replace(`model = "opus" # mine\n`, ""));
+  expect(applyEdit(PROFILES, { table: "agent", key: "effort", unset: true })).toBe(PROFILES);
+});
+
+test("a new profile goes after the other profiles, and removing one takes only its table", () => {
+  expect(setKey(PROFILES, "profiles.spare", "dir", "~/.claude-spare")).toBe(PROFILES.replace(`dir = "~/.claude-home"\n`, `dir = "~/.claude-home"\n\n[profiles.spare]\ndir = "~/.claude-spare"\n`));
+  expect(applyEdit(PROFILES, { table: "profiles.home", drop: true })).toBe(PROFILES.replace(`\n[profiles.home]\ndir = "~/.claude-home"\n`, ""));
+  expect(applyEdit(PROFILES, { table: "profiles.work", drop: true })).toBe(PROFILES.replace(`[profiles.work]\ndir = "~/.claude-work"\nlabel = "office"\n\n`, ""));
+  expect(applyEdit("[profiles.work]\ndir = \"x\"\n[profiles.work.extra]\na = 1\n", { table: "profiles.work", drop: true })).toBeUndefined();
+  expect(applyEdit("[agent]\nswitchOrder = [\n  \"a\",\n]\n", { table: "agent", key: "switchOrder", value: ["b"] })).toBeUndefined();
 });
 
 test("a profile's label: its own, else a first name from the organization, else its position, never the email", () => {
