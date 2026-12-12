@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Line } from "../src/tui/grid.ts";
-import { markdown } from "../src/tui/markdown.ts";
+import { markdown, preformatted } from "../src/tui/markdown.ts";
 
 const glyphs = { codeRule: "│", quoteRule: "│", bullet: "-", rule: "─" };
 const text = (lines: Line[]) => lines.map((l) => l.map((s) => s.text).join(""));
@@ -79,4 +79,18 @@ test("streamed partials render sanely: an open fence is code, open bold runs to 
 
 test("control characters from the agent never reach the terminal", () => {
   expect(text(markdown("a\x1b[31mb\x07c\td", 30, glyphs))).toEqual(["a[31mbc    d"]);
+});
+
+test("text that is not markdown keeps its line breaks and indents", () => {
+  const said = "The wizard has been removed.\n\nor edit the files directly:\n  • .claude/agents/       (this project)\n  • ~/.claude/agents/     (all projects)";
+  const rows = preformatted(said, 30).map((line) => line.map((s) => s.text).join(""));
+  expect(rows).toEqual([
+    "The wizard has been removed.",
+    "",
+    "or edit the files directly:",
+    "  • .claude/agents/",
+    "  (this project)",
+    "  • ~/.claude/agents/     (all",
+    "  projects)",
+  ]);
 });

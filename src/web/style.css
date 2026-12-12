@@ -79,6 +79,7 @@ video.scan { width: 100%; border-radius: 8px; }
 .pill { background: var(--accent2); color: var(--onAccent); font-weight: 600; border-radius: 4px; padding: 0 6px; font-size: 13px; }
 .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; }
 .message { overflow-wrap: anywhere; }
+.message.plain { white-space: pre-wrap; }
 .md p { margin: 6px 0; } .md .heading { font-weight: 700; color: var(--accent2); }
 .md ul, .md ol { padding-left: 20px; margin: 6px 0; }
 .md blockquote { margin: 6px 0; padding-left: 10px; border-left: 2px solid var(--border); color: var(--textDim); }

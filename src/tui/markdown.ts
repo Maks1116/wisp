@@ -155,6 +155,17 @@ export function codeBlocks(text: string): string[] {
   return out;
 }
 
+/** Text that is not markdown, to lines no wider than `max` cells: every line break stays, and a wrapped line keeps its indent. */
+export function preformatted(text: string, max: number, base: Style = {}): Line[] {
+  return clean(text)
+    .split("\n")
+    .flatMap((line) => {
+      const indent = line.slice(0, Math.min(line.length - line.trimStart().length, Math.max(0, max - 8)));
+      const lead: Line = indent ? [{ text: indent, style: base }] : [];
+      return wrap([{ text: line.trimStart(), style: base }], Math.max(max, 4), lead);
+    });
+}
+
 /** Markdown to lines no wider than `max` cells. */
 export function markdown(text: string, max: number, glyphs: MarkdownGlyphs, base: Style = {}): Line[] {
   return render(parse(clean(text).split("\n")), Math.max(max, 4), glyphs, base, false, { n: 0 });

@@ -91,6 +91,7 @@ function itemEl(item: Item, ctx: TurnContext, ended = false): HTMLElement {
     const id = `t-${item.id}`;
     return h("details", { class: "thinking", "data-fold": id, open: ctx.unfolded.has(id) }, h("summary", { text: "thinking" }), ctx.unfolded.has(id) ? markdown(item.text) : []);
   }
+  if (item.plain) return h("div", { class: "message plain", text: item.text });
   return h("div", { class: "message" }, markdown(item.text));
 }
 

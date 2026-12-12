@@ -72,7 +72,8 @@ export type EventBody =
    * backend said which (see `subagent_started`). A client that ignores both shows it flat.
    */
   | { type: "thinking"; agent: AgentId; id: string; text: string; parent?: CallId; subagent?: SubagentId }
-  | { type: "message"; agent: AgentId; id: string; text: string; parent?: CallId; subagent?: SubagentId }
+  /** `plain` marks text that is not markdown, such as what a slash command printed: its line breaks and indents are kept. */
+  | { type: "message"; agent: AgentId; id: string; text: string; plain?: true; parent?: CallId; subagent?: SubagentId }
   | {
       type: "tool_call";
       agent: AgentId;

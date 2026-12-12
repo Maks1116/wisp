@@ -2,7 +2,7 @@ import type { Item, Transcript, Turn } from "../../client/transcript.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import type { Box } from "../kitty.ts";
-import { codeLines, markdown } from "../markdown.ts";
+import { codeLines, markdown, preformatted } from "../markdown.ts";
 import type { Settings } from "../settings.ts";
 import type { Graphics, Landmark } from "../state.ts";
 import type { Target } from "../targets.ts";
@@ -230,7 +230,7 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
   const push: Push = (line, extra = {}) => rows.push({ line: [...prefix, ...line], ...extra });
   switch (item.kind) {
     case "message":
-      for (const line of markdown(item.text, inner, glyphs)) {
+      for (const line of item.plain ? preformatted(item.text, inner) : markdown(item.text, inner, glyphs)) {
         const code = codeLines.get(line);
         if (!line.some((s) => s.text.trim())) push(line);
         else push(line, { menu: { kind: "message", id: item.id, ...(code === undefined ? {} : { code }) } });

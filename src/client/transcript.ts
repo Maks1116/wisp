@@ -2,7 +2,7 @@ import type { Actor, AgentId, AgentState, AskId, CallId, Choice, EndReason, Even
 import type { Update } from "./lines.ts";
 
 export type Item =
-  | { kind: "thinking" | "message"; id: string; text: string; done: boolean }
+  | { kind: "thinking" | "message"; id: string; text: string; done: boolean; plain?: true }
   | {
       kind: "tool";
       call: CallId;
@@ -181,7 +181,7 @@ export class Transcript {
         if (partial) this.#remove(turn.items, partial);
         this.#partial.delete(e.id);
         this.#streaming.delete(e.id);
-        this.#put(turn, { kind: e.type, id: e.id, text: e.text, done: true }, e.agent, e.parent, e.subagent);
+        this.#put(turn, { kind: e.type, id: e.id, text: e.text, done: true, ...(e.type === "message" && e.plain ? { plain: true as const } : {}) }, e.agent, e.parent, e.subagent);
         return;
       }
       case "tool_call": {

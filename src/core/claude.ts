@@ -374,7 +374,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           const index = blocks.get(m.message.id) ?? 0;
           blocks.set(m.message.id, index + 1);
           const id = `${m.message.id}:${index}`;
-          if (block.type === "text") ctx.emit({ type: "message", id, text: block.text, ...from });
+          // Claude Code answers a slash command itself, under this model name, in laid out text rather than markdown.
+          if (block.type === "text") ctx.emit({ type: "message", id, text: block.text, ...(m.message.model === "<synthetic>" ? { plain: true as const } : {}), ...from });
           else if (block.type === "thinking" && block.thinking) ctx.emit({ type: "thinking", id, text: block.thinking, ...from });
           else if (block.type === "tool_use") {
             names.set(block.id, block.name);
