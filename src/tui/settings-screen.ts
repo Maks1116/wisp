@@ -40,6 +40,7 @@ export function settingsKey(state: State, key: Key, effects: Effect[]): boolean 
   const view = state.settingsView!;
   const actions = state.settings.bindings.get(chord(key)) ?? [];
   if (actions.includes("quit") || actions.includes("quitIfEmpty") || actions.includes("suspend")) return false;
+  if (!view.input && actions.includes("devices")) return (state.settingsView = undefined), false;
   if (view.input) return inputKey(state, key, actions, effects), true;
   const rows = settingsRows(state);
   const row = rows.find((r) => r.id !== undefined && r.id === view.selected);

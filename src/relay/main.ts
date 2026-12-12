@@ -37,7 +37,7 @@ export async function relayMain(argv: string[]): Promise<void> {
       if (arg !== "--limit") flags[arg] = value;
       else {
         const [name, n] = value.split("=");
-        if (!name || !(name in RELAY_LIMITS) || !n || !/^\d+$/.test(n)) fail(`wisp relay: --limit ${value} is not NAME=NUMBER`);
+        if (!name || !Object.hasOwn(RELAY_LIMITS, name) || !n || !/^\d+$/.test(n)) fail(`wisp relay: --limit ${value} is not NAME=NUMBER`);
         limits[name as keyof RelayLimits] = Number(n);
       }
     } else fail(`wisp relay: unknown option ${arg}`);

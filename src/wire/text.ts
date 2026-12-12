@@ -10,6 +10,14 @@ export function printable(text: unknown, max = 64): string {
   return flat.length > max ? `${flat.slice(0, max)}...` : flat;
 }
 
+/**
+ * Text with anything shaped like an email address replaced, for logs and for remote devices when
+ * the owner did not allow emails: a backend's error can name the account it ran under.
+ */
+export function hideEmails(text: string): string {
+  return text.replace(/[^\s@<>()[\]"',;:]+@[^\s@<>()[\]"',;:]+\.[^\s@<>()[\]"',;:]+/g, "(an email)");
+}
+
 /** A name a person gave a device: control and format characters removed, trimmed, at most 64. Undefined when nothing is left. */
 export function cleanName(text: unknown): string | undefined {
   if (typeof text !== "string") return undefined;

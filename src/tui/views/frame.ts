@@ -15,6 +15,7 @@ import { joinRules } from "./rules.ts";
 import { statusLine } from "./status.ts";
 import { drawDevices } from "./devices.ts";
 import { drawSettings } from "./settings.ts";
+import { drawFooter, footerRows, onScreen } from "./screen.ts";
 import { queueRows } from "../queue.ts";
 import { transcriptRows, type Row } from "./transcript.ts";
 
@@ -80,7 +81,8 @@ function promptRoom(state: State, height: number, pane: number, ruleFits: boolea
   return { pad: 0, rule: 0 };
 }
 
-export const helpPane = (state: State, g: Geometry) => ({ x: 1, y: 0, width: state.size.width - 2, height: g.pane.height });
+/** A screen's pane: the whole width and height, less a picker or the footer at the bottom. */
+export const helpPane = (state: State, g: Geometry) => ({ x: 1, y: 0, width: state.size.width - 2, height: Math.max(1, g.panel ? g.panel.y : state.size.height - footerRows(state)) });
 
 /** Each turn's account label: the profile that finished it, or for a running turn the agent's now. */
 function accountOf(state: State, t: Transcript): ((turn: Turn) => string | undefined) | undefined {
@@ -127,10 +129,21 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
     const ruleX = left ? g.sidebar.x + g.sidebar.width - 1 : g.sidebar.x;
     for (let y = 0; y < g.sidebar.height; y++) rule(ruleX, y, 1, glyphs.ruleVertical);
   }
-  if (state.settingsView) drawSettings(state, grid, helpPane(state, g));
-  else if (state.devicesView) drawDevices(state, grid, helpPane(state, g));
-  else if (state.help) help(state, grid, helpPane(state, g));
-  else if (!openView(state)) empty(state, grid, g);
+  if (onScreen(state)) {
+    const pane = helpPane(state, g);
+    if (state.settingsView) drawSettings(state, grid, pane);
+    else if (state.devicesView) drawDevices(state, grid, pane);
+    else help(state, grid, pane);
+    if (g.panel) {
+      rule(g.panel.x - 1, g.panel.y, g.panel.width + 2, glyphs.rule);
+      drawPanel(state, grid, { ...g.panel, y: g.panel.y + 1, height: g.panel.height - 1 });
+    } else drawFooter(state, grid, pane);
+    joinRules(grid, glyphs, rules);
+    drawMenu(state, grid);
+    if (state.menu) grid.cursor = null;
+    return { grid, images: [] };
+  }
+  if (!openView(state)) empty(state, grid, g);
   else {
     const { rows, top, newBelow } = transcriptWindow(state, g);
     rows.slice(top, top + g.pane.height).forEach((row, y) => {

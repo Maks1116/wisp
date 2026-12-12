@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { KnownCore } from "../src/client/cores.ts";
 import { blocker, initialPush, startPush, type Permission, type Platform, type Registration, type Sub } from "../src/web/push.ts";
-import { ALL_KINDS, type Kinds, type PushInfo } from "../src/web/push-shapes.ts";
+import { ALL_KINDS, openTarget, type Kinds, type PushInfo } from "../src/web/push-shapes.ts";
 import { memoryStore } from "../src/web/store.ts";
 
 const BASE = "https://relay.example/";
@@ -150,4 +150,12 @@ test("on start the kept state shows, and registrations of cores no longer known 
   await ios.store.set("push", { on: true, kinds: ALL_KINDS });
   await ios.push.boot();
   expect(ios.view.status).toBe("home-screen");
+});
+
+test("a link or a message names a core by exactly its 8 hex short key, and a session by plain characters", () => {
+  expect(openTarget("ab12cd34", "201b0a215e27")).toEqual({ core: "ab12cd34", session: "201b0a215e27" });
+  expect(openTarget("ab12cd34", null)).toEqual({ core: "ab12cd34" });
+  expect(openTarget("ab12cd34", "<script>")).toEqual({ core: "ab12cd34" });
+  expect(openTarget("ab12cd34", "x".repeat(65))).toEqual({ core: "ab12cd34" });
+  for (const core of ["a", "ab12cd3", "ab12cd345", "AB12CD34", "ab12cd3g", "", null, 12345678, ["ab12cd34"]]) expect(openTarget(core, "s1")).toBeUndefined();
 });

@@ -134,6 +134,16 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
   }
 }
 
+/**
+ * What a screen keeps from the bar: the notice, and the connection when it is not healthy. Empty
+ * when there is neither.
+ */
+export function screenAlert(state: State): Line {
+  const healthy = state.connection.state === "connected" || state.connection.state === "connecting" || !state.core;
+  const groups = [...segmentGroups(state, "notice"), ...(healthy ? [] : segmentGroups(state, "connection"))];
+  return joined(groups);
+}
+
 /** The open agent's profile's limits. Per backend only from a core that does not say the profile. */
 function limitWindows(state: State, agent: AgentView | undefined): LimitWindow[] {
   if (Object.keys(state.profileLimits).length) return state.profileLimits[agent?.profile ?? "default"] ?? [];

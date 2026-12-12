@@ -1,3 +1,4 @@
+import { hideEmails } from "../wire/text.ts";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type {
@@ -260,6 +261,15 @@ export class Session {
 
   archive(by: Actor, archived: boolean): void {
     if (archived !== this.archived) this.record(by, { type: "session_archived", archived });
+  }
+
+  /**
+   * What a push may say of this session: its title only when a person gave it or the agent wrote
+   * it as a summary. A title the core took from the first line of a prompt is prompt text, so then
+   * only the folder is given.
+   */
+  get pushable(): { title?: string; cwd: string } {
+    return { ...(this.titledBy === "person" || this.titledBy === "agent" ? { title: this.title } : {}), cwd: this.cwd };
   }
 
   get busy(): boolean {
@@ -537,7 +547,7 @@ export class Session {
     for (const subscriber of this.subscribers) subscriber({ type: "event", session: this.id, event });
     this.hooks.recorded?.(this, event);
     if (event.type === "turn_ended" || event.type === "agent_state")
-      this.hooks.note(`${this.id} ${event.agent} ${event.type === "turn_ended" ? `turn ${event.reason}` : event.state}${event.message ? `: ${event.message}` : ""}`);
+      this.hooks.note(`${this.id} ${event.agent} ${event.type === "turn_ended" ? `turn ${event.reason}` : event.state}${event.message ? `: ${hideEmails(event.message)}` : ""}`);
     return event;
   }
 

@@ -112,7 +112,7 @@ export function drawSettings(state: State, grid: Grid, pane: Pane) {
 
 type Pane = { x: number; y: number; width: number; height: number };
 
-/** Rows of a settings-like screen from `top`, the selected one highlighted with its hint. */
+/** Rows of a settings-like screen from `top`, the selected one highlighted. Its keys are in the footer. */
 export function drawRows(state: State, grid: Grid, pane: Pane, rows: SettingRow[], top: number, chosen?: string) {
   rows.slice(top, top + pane.height).forEach((row, i) => {
     const y = pane.y + i;
@@ -120,11 +120,10 @@ export function drawRows(state: State, grid: Grid, pane: Pane, rows: SettingRow[
     if (!selected) return void grid.line(pane.x, y, row.line, pane.x + pane.width);
     if (row.cursor !== undefined) grid.cursor = { x: pane.x + row.cursor, y };
     if (row.about) {
-      grid.line(pane.x, y, [...row.line, { text: "   enter copies", style: { fg: "textMute" } }], pane.x + pane.width);
+      grid.line(pane.x, y, row.line, pane.x + pane.width);
       return void grid.put(pane.x, y, state.settings.glyphs.prompt, { fg: "accent" });
     }
-    const hint: Line = row.hint ? [{ text: `   ${row.hint}` }] : [];
     grid.fill(pane.x, y, pane.width, 1, { fg: "onAccent", bg: "accent" });
-    grid.line(pane.x, y, [...row.line, ...hint].map((s) => ({ text: s.text, style: { ...s.style, fg: "onAccent", bg: "accent" } })), pane.x + pane.width);
+    grid.line(pane.x, y, row.line.map((s) => ({ text: s.text, style: { ...s.style, fg: "onAccent", bg: "accent" } })), pane.x + pane.width);
   });
 }

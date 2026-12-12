@@ -13,7 +13,7 @@ import { initialState, notice, running, type Sheet } from "./state.ts";
 import { memoryStore, type Store } from "./store.ts";
 import { startPush } from "./push.ts";
 import { browserPlatform } from "./push-browser.ts";
-import { shortKey } from "./push-shapes.ts";
+import { openTarget, shortKey } from "./push-shapes.ts";
 import type { OpenMessage } from "./worker.ts";
 import { h } from "./dom.ts";
 
@@ -33,8 +33,7 @@ function takeTicket(): string | undefined {
 /** A tapped notification opens the page on `?core=<short key>&session=<id>`. */
 function takeTarget(): { core: string; session?: string } | undefined {
   const q = new URLSearchParams(location.search);
-  const core = q.get("core");
-  return core ? { core, ...(q.get("session") ? { session: q.get("session")! } : {}) } : undefined;
+  return openTarget(q.get("core"), q.get("session"));
 }
 
 async function boot(fromLink: string | undefined, target: ReturnType<typeof takeTarget>) {
@@ -237,7 +236,8 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("message", (e) => {
       const m = e.data as OpenMessage | { type: "wisp-resubscribed" };
-      if (m?.type === "wisp-open") show(m.core, m.session);
+      const target = m?.type === "wisp-open" ? openTarget(m.core, m.session) : undefined;
+      if (target) show(target.core, target.session);
       if (m?.type === "wisp-resubscribed") for (const core of state.cores.filter((c) => c.name === state.core)) void push.connected(core);
     });
     navigator.serviceWorker.startMessages();

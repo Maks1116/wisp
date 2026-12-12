@@ -14,7 +14,7 @@ exports[`adding an account asks for a name in place, writes its table, then offe
    effort            high
    mode              default
    profile           Ann
-                            ──────────────────────────────────────────────────────────────────────────────────
-                             ›
-                              sonnet     Ann    ~/x   a name takes letters, digits and dashes"
+   switch on limit   on
+ a name takes letters, digits and dashes
+ enter keeps it, escape drops it                                                                 ↓ more below"
 `;

@@ -1,17 +1,16 @@
 ---
-anchors: [src/core/push.ts#pushService, src/protocol.ts#PushPayload, src/core/remote.ts#remoteLayer]
+anchors: [src/core/push.ts#pushService, src/core/push.ts#pushTitle, src/core/session.ts#Session, src/protocol.ts#PushPayload]
 date: 2026-12-12
 ---
 # What is pushed, to whom, and when
 
-An agent asking (`needs_you`), a turn completed or failed, an account at its limit (`limit`) and
-a switch because of one (`switched`) each mark the session. Two seconds after the first mark the
-session's marks make one push, naming the one that matters most: a question still open, then a
-switch, a limit, a failure, a completion. A question answered within the window is dropped. Each
-device gets it only if it wants that kind and has no live connection attached to the session.
-The payload holds the kind, session id, title (or "a session" with `pushTitles = false`), short
-core key and tag. A `Topic` per session lets the service replace a push still queued.
-**Why:** ten approvals in a row must not be ten buzzes, and the phone in hand shows it already.
-There is no silent "clear" push, since browsers must show every push: the page closes a
-session's notifications when it attaches.
-**Rules out:** prompt text, tool input, paths or emails in a push, and one push per event.
+An agent asking (`needs_you`), a turn completed or failed (refused and max-token ends count as
+failed, a cancel pushes nothing), a limit (`limit`) and a switch because of one (`switched`)
+mark the session. Two seconds after the first mark one push names the mark that matters most: an
+open question, a switch, a limit, a failure, a completion. A question answered in the window is
+dropped. A device gets it only if it wants that kind and is not attached to the session. The
+title is sent only if a person gave it or the agent summarised it. A first prompt line becomes
+"a session in <folder>", and `pushTitles = false` gives "a session". With neither `listen` nor
+`relay`, or once stopped, nothing is marked or sent. Subscriptions stay stored.
+**Why:** a push must not repeat the owner's prompt, buzz ten times for ten approvals, or show
+what is on the screen in hand. **Rules out:** prompt text, tool input, paths or emails in a push.

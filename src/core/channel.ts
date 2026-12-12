@@ -1,5 +1,6 @@
 import { Handshake, MAX_PAYLOAD, NoiseError, type CipherState, type KeyPair } from "../wire/noise.ts";
-import { printable } from "../wire/text.ts";
+import type { CoreMessage } from "../protocol.ts";
+import { hideEmails, printable } from "../wire/text.ts";
 import type { ChannelPeer, Pairing } from "./pairing.ts";
 import { streamPeer, type StreamPeer } from "./peer.ts";
 import type { CoreInside } from "./remote-layer.ts";
@@ -105,6 +106,9 @@ export function channels(around: {
         limits.stallMs,
       ) as ChannelPeer & StreamPeer;
       Object.assign(p, { key: hs!.remoteStatic!, hash: hs!.hash, address, settle: () => clearTimeout(deadline) });
+      // A backend's error can name the account: a device sees it only when the owner allowed emails.
+      const queue = p.send;
+      p.send = (message) => queue(core.remote().showEmail === true ? message : withoutEmails(message));
       hs = undefined;
       peer = p;
       live.add(p);
@@ -133,4 +137,12 @@ export function channels(around: {
   }
 
   return { open };
+}
+
+/** A message for a remote device, with addresses hidden in the free text a backend wrote. */
+export function withoutEmails(message: CoreMessage): CoreMessage {
+  if (message.type !== "event") return message;
+  const e = message.event;
+  if ((e.type === "turn_ended" || e.type === "agent_state") && e.message) return { ...message, event: { ...e, message: hideEmails(e.message) } };
+  return message;
 }

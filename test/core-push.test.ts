@@ -62,8 +62,8 @@ async function subscribed(d: Device, secret: string) {
   return sub;
 }
 
-async function session(owner: Watched, title = "Fix the login page") {
-  const { session } = await ask(owner, { type: "create_session", cwd: dir.path, title });
+async function session(owner: Watched, title?: string) {
+  const { session } = await ask(owner, { type: "create_session", cwd: dir.path, ...(title ? { title } : {}) });
   return session.id as string;
 }
 
@@ -119,13 +119,14 @@ test("each trigger pushes its kind with the title, and never prompt text, paths 
   const { owner, url } = await setup();
   const d = await phone(owner, url);
   const sub = await subscribed(d, "s1");
-  const id = await session(owner);
+  const id = await session(owner); // untitled: the core titles it from the prompt, never pushed
   const payloads = async (n: number) => {
     await until(() => service.received.length >= n);
     return Promise.all(service.received.map((r) => sub.open(r.body)));
   };
-  await ask(owner, { type: "prompt", session: id, text: "write SECRET-PROMPT-TEXT" });
-  expect((await payloads(1))[0]).toMatchObject({ kind: "needs_you", session: id, title: "Fix the login page" });
+  await ask(owner, { type: "prompt", session: id, text: "write SECRET-PROMPT-TEXT on the first line\nand more" });
+  expect((await payloads(1))[0]).toMatchObject({ kind: "needs_you", session: id, title: `a session in ${dir.path.split("/").at(-1)}` });
+  expect((await ask(owner, { type: "list_sessions" })).sessions[0].title).toContain("SECRET-PROMPT-TEXT");
   expect(service.received[0]!.headers.urgency).toBe("high");
   await ask(owner, { type: "attach", session: id, from: 0 });
   const asked = (await owner.waitFor((u) => u.type === "event" && u.event.type === "asked")) as { event: { ask: string } };

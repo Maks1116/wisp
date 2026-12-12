@@ -46,6 +46,7 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
   const view = state.devicesView!;
   const actions = state.settings.bindings.get(chord(key)) ?? [];
   if (actions.includes("quit") || actions.includes("quitIfEmpty") || actions.includes("suspend")) return false;
+  if (!view.input && actions.includes("settings")) return (state.devicesView = undefined), false;
   const send = (request: Extract<Effect, { kind: "device" }>["request"]) => effects.push({ kind: "device", request });
   if (view.input) {
     const input = view.input;

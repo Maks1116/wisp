@@ -29,8 +29,8 @@ export function parsePayload(text: string | undefined): Payload | undefined {
     return undefined;
   }
   if (!m || typeof m !== "object" || m.v !== 1 || typeof m.kind !== "string" || !KINDS.has(m.kind)) return undefined;
-  if (typeof m.core !== "string" || typeof m.tag !== "string") return undefined;
-  if (m.session !== undefined && typeof m.session !== "string") return undefined;
+  if (typeof m.core !== "string" || !SHORT.test(m.core) || typeof m.tag !== "string") return undefined;
+  if (m.session !== undefined && (typeof m.session !== "string" || !SESSION.test(m.session))) return undefined;
   return { v: 1, kind: m.kind as PushKind, core: m.core, tag: m.tag, title: typeof m.title === "string" && m.title ? m.title : "a session", ...(typeof m.session === "string" ? { session: m.session } : {}) };
 }
 
@@ -49,6 +49,18 @@ export type Shown = { title: string; body: string; tag?: string; data: { core?: 
 export function notificationFor(payload: Payload | undefined, name?: string): Shown {
   if (!payload) return { title: "wisp", body: "wisp has something for you", data: {} };
   return { title: `wisp on ${name ?? payload.core}`, body: BODY[payload.kind](payload.title), tag: payload.tag, data: { core: payload.core, ...(payload.session ? { session: payload.session } : {}) } };
+}
+
+const SHORT = /^[0-9a-f]{8}$/;
+const SESSION = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * Where a link, a tap or a worker's message says to go, checked: a core by exactly its 8 hex
+ * short key, and a session id of plain characters, 64 at most. Anything else is dropped.
+ */
+export function openTarget(core: unknown, session?: unknown): { core: string; session?: string } | undefined {
+  if (typeof core !== "string" || !SHORT.test(core)) return undefined;
+  return typeof session === "string" && SESSION.test(session) ? { core, session } : { core };
 }
 
 /** The tag the core gives pushes about a session. */

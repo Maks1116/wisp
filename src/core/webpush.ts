@@ -81,7 +81,9 @@ export type FixedForTest = { salt: Uint8Array; senderPrivate: Uint8Array; sender
  * salt each time, ECDH with the browser's key, then HKDF with its auth secret. The result is the
  * whole request body: salt, record size, the sender's public key, then the sealed record.
  */
-export async function encryptPush(plaintext: Uint8Array, to: PushKeys, fixed?: FixedForTest): Promise<Uint8Array> {
+export async function encryptPush(plaintext: Uint8Array, to: PushKeys, options: { padTo?: number; fixed?: FixedForTest } = {}): Promise<Uint8Array> {
+  const { fixed, padTo = 0 } = options;
+  if (padTo && plaintext.length + 1 > padTo) throw new Error(`a push of ${plaintext.length} bytes does not fit ${padTo}`);
   if (to.p256dh.length !== 65 || to.auth.length !== 16) throw new Error("a subscription needs a 65-byte p256dh and a 16-byte auth");
   const ecdh = { name: "ECDH", namedCurve: "P-256" } as const;
   let senderPrivate: CryptoKey;
@@ -101,8 +103,12 @@ export async function encryptPush(plaintext: Uint8Array, to: PushKeys, fixed?: F
   const cek = await hkdf(salt, ikm, text("Content-Encoding: aes128gcm\0"), 16);
   const nonce = await hkdf(salt, ikm, text("Content-Encoding: nonce\0"), 12);
   const aes = await subtle.importKey("raw", own(cek), "AES-GCM", false, ["encrypt"]);
-  // One record, so the padding delimiter is 2 (the last record) and there is no other padding.
-  const sealed = new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv: own(nonce) }, aes, join2(plaintext, Uint8Array.of(2))));
+  // One record: the text, the delimiter 2 (the last record), then zeros up to `padTo` (RFC 8188),
+  // so every push has the same length whatever it says.
+  const record = new Uint8Array(Math.max(padTo, plaintext.length + 1));
+  record.set(plaintext);
+  record[plaintext.length] = 2;
+  const sealed = new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv: own(nonce) }, aes, record));
   const header = new Uint8Array(21);
   header.set(salt);
   new DataView(header.buffer).setUint32(16, 4096);
@@ -127,5 +133,8 @@ export async function decryptPush(body: Uint8Array, browserPrivate: Uint8Array, 
   const nonce = await hkdf(salt, ikm, text("Content-Encoding: nonce\0"), 12);
   const aes = await subtle.importKey("raw", own(cek), "AES-GCM", false, ["decrypt"]);
   const padded = new Uint8Array(await subtle.decrypt({ name: "AES-GCM", iv: own(nonce) }, aes, own(body.subarray(21 + idlen))));
-  return padded.subarray(0, padded.lastIndexOf(2));
+  let end = padded.length - 1;
+  while (end >= 0 && padded[end] === 0) end--;
+  if (padded[end] !== 2) throw new Error("a record without its delimiter");
+  return padded.subarray(0, end);
 }

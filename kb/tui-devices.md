@@ -8,7 +8,7 @@ date: 2026-12-12
 seen or connected, and `approver`. Waiting ones show the code, address and time left.
 Enter approves a waiting device under a name typed in place, `x` turns it away. `r` renames,
 `a` toggles approving, `d` revokes after y. `t` or the ticket row makes a ticket, shown as a QR
-code, the text (enter copies it) and its countdown, put away when it is used. With a relay the QR
+code, the text (enter copies it) and its countdown on the heading, put away when it is used. With a relay the QR
 code is `https://<relay>/#<ticket naming only the relay>`, which a phone's camera opens and pairs
 with (version 9, 31 rows), and the text stays the full ticket, for `wisp pair`. The `devices`
 push keeps the list current. `device_paired` is a notice on every screen. A device that is not an

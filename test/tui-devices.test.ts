@@ -36,7 +36,9 @@ test("the devices screen: paired devices with when and whether they approve, the
   expect(state.devicesView!.selected).toBe("pending.p1");
   expect(s.grid.roleOf("code 4829 1357")).toBe("onAccent/accent");
   state.devicesView!.selected = "device.a1b2c3";
-  expect(shot(state).text).toContain("laptop            added 2027-01-12   seen 5 min ago   approver   r renames   a stops approving   d revokes\n");
+  const laptop = shot(state).text;
+  expect(laptop).toContain("laptop            added 2027-01-12   seen 5 min ago   approver\n");
+  expect(laptop.split("\n").at(-1)).toBe(" r renames   a stops approving   d revokes   escape goes back");
 });
 
 test("approving asks for the name, rejecting is one key, renaming is in place, revoking asks first", async () => {
@@ -114,8 +116,34 @@ test("with a relay the QR code is a link a phone's camera opens, and the text be
   expect(link).toStartWith("https://relay.example.org/#wisp1:");
   expect(decodeTicket(ticketFromHash(new URL(link).hash)!)!.addresses).toEqual([relayed]);
   expect([width, height]).toEqual([61, 31]);
-  expect(s.text).toContain("The code opens wisp at relay.example.org on a phone's camera, and pairs the phone.");
+  expect(s.text).toContain("A phone's camera opens this at relay.example.org and pairs the phone.");
   expect(s.text).toContain("For wisp pair on another machine:\n   wisp1:");
   expect(rows.findIndex((r) => r.includes("expires in"))).toBeLessThan(44);
   expect(await send(state, backend, press("enter"))).toEqual([{ kind: "copy", text }]);
+});
+
+/** The relay ticket of the test above, on a screen of `width` by `height`. */
+function relayTicket(width: number, height: number) {
+  const { state, backend } = screen(width, height);
+  const relayed = `wss://relay.example.org/c/${"03".repeat(32)}`;
+  const text = encodeTicket({ id: new Uint8Array(8).fill(1), secret: new Uint8Array(16).fill(2), coreKey: new Uint8Array(32).fill(3), addresses: ["ws://192.168.1.20:7420/", "ws://10.0.0.5:7420/", relayed] });
+  state.devicesView = { top: 0, ticket: { text, expiresAt: state.now + 5 * MIN } };
+  return { state, backend };
+}
+
+test("the relay ticket screen fits in 39 rows at 80 columns, and says when it scrolls", async () => {
+  const fits = (h: number) => {
+    const t = shot(relayTicket(80, h).state).text;
+    return t.includes("expires in") && !t.includes("more below");
+  };
+  const smallest = Array.from({ length: 40 }, (_, i) => 20 + i).find(fits);
+  expect(smallest).toBe(39);
+  expect(shot(relayTicket(80, 39).state).text).toMatchSnapshot();
+  const { state, backend } = relayTicket(80, 30);
+  expect(shot(state).text.split("\n").at(-1)).toBe(" enter copies the ticket   up and down scroll   escape goes back   ↓ more below");
+  await send(state, backend, press("down"));
+  expect(shot(state).text.split("\n").at(-1)).toEndWith("↑↓ more");
+  for (let i = 0; i < 20; i++) await send(state, backend, press("down"));
+  expect(shot(state).text.split("\n").at(-1)).toEndWith("↑ more above");
+  expect(shot(state).text).toContain("For wisp pair on another machine:\n   wisp1:");
 });

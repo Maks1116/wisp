@@ -23,7 +23,7 @@ const RFC = {
 
 test("encryption gives the RFC 8291 example byte for byte, and the browser's side reads it back", async () => {
   const to = { p256dh: RFC.browserPublic, auth: RFC.auth };
-  const body = await encryptPush(new TextEncoder().encode(RFC.plaintext), to, { salt: RFC.salt, senderPrivate: RFC.senderPrivate, senderPublic: RFC.senderPublic });
+  const body = await encryptPush(new TextEncoder().encode(RFC.plaintext), to, { fixed: { salt: RFC.salt, senderPrivate: RFC.senderPrivate, senderPublic: RFC.senderPublic } });
   expect(toBase64Url(body)).toBe(RFC.body);
   expect(new TextDecoder().decode(await decryptPush(body, RFC.browserPrivate, to))).toBe(RFC.plaintext);
   // A fresh sender key and salt each time: two pushes of the same text differ, and both read back.

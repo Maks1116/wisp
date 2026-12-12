@@ -58,6 +58,7 @@ export const DEFAULTS = {
       plus: "+",
       minus: "−",
       newBelow: "↓",
+      moreAbove: "↑",
       pillLeft: "",
       pillRight: "",
       allowed: "",

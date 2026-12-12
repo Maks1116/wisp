@@ -55,7 +55,7 @@ function bytesOf(image: unknown, local: boolean): { bytes: Uint8Array; mime: str
     return { bytes, mime };
   }
   const { mime, data } = image as { mime?: unknown; data?: unknown };
-  if (typeof mime !== "string" || !(mime in EXTENSIONS)) throw new WispError("bad_request", "an image's mime must be image/png, image/jpeg, image/gif or image/webp");
+  if (typeof mime !== "string" || !Object.hasOwn(EXTENSIONS, mime)) throw new WispError("bad_request", "an image's mime must be image/png, image/jpeg, image/gif or image/webp");
   if (typeof data !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new WispError("bad_request", "an image's data must be base64");
   if ((data.length * 3) / 4 > MAX_IMAGE_BYTES + 3) throw new WispError("too_large", `an image may be at most ${MAX_IMAGE_BYTES} bytes`);
   const bytes = Buffer.from(data, "base64");

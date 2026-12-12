@@ -114,22 +114,16 @@ export function qrContent(ticket: string): { text: string; host?: string } {
 /** The ticket as a QR code to scan and as text to copy, with the time it has left. */
 function ticketRows(state: State): SettingRow[] {
   const { text, expiresAt } = state.devicesView!.ticket!;
-  const rows: SettingRow[] = [heading("Pairing ticket"), blank()];
+  const gone = expiresAt <= state.now;
+  const rows: SettingRow[] = [
+    { line: [{ text: "Pairing ticket", style: { fg: "accent2", bold: true } }, { text: gone ? "   expired: make a new one" : `   expires in ${left(expiresAt, state.now)}`, style: { fg: gone ? "warn" : "textDim" } }] },
+  ];
   const qr = qrContent(text);
   for (const line of qrLines(qr.text)) rows.push({ line: [{ text: "  " }, ...line] });
-  if (qr.host) {
-    rows.push({ line: [{ text: `  The code opens wisp at ${qr.host} on a phone's camera, and pairs the phone.`, style: { fg: "textDim" } }] });
-    rows.push(blank(), { line: [{ text: "  For wisp pair on another machine:", style: { fg: "textDim" } }] });
-  } else rows.push(blank());
+  if (qr.host) rows.push({ line: [{ text: `  A phone's camera opens this at ${qr.host} and pairs the phone.`, style: { fg: "textDim" } }] });
+  rows.push({ line: [{ text: "  For wisp pair on another machine:", style: { fg: "textDim" } }] });
   const room = Math.max(20, state.size.width - 6);
   for (let at = 0; at < text.length; at += room) rows.push({ copy: text, line: [{ text: `  ${text.slice(at, at + room)}`, style: { fg: "text" } }] });
-  const gone = expiresAt <= state.now;
-  rows.push({
-    line: [
-      { text: gone ? "  expired: make a new one" : `  expires in ${left(expiresAt, state.now)}`, style: { fg: gone ? "warn" : "textDim" } },
-      { text: "   enter copies it, then on the other machine: wisp pair <ticket>   escape goes back", style: { fg: "textMute" } },
-    ],
-  });
   return rows;
 }
 

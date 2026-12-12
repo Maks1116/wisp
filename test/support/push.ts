@@ -41,3 +41,49 @@ export function vapidClaims(header: string): { aud: string; exp: number; sub: st
   const [, token, k] = /^vapid t=([^,]+), k=(.+)$/.exec(header)!;
   return { ...JSON.parse(new TextDecoder().decode(fromBase64Url(token!.split(".")[1]!)!)), k };
 }
+
+/**
+ * A core with a listener, a push contact and a fake push service it may post to, for a test file
+ * that keeps the returned `stop` for its afterEach.
+ */
+export async function pushCore(remote: Record<string, unknown> = {}, extra: Record<string, unknown> = {}, layer: Record<string, unknown> = {}) {
+  const { join } = await import("node:path");
+  const { remoteLayer } = await import("../../src/core/remote.ts");
+  const { startFake, tempDir } = await import("./harness.ts");
+  const { device } = await import("./remote.ts");
+  const dir = tempDir();
+  const service = fakePushService();
+  const fake = await startFake(join(dir.path, "core"), {
+    remote: { listen: "127.0.0.1:0", pushContact: "https://wisp.example.org", ...remote },
+    remoteLayer: remoteLayer({ pushTiming: { coalesceMs: 150 }, pushTestHosts: [service.host], ...layer }),
+    ...extra,
+  });
+  const owner = await fake.client();
+  const ask = (c: { request(body: never): Promise<unknown> }, body: unknown) => c.request(body as never) as Promise<any>;
+  const url = `ws://${(await ask(owner, { type: "core_info" })).remote.address}/`;
+  const devices: { close(): void }[] = [];
+  return {
+    dir,
+    fake,
+    owner,
+    service,
+    ask,
+    async phone(name = "phone") {
+      const d = await device({ ticket: (await ask(owner, { type: "create_ticket" })).ticket, name, url });
+      devices.push(d);
+      await d.next((m) => m.type === "welcome");
+      return d;
+    },
+    async subscribed(d: { request(body: never): Promise<unknown> }, secret: string) {
+      const sub = await browserSubscription(service.endpoint(secret));
+      await ask(d, { type: "push_subscribe", subscription: sub.json });
+      return sub;
+    },
+    async stop() {
+      for (const d of devices) d.close();
+      await fake.core.stop();
+      service.stop();
+      dir[Symbol.dispose]();
+    },
+  };
+}

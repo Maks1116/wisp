@@ -175,7 +175,9 @@ test("elsewhere: the core's listener has its place, and what needs the core's ma
   expect(s.text).toContain("showEmail         off   only at the core's machine");
   expect(s.grid.roleOf("the port is taken")).toBe("warn");
   state.settingsView!.selected = "profile.work";
-  expect(shot(state).text).toContain("profile work   enter switches   r renames\n");
+  const work = shot(state).text;
+  expect(work).toContain("profile work\n");
+  expect(work.split("\n").at(-1)).toStartWith(" enter switches   r renames   escape goes back");
   for (const name of ["d", "s"]) {
     state.notice = undefined;
     expect(await send(state, backend, press(name))).toEqual([]);
@@ -194,7 +196,9 @@ test("on the core's machine remote access turns on at an address and off, and th
   expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "showEmail", value: true }] }]);
   state.settingsView!.selected = "remote.access";
   expect(await send(state, backend, press("enter"))).toEqual([]);
-  expect(shot(state).text).toContain("listen            0.0.0.0:7420   enter listens there, escape drops it");
+  const listening = shot(state).text.split("\n");
+  expect(listening).toContain("   listen            0.0.0.0:7420");
+  expect(listening.at(-1)).toStartWith(" enter listens there, escape drops it");
   for (let i = 0; i < 4; i++) await send(state, backend, press("backspace"));
   await typeText(state, backend, "7000");
   expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "listen", value: "0.0.0.0:7000" }] }]);

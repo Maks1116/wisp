@@ -10,6 +10,7 @@ notification, even one it cannot read ("wisp has something for you"), since Safa
 subscriptions that show nothing. A page visible on that session, named by `?core=&session=` in
 its address, gets it shown and closed at once. The title uses this device's name for the core,
 read from IndexedDB, else the short key. A tap posts `wisp-open` to an open page and focuses
-it, or opens `?core=&session=`. Showing a session closes its notifications. Registered with
+it, or opens `?core=&session=`. `openTarget` takes a core only as exactly 8 hex and a session
+only as up to 64 plain characters, wherever they come from. Showing a session closes its notifications. Registered with
 `updateViaCache: "none"`, so a new bundle is fetched past any cache.
 **Why:** the core cannot clear a notification. **Rules out:** a worker that serves the app.

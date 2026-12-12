@@ -110,6 +110,10 @@ test.skipIf(!BROWSER)("from a relay's page: notifications turn on from a tap, re
   await deliver(id);
   expect(await notes((ns) => ns.length > 0)).toEqual([["wisp on home", "refactor parser needs you", `wisp-${short}-${id}`]]);
 
+  await page.goto(`${origin}/?core=${short[0]}&session=${id}`);
+  await page.until(`document.querySelector(".conn.connected")`);
+  expect(await page.evaluate<boolean>(`document.querySelector("#session").hidden`)).toBe(true);
+  expect(await page.evaluate<string>("location.search")).toBe("");
   await page.goto(`${origin}/?core=${short}&session=${id}`);
   await page.until(`!document.querySelector("#session").hidden && document.querySelector(".conn.connected")`);
   expect(await page.evaluate<string>("location.search")).toBe(`?core=${short}&session=${id}`);

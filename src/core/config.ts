@@ -108,7 +108,7 @@ function readRemote(path: string, problems: string[]): RemoteConfig {
     else if (key === "listen") remote.listen = value as string;
     else if (key === "relay") remote.relay = value as string;
     else if (key === "pushContact") remote.pushContact = value as string;
-    else if (key === "pushHosts") remote.pushHosts = value as string[];
+    else if (key === "pushHosts") remote.pushHosts = (value as string[]).map((h) => h.toLowerCase());
     else if (key === "pushTitles") remote.pushTitles = value as boolean;
     else remote.showEmail = value as boolean;
   }
@@ -138,7 +138,8 @@ export function remoteProblem(key: string, value: unknown): string | undefined {
   if (key === "pushTitles") return typeof value === "boolean" ? undefined : "remote.pushTitles should be true or false";
   if (key === "pushContact") return pushContactProblem(value);
   if (key === "pushHosts")
-    return Array.isArray(value) && value.every((h) => typeof h === "string" && /^\.?[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(h))
+    // Names only: an address, or a name all of digits, could point the core at any machine.
+    return Array.isArray(value) && value.every((h) => typeof h === "string" && /^\.?[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(h) && /[a-z]/i.test(h.split(".").at(-1)!))
       ? undefined
       : "remote.pushHosts should list host names, as push.example.org or .example.org";
   return `unknown key remote.${key}`;

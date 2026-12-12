@@ -113,3 +113,29 @@ test("a new worker takes over at once and has no fetch handler", () => {
   const w = fakeSelf();
   expect(Object.keys(w.listeners).sort()).toEqual(["activate", "install", "notificationclick", "push", "pushsubscriptionchange"]);
 });
+
+test("a tap whose data is not a short key and a plain session id opens the worker's own core, and a push with no data still shows", async () => {
+  const w = fakeSelf([{ url: BASE, visibilityState: "visible" }]);
+  for (const data of [{ core: "a", session: "s1" }, { core: "AB12CD34" }, { core: "ab12cd34/../x" }, { core: { toString: () => "ab12cd34" } }, { core: "ab12cd34", session: "<img src=x>" }, { core: "ab12cd34", session: "s".repeat(65) }, null])
+    await w.fire("notificationclick", { notification: { data, close: () => {} } });
+  expect(w.wins[0]!.messages).toEqual(Array(7).fill({ type: "wisp-open", core: "ab12cd34" }));
+  await w.fire("push", { data: null });
+  await w.fire("push", {});
+  await w.push({ ...NEEDS, core: "a" });
+  await w.push({ ...NEEDS, session: "s/../1" });
+  expect(w.shown.map((n) => `${n.title}: ${n.options.body}`)).toEqual(Array(4).fill("wisp: wisp has something for you"));
+});
+
+test("a session nobody titled reads naturally in every kind", async () => {
+  const w = fakeSelf();
+  for (const kind of ["needs_you", "completed", "failed", "limit", "switched"]) await w.push({ ...NEEDS, kind, title: "a session in wisp" });
+  await w.push({ ...NEEDS, title: "a session" });
+  expect(w.shown.map((n) => n.options.body)).toEqual([
+    "a session in wisp needs you",
+    "a session in wisp is done",
+    "a session in wisp failed",
+    "a session in wisp hit an account limit",
+    "a session in wisp moved to another account at its limit",
+    "a session needs you",
+  ]);
+});
