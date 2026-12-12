@@ -49,7 +49,7 @@ export function backspaced(state: State): boolean {
   const all = attachedOf(state);
   if (state.editor.text || !all.length) return false;
   detach(state, all.length - 1);
-  notice(state, "picture taken off");
+  notice(state, "image removed");
   return true;
 }
 
@@ -75,7 +75,7 @@ export function chipRow(state: State, width: number): { line: Line; chips: { fro
     line.push({ text, style: { fg: "accent" } }, { text: "  " });
     x += textWidth(text) + 2;
   });
-  const hint = `${keys.backspace[0] ?? ""} - take off the last`;
+  const hint = `${keys.backspace[0] ?? ""} - remove`;
   if (x + textWidth(hint) + 1 <= width) line.push({ text: hint, style: { fg: "textMute" } });
   else if (chips.length < all.length) line.push({ text: truncate(`${all.length - chips.length} more`, width - x, glyphs.ellipsis), style: { fg: "textMute" } });
   return { line, chips };

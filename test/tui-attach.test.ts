@@ -44,7 +44,7 @@ test("attachments are chips above the prompt, taken off by backspace in an empty
   const state = withSession();
   attach(state, { mime: "image/png", size: 421_888, width: 1920, height: 1080, path: "/tmp/a.png" });
   attach(state, { mime: "image/jpeg", size: 2_400_000, bytes: new Uint8Array(1) });
-  expect(chipRow(state, 80)!.line.map((s) => s.text).join("")).toBe("[image 1  1920×1080  412 KB]  [image 2  2.3 MB]  backspace - take off the last");
+  expect(chipRow(state, 80)!.line.map((s) => s.text).join("")).toBe("[image 1  1920×1080  412 KB]  [image 2  2.3 MB]  backspace - remove");
   expect(shot(state).text).toMatchSnapshot();
   k(state, "backspace");
   expect(attachedOf(state)).toHaveLength(1);
