@@ -1,5 +1,5 @@
 import { hostname } from "node:os";
-import { groupCode, pair, wsUrl } from "./channel.ts";
+import { groupCode, pair, unpairFrom, wsUrl } from "./channel.ts";
 import { coreName, forgetCore, knownCores, rememberCore } from "./cores.ts";
 import { clientFolder, deviceKey } from "./identity.ts";
 
@@ -71,11 +71,14 @@ export async function pairCommand(argv: string[], opts: Partial<Out> = {}): Prom
 }
 
 /** `wisp cores` and `wisp cores forget NAME`. Returns the exit code. */
-export function coresCommand(argv: string[], opts: Partial<Out> = {}): number {
+export async function coresCommand(argv: string[], opts: Partial<Out> = {}): Promise<number> {
   const { out, err, folder } = io(opts);
   if (argv[0] === "forget" && argv[1] && argv.length === 2) {
-    if (!forgetCore(folder, argv[1])) return err(`wisp: no core named ${argv[1]}`), 1;
-    out(`forgot ${argv[1]}. Revoke this device on the core too, from its devices screen.`);
+    const core = knownCores(folder).find((c) => c.name === argv[1]);
+    if (!core) return err(`wisp: no core named ${argv[1]}`), 1;
+    const told = await unpairFrom(core, deviceKey(folder), "wisp cores");
+    forgetCore(folder, core.name);
+    out(told ? `forgot ${core.name}, and it forgot this device.` : `forgot ${core.name}. It could not be reached, so it may still list this device: revoke it there from its devices screen.`);
     return 0;
   }
   if (argv.length) return err(PAIR_USAGE), 2;

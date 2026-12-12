@@ -1,6 +1,9 @@
 import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 
+// Shared by the core, the relay and the clients, like config-edit.ts: writing a private file so a
+// crash leaves the old one or the new one. Node file APIs, so never imported by src/wire or src/web.
+
 /** A fresh 0600 temp file beside `path` holding `text`, on disk before this returns. A stale one is removed first. */
 function written(path: string, text: string): string {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

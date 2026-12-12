@@ -23,7 +23,8 @@ export function coresScreen(state: WebState): Child[] {
         h(
           "li",
           { class: "row" },
-          h("button", { class: "row-main", "data-attach": c.name }, h("span", { class: "row-title", text: c.name }), h("span", { class: "row-sub", text: c.name === state.core ? "attached" : `key ${c.key.slice(0, 12)}` })),
+          h("button", { class: "row-main", "data-attach": c.name }, h("span", { class: "row-title", text: c.name }), h("span", { class: "row-sub", text: `${c.name === state.core ? "attached   " : ""}key ${c.key.slice(0, 12)}` })),
+          h("button", { class: "quiet", "data-rename": c.name, text: "rename" }),
           h("button", { class: "quiet", "data-forget": c.name, text: "forget" }),
         ),
       ),
@@ -47,6 +48,8 @@ export function pairScreen(state: WebState, opts: { local: boolean; host: string
     !opts.local && h("p", { class: "warning", text: `This page was loaded from ${opts.host}. Whoever runs it could change this page.` }),
     h("label", { for: "pair-name", text: "This device's name" }),
     h("input", { id: "pair-name", "data-field": "name", value: p.name, autocomplete: "off", autocapitalize: "off" }),
+    h("label", { for: "pair-core", text: "A name for the core, as you will see it here" }),
+    h("input", { id: "pair-core", "data-field": "coreName", value: p.coreName, placeholder: "from its address", autocomplete: "off" }),
     h("label", { for: "pair-ticket", text: "Ticket, from the core's devices screen" }),
     h("textarea", { id: "pair-ticket", "data-field": "ticket", rows: "3", placeholder: "wisp1:...", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }, p.ticket ?? ""),
     h("div", { class: "actions" }, h("button", { class: "primary", "data-pair": "ticket", disabled: p.busy, text: "Pair" }), opts.scan && h("button", { "data-scan": "1", disabled: p.busy, text: "Scan the QR code" })),

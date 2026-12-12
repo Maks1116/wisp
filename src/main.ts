@@ -264,7 +264,7 @@ if (command === "relay") {
 if (command === "web") process.exit(await (await import("./web/serve.ts")).webCommand(argv));
 if (command === "pair" || command === "cores") {
   const cli = await import("./client/cli.ts");
-  process.exit(command === "pair" ? await cli.pairCommand(argv) : cli.coresCommand(argv));
+  process.exit(command === "pair" ? await cli.pairCommand(argv) : await cli.coresCommand(argv));
 }
 const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>> = { core, say, sessions, stop, restart };
 const run = command === undefined ? undefined : commands[command];

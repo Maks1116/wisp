@@ -19,6 +19,7 @@ export async function startPairing(d: Deps, how: "ticket" | "code") {
   p.code = undefined;
   const name = p.name.trim() || "phone";
   let urls: string[];
+  let named: string[];
   let ticket: string | undefined;
   if (how === "ticket") {
     ticket = ticketFromHash(p.ticket ?? "") ?? p.ticket?.trim();
@@ -27,14 +28,16 @@ export async function startPairing(d: Deps, how: "ticket" | "code") {
     const allowed = dialable(decoded.addresses, d.page);
     if (allowed.refusal) return fail(d, allowed.refusal);
     urls = allowed.urls;
+    named = decoded.addresses;
   } else {
     const at = codeAddress(p.address, d.page);
     if (!at.url) return fail(d, at.refusal!);
     urls = [at.url];
+    named = urls;
   }
   p.busy = true;
   d.changed();
-  const coreLabel = coreNameFor(urls[0]!, []);
+  const coreLabel = p.coreName.trim() || coreNameFor(named, []);
   const paired = await pair({
     keyPair: d.keyPair,
     name,
@@ -56,9 +59,12 @@ export async function startPairing(d: Deps, how: "ticket" | "code") {
   p.busy = false;
   p.code = p.confirm = undefined;
   if (!paired.ok) return fail(d, dialFailure(paired.reason));
-  const core: KnownCore = { name: coreNameFor(paired.addresses[0]!, state.cores.filter((c) => c.key !== paired.coreKey).map((c) => c.name)), key: paired.coreKey, addresses: paired.addresses, added: Date.now() };
+  const others = state.cores.filter((c) => c.key !== paired.coreKey).map((c) => c.name);
+  const wanted = p.coreName.trim();
+  const core: KnownCore = { name: wanted && !others.includes(wanted) ? wanted : coreNameFor(wanted ? [`ws://${wanted}/`] : named, others), key: paired.coreKey, addresses: paired.addresses, added: Date.now() };
   state.cores = await keepCore(d.store, core);
   p.ticket = "";
+  p.coreName = "";
   state.screen = "sessions";
   notice(state, `paired as "${paired.device.name}" with ${core.name}`);
   d.link.attachCore(core.name);
@@ -111,5 +117,18 @@ export async function picked(d: Deps, id: string) {
   const change = sheet.kind === "model" ? { model: id } : sheet.kind === "effort" ? { model: sheet.model, effort: id } : sheet.kind === "mode" ? { mode: id } : { profile: id };
   await d.link.request({ type: "configure_agent", session: state.open, ...change });
   state.options = undefined;
+  d.changed();
+}
+
+/** Renames a stored core. The key stays what identifies it, so its pinning is untouched. */
+export async function renameCore(d: Deps, from: string, to: string) {
+  const { state } = d;
+  const name = to.trim();
+  const core = state.cores.find((c) => c.name === from);
+  if (!core || !name || name === from) return;
+  if (state.cores.some((c) => c.name === name)) return notice(state, `there is a core named ${name}`, "warn"), d.changed();
+  state.cores = await keepCore(d.store, { ...core, name });
+  if (state.core === from) state.core = name;
+  if ((await d.store.get<string>("last")) === from) await d.store.set("last", name);
   d.changed();
 }

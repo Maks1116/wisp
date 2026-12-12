@@ -246,6 +246,12 @@ export type RequestBody =
   | { type: "reject_device"; pending: string }
   /** Forgets a device and closes its connections at once. */
   | { type: "revoke_device"; device: string }
+  /**
+   * From a paired device, about itself only: the core forgets it as `revoke_device` would, and this
+   * connection closes once the reply is sent. For a device whose person did not confirm the code,
+   * and for "forget this core".
+   */
+  | { type: "unpair" }
   | { type: "set_device"; device: string; name?: string; approver?: boolean }
   /** A one-use ticket for pairing a device, live five minutes. `approver` as for `approve_device`. Replies `ticket`. */
   | { type: "create_ticket"; approver?: boolean };

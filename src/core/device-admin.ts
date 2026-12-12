@@ -6,7 +6,7 @@ import type { Pairing, Ticket } from "./pairing.ts";
 import type { Peer } from "./peer.ts";
 import { WispError } from "./session.ts";
 
-const ADMIN = new Set(["list_devices", "approve_device", "reject_device", "revoke_device", "set_device", "create_ticket"]);
+const ADMIN = new Set(["list_devices", "approve_device", "reject_device", "revoke_device", "set_device", "create_ticket", "unpair"]);
 
 export function isDeviceRequest(r: Request): boolean {
   return ADMIN.has(r.type);
@@ -15,6 +15,7 @@ export function isDeviceRequest(r: Request): boolean {
 /** Answers the requests that manage devices, for a local connection or an approver. Undefined for any other request. */
 export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result | undefined {
   if (!ADMIN.has(r.type)) return undefined;
+  if (r.type === "unpair") return unpair(pairing, peer);
   if (!pairing.mayApprove(peer)) throw new WispError("forbidden", "this device may not manage devices: an approver or the core's machine can");
   const done: Result = { type: "done" };
   const approverFlag = (asked: unknown) => (typeof asked === "boolean" ? asked : peer.local);
@@ -64,9 +65,7 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
       return done;
     case "revoke_device": {
       if (!store.remove(r.device)) throw new WispError("bad_request", `no device ${printable(r.device)}`);
-      for (const p of around.live()) if (p.device?.id === r.device) p.drop("was revoked");
-      around.note(`device ${printable(r.device)} revoked by ${who(peer)}`);
-      pairing.push();
+      forgotten(pairing, r.device, `revoked by ${who(peer)}`);
       return done;
     }
     case "set_device": {
@@ -87,6 +86,23 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
     }
   }
   return undefined;
+}
+
+/** A device removes its own pairing. Its other connections are cut, this one ends after the reply. */
+function unpair(pairing: Pairing, peer: Peer): Result {
+  const id = peer.device?.id;
+  if (peer.local || !id) throw new WispError("bad_request", "only a paired device can unpair itself");
+  if (!pairing.store.remove(id)) throw new WispError("bad_request", "this device is no longer paired");
+  forgotten(pairing, id, "unpaired by itself", peer);
+  setTimeout(() => peer.close(), 0);
+  return { type: "done" };
+}
+
+/** Closes what a removed device still has open, notes it and tells the managers. */
+function forgotten(pairing: Pairing, id: string, how: string, except?: Peer) {
+  for (const p of pairing.around.live()) if (p.device?.id === id && p !== except) p.drop(how);
+  pairing.around.note(`device ${printable(id)} ${how}`);
+  pairing.push();
 }
 
 /** Live connections of a device act under its new name from now on. `by.device` is the same object. */

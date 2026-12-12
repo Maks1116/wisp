@@ -135,6 +135,27 @@ test("a revoked device is cut off at once and must ask again", async () => {
   expect(plain.seen.some((m) => m.type === "pending")).toBe(false);
 });
 
+test("a device may unpair itself only: its connections close, the owner hears of it, and it is no longer known", async () => {
+  const owner = await setup();
+  const phone = await pairByCode(owner, "phone");
+  const second = keep(await device({ url, pair: false, coreKey: phone.coreKey }, phone.keyPair));
+  await second.next((m) => m.type === "welcome");
+  expect(await failing(ask(owner, { type: "unpair" }))).toMatchObject({ code: "bad_request", message: "only a paired device can unpair itself" });
+  const laptop = await pairByCode(owner, "laptop", true);
+  const pushes = laptop.seen.filter((m) => m.type === "devices").length;
+  expect(await ask(phone, { type: "unpair" })).toEqual({ type: "done" });
+  await phone.closed;
+  await second.closed;
+  // Trusted connections hear of it: an approver gets the new list, without the phone.
+  await until(() => laptop.seen.filter((m) => m.type === "devices").length > pushes);
+  const last = laptop.seen.findLast((m) => m.type === "devices") as { devices: DeviceInfo[] };
+  expect(last.devices.map((d) => d.name)).toEqual(["laptop"]);
+  expect((await ask(owner, { type: "list_devices" })).devices.map((d: DeviceInfo) => d.name)).toEqual(["laptop"]);
+  expect(fake!.notes.some((n) => n.endsWith("unpaired by itself"))).toBe(true);
+  const back = keep(await device({ url, pair: false, coreKey: phone.coreKey }, phone.keyPair));
+  expect(await back.next((m) => m.type === "error")).toMatchObject({ code: "forbidden", message: "this device is not paired" });
+});
+
 test("a key approved before it ever connected is simply known", async () => {
   const owner = await setup();
   const keyPair = generateKeyPair();

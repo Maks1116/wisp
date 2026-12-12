@@ -1,5 +1,6 @@
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { createFile } from "../durable.ts";
 import { fromHex, toHex } from "../wire/bytes.ts";
 import { generateKeyPair, keyPairFrom, type KeyPair } from "../wire/noise.ts";
 
@@ -24,15 +25,6 @@ export function relayKey(dir: string): KeyPair {
     return keyPairFrom(secret);
   }
   const pair = generateKeyPair();
-  const temp = `${path}.tmp`;
-  if (existsSync(temp)) unlinkSync(temp);
-  const fd = openSync(temp, "wx", 0o600);
-  try {
-    writeSync(fd, JSON.stringify({ publicKey: toHex(pair.publicKey), privateKey: toHex(pair.privateKey) }) + "\n");
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  renameSync(temp, path);
+  createFile(path, JSON.stringify({ publicKey: toHex(pair.publicKey), privateKey: toHex(pair.privateKey) }) + "\n");
   return pair;
 }

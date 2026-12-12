@@ -40,11 +40,12 @@ async function phone(origin: string) {
 type Page = Awaited<ReturnType<typeof phone>>;
 
 /** Pairs by the ticket in the link, opens a new session, gets an answer and approves a write. */
-async function pairPromptApprove(page: Page, origin: string, ticket: string, cwd: string) {
+async function pairPromptApprove(page: Page, origin: string, ticket: string, cwd: string, coreName = "") {
   await page.goto(`${origin}/?pair#${ticket}`);
   await page.until(`document.querySelector("#pair-ticket")?.value.startsWith("wisp1:")`);
   expect(await page.evaluate<string>("location.href")).toBe(`${origin}/`);
   await page.fill("#pair-name", "test phone");
+  if (coreName) await page.fill("#pair-core", coreName);
   await page.click('[data-pair="ticket"]');
   await page.until(`document.querySelector(".conn.connected")`);
   await page.until(`document.querySelector("#new-cwd")`);
@@ -92,7 +93,8 @@ test.skipIf(!BROWSER)("on a phone-sized page from a relay: pair by ticket link, 
   const ticket = encodeTicket({ ...t, addresses: [...t.addresses.filter((a) => !a.includes("/c/")), ...relayed] });
 
   const page = await phone(origin);
-  await pairPromptApprove(page, origin, ticket, dir.path);
+  await pairPromptApprove(page, origin, ticket, dir.path, "home");
+  expect(await page.evaluate<string>(`document.querySelector(".conn").textContent`)).toBe("on home");
   const shot = join(dir.path, "phone.png");
   await page.screenshot(shot);
   if (process.env.WISP_SHOT) copyFileSync(shot, process.env.WISP_SHOT);
@@ -150,10 +152,68 @@ test.skipIf(!BROWSER)("pairing by code keeps the core's key only after the perso
       await page.until(`document.querySelector("[role=alert]")`);
       expect(await page.evaluate<string>(`document.querySelector("[role=alert]").textContent`)).toBe("nothing was stored. Something answered at that address that was not your core, or the codes differed");
       expect(await page.evaluate<number>(`new Promise((r) => { const o = indexedDB.open("wisp"); o.onsuccess = () => { const g = o.result.transaction("kv").objectStore("kv").get("cores"); g.onsuccess = () => r((g.result ?? []).length); }; })`)).toBe(0);
+      expect(((await owner.request({ type: "list_devices" })) as unknown as { devices: unknown[] }).devices).toEqual([]);
       owner.statuses.length = 0;
-      const { devices } = (await owner.request({ type: "list_devices" })) as unknown as { devices: { id: string }[] };
-      for (const d of devices) await owner.request({ type: "revoke_device", device: d.id });
     }
   }
   await page.until(`document.querySelector(".conn.connected")`);
+});
+
+test.skipIf(!BROWSER)("the pickers' sheets, a tool unfolded, a queued prompt taken back, Cancel, and a core renamed", async () => {
+  const out = await built();
+  const owner = await core({ listen: "127.0.0.1:0" });
+  const server = serveWeb(out, 0);
+  stops.push(() => server.stop(true));
+  const origin = `http://127.0.0.1:${server.port}`;
+  const page = await phone(origin);
+  await pairPromptApprove(page, origin, await ticketOf(owner), dir.path);
+  await page.click(".choice.allow");
+  await page.until(ended(2));
+
+  await page.click("details.tool summary");
+  await page.until(`[...document.querySelectorAll("details.tool[open] pre.out")].some((p) => p.textContent === "wrote hello.txt")`);
+
+  const configured = () => fake!.factory.drivers[0]!.configured;
+  const pick = async (sheet: string, title: string, option: string) => {
+    await page.click(`[data-sheet="${sheet}"]`);
+    await page.until(`document.querySelector(".sheet .sheet-head span")?.textContent === ${JSON.stringify(title)}`);
+    await page.evaluate(`[...document.querySelectorAll(".sheet [data-pick]")].find((b) => b.querySelector(".row-title").textContent === ${JSON.stringify(option)}).click()`);
+  };
+  await pick("model", "Model", "Fake 1");
+  await page.until(`document.querySelector(".sheet .sheet-head span")?.textContent === "Effort for Fake 1"`);
+  await page.evaluate(`[...document.querySelectorAll(".sheet [data-pick]")].find((b) => b.textContent === "high").click()`);
+  await page.until(`!document.querySelector(".sheet")`);
+  await until(() => configured().some((c) => c.model === "fake-1" && c.effort === "high"));
+  await pick("mode", "Mode", "Plan");
+  await until(() => configured().some((c) => c.mode === "plan"));
+  await page.click(`[data-sheet="account"]`);
+  await page.until(`document.querySelector(".sheet .sheet-head span")?.textContent === "Account"`);
+  expect(await page.evaluate<string[]>(`[...document.querySelectorAll(".sheet .row-title")].map((e) => e.textContent)`)).toEqual(["acc 1"]);
+  await page.click(".sheet [data-close]");
+  await page.until(`!document.querySelector(".sheet")`);
+
+  await page.fill("#prompt", "hang");
+  await page.click("[data-send]");
+  await page.until(`document.querySelector("[data-cancel]")`);
+  await page.fill("#prompt", "hello");
+  await page.click("[data-send]");
+  await page.until(`document.querySelector("#queue .queued-text")?.textContent === "hello"`);
+  await page.click("[data-unqueue]");
+  await page.until(`!document.querySelector("#queue .queued")`);
+  await page.click("[data-cancel]");
+  await page.until(ended(3));
+  expect(await page.evaluate<string>(`[...document.querySelectorAll("#turns .end")].at(-1).textContent`)).toStartWith("cancelled");
+
+  await page.evaluate(`window.prompt = () => "desk"`);
+  await page.click('[data-go="cores"]');
+  await page.until(`document.querySelector("[data-rename]")`);
+  await page.click("[data-rename]");
+  await page.until(`document.querySelector(".conn").textContent === "on desk"`);
+  expect(await page.evaluate<string>(`document.querySelector(".row-sub").textContent`)).toMatch(/^attached   key [0-9a-f]{12}$/);
+  await page.evaluate(`window.confirm = () => true`);
+  await page.click('[data-forget="desk"]');
+  await page.until(`document.querySelector(".notice")?.textContent === "forgot desk, and it forgot this device"`);
+  expect(((await owner.request({ type: "list_devices" })) as unknown as { devices: unknown[] }).devices).toEqual([]);
+  expect(await page.evaluate<number>(`document.querySelectorAll("[data-forget]").length`)).toBe(0);
+  expect(page.logs.filter((l) => /Content.Security.Policy|exception|^error/i.test(l))).toEqual([]);
 });

@@ -1,3 +1,5 @@
+import { decodeTicket } from "../src/wire/pairing.ts";
+import { ticketFromHash } from "../src/web/place.ts";
 import { expect, test } from "bun:test";
 import { devicePaired, devicesArrived } from "../src/tui/devices.ts";
 import type { Device, PendingDevice } from "../src/protocol.ts";
@@ -91,4 +93,29 @@ test("a pairing is said on whatever screen is open", () => {
   const s = shot(state);
   expect(s.line(29)).toContain("phone is paired by its code");
   expect(s.grid.roleOf("phone is paired")).toBe("success");
+});
+
+test("with a relay the QR code is a link a phone's camera opens, and the text below stays the ticket for wisp pair", async () => {
+  const { state, backend, devices, pending } = screen(110, 44);
+  state.devicesView = { top: 0 };
+  devicesArrived(state, devices, pending);
+  const key = new Uint8Array(32).fill(3);
+  const relayed = `wss://relay.example.org/c/${"03".repeat(32)}`;
+  const text = encodeTicket({ id: new Uint8Array(8).fill(1), secret: new Uint8Array(16).fill(2), coreKey: key, addresses: ["ws://192.168.1.20:7420/", "ws://10.0.0.5:7420/", relayed] });
+  state.devicesView!.ticket = { text, expiresAt: state.now + 5 * MIN };
+  const s = shot(state);
+  const rows = s.grid.rows();
+  const first = rows.findIndex((r) => r.includes("▀"));
+  const height = rows.filter((r) => r.includes("▀")).length;
+  const x = rows[first]!.indexOf("▀");
+  const width = rows[first]!.lastIndexOf("▀") - x + 1;
+  const lines = Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, c) => ({ text: "▀", style: { fg: s.grid.fg[(first + y) * 110 + x + c]!, bg: s.grid.bg[(first + y) * 110 + x + c]! } })));
+  const link = decode(linesMatrix(lines)).text;
+  expect(link).toStartWith("https://relay.example.org/#wisp1:");
+  expect(decodeTicket(ticketFromHash(new URL(link).hash)!)!.addresses).toEqual([relayed]);
+  expect([width, height]).toEqual([61, 31]);
+  expect(s.text).toContain("The code opens wisp at relay.example.org on a phone's camera, and pairs the phone.");
+  expect(s.text).toContain("For wisp pair on another machine:\n   wisp1:");
+  expect(rows.findIndex((r) => r.includes("expires in"))).toBeLessThan(44);
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "copy", text }]);
 });

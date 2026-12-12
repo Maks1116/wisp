@@ -1,5 +1,6 @@
-import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { createFile, replaceFile } from "../durable.ts";
 import { fromHex, toHex } from "../wire/bytes.ts";
 import { generateKeyPair, keyPairFrom, type KeyPair } from "../wire/noise.ts";
 import { deviceId } from "../wire/pairing.ts";
@@ -12,30 +13,6 @@ export type StoredDevice = { id: string; key: string; name: string; added: numbe
 export class StoreProblem extends Error {}
 
 /**
- * Writes `text` to `path` readable by the owner alone, replacing the old file in one step that
- * survives a crash: a fresh temp file (a stale one is removed first), synced, renamed, and the
- * folder synced.
- */
-export function writePrivate(path: string, text: string) {
-  const temp = `${path}.tmp`;
-  if (existsSync(temp)) unlinkSync(temp);
-  const fd = openSync(temp, "wx", 0o600);
-  try {
-    writeSync(fd, text);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  renameSync(temp, path);
-  const dir = openSync(dirname(path), "r");
-  try {
-    fsyncSync(dir);
-  } finally {
-    closeSync(dir);
-  }
-}
-
-/**
  * The core's static key pair, made on first use and kept in the data folder with mode 0600. A
  * device pins its public half at pairing, so a file that is there but unusable is never replaced:
  * the owner decides.
@@ -44,7 +21,7 @@ export function coreKeyPair(data: string): KeyPair {
   const path = join(data, "core-key.json");
   if (!existsSync(path)) {
     const pair = generateKeyPair();
-    writePrivate(path, JSON.stringify({ publicKey: toHex(pair.publicKey), privateKey: toHex(pair.privateKey) }) + "\n");
+    createFile(path, JSON.stringify({ publicKey: toHex(pair.publicKey), privateKey: toHex(pair.privateKey) }) + "\n");
     return pair;
   }
   if (statSync(path).mode & 0o077) throw new StoreProblem(`${path} can be read by others: run chmod 600 ${path}`);
@@ -138,6 +115,6 @@ export class DeviceStore {
   }
 
   private save() {
-    writePrivate(this.path, JSON.stringify({ devices: this.devices }, null, 1) + "\n");
+    replaceFile(this.path, JSON.stringify({ devices: this.devices }, null, 1) + "\n");
   }
 }

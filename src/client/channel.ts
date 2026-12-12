@@ -3,7 +3,7 @@ import { fromHex, toHex } from "../wire/bytes.ts";
 import { dial, DialError, type Dialled } from "../wire/dial.ts";
 import { decodeTicket } from "../wire/pairing.ts";
 import type { KeyPair } from "../wire/noise.ts";
-import type { Dial } from "./lines.ts";
+import { connectOver, type Dial } from "./lines.ts";
 import type { KnownCore } from "./cores.ts";
 
 /** A core answered with another key than the one pinned. Never retried and never bypassed. */
@@ -99,6 +99,41 @@ export function channel(core: KnownCore, keyPair: KeyPair, client: string, stagg
   };
 }
 
+/**
+ * Asks the core to forget this device on a channel just let in, and waits for its answer or the
+ * channel's end, at most `ms`: an approval the person did not stand behind is not left behind.
+ */
+async function leave(opened: Dialled, ms = 3000) {
+  opened.send(JSON.stringify({ type: "unpair", id: 1 }));
+  const answered = (async () => {
+    for await (const line of opened.lines) if (/"id":1[,}]/.test(line)) return;
+  })();
+  await Promise.race([answered, new Promise((r) => setTimeout(r, ms))]);
+}
+
+/**
+ * Asks a stored core to forget this device, over a connection of its own. False when the core
+ * could not be reached or refused within `ms`: forgetting it here still goes ahead.
+ */
+export async function unpairFrom(core: KnownCore, keyPair: KeyPair, client: string, ms = 5000): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<false>((r) => (timer = setTimeout(() => r(false), ms)));
+  const asked = (async () => {
+    const c = await connectOver(channel(core, keyPair, client), client);
+    try {
+      await c.request({ type: "unpair" });
+      return true;
+    } finally {
+      c.close();
+    }
+  })().catch(() => false);
+  try {
+    return await Promise.race([asked, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** How a pairing ended for the `wisp pair` command: the core to keep, or why not. */
 export type Paired = { ok: true; coreKey: string; addresses: string[]; device: { id: string; name: string } } | { ok: false; reason: string };
 
@@ -141,6 +176,7 @@ export async function pair(opts: { keyPair: KeyPair; name: string; ticket?: stri
     } else if (m.type === "welcome") {
       if (!opened.verified) {
         const doubt = !opened.code ? NO_CODE : (await opts.confirm?.(opened.code)) ? undefined : DIFFERED;
+        if (doubt) await leave(opened);
         opened.close();
         if (doubt) return { ok: false, reason: doubt };
       } else opened.close();

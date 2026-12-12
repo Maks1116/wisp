@@ -9,6 +9,8 @@ once. It never reaches a server. Where `BarcodeDetector` exists, the camera read
 code. From a relay the page may dial only its own origin's `/c/<key>` (the policy allows nothing
 else), so a ticket naming another relay, or none, is refused with the reason. Pairing by code
 there takes the core's key. From `wisp web` it takes `host:port`. The page from a relay says
-once, at pairing, that whoever runs the relay could change it.
+once, at pairing, that whoever runs the relay could change it. A core is called what the person
+types at pairing, else a direct address's host, else `core` and its key's start. It can be renamed,
+and the cores list shows the short key as a detail.
 **Why:** a ticket in the query would be logged by the server. **Rules out:** dialling around the
 page's Content-Security-Policy.

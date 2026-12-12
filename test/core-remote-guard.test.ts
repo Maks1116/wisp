@@ -85,10 +85,42 @@ test("text from a stranger reaches the log on one short line, and refusals per a
     await c.done;
   }
   for (const n of fake!.notes) expect(n).not.toMatch(/[\n\r\u001b]/);
-  const valid = fake!.notes.filter((n) => n.includes("a ticket that is not valid")).length;
-  expect(valid).toBeGreaterThan(0);
-  expect(valid).toBeLessThanOrEqual(5);
-  expect(fake!.notes.some((n) => n.includes("are not logged"))).toBe(true);
+  // Each stranger costs two of the five lines a minute: its refusal, then the drop when it closes.
+  const strangers = fake!.notes.slice(fake!.notes.findIndex((n) => n.includes("a ticket that is not valid")));
+  expect(strangers).toEqual([
+    "remote: refused 127.0.0.1: a ticket that is not valid",
+    "client dropped: it closed the channel",
+    "remote: refused 127.0.0.1: a ticket that is not valid",
+    "client dropped: it closed the channel",
+    "remote: refused 127.0.0.1: a ticket that is not valid",
+    "remote: more refusals from 127.0.0.1 this minute are not logged",
+  ]);
+});
+
+test("devices waiting for approval, and their drops, share the per-address log limit, while known devices are always logged", async () => {
+  const { owner } = await setup({ perAddress: 100, pending: 100, pendingPerAddress: 100 });
+  const { ticket } = await ask(owner, { type: "create_ticket" });
+  const phone = await device({ ticket, name: "phone" });
+  await phone.next((m) => m.type === "welcome");
+  const from = fake!.notes.length;
+  const waiting: Device[] = [];
+  for (let i = 0; i < 8; i++) {
+    const d = await device({ url, name: `w${i}` });
+    await d.next((m) => m.type === "pending");
+    waiting.push(d);
+  }
+  for (const d of waiting) d.close();
+  await Promise.all(waiting.map((d) => d.closed));
+  phone.close();
+  await phone.closed;
+  // The phone, a known device, closes last: its drop is always logged, so it marks the end.
+  const deadline = Date.now() + 3000;
+  while (!fake!.notes.slice(from).some((n) => n.startsWith("client dropped")) && Date.now() < deadline) await Bun.sleep(10);
+  await Bun.sleep(50);
+  const lines = fake!.notes.slice(from);
+  expect(lines.filter((n) => n.includes("waits for approval"))).toHaveLength(5);
+  // The eight strangers' drops came after their address had used its five lines, so none is logged.
+  expect(lines.slice(5)).toEqual(["remote: more refusals from 127.0.0.1 this minute are not logged", "client dropped: it closed the channel"]);
 });
 
 test("sixteen handshakes at once, then the next is closed", async () => {

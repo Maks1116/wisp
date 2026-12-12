@@ -59,10 +59,15 @@ export function codeAddress(input: string, page: Page): { url?: string; refusal?
   return text ? { url: wsUrl(text) } : { refusal: "Give the core's address, such as 192.168.1.20:7420." };
 }
 
-/** A name for a newly paired core: the host it was reached at, or its key's start for a relay. */
-export function coreNameFor(url: string, taken: string[]): string {
-  const relayed = /\/c\/([0-9a-f]{64})/.exec(url);
-  const base = relayed ? `core ${relayed[1]!.slice(0, 6)}` : hostOf(url).replace(/:\d+$/, "") || "core";
+/**
+ * The name offered for a newly paired core when the person gives none: the host of a direct
+ * address the ticket names, which says more than a relay, else the start of its key.
+ */
+export function coreNameFor(addresses: string[], taken: string[]): string {
+  const direct = addresses.find((a) => !/\/c\/[0-9a-f]{64}$/.test(a));
+  const key = addresses.map((a) => /\/c\/([0-9a-f]{64})$/.exec(a)?.[1]).find(Boolean);
+  const host = direct ? hostOf(direct).replace(/:\d+$/, "").replace(/^\[|\]$/g, "") : "";
+  const base = host || (key ? `core ${key.slice(0, 6)}` : "core");
   let name = base;
   for (let n = 2; taken.includes(name); n++) name = `${base} ${n}`;
   return name;

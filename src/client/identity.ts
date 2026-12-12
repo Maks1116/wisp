@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fromHex, toHex } from "../wire/bytes.ts";
 import { deviceId } from "../wire/pairing.ts";
-import { createFile } from "./durable.ts";
+import { createFile } from "../durable.ts";
 import { generateKeyPair, keyPairFrom, type KeyPair } from "../wire/noise.ts";
 
 /** Where this client keeps what it owns: `$XDG_CONFIG_HOME/wisp`, as the UI's config file. */

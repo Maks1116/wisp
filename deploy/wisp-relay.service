@@ -1,6 +1,5 @@
 # systemd unit for a relay behind a reverse proxy (see Caddyfile and README).
-# Install: copy wisp to /opt/wisp, create the user, then
-#   systemctl enable --now wisp-relay
+# Install as deploy/README says: wisp in /opt/wisp, the web build in /opt/wisp/web, a user wisp-relay.
 [Unit]
 Description=wisp relay
 After=network-online.target
@@ -9,6 +8,7 @@ Wants=network-online.target
 [Service]
 User=wisp-relay
 ExecStart=/usr/local/bin/bun /opt/wisp/src/main.ts relay --listen 127.0.0.1:7811 --trust-proxy --data /var/lib/wisp-relay --files /opt/wisp/web
+Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
 StateDirectory=wisp-relay
 StateDirectoryMode=0700
 Restart=on-failure

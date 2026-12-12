@@ -35,8 +35,8 @@ test("pairing by code: the core's key through a relay, an address on this machin
 });
 
 test("names, and what a failed dial says", () => {
-  expect(coreNameFor("ws://192.168.1.20:7420/", [])).toBe("192.168.1.20");
-  expect(coreNameFor(`wss://relay.example/c/${KEY}`, ["core ababab"])).toBe("core ababab 2");
+  expect(coreNameFor(["ws://192.168.1.20:7420/", `wss://relay.example/c/${KEY}`], [])).toBe("192.168.1.20");
+  expect(coreNameFor([`wss://relay.example/c/${KEY}`], ["core ababab"])).toBe("core ababab 2");
   expect(dialFailure("the core is not connected")).toBe("the core is offline or not connected to this relay");
 });
 

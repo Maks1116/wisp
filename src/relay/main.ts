@@ -13,7 +13,8 @@ export const RELAY_USAGE = `usage: wisp relay [--listen HOST:PORT] [--data DIR] 
   --trust-proxy  take the client's address from the proxy's X-Forwarded-For
   --cert, --key  serve TLS directly, without a proxy
   --allow        a file of core public keys in hex, one a line: only those may connect
-  --limit        one of ${Object.keys(RELAY_LIMITS).join(", ")}`;
+  --limit        one of these, defaults shown:
+${Object.entries(RELAY_LIMITS).map(([name, value]) => `                   ${name}=${value}`).join("\n")}`;
 
 /** `wisp relay`: runs a relay in the foreground until SIGINT or SIGTERM. */
 export async function relayMain(argv: string[]): Promise<void> {
@@ -26,6 +27,10 @@ export async function relayMain(argv: string[]): Promise<void> {
   let trustProxy = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
+    if (arg === "--help" || arg === "-h") {
+      process.stdout.write(`${RELAY_USAGE}\n`);
+      process.exit(0);
+    }
     if (arg === "--trust-proxy") trustProxy = true;
     else if (["--listen", "--data", "--files", "--cert", "--key", "--allow", "--limit"].includes(arg) && i + 1 < argv.length) {
       const value = argv[++i]!;

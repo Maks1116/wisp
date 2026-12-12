@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { replaceFile } from "./durable.ts";
+import { replaceFile } from "../durable.ts";
 
 /** A core this device paired with: the key it pinned then, and where to reach it. */
 export type KnownCore = { name: string; key: string; addresses: string[]; added: number };

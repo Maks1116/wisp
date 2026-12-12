@@ -110,6 +110,9 @@ test("wisp relay runs in the foreground, answers its health check, and stops on 
   const data = mkdtempSync(join(tmpdir(), "wisp-relay-cli-"));
   const bad = Bun.spawnSync(["bun", "src/main.ts", "relay", "--limit", "nonsense=1"], { stderr: "pipe" });
   expect(bad.exitCode).toBe(2);
+  const help = Bun.spawnSync(["bun", "src/main.ts", "relay", "--help"], { stdout: "pipe" });
+  expect(help.exitCode).toBe(0);
+  expect(help.stdout.toString()).toContain("pickupMs=10000");
   const child = Bun.spawn(["bun", "src/main.ts", "relay", "--listen", "127.0.0.1:0", "--data", data, "--limit", "pickupMs=5000"], { stderr: "pipe" });
   let log = "";
   const reader = child.stderr.getReader();

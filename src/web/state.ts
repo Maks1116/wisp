@@ -27,6 +27,8 @@ export type Pairing = {
   ticket?: string;
   name: string;
   address: string;
+  /** What to call the core here. Empty: a name from its address. */
+  coreName: string;
   scanning?: boolean;
   /** Let in by code: the code to confirm, and whom to ask about. The key is kept only on yes. */
   confirm?: string;
@@ -69,7 +71,7 @@ export function initialState(origin: string, cores: KnownCore[] = []): WebState 
     views: new Map(),
     profiles: [],
     unfolded: new Set(),
-    pairing: { name: "phone", address: "" },
+    pairing: { name: "phone", address: "", coreName: "" },
     draft: "",
     origin,
     now: Date.now(),

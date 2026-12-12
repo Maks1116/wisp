@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { channel, DIFFERED, firstOpen, KeyMismatch } from "../src/client/channel.ts";
 import { coresCommand, pairCommand } from "../src/client/cli.ts";
 import { connect, Unpaired } from "../src/client/connection.ts";
-import { knownCores, rememberCore } from "../src/client/cores.ts";
+import { forgetCore, knownCores, rememberCore } from "../src/client/cores.ts";
 import { deviceKey } from "../src/client/identity.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import type { Device, PendingDevice } from "../src/protocol.ts";
@@ -82,9 +82,15 @@ test("a ticket pairs through wisp pair: the core is kept with its key, and the d
   expect(c.welcome).toMatchObject({ local: false, device: { name: "laptop" } });
   c.close();
   const listed: string[] = [];
-  expect(coresCommand([], quiet(listed, folder))).toBe(0);
+  expect(await coresCommand([], quiet(listed, folder))).toBe(0);
   expect(listed[0]).toStartWith("home   ws://127.0.0.1:");
-  expect(coresCommand(["forget", "home"], quiet(listed, folder))).toBe(0);
+  expect(await coresCommand(["forget", "home"], quiet(listed, folder))).toBe(0);
+  expect(listed.at(-1)).toBe("forgot home, and it forgot this device.");
+  expect(knownCores(folder)).toEqual([]);
+  expect(((await owner.request({ type: "list_devices" })) as unknown as { devices: unknown[] }).devices).toEqual([]);
+  rememberCore(folder, { name: "gone", key: "ab".repeat(32), addresses: ["ws://127.0.0.1:9/"], added: 1 });
+  expect(await coresCommand(["forget", "gone"], quiet(listed, folder))).toBe(0);
+  expect(listed.at(-1)).toBe("forgot gone. It could not be reached, so it may still list this device: revoke it there from its devices screen.");
   expect(knownCores(folder)).toEqual([]);
   expect(await pairCommand(["wisp1:AAAA"], quiet(listed, folder))).toBe(1);
   expect(listed.at(-1)).toBe("err: wisp: could not pair: this is not a wisp ticket: it should start with wisp1:");
@@ -229,7 +235,11 @@ test("pairing by code stores nothing when the person says the codes differed, or
   expect(await pairing).toBe(1);
   expect(lines.at(-1)).toBe(`err: wisp: could not pair: ${DIFFERED}`);
   expect(knownCores(folder)).toEqual([]);
+  await until(() => owner.statuses.some((s) => s.type === "devices" && s.devices.length === 0 && s.pending.length === 0));
+  expect(((await owner.request({ type: "list_devices" })) as unknown as { devices: unknown[] }).devices).toEqual([]);
 
+  await ticketPaired(owner, folder);
+  forgetCore(folder, "home");
   const again: string[] = [];
   expect(await pairCommand([address, "--name", "phone", "--as", "home"], quiet(again, folder))).toBe(1);
   expect(again.at(-1)).toStartWith("err: wisp: could not pair: ");

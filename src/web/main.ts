@@ -1,5 +1,5 @@
-import { channel, STAGGER_MS } from "../client/channel.ts";
-import { confirmed, openSheet, picked, send, startPairing, type Deps } from "./actions.ts";
+import { channel, STAGGER_MS, unpairFrom } from "../client/channel.ts";
+import { confirmed, openSheet, picked, renameCore, send, startPairing, type Deps } from "./actions.ts";
 import { region } from "./dom.ts";
 import { indexedStore } from "./idb.ts";
 import { deviceKeyPair, dropCore, storedCores } from "./identity.ts";
@@ -74,7 +74,7 @@ async function boot() {
       region($("queue"), JSON.stringify(view && Object.values(view.transcript.agents).map((a) => a.queue)), () => queueEls(state));
       region($("prompt-actions"), String(running(state)), () => [running(state) && h("button", { class: "danger", "data-cancel": "1", text: "Cancel" }), h("button", { class: "primary", "data-send": "1", text: running(state) ? "Queue" : "Send" })]);
     } else if (state.screen === "pair") {
-      const { name: _n, address: _a, ticket: _t, ...shown } = state.pairing;
+      const { name: _n, address: _a, ticket: _t, coreName: _c, ...shown } = state.pairing;
       region($("main"), `pair|${JSON.stringify(shown)}`, () => pairScreen(state, { local: isLocal(page), host: page.host, scan: canScan() }));
       const ticket = document.getElementById("pair-ticket") as HTMLTextAreaElement | null;
       if (ticket && ticket.value !== (state.pairing.ticket ?? "") && document.activeElement !== ticket) ticket.value = state.pairing.ticket ?? "";
@@ -86,11 +86,20 @@ async function boot() {
   const actions: Record<string, (el: HTMLElement) => unknown> = {
     go: (el) => ((state.screen = el.dataset.go as typeof state.screen), changed()),
     attach: (el) => (link.attachCore(el.dataset.attach!), void store.set("last", el.dataset.attach), (state.screen = "sessions"), changed()),
+    rename: (el) => {
+      const to = window.prompt(`A new name for ${el.dataset.rename}`, el.dataset.rename);
+      if (to !== null) return renameCore(d, el.dataset.rename!, to);
+    },
     forget: async (el) => {
       const name = el.dataset.forget!;
-      if (!confirm(`Forget ${name}? Pairing again is the way back. Revoke this device on the core too.`)) return;
+      const core = state.cores.find((c) => c.name === name);
+      if (!core || !confirm(`Forget ${name}? It is asked to forget this device too. Pairing again is the way back.`)) return;
       if (state.core === name) link.detachCore();
+      notice(state, `asking ${name} to forget this device`);
+      changed();
+      const told = await unpairFrom(core, keyPair, "wisp web");
       state.cores = await dropCore(store, name);
+      notice(state, told ? `forgot ${name}, and it forgot this device` : `forgot ${name}. It could not be reached, so it may still list this device: revoke it there.`, told ? "info" : "warn", 12_000);
       changed();
     },
     pair: (el) => startPairing(d, el.dataset.pair as "ticket" | "code"),
@@ -133,14 +142,14 @@ async function boot() {
   };
 
   document.addEventListener("click", (e) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go],[data-attach],[data-forget],[data-pair],[data-confirm],[data-scan],[data-open],[data-folder],[data-sheet],[data-pick],[data-close],[data-ask],[data-unqueue],[data-cancel],[data-send]");
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go],[data-attach],[data-rename],[data-forget],[data-pair],[data-confirm],[data-scan],[data-open],[data-folder],[data-sheet],[data-pick],[data-close],[data-ask],[data-unqueue],[data-cancel],[data-send]");
     if (!el) return;
     const name = Object.keys(actions).find((k) => k in el.dataset);
     if (name) void actions[name]!(el);
   });
   document.addEventListener("input", (e) => {
     const el = e.target as HTMLInputElement;
-    const field = el.dataset.field as "name" | "address" | "ticket" | undefined;
+    const field = el.dataset.field as "name" | "address" | "ticket" | "coreName" | undefined;
     if (field) state.pairing[field] = el.value;
     if (el === (prompt as unknown)) state.draft = el.value;
   });

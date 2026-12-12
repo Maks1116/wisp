@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { knownCores, rememberCore } from "../src/client/cores.ts";
-import { createFile, replaceFile } from "../src/client/durable.ts";
+import { createFile, replaceFile } from "../src/durable.ts";
 import { deviceKey } from "../src/client/identity.ts";
 import { tempDir } from "./support/harness.ts";
 

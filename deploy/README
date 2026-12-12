@@ -1,15 +1,51 @@
-Running a relay
+Running a relay on a fresh server
 
-The relay listens on 127.0.0.1:7811 in plain HTTP. Caddy in front of it gives HTTPS and
-forwards WebSockets (Caddyfile). The unit runs it as its own user, keeps its key in
-/var/lib/wisp-relay and serves the web client's build from /opt/wisp/web.
+These steps assume a Debian 12 or Ubuntu 24.04 VPS reached as root over ssh, with nothing set up
+but systemd. The relay listens on 127.0.0.1:7811 in plain HTTP. Caddy in front of it gets the
+certificate, serves HTTPS and passes WebSockets through. Replace wisp.example.org with your name.
 
-1. Put a copy of wisp in /opt/wisp and the web client's build in /opt/wisp/web.
-2. useradd --system --no-create-home wisp-relay
-3. Copy wisp-relay.service to /etc/systemd/system and run systemctl enable --now wisp-relay.
-4. Copy the Caddyfile into Caddy's config and reload Caddy.
-5. curl https://wisp.example.org/health answers "ok".
+1. DNS: at your DNS provider, add an A record for wisp.example.org pointing to the server's IPv4
+   address (and an AAAA record for its IPv6 address, if it has one). Wait until
+   `dig +short wisp.example.org` on your machine prints that address.
 
-Then each core sets [remote] relay = "wss://wisp.example.org" in its config.
-Without a proxy, give the relay --cert and --key and a public --listen address instead.
-To serve only your own cores, list their keys in a file and pass --allow FILE.
+2. Ports: open 80 and 443 TCP to the world, in the provider's firewall panel if it has one, and
+   on the server if it runs ufw:
+     ufw allow 80/tcp && ufw allow 443/tcp
+   Port 80 is needed for the certificate and the redirect to HTTPS. Keep 7811 closed.
+
+3. Software and the relay's user, on the server:
+     apt update && apt install -y curl unzip caddy
+     curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash -s bun-v1.4.5
+     useradd --system --no-create-home --shell /usr/sbin/nologin wisp-relay
+   Use the Bun version `bun --version` prints on your own machine. Bun lands in /usr/local/bin.
+
+4. wisp and the web client, from your machine, in the wisp folder (the commit you want deployed
+   must be committed: git archive sends HEAD):
+     bun run web:build
+     git archive HEAD | ssh root@wisp.example.org 'mkdir -p /opt/wisp && tar -x -C /opt/wisp'
+     tar -C dist/web -c . | ssh root@wisp.example.org 'rm -rf /opt/wisp/web && mkdir /opt/wisp/web && tar -x -C /opt/wisp/web'
+     ssh root@wisp.example.org 'cd /opt/wisp && bun install --production --frozen-lockfile'
+   `bun run web:build` writes dist/web. The relay serves that folder through `--files`.
+
+5. The service and Caddy, from your machine:
+     scp deploy/wisp-relay.service root@wisp.example.org:/etc/systemd/system/
+     scp deploy/Caddyfile root@wisp.example.org:/etc/caddy/Caddyfile
+     ssh root@wisp.example.org 'systemctl daemon-reload && systemctl enable --now wisp-relay && systemctl reload caddy'
+
+6. Check it works:
+     curl https://wisp.example.org/health
+   prints "ok". Then on the machine of a core, add to its config
+     [remote]
+     relay = "wss://wisp.example.org"
+   and run `wisp restart`. The terminal UI's remote settings show the relay as connected, and the
+   relay's log shows "relay: core <key> connected from <address>".
+
+Update: repeat step 4, then `ssh root@wisp.example.org systemctl restart wisp-relay`. Cores and
+devices reconnect by themselves. The relay's key in /var/lib/wisp-relay is kept.
+
+Logs: `journalctl -u wisp-relay -f` for the relay, `journalctl -u caddy -f` for Caddy.
+
+Options, in ExecStart of the unit: to serve only your own cores, put their public keys in hex in
+a file, one a line, and add `--allow FILE`. Limits are set with `--limit name=value` (see
+`bun /opt/wisp/src/main.ts relay --help`). Without Caddy, give the relay `--cert FILE --key FILE` and a public
+`--listen` address instead of `--trust-proxy`.

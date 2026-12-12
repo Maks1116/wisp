@@ -1,3 +1,4 @@
+import { decodeTicket, encodeTicket } from "../../wire/pairing.ts";
 import { groupCode } from "../../client/channel.ts";
 import type { Device, PendingDevice } from "../../protocol.ts";
 import type { Grid, Line } from "../grid.ts";
@@ -95,12 +96,31 @@ function pendingRow(state: State, p: PendingDevice): SettingRow {
   };
 }
 
+const RELAYED = /^wss?:\/\/[^/]+\/c\/[0-9a-f]{64}$/;
+
+/**
+ * What the QR code holds. With a relay, a link to the web client it serves, `https://<host>/#`
+ * and a ticket naming only the relay's address, the one a page from there can dial: a phone's
+ * camera opens it and pairs. Without one, the ticket as it is.
+ */
+export function qrContent(ticket: string): { text: string; host?: string } {
+  const t = decodeTicket(ticket);
+  const relayed = t?.addresses.find((a) => RELAYED.test(a));
+  if (!t || !relayed) return { text: ticket };
+  const url = new URL(relayed);
+  return { text: `${url.protocol === "wss:" ? "https" : "http"}://${url.host}/#${encodeTicket({ ...t, addresses: [relayed] })}`, host: url.host };
+}
+
 /** The ticket as a QR code to scan and as text to copy, with the time it has left. */
 function ticketRows(state: State): SettingRow[] {
   const { text, expiresAt } = state.devicesView!.ticket!;
   const rows: SettingRow[] = [heading("Pairing ticket"), blank()];
-  for (const line of qrLines(text)) rows.push({ line: [{ text: "  " }, ...line] });
-  rows.push(blank());
+  const qr = qrContent(text);
+  for (const line of qrLines(qr.text)) rows.push({ line: [{ text: "  " }, ...line] });
+  if (qr.host) {
+    rows.push({ line: [{ text: `  The code opens wisp at ${qr.host} on a phone's camera, and pairs the phone.`, style: { fg: "textDim" } }] });
+    rows.push(blank(), { line: [{ text: "  For wisp pair on another machine:", style: { fg: "textDim" } }] });
+  } else rows.push(blank());
   const room = Math.max(20, state.size.width - 6);
   for (let at = 0; at < text.length; at += room) rows.push({ copy: text, line: [{ text: `  ${text.slice(at, at + room)}`, style: { fg: "text" } }] });
   const gone = expiresAt <= state.now;

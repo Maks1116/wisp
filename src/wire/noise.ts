@@ -65,8 +65,9 @@ export class CipherState {
     return nonce;
   }
 
-  encrypt(ad: Uint8Array, plaintext: Uint8Array): Uint8Array {
-    if (!this.k) return plaintext;
+  /** Gives a fresh array on its own buffer, which a browser's `WebSocket.send` accepts as it is. */
+  encrypt(ad: Uint8Array, plaintext: Uint8Array): Uint8Array<ArrayBuffer> {
+    if (!this.k) return plaintext.slice();
     const out = chacha20poly1305(this.k, this.nonce(), ad).encrypt(plaintext);
     this.n++;
     return out;
@@ -179,7 +180,7 @@ export class Handshake {
     else if (token === "se") this.ss.mixKey(initiator ? this.dh(this.s, this.re) : this.dh(this.e, this.rs));
   }
 
-  write(payload: Uint8Array = new Uint8Array(0)): Uint8Array {
+  write(payload: Uint8Array = new Uint8Array(0)): Uint8Array<ArrayBuffer> {
     if (!this.writes) throw new NoiseError("not this side's turn to write");
     const parts: Uint8Array[] = [];
     for (const token of XX[this.step]!) {
