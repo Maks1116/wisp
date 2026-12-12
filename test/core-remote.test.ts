@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
+import { homedir } from "node:os";
 import { remoteLayer, type RemoteLimits } from "../src/core/remote.ts";
 import type { CoreMessage, Device as DeviceInfo, PendingDevice, RequestBody } from "../src/protocol.ts";
 import { toHex } from "../src/wire/bytes.ts";
@@ -33,7 +34,7 @@ async function setup(limits: Partial<RemoteLimits> = {}, extra: Parameters<typeo
 
 const ask = (c: Watched | Device, body: RequestBody) => c.request(body) as Promise<any>;
 const keep = (d: Device) => (open.push(d), d);
-/** The error a request was refused with. (`expect(...).rejects` does not settle on these in Bun 1.4.5.) */
+/** The error a request was refused with. `expect(...).rejects` loses frames here in Bun 1.4.5: see kb/remote-tests.md. */
 const failing = (p: Promise<unknown>) => p.then(() => new Error("it was not refused"), (e: unknown) => e);
 
 async function until(check: () => boolean, ms = 3000) {
@@ -61,7 +62,7 @@ test("a device pairs by code, then prompts over the channel, and the log names t
   const owner = await setup();
   const phone = await pairByCode(owner, "phone");
   const welcome = phone.seen.find((m) => m.type === "welcome") as Extract<CoreMessage, { type: "welcome" }>;
-  expect(welcome).toMatchObject({ local: false, device: { name: "phone" } });
+  expect(welcome).toMatchObject({ local: false, device: { name: "phone" }, home: homedir(), cwd: process.cwd() });
   const { session } = await ask(phone, { type: "create_session", cwd: dir.path });
   await ask(phone, { type: "attach", session: session.id, from: 0 });
   await ask(phone, { type: "prompt", session: session.id, text: "hello", images: [{ mime: "image/png", data: tinyPng().toString("base64") }] });

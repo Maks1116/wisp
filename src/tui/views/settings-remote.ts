@@ -12,20 +12,35 @@ export const AT_MACHINE = "only at the core's machine";
 export function remoteRows(state: State): SettingRow[] {
   const remote = state.settingsView?.info?.remote;
   if (!remote) return [];
+  const local = state.local;
   const line = (name: string, text: string, fg = "text") => [
     { text: "  " + name.padEnd(LABEL - 2), style: { fg: "textDim" } },
     { text, style: { fg } },
   ];
   const rows: SettingRow[] = [{ line: [] }, { line: [{ text: "Remote", style: { fg: "accent2", bold: true } }] }];
-  const where = remote.listening ? `on ${remote.listen ?? ""}`.trimEnd() : remote.listen ? `not on ${remote.listen}` : "no, [remote] listen is not set";
-  rows.push({ id: "remote.listening", copy: remote.listen, line: line("listening", where, remote.listening ? "success" : "textDim") });
+  const on = remote.listen !== undefined;
+  const state_ = remote.listening ? `on, listening on ${remote.address ?? remote.listen}` : on ? `on, but not listening on ${remote.listen}` : "off";
+  rows.push({
+    id: "remote.access",
+    ...(local ? { act: { kind: "listen", on } as const, hint: on ? "enter turns it off" : "enter asks for the address to listen on" } : { hint: AT_MACHINE }),
+    line: line("remote access", state_, remote.listening ? "success" : "textDim"),
+  });
+  rows.push({ line: line("", "anyone who reaches the address can ask to pair, and a paired device runs commands here", "textMute") });
+  const input = state.settingsView?.input?.id === "remote.listen" ? state.settingsView.input : undefined;
+  if (input)
+    rows.push({ id: "remote.listen", act: { kind: "listen", on: false }, cursor: LABEL + input.editor.cursor, hint: "enter listens there, escape drops it", line: line("listen", input.editor.text) });
   if (remote.problem) rows.push({ id: "remote.problem", copy: remote.problem, line: line("", remote.problem, "warn") });
-  rows.push({ id: "remote.key", about: true, act: { kind: "copy", text: remote.key }, copy: remote.key, line: line("core key", remote.key, "textDim") });
+  if (remote.key) rows.push({ id: "remote.key", about: true, act: { kind: "copy", text: remote.key }, copy: remote.key, line: line("core key", remote.key, "textDim") });
+  else rows.push({ line: line("core key", "made when remote access first starts", "textMute") });
   const email = remote.showEmail ? "on" : "off";
   rows.push(
-    state.local
+    local
       ? { id: "remote.showEmail", act: { kind: "set", table: "remote", key: "showEmail", values: [false, true], now: remote.showEmail }, copy: email, hint: "devices elsewhere see account emails when on", line: line("showEmail", email) }
       : { id: "remote.showEmail", copy: email, hint: AT_MACHINE, line: line("showEmail", `${email}   ${AT_MACHINE}`) },
   );
+  rows.push({ id: "remote.devices", act: { kind: "devices" }, hint: "enter opens them", line: line("devices", "paired devices, waiting ones, and pairing tickets") });
   return rows;
 }
+
+/** Where remote access listens when it is first turned on: every interface, on wisp's port. */
+export const LISTEN_DEFAULT = "0.0.0.0:7420";

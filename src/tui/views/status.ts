@@ -111,12 +111,16 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       const n = agents.reduce((sum, a) => sum + a.usage.input + a.usage.output + a.usage.cacheRead + a.usage.cacheWrite, 0);
       return n ? [[{ text: `${tokens(n)} tokens`, style: { fg: "textMute" } }]] : [];
     }
-    case "connection":
+    case "connection": {
+      const core = state.core ?? "core";
       if (state.connection.state === "lost") {
         const wait = Math.max(0, Math.ceil(((state.connection.retryAt ?? state.now) - state.now) / 1000));
-        return [[{ text: `core lost, retrying${wait ? ` in ${wait}s` : ""}`, style: { fg: "error", bold: true } }]];
+        return [[{ text: `${core} lost, retrying${wait ? ` in ${wait}s` : ""}`, style: { fg: "error", bold: true } }]];
       }
-      return state.connection.state === "connecting" ? [[{ text: "connecting", style: { fg: "textMute" } }]] : [];
+      if (state.connection.state === "refused") return [[{ text: `${core} refused this device`, style: { fg: "error", bold: true } }]];
+      if (state.connection.state === "connecting") return [[{ text: state.core ? `connecting to ${core}` : "connecting", style: { fg: "textMute" } }]];
+      return state.core ? [[{ text: `on ${core}`, style: { fg: "textMute" } }]] : [];
+    }
     case "core":
       return state.staleCore
         ? [[{ text: "core is older than this UI", style: { fg: "warn" } }], [{ text: "wisp restart", style: { fg: "textMute" } }]]

@@ -1,9 +1,9 @@
-import type { CoreMessage, Device, Hello, PendingDevice, Request, Result } from "../protocol.ts";
+import type { CoreMessage, Device, Hello, PendingDevice } from "../protocol.ts";
 import { equalBytes, fromHex, toHex } from "../wire/bytes.ts";
-import { deviceId, encodeTicket } from "../wire/pairing.ts";
-import { DeviceStore, type StoredDevice } from "./devices.ts";
+import { NONCE, deviceId, pairingCode, pairingCommit } from "../wire/pairing.ts";
+import type { DeviceStore, StoredDevice } from "./devices.ts";
+import { cleanName, printable } from "./log-text.ts";
 import type { Peer } from "./peer.ts";
-import { WispError } from "./session.ts";
 
 /**
  * `pairingMs`: how long a ticket and a waiting device last. `tickets`: live at once, a new one past
@@ -13,18 +13,19 @@ import { WispError } from "./session.ts";
 export type PairingLimits = { pairingMs: number; tickets: number; pending: number; pendingPerAddress: number };
 export const PAIRING_LIMITS: PairingLimits = { pairingMs: 5 * 60_000, tickets: 4, pending: 8, pendingPerAddress: 2 };
 
-/** A connection that finished the handshake: what the core knows of the other side. */
-export type ChannelPeer = Peer & { key: Uint8Array; code: string; address: string };
+/** A connection that finished the handshake: what the core knows of the other side. `settle` ends its deadline. */
+export type ChannelPeer = Peer & { key: Uint8Array; hash: Uint8Array; address: string; settle?(): void };
 
-type Ticket = { id: Uint8Array; secret: Uint8Array; expiresAt: number; approver: boolean };
-type Waiting = PendingDevice & { peer: ChannelPeer; timer: ReturnType<typeof setTimeout> };
-
-const ADMIN = new Set(["list_devices", "approve_device", "reject_device", "revoke_device", "set_device", "create_ticket"]);
+export type Ticket = { id: Uint8Array; secret: Uint8Array; expiresAt: number; approver: boolean };
+/** A device pairing by code. Until it reveals its nonce, `code` is empty and it is not listed. */
+export type Waiting = PendingDevice & { peer: ChannelPeer; timer: ReturnType<typeof setTimeout>; commit: Uint8Array; nonce: Uint8Array };
 
 export type PairingAround = {
   user: string;
   coreKey: Uint8Array;
   note(line: string): void;
+  /** Notes a refusal of a stranger, within the per-address log limit. */
+  refused(address: string, line: string): void;
   /** Where a ticket says the core can be reached. */
   addresses(): string[];
   /** Live channel peers, approved or waiting. */
@@ -34,19 +35,16 @@ export type PairingAround = {
   welcome(peer: Peer): void;
 };
 
-/** Who may pair, by ticket, by code or by key, and the requests that manage devices. */
+/** Who may pair, by ticket, by code or by key. The requests that manage devices are in device-admin.ts. */
 export class Pairing {
-  readonly store: DeviceStore;
-  private tickets: Ticket[] = [];
-  private readonly waiting = new Map<string, Waiting>();
+  tickets: Ticket[] = [];
+  readonly waiting = new Map<string, Waiting>();
 
   constructor(
-    data: string,
-    private readonly around: PairingAround,
-    private readonly limits: PairingLimits = PAIRING_LIMITS,
-  ) {
-    this.store = new DeviceStore(data);
-  }
+    readonly store: DeviceStore,
+    readonly around: PairingAround,
+    readonly limits: PairingLimits = PAIRING_LIMITS,
+  ) {}
 
   /** Whether `peer` may manage devices: always on the core's machine, else by its stored flag. */
   mayApprove(peer: Peer): boolean {
@@ -54,58 +52,57 @@ export class Pairing {
   }
 
   /**
-   * A channel peer said hello. A known device is welcomed. A valid ticket pairs it at once. Anything
-   * else waits for the owner, within the caps. True when the welcome must wait.
+   * A channel peer said hello. A ticket it holds is burnt whatever follows. A known device is
+   * welcomed, a valid ticket pairs it at once. Anything else must have committed to a nonce for
+   * code pairing, and gets the core's nonce back, within the caps.
    */
-  hello(peer: ChannelPeer, hello: Hello): boolean {
+  hello(peer: ChannelPeer, hello: Hello) {
+    const name = cleanName(hello.pair?.name);
+    const ticket = hello.pair?.ticket;
     const known = this.store.byKey(peer.key);
+    const redeemed = ticket ? this.redeem(peer, ticket, name) : undefined;
     if (known) {
       this.admit(peer, this.store.update(known.id, { lastSeen: Date.now() })!);
-      this.push();
-      return false;
+      return this.push();
     }
-    const name = typeof hello.pair?.name === "string" && hello.pair.name.trim() ? hello.pair.name.trim().slice(0, 64) : undefined;
-    const ticket = hello.pair?.ticket;
     if (ticket) {
-      const device = this.redeem(peer, ticket, name);
-      if (!device) {
-        peer.send({ type: "error", code: "forbidden", message: "this ticket is not valid: ask for a new one" });
-        peer.close();
-        return true;
-      }
-      this.admit(peer, device);
-      this.paired(device, "ticket");
-      return false;
+      if (!redeemed) return this.refuse(peer, "this ticket is not valid: ask for a new one", "a ticket that is not valid");
+      this.admit(peer, redeemed);
+      return this.paired(redeemed, "ticket");
     }
-    this.sweep();
+    const commit = typeof hello.pair?.commit === "string" ? fromHex(hello.pair.commit) : undefined;
+    if (!commit || commit.length !== 32) return this.refuse(peer, "this device is not paired: use a ticket, or pair by code", "an unknown device without a commitment");
     const fromHere = [...this.waiting.values()].filter((w) => w.address === peer.address).length;
-    if (this.waiting.size >= this.limits.pending || fromHere >= this.limits.pendingPerAddress) {
-      this.around.note(`pairing refused from ${peer.address}: too many devices waiting`);
-      peer.send({ type: "error", code: "forbidden", message: "too many devices are waiting to pair: try again later" });
-      peer.close();
-      return true;
-    }
+    if (this.waiting.size >= this.limits.pending || fromHere >= this.limits.pendingPerAddress)
+      return this.refuse(peer, "too many devices are waiting to pair: try again later", "too many devices waiting");
     const pending = toHex(crypto.getRandomValues(new Uint8Array(6)));
     const at = Date.now();
     const timer = setTimeout(() => this.drop(pending, "the owner did not approve this device in time"), this.limits.pairingMs);
     (timer as { unref?(): void }).unref?.();
-    const entry: Waiting = {
-      pending,
-      device: deviceId(peer.key),
-      key: toHex(peer.key),
-      ...(name ? { name } : {}),
-      code: peer.code,
-      address: peer.address,
-      at,
-      expiresAt: at + this.limits.pairingMs,
-      peer,
-      timer,
-    };
+    const nonce = crypto.getRandomValues(new Uint8Array(NONCE));
+    const entry: Waiting = { pending, device: deviceId(peer.key), key: toHex(peer.key), ...(name ? { name } : {}), code: "", address: peer.address, at, expiresAt: at + this.limits.pairingMs, peer, timer, commit, nonce };
     this.waiting.set(pending, entry);
-    this.around.note(`device ${entry.device} from ${peer.address} waits for approval`);
-    peer.send({ type: "pending", code: peer.code, expiresAt: entry.expiresAt });
+    peer.send({ type: "pair_nonce", nonce: toHex(nonce) });
+  }
+
+  /** The device's reveal: checked against its commitment, then both sides show the code. */
+  reveal(peer: ChannelPeer, nonce: unknown) {
+    const w = [...this.waiting.values()].find((x) => x.peer === peer && !x.code);
+    const theirs = typeof nonce === "string" ? fromHex(nonce) : undefined;
+    if (!w || !theirs || theirs.length !== NONCE || !equalBytes(pairingCommit(theirs), w.commit)) {
+      if (w) this.forget(w.pending);
+      return this.refuse(peer, "the pairing nonce does not match its commitment", "a reveal that does not match");
+    }
+    w.code = pairingCode(peer.hash, theirs, w.nonce);
+    peer.settle?.();
+    this.around.note(`device ${w.device} from ${printable(peer.address)} waits for approval`);
+    peer.send({ type: "pending", code: w.code, expiresAt: w.expiresAt });
     this.push();
-    return true;
+  }
+
+  /** Whether `peer` still owes its reveal. */
+  revealing(peer: Peer): boolean {
+    return [...this.waiting.values()].some((w) => w.peer === peer && !w.code);
   }
 
   /** A waiting peer went away. */
@@ -113,132 +110,72 @@ export class Pairing {
     for (const [id, w] of this.waiting) if (w.peer === peer) this.drop(id);
   }
 
-  /** Answers device requests. Undefined for any other request. */
-  request(peer: Peer, r: Request): Result | undefined {
-    if (!ADMIN.has(r.type)) return undefined;
-    if (!this.mayApprove(peer)) throw new WispError("forbidden", "this device may not manage devices: an approver or the core's machine can");
-    const done: Result = { type: "done" };
-    const approverFlag = (asked: unknown) => (typeof asked === "boolean" ? asked : peer.local);
-    switch (r.type) {
-      case "list_devices":
-        return this.listing();
-      case "create_ticket": {
-        this.sweep();
-        if (this.tickets.length >= this.limits.tickets) this.tickets.shift();
-        const ticket: Ticket = {
-          id: crypto.getRandomValues(new Uint8Array(8)),
-          secret: crypto.getRandomValues(new Uint8Array(16)),
-          expiresAt: Date.now() + this.limits.pairingMs,
-          approver: approverFlag(r.approver),
-        };
-        this.tickets.push(ticket);
-        const addresses = this.around.addresses();
-        this.around.note(`ticket made by ${who(peer)}`);
-        return { type: "ticket", ticket: encodeTicket({ id: ticket.id, secret: ticket.secret, coreKey: this.around.coreKey, addresses }), expiresAt: ticket.expiresAt };
-      }
-      case "approve_device": {
-        const name = typeof r.name === "string" ? r.name.trim().slice(0, 64) : "";
-        if (!name) throw new WispError("bad_request", "a device needs a name");
-        if (typeof r.pending === "string") {
-          const w = this.waiting.get(r.pending);
-          if (!w) throw new WispError("bad_request", "no device waits under that id: it may have gone or expired");
-          this.forget(r.pending);
-          const device = this.store.add(w.peer.key, name, approverFlag(r.approver));
-          this.admit(w.peer, device);
-          this.paired(device, "code");
-          return done;
-        }
-        const key = typeof r.key === "string" ? fromHex(r.key) : undefined;
-        if (!key || key.length !== 32) throw new WispError("bad_request", "approve_device needs pending, or key as 64 hex characters");
-        this.paired(this.store.add(key, name, approverFlag(r.approver)), "key");
-        return done;
-      }
-      case "reject_device":
-        if (!this.waiting.has(r.pending)) throw new WispError("bad_request", "no device waits under that id");
-        this.drop(r.pending, "the owner turned this device away");
-        return done;
-      case "revoke_device": {
-        if (!this.store.remove(r.device)) throw new WispError("bad_request", `no device ${r.device}`);
-        for (const p of this.around.live()) if (p.device?.id === r.device) p.drop("was revoked");
-        this.around.note(`device ${r.device} revoked by ${who(peer)}`);
-        this.push();
-        return done;
-      }
-      case "set_device": {
-        const change: { name?: string; approver?: boolean } = {};
-        if (r.name !== undefined) {
-          if (typeof r.name !== "string" || !r.name.trim()) throw new WispError("bad_request", "a device needs a name");
-          change.name = r.name.trim().slice(0, 64);
-        }
-        if (r.approver !== undefined) {
-          if (typeof r.approver !== "boolean") throw new WispError("bad_request", "approver is true or false");
-          change.approver = r.approver;
-        }
-        if (!this.store.update(r.device, change)) throw new WispError("bad_request", `no device ${r.device}`);
-        this.push();
-        return done;
-      }
-    }
-    return undefined;
-  }
-
   /** The devices and the waiting, to every connection that may manage them. */
   push() {
-    const message = this.listing();
-    this.around.local(message);
-    for (const p of this.around.live()) if (p.device && p.greeted && this.mayApprove(p)) p.send(message);
+    this.toManagers(this.listing());
   }
 
-  private listing(): Extract<Result, { type: "devices" }> {
+  listing(): { type: "devices"; devices: Device[]; pending: PendingDevice[] } {
     this.sweep();
     const connected = new Set([...this.around.live()].flatMap((p) => (p.device ? [p.device.id] : [])));
     return {
       type: "devices",
       devices: this.store.list().map((d) => ({ ...d, connected: connected.has(d.id) })),
-      pending: [...this.waiting.values()].map(({ peer: _, timer: __, ...w }) => w),
+      pending: [...this.waiting.values()].filter((w) => w.code).map(({ peer: _, timer: __, commit: ___, nonce: ____, ...w }) => w),
     };
   }
 
   /** A ticket's secret, once: burnt whether it matches or not, compared in constant time. */
-  private redeem(peer: ChannelPeer, presented: { id: string; secret: string }, name: string | undefined): StoredDevice | undefined {
+  private redeem(peer: ChannelPeer, presented: { id: unknown; secret: unknown }, name: string | undefined): StoredDevice | undefined {
     this.sweep();
-    const id = typeof presented.id === "string" ? fromHex(presented.id) : undefined;
-    const secret = typeof presented.secret === "string" ? fromHex(presented.secret) : undefined;
+    const id = typeof presented?.id === "string" ? fromHex(presented.id) : undefined;
+    const secret = typeof presented?.secret === "string" ? fromHex(presented.secret) : undefined;
     const ticket = id ? this.tickets.find((t) => equalBytes(t.id, id)) : undefined;
     if (!ticket) return undefined;
     this.tickets = this.tickets.filter((t) => t !== ticket);
     if (!secret || !equalBytes(ticket.secret, secret)) {
-      this.around.note(`a ticket was presented with a wrong secret from ${peer.address}: it is burnt`);
+      this.around.refused(peer.address, `remote: a ticket was presented with a wrong secret from ${printable(peer.address)}: it is burnt`);
       return undefined;
     }
+    if (this.store.byKey(peer.key)) return undefined;
     return this.store.add(peer.key, name ?? `device ${deviceId(peer.key).slice(0, 6)}`, ticket.approver);
   }
 
-  private admit(peer: ChannelPeer, device: StoredDevice) {
+  admit(peer: ChannelPeer, device: StoredDevice) {
     peer.device = { id: device.id, name: device.name };
     peer.by = { kind: "user", name: this.around.user, device: peer.device };
+    peer.settle?.();
     this.around.welcome(peer);
   }
 
-  private paired(device: StoredDevice, how: "ticket" | "code" | "key") {
-    this.around.note(`device ${device.id} "${device.name}" paired by ${how}`);
-    const message = { type: "device_paired" as const, device: { ...device, connected: how !== "key" } satisfies Device, how };
-    this.around.local(message);
-    for (const p of this.around.live()) if (p.device && p.greeted && this.mayApprove(p)) p.send(message);
+  paired(device: StoredDevice, how: "ticket" | "code" | "key", connected = how !== "key") {
+    this.around.note(`device ${device.id} "${printable(device.name)}" paired by ${how}`);
+    this.toManagers({ type: "device_paired", device: { ...device, connected }, how });
     this.push();
   }
 
-  private drop(pending: string, why?: string) {
+  private toManagers(message: CoreMessage) {
+    this.around.local(message);
+    for (const p of this.around.live()) if (p.device && p.greeted && this.mayApprove(p)) p.send(message);
+  }
+
+  private refuse(peer: ChannelPeer, message: string, logged: string) {
+    this.around.refused(peer.address, `remote: refused ${printable(peer.address)}: ${logged}`);
+    peer.send({ type: "error", code: "forbidden", message });
+    peer.close();
+  }
+
+  drop(pending: string, why?: string) {
     const w = this.forget(pending);
     if (!w) return;
     if (why) {
       w.peer.send({ type: "error", code: "forbidden", message: why });
       w.peer.close();
     }
-    this.push();
+    if (w.code) this.push();
   }
 
-  private forget(pending: string): Waiting | undefined {
+  forget(pending: string): Waiting | undefined {
     const w = this.waiting.get(pending);
     if (!w) return undefined;
     clearTimeout(w.timer);
@@ -246,7 +183,7 @@ export class Pairing {
     return w;
   }
 
-  private sweep() {
+  sweep() {
     const now = Date.now();
     this.tickets = this.tickets.filter((t) => t.expiresAt > now);
   }
@@ -254,8 +191,4 @@ export class Pairing {
   stop() {
     for (const id of [...this.waiting.keys()]) this.forget(id);
   }
-}
-
-function who(peer: Peer): string {
-  return peer.device ? `device ${peer.device.name}` : "the core's machine";
 }

@@ -2,6 +2,7 @@ import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { LEAVE, POP_KEYS, PUSH_KEYS } from "../src/tui/term.ts";
 import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { screen } from "./support/tui-screen.ts";
 
 setDefaultTimeout(20_000);
 
@@ -26,13 +27,15 @@ async function pty() {
     terminal: { cols: 100, rows: 30, data: (_, d) => void (out += decoder.decode(d, { stream: true })) },
   });
   const until = async (needle: string, from = 0) => {
-    for (let waited = 0; waited < 15_000; waited += 10) {
-      if (out.indexOf(needle, from) !== -1) return out.indexOf(needle, from);
-      await Bun.sleep(10);
-    }
+    for (const end = Date.now() + 15_000; Date.now() < end; await Bun.sleep(10)) if (out.indexOf(needle, from) !== -1) return out.indexOf(needle, from);
     throw new Error(`no ${JSON.stringify(needle)} in ${JSON.stringify(out.slice(-400))}`);
   };
-  return { proc, until, out: () => out, send: (s: string) => proc.terminal!.write(s) };
+  /** Waits until the screen, as a terminal of this size would show it, passes `check`. */
+  const shows = async (check: (rows: string[]) => boolean, width: number, height: number) => {
+    for (const end = Date.now() + 15_000; Date.now() < end; await Bun.sleep(10)) if (check(screen(out, width, height))) return;
+    throw new Error(`the screen never matched:\n${screen(out, width, height).join("\n")}`);
+  };
+  return { proc, until, shows, out: () => out, send: (s: string) => proc.terminal!.write(s) };
 }
 
 const count = (s: string, needle: string) => s.split(needle).length - 1;
@@ -98,10 +101,8 @@ test("an image through the running app: sent once by path, drawn as placeholders
   await t.until("\x1b_Ga=T,U=1,q=2,f=100,");
   await t.until("\u{10eeee}");
   t.proc.terminal!.resize(90, 24);
-  const counted = t.out().length;
   t.send("count 30\r");
-  await t.until("m29", counted);
-  await t.until("103 in  5 out", counted);
+  await t.shows((rows) => rows.some((r) => /│ 29$/.test(r)) && !rows.some((r) => r.includes("working")), 90, 24);
   const back = t.out().length;
   t.send("\x1b[1;5H");
   await t.until("\u{10eeee}", back);

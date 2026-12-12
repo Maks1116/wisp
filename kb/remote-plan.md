@@ -1,5 +1,5 @@
 ---
-anchors: [src/core/peer.ts#Peer, src/core/server.ts#RemoteLayer]
+anchors: [src/core/peer.ts#Peer, src/core/remote-layer.ts#RemoteLayer]
 date: 2026-12-12
 ---
 # Remote work comes in five steps, each safe on its own

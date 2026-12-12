@@ -15,7 +15,8 @@ import { runWrite } from "./settings-edit.ts";
 import { launchEnv, signInPlan } from "./signin.ts";
 import { frame } from "./views/frame.ts";
 
-export type AppOptions = { connect(): Promise<Connection>; session?: string; configPath: string };
+/** `core`: the name of a paired core elsewhere, shown quietly in the bar. Absent for the local one. */
+export type AppOptions = { connect(): Promise<Connection>; session?: string; configPath: string; core?: string };
 
 const size = () => ({ width: process.stdout.columns || 80, height: process.stdout.rows || 24 });
 
@@ -60,7 +61,15 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     setTimeout(render, 8);
   };
 
-  const link = startLink(state, { connect: opts.connect, session: opts.session, changed });
+  const link = startLink(state, { connect: opts.connect, session: opts.session, changed, core: opts.core, fatal });
+
+  /** The core will not have this device: the screen goes and the reason stays in the terminal. */
+  function fatal(message: string) {
+    link.stop();
+    term.leave();
+    process.stderr.write(`wisp: ${message}\n`);
+    process.exit(1);
+  }
 
   function quit() {
     link.stop();
@@ -164,6 +173,8 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
       running(openView(state)) ||
       state.sessions.some((s) => markOf(state, s) === "working") ||
       (state.notice && state.notice.until > state.now - 100) ||
+      !!state.devicesView?.ticket ||
+      !!state.devicesView?.pending?.length ||
       state.connection.state !== "connected";
     if (moving) changed();
   }, 80);

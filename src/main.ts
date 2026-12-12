@@ -11,6 +11,9 @@ import type { AgentId, Event } from "./protocol.ts";
 
 const USAGE = `usage:
   wisp [ui] [--socket PATH] [--data DIR] [--session ID] [--frame WxH [--ansi] [--settings]] [--print-defaults]   the terminal UI
+  wisp ui --core NAME [--session ID]                          the terminal UI on a paired core elsewhere
+  wisp pair <ticket | host:port> [--name NAME] [--as CORE]   pair this device with a core elsewhere
+  wisp cores [forget CORE]                                  the cores this device paired with
   wisp core [--data DIR] [--socket PATH] [--keep-api-key] [--allow-bypass]   run the core in the foreground
   wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] <text>
   wisp sessions [--socket PATH]                             list sessions
@@ -252,6 +255,10 @@ async function ui(argv: string[]) {
 }
 
 const [command, ...argv] = process.argv.slice(2);
+if (command === "pair" || command === "cores") {
+  const cli = await import("./client/cli.ts");
+  process.exit(command === "pair" ? await cli.pairCommand(argv) : cli.coresCommand(argv));
+}
 const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>> = { core, say, sessions, stop, restart };
 const run = command === undefined ? undefined : commands[command];
 if (command === undefined && !process.stdout.isTTY) process.stdout.write(USAGE + "\n");

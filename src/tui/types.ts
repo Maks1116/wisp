@@ -2,7 +2,9 @@ import type { ConfigEdit } from "../config-edit.ts";
 import type { Change } from "./backend.ts";
 import type { Target } from "./targets.ts";
 import type { Action } from "./defaults.ts";
-import type { AskId, SessionId } from "../protocol.ts";
+import type { AskId, CoreInfo, Device, PendingDevice, RequestBody, SessionId } from "../protocol.ts";
+
+export type DeviceRequest = Extract<RequestBody, { type: "list_devices" | "approve_device" | "reject_device" | "revoke_device" | "set_device" | "create_ticket" }>;
 import type { Editor } from "./editor.ts";
 
 export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes";
@@ -75,4 +77,41 @@ export type Effect =
   | { kind: "signIn"; profile: string; dir?: string }
   | { kind: "refreshProfile"; profile: string }
   | { kind: "suspend" }
+  /** A request of the devices screen: listing, approving, rejecting, revoking, changing, or a ticket. */
+  | { kind: "device"; request: DeviceRequest }
   | { kind: "quit" };
+
+export type DevicesView = {
+  /** The core's list, absent until it answers. */
+  devices?: Device[];
+  pending?: PendingDevice[];
+  /** Why the list is not available, as a device that is not an approver hears. */
+  error?: string;
+  /** Remote access is off on the core: nothing can pair, so the screen points at the switch. */
+  off?: boolean;
+  selected?: string;
+  top: number;
+  /** A name typed in place: for a waiting device being approved, or a device renamed. */
+  input?: { id: string; editor: Editor };
+  /** The device whose revoking waits for y or n. */
+  confirm?: string;
+  /** A ticket just made, shown with its QR code until it expires, is used, or is put away. */
+  ticket?: { text: string; expiresAt: number };
+};
+
+export type SettingsView = {
+  /** The core's answer to `core_info`. Absent while it is asked. */
+  info?: CoreInfo;
+  error?: string;
+  /** The id of the row selected. */
+  selected?: string;
+  top: number;
+  /** A change that could not be written, or a command to run, said by hand. */
+  hint?: string;
+  /** A value being typed in place: an account's name, a label or a number. */
+  input?: { id: string; kind: "name" | "label" | "number" | "listen"; editor: Editor };
+  /** The profile whose removal waits for y or n. */
+  confirm?: string;
+  /** A profile just added, offered to sign in. */
+  offer?: { profile: string; dir: string };
+};

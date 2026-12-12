@@ -1,4 +1,4 @@
-import type { ConfigEdit } from "../protocol.ts";
+import { MAX_CONFIG_EDITS, type ConfigEdit } from "../protocol.ts";
 import { remoteProblem } from "./config.ts";
 import { DEFAULT_PROFILE } from "./profiles.ts";
 
@@ -50,6 +50,24 @@ export function editProblem(edit: ConfigEdit, rights: EditRights): { code: "bad_
   if (unset) return bad(`profiles.${name} needs dir: remove the profile instead`);
   if (typeof value !== "string" || !value) return bad(`profiles.${name}.dir should be a path`);
   return local("only a client on the core's machine may set a profile's folder");
+}
+
+/**
+ * Why the core will not write `edits` as one change, or undefined when it will. The first problem
+ * refuses the whole list. A profile added earlier in the list may be named later in it.
+ */
+export function editsProblem(edits: unknown, rights: EditRights): ReturnType<typeof editProblem> {
+  if (!Array.isArray(edits) || edits.length === 0) return { code: "bad_request", message: "set_config needs a list of edits" };
+  if (edits.length > MAX_CONFIG_EDITS) return { code: "bad_request", message: `set_config takes at most ${MAX_CONFIG_EDITS} edits` };
+  const profiles = new Set(rights.profiles);
+  for (const edit of edits as ConfigEdit[]) {
+    const problem = editProblem(edit, { ...rights, profiles: [...profiles] });
+    if (problem) return problem;
+    const name = profileName(edit.table);
+    if (name !== undefined && "drop" in edit) profiles.delete(name);
+    else if (name !== undefined && "value" in edit && edit.key === "dir") profiles.add(name);
+  }
+  return undefined;
 }
 
 function profileName(table: string): string | undefined {

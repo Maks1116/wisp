@@ -9,7 +9,7 @@ exports[`the prompt has a blank row above and below its text, and a rule sets th
                            │  opus-4-5    ~/x                                                       "
 `;
 
-exports[`the defaults are the roomy look, and zeros give the old compact one back 1`] = `
+exports[`the default is a rule with no padding, and zeros give the old compact look back 1`] = `
 "                           ├────────────────────────────────────────────────────────────────────────
                            │ ›                                                                      
                            │  opus-4-5    ~/x                                                       "
@@ -23,7 +23,7 @@ exports[`a picker takes the status line's place under the padded prompt, with no
                            │ › /mo                                                                  
                            │                                                                        
                            ├────────────────────────────────────────────────────────────────────────
-                           │ Commands                                                       2 of 15 
+                           │ Commands                                                       2 of 16 
                            │   /model   pick the model and its effort                               
                            │   /mode    pick the permission mode                                    "
 `;
@@ -49,10 +49,4 @@ exports[`queued prompts sit above the padded box and the file list below it 2`] 
                            │ Files                                                                  
                            │   src/                                                                 
                            │   styles.css                                                           "
-`;
-
-exports[`the default is a rule with no padding, and zeros give the old compact look back 1`] = `
-"                           ├────────────────────────────────────────────────────────────────────────
-                           │ ›                                                                      
-                           │  opus-4-5    ~/x                                                       "
 `;

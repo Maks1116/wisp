@@ -148,6 +148,9 @@ export type ConfigEdit =
   | { table: string; key: string; unset: true }
   | { table: string; drop: true };
 
+/** The most edits one `set_config` may carry. */
+export const MAX_CONFIG_EDITS = 32;
+
 export type Usage = {
   input: number;
   output: number;
@@ -160,10 +163,22 @@ export type Usage = {
 // ── Client → core ───────────────────────────────────────────────────────────────────────────
 
 /**
- * The first line a client sends. Over the encrypted channel a device not yet approved adds `pair`:
- * the name it gives itself, and the ticket it pairs with when it has one (id and secret in hex).
+ * The first line a client sends. Over the encrypted channel a device adds `pair`: the name it
+ * gives itself, and either the ticket it pairs with (id and secret in hex) or `commit`, the hex
+ * `pairingCommit` of its nonce for pairing by code. A known device's `pair` is ignored.
  */
-export type Hello = { type: "hello"; protocol: number; client: string; pair?: { name: string; ticket?: { id: string; secret: string } } };
+export type Hello = {
+  type: "hello";
+  protocol: number;
+  client: string;
+  pair?: { name: string; ticket?: { id: string; secret: string }; commit?: string };
+};
+
+/**
+ * Code pairing, after the core's `pair_nonce`: the device reveals the nonce it committed to in its
+ * hello. The only line the core reads between the hello and `pending`.
+ */
+export type PairReveal = { type: "pair_reveal"; nonce: string };
 
 export type Request = { id: number } & RequestBody;
 
@@ -189,9 +204,12 @@ export type RequestBody =
   | { type: "read_image"; session: SessionId; path: string }
   /**
    * Writes one key of `[agent]`, `[remote]` or a `[profiles.<name>]` table, or removes a profile,
-   * keeping the file's comments and order. Checked first. The reload pushes confirm it.
+   * keeping the file's comments and order. Checked first. The reload pushes confirm it. `edits`
+   * (at most `MAX_CONFIG_EDITS`) is checked whole and written and reloaded once: one refused edit
+   * refuses them all.
    */
   | { type: "set_config"; edit: ConfigEdit }
+  | { type: "set_config"; edits: ConfigEdit[] }
   | { type: "answer"; session: SessionId; ask: AskId; choice: string }
   | { type: "cancel"; session: SessionId; agent?: AgentId }
   /** Takes a queued prompt back. */
@@ -239,7 +257,9 @@ export type CoreMessage =
    * The answer to `hello`. `user` is who the core takes this connection to be. `modes`: each
    * backend's permission modes, so a mode id can be shown by name without asking. `local`: the
    * connection is on the core's own machine. Otherwise `device` names the approved device, and
-   * paths on the core's machine mean nothing to the client.
+   * paths on the core's machine mean nothing to the client. `home` is the home folder on the core's
+   * machine and `cwd` the folder the core started in, the default for a session a client elsewhere
+   * creates.
    */
   | {
       type: "welcome";
@@ -250,6 +270,8 @@ export type CoreMessage =
       profiles: Profile[];
       local: boolean;
       device?: { id: string; name: string };
+      home: string;
+      cwd: string;
     }
   | { type: "reply"; id: number; result: Result }
   | { type: "error"; id?: number; code: ErrorCode; message: string }
@@ -272,7 +294,12 @@ export type CoreMessage =
       mode?: string;
       profile: string;
     }
-  /** To a device waiting for approval: show this code. The core shows the same one to the owner. */
+  /** Code pairing, to a device that committed in its hello: the core's nonce, in hex. */
+  | { type: "pair_nonce"; nonce: string }
+  /**
+   * To a device waiting for approval: show this code. The core shows the same one to the owner.
+   * `dial()` checks it against the code the device worked out itself.
+   */
   | { type: "pending"; code: string; expiresAt: number }
   /** The devices and waiting attempts, to local connections and approver devices whenever they change. */
   | { type: "devices"; devices: Device[]; pending: PendingDevice[] }
@@ -342,9 +369,10 @@ export type CoreInfo = {
   profiles: Profile[];
   /**
    * `[remote]`: where the encrypted listener is asked to listen, whether it does, and the core's
-   * public key a device pins. `problem` says why it does not listen.
+   * public key a device pins, once the listener first started. `problem` says why it does not
+   * listen, a bad key or device file included.
    */
-  remote?: { listen?: string; listening: boolean; address?: string; key: string; problem?: string; showEmail: boolean };
+  remote?: { listen?: string; listening: boolean; address?: string; key?: string; problem?: string; showEmail: boolean };
 };
 
 /** A slash command the backend takes as a prompt, `name` without the slash. `argumentHint` such as `<file>`. */

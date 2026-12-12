@@ -66,10 +66,12 @@ exports[`elsewhere: the core's listener has its place, and what needs the core's
                      2  acc 2
 
  Remote
-   listening         not on 0.0.0.0:7420
+   remote access     on, but not listening on 0.0.0.0:7420
+                     anyone who reaches the address can ask to pair, and a paired device runs commands here
                      the port is taken
    core key          k3y-made-up
    showEmail         off   only at the core's machine
+   devices           paired devices, waiting ones, and pairing tickets
 
  Interface
    sidebarShown      on
@@ -87,8 +89,6 @@ exports[`elsewhere: the core's listener has its place, and what needs the core's
    queueMaxRows      4
    wheelLines        3
    imageMaxRows      14
-   summaryWidth      48
-
                             ──────────────────────────────────────────────────────────────────────────────────
                              ›
                               sonnet     Ann    ~/x"

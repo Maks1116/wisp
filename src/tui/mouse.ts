@@ -6,6 +6,7 @@ import { menuMouse, openMenu } from "./menu.ts";
 import { openPanel, panelMouse } from "./panel.ts";
 import { current } from "./targets.ts";
 import { statusLayout } from "./views/status.ts";
+import { devicesMouse } from "./devices.ts";
 import { settingsMouse } from "./settings-screen.ts";
 import { openView, type Effect, type State } from "./state.ts";
 import type { Target } from "./targets.ts";
@@ -26,6 +27,7 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   const wheel = m.button === "wheelUp" || m.button === "wheelDown";
   const by = (m.button === "wheelUp" ? -1 : 1) * state.settings.layout.wheelLines;
   if (state.settingsView) return settingsMouse(state, m);
+  if (state.devicesView) return devicesMouse(state, m);
   if (state.help) {
     if (wheel) scrollHelp(state, by);
     else if (!m.release) state.help = false;

@@ -1,0 +1,94 @@
+import { expect, test } from "bun:test";
+import { devicePaired, devicesArrived } from "../src/tui/devices.ts";
+import type { Device, PendingDevice } from "../src/protocol.ts";
+import { encodeTicket } from "../src/wire/pairing.ts";
+import { linesMatrix } from "../src/tui/views/qr.ts";
+import { decode } from "./support/qr-decode.ts";
+import { press, send, sessionState, typeText, fakeBackend } from "./support/tui-pickers.ts";
+import { shot } from "./support/tui.ts";
+
+const MIN = 60_000;
+/** Made-up devices and a made-up waiting one, around the test clock. */
+function screen(width = 110, height = 30) {
+  const state = sessionState(width, height);
+  const { backend } = fakeBackend(state);
+  const now = state.now;
+  const devices: Device[] = [
+    { id: "a1b2c3", key: "11".repeat(32), name: "laptop", added: now - 3 * 86_400_000, lastSeen: now - 5 * MIN, approver: true, connected: false },
+    { id: "d4e5f6", key: "22".repeat(32), name: "phone", added: now - 2 * 3_600_000, approver: false, connected: true },
+  ];
+  const pending: PendingDevice[] = [{ pending: "p1", device: "0f0f0f", key: "33".repeat(32), name: "tablet", code: "48291357", address: "192.168.1.31", at: now - MIN, expiresAt: now + 4 * MIN + 7000 }];
+  return { state, backend, devices, pending };
+}
+
+test("the devices screen: paired devices with when and whether they approve, the ticket row, and those waiting with their code", async () => {
+  const { state, backend, devices, pending } = screen();
+  const opened = await send(state, backend, press("enter"));
+  expect(opened).toEqual([]);
+  await typeText(state, backend, "/devices");
+  expect(await send(state, backend, press("enter"))).toContainEqual({ kind: "device", request: { type: "list_devices" } });
+  expect(shot(state).text).toContain(" Devices\n   loading");
+  devicesArrived(state, devices, pending);
+  const s = shot(state);
+  expect(s.text).toMatchSnapshot();
+  expect(state.devicesView!.selected).toBe("pending.p1");
+  expect(s.grid.roleOf("code 4829 1357")).toBe("onAccent/accent");
+  state.devicesView!.selected = "device.a1b2c3";
+  expect(shot(state).text).toContain("laptop            added 2027-01-12   seen 5 min ago   approver   r renames   a stops approving   d revokes\n");
+});
+
+test("approving asks for the name, rejecting is one key, renaming is in place, revoking asks first", async () => {
+  const { state, backend, devices, pending } = screen();
+  await send(state, backend, press(",", { alt: true }));
+  state.settingsView = undefined;
+  state.devicesView = { top: 0 };
+  devicesArrived(state, devices, pending);
+  expect(await send(state, backend, press("enter"))).toEqual([]);
+  expect(shot(state).text).toContain("tablet            code 4829 1357   enter approves under this name, escape drops it");
+  for (let i = 0; i < 6; i++) await send(state, backend, press("backspace"));
+  await typeText(state, backend, "ipad");
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "device", request: { type: "approve_device", pending: "p1", name: "ipad" } }]);
+  expect(await send(state, backend, press("x"))).toEqual([{ kind: "device", request: { type: "reject_device", pending: "p1" } }]);
+  state.devicesView!.selected = "device.d4e5f6";
+  expect(await send(state, backend, press("a"))).toEqual([{ kind: "device", request: { type: "set_device", device: "d4e5f6", approver: true } }]);
+  await send(state, backend, press("r"));
+  await typeText(state, backend, "2");
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "device", request: { type: "set_device", device: "d4e5f6", name: "phone2" } }]);
+  await send(state, backend, press("d"));
+  expect(shot(state).text).toContain("revoke phone? it is cut off at once   y/n");
+  expect(await send(state, backend, press("n"))).toEqual([]);
+  await send(state, backend, press("d"));
+  expect(await send(state, backend, press("y"))).toEqual([{ kind: "device", request: { type: "revoke_device", device: "d4e5f6" } }]);
+  expect(await send(state, backend, press("t"))).toEqual([{ kind: "device", request: { type: "create_ticket" } }]);
+});
+
+test("the ticket screen: a QR code that scans to the ticket, the ticket to copy, and its time running out", async () => {
+  const { state, backend, devices, pending } = screen(110, 40);
+  state.devicesView = { top: 0 };
+  devicesArrived(state, devices, pending);
+  const text = encodeTicket({ id: new Uint8Array(8).fill(1), secret: new Uint8Array(16).fill(2), coreKey: new Uint8Array(32).fill(3), addresses: ["ws://192.168.1.20:7420/"] });
+  state.devicesView!.ticket = { text, expiresAt: state.now + 5 * MIN };
+  const s = shot(state);
+  expect(s.text).toMatchSnapshot();
+  const rows = s.grid.rows();
+  const first = rows.findIndex((r) => r.includes("▀"));
+  const x = rows[first]!.indexOf("▀");
+  const lines = Array.from({ length: 25 }, (_, y) =>
+    Array.from({ length: 49 }, (_, c) => ({ text: "▀", style: { fg: s.grid.fg[(first + y) * 110 + x + c]!, bg: s.grid.bg[(first + y) * 110 + x + c]! } })),
+  );
+  expect(decode(linesMatrix(lines)).text).toBe(text);
+  expect(s.text).toContain("expires in 5:00");
+  state.now += 5 * MIN;
+  expect(shot(state).text).toContain("expired: make a new one");
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "copy", text }]);
+  devicePaired(state, { type: "device_paired", device: { ...devices[1]!, name: "tablet" }, how: "ticket" });
+  expect(state.devicesView!.ticket).toBeUndefined();
+});
+
+test("a pairing is said on whatever screen is open", () => {
+  const { state, devices } = screen();
+  devicePaired(state, { type: "device_paired", device: devices[1]!, how: "code" });
+  const s = shot(state);
+  expect(s.line(29)).toContain("phone is paired by its code");
+  expect(s.grid.roleOf("phone is paired")).toBe("success");
+});

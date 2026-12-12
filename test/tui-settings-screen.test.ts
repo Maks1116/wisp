@@ -175,13 +175,27 @@ test("elsewhere: the core's listener has its place, and what needs the core's ma
   expect(await send(state, backend, press("enter"))).toEqual([]);
 });
 
-test("on the core's machine the listener's email switch is a setting sent to the core", async () => {
+test("on the core's machine remote access turns on at an address and off, and the devices screen opens from here", async () => {
   const { state, backend } = await opened(110, 44);
   infoArrived(state, { ...structuredClone(INFO), remote: { listening: false, key: "k3y-made-up", showEmail: false } });
-  expect(shot(state).text).toContain("listening         no, [remote] listen is not set");
+  expect(shot(state).text).toContain("remote access     off\n                     anyone who reaches the address can ask to pair, and a paired device runs commands here");
   state.settingsView!.selected = "remote.showEmail";
   expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "showEmail", value: true }] }]);
+  state.settingsView!.selected = "remote.access";
+  expect(await send(state, backend, press("enter"))).toEqual([]);
+  expect(shot(state).text).toContain("listen            0.0.0.0:7420   enter listens there, escape drops it");
+  for (let i = 0; i < 4; i++) await send(state, backend, press("backspace"));
+  await typeText(state, backend, "7000");
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "listen", value: "0.0.0.0:7000" }] }]);
+  infoArrived(state, { ...structuredClone(INFO), remote: { listen: "0.0.0.0:7000", listening: true, address: "0.0.0.0:7000", key: "k3y-made-up", showEmail: false } });
+  expect(shot(state).text).toContain("remote access     on, listening on 0.0.0.0:7000");
+  state.settingsView!.selected = "remote.access";
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "listen", unset: true }] }]);
   state.settingsView!.selected = "account.add";
   await send(state, backend, press("enter"));
   expect(state.settingsView!.input?.id).toBe("account.add");
+  state.settingsView!.input = undefined;
+  state.settingsView!.selected = "remote.devices";
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "device", request: { type: "list_devices" } }]);
+  expect(state.devicesView).toBeDefined();
 });

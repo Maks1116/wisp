@@ -1,6 +1,6 @@
 import type { CoreMessage, Event, RequestBody, Result } from "../../src/protocol.ts";
 import { dial, type DialOptions, type Dialled } from "../../src/wire/dial.ts";
-import { generateKeyPair, Handshake, type KeyPair } from "../../src/wire/noise.ts";
+import { generateKeyPair, Handshake, type CipherState, type KeyPair } from "../../src/wire/noise.ts";
 
 /** A device's side of the channel for tests: every message kept, requests matched to replies. */
 export type Device = Dialled & {
@@ -25,6 +25,10 @@ export async function device(options: Partial<DialOptions> & { url?: string }, k
       if (m.type === "error" && m.id !== undefined) waiting.get(m.id)?.reject(Object.assign(new Error(m.message), { code: m.code }));
       for (const w of [...watchers]) if (w.check(m)) watchers.splice(watchers.indexOf(w), 1) && w.done(m);
     }
+    // A request on a closed channel fails with the reason instead of hanging the test.
+    const why = await d.closed;
+    for (const w of waiting.values()) w.reject(Object.assign(new Error(`the channel closed: ${why}`), { code: "closed" }));
+    waiting.clear();
   })();
   return Object.assign(d, {
     keyPair,
@@ -60,25 +64,54 @@ export async function rawChannel(url: string, keyPair = generateKeyPair()) {
     frames.push(new Uint8Array(e.data as ArrayBuffer));
     wake?.();
   };
-  ws.onclose = (e) => closed({ code: e.code, reason: e.reason });
+  let ended = false;
+  ws.onclose = (e) => {
+    ended = true;
+    wake?.();
+    closed({ code: e.code, reason: e.reason });
+  };
   await new Promise<void>((r, j) => {
     ws.onopen = () => r();
     ws.onerror = () => j(new Error("could not connect"));
   });
+  let last: Handshake | undefined;
   const nextFrame = async () => {
-    while (!frames.length) await new Promise<void>((r) => (wake = r));
+    while (!frames.length) {
+      if (ended) throw new Error("the channel closed");
+      await new Promise<void>((r) => (wake = r));
+    }
     return frames.shift()!;
   };
   return {
     ws,
     done,
     nextFrame,
-    async handshake() {
+    /** The handshake as initiator. Payloads other than empty are for tests the core must refuse. */
+    async handshake(payloads: { first?: Uint8Array; third?: Uint8Array } = {}) {
       const hs = new Handshake("initiator", keyPair);
-      ws.send(hs.write());
+      ws.send(hs.write(payloads.first));
       hs.read(await nextFrame());
-      ws.send(hs.write());
+      ws.send(hs.write(payloads.third));
+      last = hs;
       return hs.split();
+    },
+    /** After `handshake`: JSON lines each way over the channel, as a client the test plays by hand. */
+    lines(split: { send: CipherState; receive: CipherState }) {
+      let input = "";
+      const decoder = new TextDecoder();
+      return {
+        hash: last!.hash,
+        send(message: unknown) {
+          ws.send(split.send.encrypt(new Uint8Array(0), new TextEncoder().encode(JSON.stringify(message) + "\n")));
+        },
+        async next(): Promise<any> {
+          while (!input.includes("\n")) input += decoder.decode(split.receive.decrypt(new Uint8Array(0), await nextFrame()), { stream: true });
+          const at = input.indexOf("\n");
+          const line = input.slice(0, at);
+          input = input.slice(at + 1);
+          return JSON.parse(line);
+        },
+      };
     },
   };
 }

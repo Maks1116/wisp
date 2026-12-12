@@ -1,10 +1,10 @@
 import type { Dial } from "../../src/client/connection.ts";
-import type { CoreMessage, Event, RequestBody, SessionInfo } from "../../src/protocol.ts";
+import type { ConfigEdit, CoreMessage, Event, RequestBody, SessionInfo } from "../../src/protocol.ts";
 import { tinyPng } from "./fake.ts";
 import { INFO } from "./tui-settings.ts";
 
 export const PHONE = { id: "d1", name: "phone" };
-export const SESSION: SessionInfo = { id: "s1", cwd: "/srv/core-home/project", title: "far", createdAt: 1, updatedAt: 2, agents: [] };
+export const SESSION: SessionInfo = { id: "s1", cwd: "/srv/core-home/started", title: "far", createdAt: 1, updatedAt: 2, agents: [] };
 
 const by = { kind: "user" as const, name: "ada", device: PHONE };
 /** A session where a prompt came from the phone and a tool returned a picture. */
@@ -28,7 +28,7 @@ export function remoteCore(opts: { local?: boolean } = {}) {
       send(line) {
         const parsed = JSON.parse(line) as { type: string };
         const r = parsed as RequestBody & { id?: number };
-        if (parsed.type === "hello") return out({ type: "welcome", protocol: 1, core: "x", user: "ada", modes: {}, profiles: INFO.profiles, local: opts.local ?? false, ...(opts.local ? {} : { device: PHONE }) });
+        if (parsed.type === "hello") return out({ type: "welcome", protocol: 1, core: "x", user: "ada", modes: {}, profiles: INFO.profiles, home: "/srv/core-home", cwd: "/srv/core-home/started", local: opts.local ?? false, ...(opts.local ? {} : { device: PHONE }) });
         requests.push(r);
         const reply = (result: object) => out({ type: "reply", id: r.id!, result } as CoreMessage);
         const refuse = (code: string, message: string) => out({ type: "error", id: r.id, code, message } as CoreMessage);
@@ -44,7 +44,8 @@ export function remoteCore(opts: { local?: boolean } = {}) {
           case "core_info":
             return reply({ type: "core_info", ...INFO, remote: { listen: "0.0.0.0:7420", listening: true, key: "k3y", showEmail: false } });
           case "set_config":
-            if ("drop" in r.edit || r.edit.table === "remote" || ("key" in r.edit && r.edit.key === "dir")) return refuse("local_only", "only a client on the core's machine may do that");
+            if ((r as { edits: ConfigEdit[] }).edits.some((e) => "drop" in e || e.table === "remote" || ("key" in e && e.key === "dir")))
+              return refuse("local_only", "only a client on the core's machine may do that");
             return reply({ type: "done" });
           default:
             return reply({ type: "done" });

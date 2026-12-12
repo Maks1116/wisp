@@ -1,13 +1,14 @@
 ---
-anchors: [src/core/session.ts#Session.attach]
-date: 2026-12-10
+anchors: [src/core/feed.ts#feed, src/core/session.ts#Session.subscribe]
+date: 2026-12-12
 ---
-# Attach replays and subscribes in one tick
+# Attach replays through one cursor, as fast as the client reads
 
-`attach(from)` sends the stored events from `from` and adds the subscriber in the same
-synchronous call. **Why:** appends also run synchronously on the same event loop, so no event
-can be recorded between the replay and the subscription: no gap, no duplicate, without sequence
-bookkeeping per subscriber. The server replies to `attach` after the replay, so a client that
-awaits the reply already holds every stored event.
-**Rules out:** async replay from disk (would need a catch-up buffer). If replay ever has to read
-from disk, this entry and the test in `test/core-session.test.ts` must change together.
+`attach(from)` subscribes a `feed`: a cursor into the session's log that sends while the
+connection's queue is under `LOW_WATER` (1 MiB) and resumes as it drains. A live event only moves
+the cursor on, so replayed and live events keep their order however far behind the client is.
+Deltas go out only once the cursor has caught up. The finished message replaces those missed.
+The reply to `attach` is sent once the events stored at attach time are queued, so a client that
+awaits it already holds them. `Session.attach` keeps the unpaced replay for in-process callers.
+**Why:** a log larger than the queue cap must still attach, and a slow link must not reorder.
+**Rules out:** replaying the whole log in one tick into the queue.

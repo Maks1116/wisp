@@ -1,12 +1,14 @@
 ---
-anchors: [src/core/peer.ts#MAX_BUFFERED, src/core/server.ts#startCore]
-date: 2026-12-10
+anchors: [src/core/peer.ts#STALL_MS, src/core/peer.ts#MAX_BUFFERED, src/core/feed.ts#feed]
+date: 2026-12-12
 ---
-# A client that falls behind is dropped
+# A client that stops reading is dropped, a slow one is paced
 
-Each connection has its own output queue, written as the socket drains. Past `MAX_BUFFERED`
-(4 × `MAX_LINE`, 16 MiB) queued bytes the core drops the connection and logs it. **Why:** the
-core must neither block on one reader nor grow without bound. A dropped client can reconnect and
-`attach` from the last seq it holds, since the log is the source of truth. Deltas are lost to it,
-but the finished `message` replaces them.
-**Rules out:** dropping only deltas for slow clients (more code, same recovery story).
+Each connection has its own output queue, written as the transport takes it. The encrypted
+channel takes nothing while its socket holds 256 KiB, so its queue fills like the Unix socket's.
+Replays are paced by `feed`. A client is dropped when it takes none of its queued bytes for
+`STALL_MS` (30 s), or when a push finds more than `MAX_BUFFERED` (16 MiB) queued. Replies do not
+count against that cap. A dropped client reconnects and attaches from the last seq it holds.
+**Why:** a phone on a slow link must still load a long session, and the core must neither block
+on one reader nor hold memory for one that is gone.
+**Rules out:** a byte cap on replays, which kept any log over 16 MiB from ever attaching.

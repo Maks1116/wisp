@@ -69,3 +69,17 @@ test("a changed byte fails authentication, and a counter at its limit refuses to
   (send as unknown as { n: number }).n = MAX_NONCE;
   expect(() => send.encrypt(new Uint8Array(0), new Uint8Array(1))).toThrow(NoiseError);
 });
+
+test("a counter past 2^32 is encoded as the spec says: four zero bytes, then 64 bits little endian", async () => {
+  const { chacha20poly1305 } = await import("@noble/ciphers/chacha.js");
+  const { CipherState } = await import("../src/wire/noise.ts");
+  const key = new Uint8Array(32).fill(7);
+  const n = 2 ** 32 + 5;
+  const state = new CipherState(key);
+  (state as unknown as { n: number }).n = n;
+  const nonce = new Uint8Array(12);
+  new DataView(nonce.buffer).setBigUint64(4, BigInt(n), true);
+  const plain = new TextEncoder().encode("far along");
+  expect(toHex(state.encrypt(new Uint8Array(0), plain))).toBe(toHex(chacha20poly1305(key, nonce, new Uint8Array(0)).encrypt(plain)));
+  expect((state as unknown as { n: number }).n).toBe(n + 1);
+});

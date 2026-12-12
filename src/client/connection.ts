@@ -16,7 +16,10 @@ export type Update = Extract<CoreMessage, { type: "event" | "delta" }>;
  * Pushed to every client: a session's summary changed or it was deleted, the limits or settings
  * changed. An `error` with no `id` answers no request, as a line the core would not read.
  */
-export type Status = Extract<CoreMessage, { type: "session" | "session_deleted" | "limits" | "agent_defaults" | "profiles" | "core_info" | "error" }>;
+export type Status = Extract<
+  CoreMessage,
+  { type: "session" | "session_deleted" | "limits" | "agent_defaults" | "profiles" | "core_info" | "error" | "devices" | "device_paired" }
+>;
 export type AgentDefaults = Extract<CoreMessage, { type: "agent_defaults" }>;
 type Welcome = Extract<CoreMessage, { type: "welcome" }>;
 
@@ -45,8 +48,14 @@ export class CoreError extends Error {
   }
 }
 
-/** One end of a line stream to a core: each `send` is one whole JSON line, without its newline. */
-export type Lines = { send(line: string): void; close(): void };
+/**
+ * One end of a line stream to a core: each `send` is one whole JSON line, without its newline.
+ * `greeted`: the transport sent the hello itself, as the encrypted channel does.
+ */
+export type Lines = { send(line: string): void; close(): void; greeted?: boolean };
+
+/** The core does not know this device: it was never paired, or it was revoked. Dialling again will not help. */
+export class Unpaired extends Error {}
 
 /**
  * Opens a line stream to a core and calls `line` with each whole line it receives, then `closed`
@@ -101,6 +110,7 @@ export async function connect(to: string | Dial, client = "wisp"): Promise<Conne
       return;
     }
     if (message.type === "error" && !welcomed) return greet.reject(new CoreError(message.code, message.message));
+    if (message.type === "pending" && !welcomed) return greet.reject(new Unpaired("the core does not know this device: it waits to be approved"));
     if (message.type === "limits") {
       limits[message.backend] = message.windows;
       profileLimits[message.profile] = message.windows;
@@ -124,8 +134,11 @@ export async function connect(to: string | Dial, client = "wisp"): Promise<Conne
 
   const dial = typeof to === "string" ? unixSocket(to) : to;
   const lines = await dial({ line: (line) => receive(JSON.parse(line)), closed: end });
-  lines.send(JSON.stringify({ type: "hello", protocol: PROTOCOL, client }));
-  const welcome = await greeting;
+  if (!lines.greeted) lines.send(JSON.stringify({ type: "hello", protocol: PROTOCOL, client }));
+  const welcome = await greeting.catch((error: Error) => {
+    lines.close();
+    throw error;
+  });
 
   return {
     welcome,

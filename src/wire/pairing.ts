@@ -7,14 +7,42 @@ export function deviceId(publicKey: Uint8Array): string {
   return toHex(sha256(publicKey).subarray(0, 12));
 }
 
+/** Bytes of each side's pairing nonce. */
+export const NONCE = 32;
+
+/** What the device sends first in code pairing: a hash that binds it to its nonce unseen. */
+export function pairingCommit(deviceNonce: Uint8Array): Uint8Array {
+  return sha256(concat(label("wisp pairing commit"), deviceNonce));
+}
+
 /**
- * Six digits both sides show after the handshake, from its hash. Equal codes mean no one stood in
- * the middle: a third party would have had to make two handshakes with the same hash.
+ * Eight digits both sides show in code pairing, from the handshake hash and both nonces. The
+ * device commits to its nonce before the core sends its own, then reveals it. A party in the
+ * middle runs two handshakes and must make both codes agree. In the handshake it faces as the
+ * core, the device commits first, so whatever the middle sends as the core's nonce cannot steer
+ * a value it has not seen. In the one it faces as the device, it is bound by its commitment before
+ * the real core's fresh nonce arrives. Either way one guess in 10^8. Without the commitment the
+ * middle chooses the last handshake message and can try them until the codes agree.
  */
-export function pairingCode(handshakeHash: Uint8Array): string {
-  const bytes = sha256(new Uint8Array([...new TextEncoder().encode("wisp pairing code\0"), ...handshakeHash]));
-  const n = ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0;
-  return String(n % 1_000_000).padStart(6, "0");
+export function pairingCode(handshakeHash: Uint8Array, deviceNonce: Uint8Array, coreNonce: Uint8Array): string {
+  const bytes = sha256(concat(label("wisp pairing code"), handshakeHash, deviceNonce, coreNonce));
+  let n = 0;
+  for (let i = 0; i < 6; i++) n = n * 256 + bytes[i]!;
+  return String(n % 100_000_000).padStart(8, "0");
+}
+
+function label(text: string): Uint8Array {
+  return new TextEncoder().encode(text + "\0");
+}
+
+function concat(...parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
 }
 
 /**

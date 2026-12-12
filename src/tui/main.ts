@@ -1,5 +1,8 @@
 import { homedir } from "node:os";
-import { connect, connectOrStart } from "../client/connection.ts";
+import { channel } from "../client/channel.ts";
+import { connect, connectOrStart, Unpaired, type Connection } from "../client/connection.ts";
+import { knownCores } from "../client/cores.ts";
+import { clientFolder, deviceKey } from "../client/identity.ts";
 import { runApp } from "./app.ts";
 import { Grid } from "./grid.ts";
 import { ansiLines } from "./paint.ts";
@@ -10,8 +13,9 @@ import { infoArrived } from "./settings-screen.ts";
 import type { Profile } from "../protocol.ts";
 
 /** Takes the UI's own flags out of argv. The rest are the shared ones `main.ts` parses. */
-export function uiFlags(argv: string[]): { frame?: { width: number; height: number }; ansi: boolean; printDefaults: boolean; settings: boolean; rest: string[] } {
+export function uiFlags(argv: string[]): { frame?: { width: number; height: number }; ansi: boolean; printDefaults: boolean; settings: boolean; core?: string; rest: string[] } {
   const rest: string[] = [];
+  let core: string | undefined;
   let size: { width: number; height: number } | undefined;
   let ansi = false;
   let printDefaults = false;
@@ -22,12 +26,15 @@ export function uiFlags(argv: string[]): { frame?: { width: number; height: numb
       const m = /^(\d+)x(\d+)$/.exec(argv[++i] ?? "");
       if (!m) throw new Error("--frame takes WIDTHxHEIGHT, as in 110x32");
       size = { width: Number(m[1]), height: Number(m[2]) };
+    } else if (arg === "--core") {
+      core = argv[++i];
+      if (!core) throw new Error("--core takes the name of a paired core: wisp cores lists them");
     } else if (arg === "--ansi") ansi = true;
     else if (arg === "--print-defaults") printDefaults = true;
     else if (arg === "--settings") settings = true;
     else rest.push(arg);
   }
-  return { frame: size, ansi, printDefaults, settings, rest };
+  return { frame: size, ansi, printDefaults, settings, ...(core ? { core } : {}), rest };
 }
 
 export type UiArgs = ReturnType<typeof uiFlags> & { socket: string; data: string; session?: string; coreCommand: string[] };
@@ -35,7 +42,9 @@ export type UiArgs = ReturnType<typeof uiFlags> & { socket: string; data: string
 export async function ui(args: UiArgs): Promise<void> {
   if (args.printDefaults) return void process.stdout.write(defaultsToml());
   if (args.frame) return printFrame(args, args.frame);
+  if (args.core && args.frame) throw new Error("--frame prints the local core only");
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("wisp ui needs a terminal. Use --frame WxH to print one frame.");
+  if (args.core) return remoteUi(args.core, args.session);
   let first = true;
   await runApp({
     session: args.session,
@@ -44,6 +53,32 @@ export async function ui(args: UiArgs): Promise<void> {
       if (!first) return connect(args.socket, "wisp ui");
       first = false;
       return connectOrStart(args.socket, args.data, args.coreCommand, "wisp ui");
+    },
+  });
+}
+
+/**
+ * The UI on a paired core elsewhere. The first dial happens before the screen is taken, so a
+ * changed key or a revoked device is said plainly in the terminal.
+ */
+async function remoteUi(name: string, session?: string) {
+  const folder = clientFolder();
+  const core = knownCores(folder).find((c) => c.name === name);
+  if (!core) throw new Error(`no core named ${name}: wisp cores lists them, wisp pair adds one`);
+  const dial = channel(core, deviceKey(folder), "wisp ui");
+  let first: Promise<Connection> | undefined = connect(dial, "wisp ui").catch((error: Error) => {
+    if (error instanceof Unpaired) throw new Error(`${name} does not know this device: it was revoked there, or never approved. Pair again with wisp pair.`);
+    throw error;
+  });
+  await first;
+  await runApp({
+    session,
+    configPath: configPath(),
+    core: name,
+    connect: () => {
+      const c = first ?? connect(dial, "wisp ui");
+      first = undefined;
+      return c;
     },
   });
 }

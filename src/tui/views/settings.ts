@@ -18,6 +18,8 @@ export type SettingAct =
   | { kind: "order"; id: string }
   | { kind: "segment" }
   | { kind: "keys" }
+  | { kind: "listen"; on: boolean }
+  | { kind: "devices" }
   | { kind: "copy"; text: string };
 
 /** `about`: a fact, not a setting, drawn dim and selected without the editing highlight. */
@@ -102,12 +104,18 @@ export function settingsTop(state: State, rows: SettingRow[], height: number): n
  * A selected setting is highlighted with its keys after it. A selected fact only gets a mark, since
  * enter copies it and nothing changes.
  */
-export function drawSettings(state: State, grid: Grid, pane: { x: number; y: number; width: number; height: number }) {
+export function drawSettings(state: State, grid: Grid, pane: Pane) {
   const rows = settingsRows(state);
-  const top = settingsTop(state, rows, pane.height);
+  drawRows(state, grid, pane, rows, settingsTop(state, rows, pane.height), state.settingsView?.selected);
+}
+
+type Pane = { x: number; y: number; width: number; height: number };
+
+/** Rows of a settings-like screen from `top`, the selected one highlighted with its hint. */
+export function drawRows(state: State, grid: Grid, pane: Pane, rows: SettingRow[], top: number, chosen?: string) {
   rows.slice(top, top + pane.height).forEach((row, i) => {
     const y = pane.y + i;
-    const selected = row.id !== undefined && row.id === state.settingsView?.selected;
+    const selected = row.id !== undefined && row.id === chosen;
     if (!selected) return void grid.line(pane.x, y, row.line, pane.x + pane.width);
     if (row.cursor !== undefined) grid.cursor = { x: pane.x + row.cursor, y };
     if (row.about) {

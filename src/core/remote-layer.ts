@@ -1,0 +1,37 @@
+import type { CoreInfo, CoreMessage, Hello, Request } from "../protocol.ts";
+import type { CoreConfig } from "./config.ts";
+import type { HandlerContext } from "./handler.ts";
+import type { Peer, StreamPeer } from "./peer.ts";
+
+/** What the remote layer gets from the core: the same line handling the Unix socket uses. */
+export type CoreInside = {
+  data: string;
+  note(line: string): void;
+  user: string;
+  /** Feeds one line from a peer, as the Unix socket does. */
+  line(peer: StreamPeer, line: string): void;
+  /** A peer went away. */
+  gone(peer: StreamPeer, why?: string): void;
+  /** Welcomes a greeted peer the layer held, once its device is approved. */
+  welcome(peer: Peer): void;
+  /** Sends a message to every local peer only. */
+  local(message: CoreMessage): void;
+  remote(): CoreConfig["remote"];
+};
+
+/** The remote side as the core sees it. */
+export type RemoteLayer = {
+  /** Requests about devices, answered for local peers. */
+  devices(peer: Peer, r: Request): ReturnType<NonNullable<HandlerContext["devices"]>>;
+  /** For `core_info`. */
+  info(): NonNullable<CoreInfo["remote"]>;
+  /** The `[remote]` table changed. */
+  reconfigure(): void;
+  /** A greeted channel peer is the layer's to welcome, hold or turn away: true when it took it. */
+  holds(peer: Peer, hello: Hello): boolean;
+  /** A line from a greeted peer not yet welcomed: true when the layer took it, as code pairing's reveal. */
+  early(peer: Peer, message: any): boolean;
+  /** Logs the refusal of a stranger, within the per-address limit. */
+  refused(peer: Peer, line: string): void;
+  stop(): Promise<void>;
+};

@@ -1,7 +1,7 @@
 import { profileLabel } from "./accounts.ts";
 import type { AgentDefaults, Update } from "../client/connection.ts";
 import { Transcript, type AgentView, type Item } from "../client/transcript.ts";
-import type { CoreInfo, LimitWindow, Option, Profile, SessionId, SessionInfo } from "../protocol.ts";
+import type { CoreInfo, Device, LimitWindow, Option, PendingDevice, Profile, SessionId, SessionInfo } from "../protocol.ts";
 import { emptyEditor, type Editor } from "./editor.ts";
 import type { ImageFile } from "./kitty.ts";
 import type { Settings } from "./settings.ts";
@@ -36,6 +36,9 @@ export type Landmark = { turn: number; at: number } & (
   | { kind: "fresh"; reason: string }
 );
 
+export type { DevicesView, SettingsView } from "./types.ts";
+import type { DevicesView, SettingsView } from "./types.ts";
+
 export type Graphics = {
   /** The terminal answered the kitty graphics query with Unicode placeholder support. */
   supported: boolean;
@@ -51,24 +54,9 @@ export type Graphics = {
   fetched?: Map<string, ImageFile>;
 };
 
-export type SettingsView = {
-  /** The core's answer to `core_info`. Absent while it is asked. */
-  info?: CoreInfo;
-  error?: string;
-  /** The id of the row selected. */
-  selected?: string;
-  top: number;
-  /** A change that could not be written, or a command to run, said by hand. */
-  hint?: string;
-  /** A value being typed in place: an account's name, a label or a number. */
-  input?: { id: string; kind: "name" | "label" | "number"; editor: Editor };
-  /** The profile whose removal waits for y or n. */
-  confirm?: string;
-  /** A profile just added, offered to sign in. */
-  offer?: { profile: string; dir: string };
-};
 
-export type Connection = { state: "connecting" | "connected" | "lost"; retryAt?: number };
+/** `refused`: the core will not have this device, `reason` says why, and nothing retries. */
+export type Connection = { state: "connecting" | "connected" | "lost" | "refused"; retryAt?: number; reason?: string };
 
 export type State = {
   settings: Settings;
@@ -76,6 +64,8 @@ export type State = {
   me: string;
   /** The connection is on the core's machine, so its paths are this machine's. True until a welcome says otherwise. */
   local: boolean;
+  /** The paired core elsewhere this client shows, by the name it was stored under. */
+  core?: string;
   /** The approved device this client connects as, when it is elsewhere. */
   device?: { id: string; name: string };
   cwd: string;
@@ -116,6 +106,8 @@ export type State = {
   barFocus?: Segment;
   /** The settings screen in the transcript's place, while open. */
   settingsView?: SettingsView;
+  /** The devices screen, over the transcript like the settings screen. */
+  devicesView?: DevicesView;
   /** A `/` prompt whose command list was closed: it stays closed until the text changes. */
   slashDismissed?: string;
   /** What each session's agent can be set to, once a picker asked. */

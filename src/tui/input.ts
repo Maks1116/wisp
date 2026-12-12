@@ -9,6 +9,7 @@ import { syncMention } from "./mentions.ts";
 import { WISP_COMMANDS, openPanel, panelKey, syncSlash } from "./panel.ts";
 import { queueOf, takeBack } from "./queue.ts";
 import { deleteKey } from "./sessions.ts";
+import { devicesKey, openDevices } from "./devices.ts";
 import { openSettings, settingsKey } from "./settings-screen.ts";
 import { renameKey, startRename } from "./rename.ts";
 import { notice, openQuestion, openView, ordered, running, type Effect, type State } from "./state.ts";
@@ -20,7 +21,7 @@ import { edit, lastParent, lastTool, onLastLine, open, scroll, scrollHelp, toggl
 export function handle(state: State, input: Input): Effect[] {
   if (input.type === "key") return onKey(state, input.key);
   if (input.type === "paste") {
-    if (state.menu || state.help || state.settingsView) return [];
+    if (state.menu || state.help || state.settingsView || state.devicesView) return [];
     if (state.renaming) state.renaming.editor = ed.insert(state.renaming.editor, input.text.replace(/[\x00-\x1f\x7f]+/g, " "));
     else if (!openQuestion(openView(state))) state.editor = ed.insert(state.editor, input.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
     const effects: Effect[] = [];
@@ -49,6 +50,7 @@ function onKey(state: State, key: Key): Effect[] {
   if (state.barFocus && barKey(state, key, state.settings.bindings.get(chord(key)) ?? [], effects)) return effects;
   if (state.panel && panelKey(state, key, (action, out) => act(state, action, current(state, action), out), effects)) return effects;
   if (state.settingsView && !state.panel && settingsKey(state, key, effects)) return effects;
+  if (state.devicesView && !state.panel && devicesKey(state, key, effects)) return effects;
   typed(state, key, effects);
   syncSlash(state, effects);
   syncMention(state, effects);
@@ -117,6 +119,10 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "settings":
       if (typing && state.editor.text) return false;
       openSettings(state, effects);
+      return true;
+    case "devices":
+      if (typing && state.editor.text) return false;
+      openDevices(state, effects);
       return true;
     case "help":
       if (typing && state.editor.text) return false;

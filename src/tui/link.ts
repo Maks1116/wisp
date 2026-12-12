@@ -1,11 +1,14 @@
-import type { Connection } from "../client/connection.ts";
-import type { SessionId, SessionInfo } from "../protocol.ts";
+import { KeyMismatch } from "../client/channel.ts";
+import { Unpaired, type Connection } from "../client/connection.ts";
+import type { SessionId } from "../protocol.ts";
 import { ownBuild } from "./build.ts";
 import { connectionBackend, type Backend } from "./backend.ts";
 import { filesListed } from "./mentions.ts";
 import { picturesOf, pictureFetcher } from "./pictures.ts";
 import { runPicker } from "./pickers.ts";
 import { removeSession } from "./sessions.ts";
+import { deviceRequest } from "./device-link.ts";
+import { devicePaired, devicesArrived, remoteKnown } from "./devices.ts";
 import { configTaken } from "./settings-edit.ts";
 import { infoArrived, profilesArrived } from "./settings-screen.ts";
 import { applySession, applyUpdate, notice, viewOf, type Effect, type State } from "./state.ts";
@@ -15,6 +18,10 @@ export type LinkOptions = {
   /** The session to open first. Otherwise the newest in the current folder. */
   session?: SessionId;
   changed(): void;
+  /** The name of a paired core elsewhere, shown in the bar. */
+  core?: string;
+  /** The core refused this device for good: a changed key, or it no longer knows it. No retry follows. */
+  fatal?(message: string): void;
   /** What the pickers ask of the core; by default whatever the connection offers. */
   backend?: (conn: Connection) => Backend;
 };
@@ -53,6 +60,7 @@ export function startLink(state: State, opts: LinkOptions) {
     state.connection = { state: "connected" };
     state.me = c.welcome.user;
     state.local = c.welcome.local !== false;
+    state.core = opts.core;
     state.device = c.welcome.device;
     state.graphics.local = state.local;
     pictures.forget();
@@ -68,7 +76,7 @@ export function startLink(state: State, opts: LinkOptions) {
     const { sessions } = await c.request({ type: "list_sessions" });
     if (first) {
       first = false;
-      if (!state.local) elsewhere(state, sessions);
+      if (!state.local) elsewhere(state, c.welcome);
       const here = sessions.filter((s) => s.cwd === state.cwd).sort((a, b) => b.updatedAt - a.updatedAt)[0];
       state.open = opts.session ?? here?.id;
     }
@@ -89,9 +97,12 @@ export function startLink(state: State, opts: LinkOptions) {
       }
       else if (push.type === "profiles") profilesArrived(state, push.profiles);
       else if (push.type === "error") notice(state, push.message, "warn", 8000);
+      else if (push.type === "devices") devicesArrived(state, push.devices, push.pending);
+      else if (push.type === "device_paired") devicePaired(state, push);
       else if (push.type === "core_info") {
         const { type: _, ...info } = push;
         infoArrived(state, info);
+        remoteKnown(state, info);
       } else if (push.type === "agent_defaults") state.agentDefaults = { ...state.agentDefaults, [push.backend]: push };
       else if (push.type === "session_deleted") {
         removeSession(state, push.session);
@@ -117,7 +128,15 @@ export function startLink(state: State, opts: LinkOptions) {
         attempt = 0;
         await connected(c);
         await c.closed;
-      } catch {}
+      } catch (error) {
+        const why = refusal(error, opts.core);
+        if (why) {
+          stopped = true;
+          state.connection = { state: "refused", reason: why };
+          opts.changed();
+          return opts.fatal?.(why);
+        }
+      }
       conn = undefined;
       ready = Promise.withResolvers<void>();
       if (stopped) return;
@@ -198,15 +217,16 @@ export function startLink(state: State, opts: LinkOptions) {
           }
           opts.changed();
           return;
+        case "device":
+          return await deviceRequest(state, c, effect.request);
         case "setConfig":
-          for (const edit of effect.edits)
-            try {
-              await c.request({ type: "set_config", edit });
-              configTaken(state, edit);
-            } catch (error) {
-              if (state.settingsView) state.settingsView.offer = undefined;
-              return notice(state, (error as Error).message, "textDim", 8000);
-            }
+          try {
+            await c.request({ type: "set_config", edits: effect.edits });
+            for (const edit of effect.edits) configTaken(state, edit);
+          } catch (error) {
+            if (state.settingsView) state.settingsView.offer = undefined;
+            notice(state, (error as Error).message, "textDim", 8000);
+          }
           return;
         case "unqueue":
           await c.request({ type: "unqueue", session: effect.session, queued: effect.queued });
@@ -253,13 +273,19 @@ export function startLink(state: State, opts: LinkOptions) {
 }
 
 /**
- * This machine's folder and home mean nothing to a core elsewhere: the newest session's folder
- * stands in for the folder wisp started in, and paths are shown whole.
+ * This machine's folder and home mean nothing to a core elsewhere: the folder the core started in
+ * stands in for the one wisp started in, and paths are shortened by the core machine's home.
  */
-function elsewhere(state: State, sessions: SessionInfo[]) {
-  const newest = [...sessions].sort((a, b) => b.updatedAt - a.updatedAt)[0];
-  state.home = "";
-  if (!newest) return;
-  if (state.newCwd === state.cwd) state.newCwd = newest.cwd;
-  state.cwd = newest.cwd;
+function elsewhere(state: State, welcome: Connection["welcome"]) {
+  if (state.newCwd === state.cwd) state.newCwd = welcome.cwd;
+  state.cwd = welcome.cwd;
+  state.home = welcome.home;
+}
+
+/** Why the core will never take this device as it is, or undefined when dialling again may work. */
+function refusal(error: unknown, core = "the core"): string | undefined {
+  if (error instanceof KeyMismatch) return error.message;
+  if (error instanceof Unpaired)
+    return `${core} no longer knows this device: it was revoked there, or its devices were reset. Pair again with wisp pair, using a ticket from the core's devices screen.`;
+  return undefined;
 }

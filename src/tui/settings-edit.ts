@@ -1,6 +1,8 @@
 import { profileLabel } from "./accounts.ts";
 import { writeEdits, type ConfigEdit } from "../config-edit.ts";
 import { configWrites } from "./config-owner.ts";
+import { openDevices } from "./devices.ts";
+import { LISTEN_DEFAULT } from "./views/settings-remote.ts";
 import type { Action } from "./defaults.ts";
 import type { Key } from "./keys.ts";
 import { copy } from "./menu.ts";
@@ -39,6 +41,15 @@ export function choose(state: State, row: SettingRow, effects: Effect[]) {
       return notice(state, `${state.settings.keys.moveUp[0] ?? ""} and ${state.settings.keys.moveDown[0] ?? ""} move it in the order`);
     case "picker":
       return openPanel(state, act.panel, effects, true);
+    case "listen": {
+      if (act.on) return void write({ table: "remote", key: "listen", unset: true });
+      const text = view.info?.remote?.listen ?? LISTEN_DEFAULT;
+      view.input = { id: "remote.listen", kind: "listen", editor: { text, cursor: text.length } };
+      view.selected = "remote.listen";
+      return;
+    }
+    case "devices":
+      return openDevices(state, effects);
     case "add":
       view.offer = undefined;
       view.input = { id: "account.add", kind: "name", editor: { text: "", cursor: 0 } };
@@ -90,6 +101,12 @@ export function inputKey(state: State, key: Key, actions: Action[], effects: Eff
     view.input = undefined;
     if (!/^\d+$/.test(text)) return notice(state, "a whole number, 0 or more", "warn");
     return void effects.push({ kind: "writeConfig", edits: [{ table: "layout", key: input.id.slice("layout.".length), value: Number(text) }] });
+  }
+  if (input.kind === "listen") {
+    view.input = undefined;
+    view.selected = "remote.access";
+    if (!/^(\[[0-9a-fA-F:.]+\]|[^:\s[\]]+):\d{1,5}$/.test(text)) return notice(state, "an address is host:port, as 0.0.0.0:7420", "warn");
+    return void effects.push({ kind: "setConfig", edits: [{ table: "remote", key: "listen", value: text }] });
   }
   if (input.kind === "label") {
     view.input = undefined;

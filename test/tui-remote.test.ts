@@ -6,7 +6,7 @@ import { startLink } from "../src/tui/link.ts";
 import { initialState } from "../src/tui/state.ts";
 import { frame } from "../src/tui/views/frame.ts";
 import { startFake, tempDir } from "./support/harness.ts";
-import { remoteCore, SESSION } from "./support/tui-remote.ts";
+import { remoteCore } from "./support/tui-remote.ts";
 import { testSettings } from "./support/tui.ts";
 
 async function linked(local = false) {
@@ -44,13 +44,12 @@ test("a request too large is refused here at once, and an error answering no req
   expect((await c.request({ type: "read_image", session: "s1", path: "/p.png" })).mime).toBe("image/png");
 });
 
-test("elsewhere, the newest session stands in for this folder, paths are whole, and an id-less error is a notice", async () => {
+test("elsewhere, the core's folder and home stand in for this machine's, and an id-less error is a notice", async () => {
   const { state, core, link } = await linked();
   expect(state.local).toBe(false);
   expect(state.device).toEqual({ id: "d1", name: "phone" });
-  expect(state.open).toBe("s1");
-  expect(state.newCwd).toBe(SESSION.cwd);
-  expect(state.home).toBe("");
+  expect(state.newCwd).toBe("/srv/core-home/started");
+  expect(state.home).toBe("/srv/core-home");
   core.push({ type: "error", code: "too_large", message: "a message may be at most 4194304 bytes: send fewer or smaller images" });
   await Bun.sleep(10);
   expect(state.notice).toMatchObject({ text: "a message may be at most 4194304 bytes: send fewer or smaller images", role: "warn" });
@@ -94,7 +93,7 @@ test("a prompt from a device reads as coming from it, quietly. One from the core
 test("core settings go by set_config, and a refusal for a client elsewhere is a plain notice", async () => {
   const { state, core, link } = await linked();
   await link.run({ kind: "setConfig", edits: [{ table: "profiles.work", key: "label", value: "office" }] });
-  expect(core.requests.at(-1)).toMatchObject({ type: "set_config", edit: { table: "profiles.work", key: "label", value: "office" } });
+  expect(core.requests.at(-1)).toMatchObject({ type: "set_config", edits: [{ table: "profiles.work", key: "label", value: "office" }] });
   expect(state.profiles.find((p) => p.id === "work")?.label).toBe("office");
   await link.run({ kind: "setConfig", edits: [{ table: "profiles.work", drop: true }] });
   expect(state.notice).toMatchObject({ text: "only a client on the core's machine may do that", role: "textDim" });

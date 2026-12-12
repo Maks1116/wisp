@@ -1,5 +1,6 @@
 import type { UnixSocketListener } from "bun";
 import { chmodSync, existsSync, readdirSync, unlinkSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { answers, claimSocket } from "./socket.ts";
 import { buildId } from "../build.ts";
@@ -8,8 +9,10 @@ import type { CoreConfig } from "./config.ts";
 import type { AgentChoice, Baseline, DriverFactory } from "./driver.ts";
 import { handle, profilesFor, type HandlerContext } from "./handler.ts";
 import { lockFile } from "./lock.ts";
+import { printable } from "./log-text.ts";
 import { ensureDir } from "./log.ts";
 import { streamPeer, type Peer, type StreamPeer } from "./peer.ts";
+import type { RemoteLayer } from "./remote-layer.ts";
 import type { ProfileSpec } from "./profiles.ts";
 import { Session, WispError, type SessionHooks } from "./session.ts";
 import { coreSettings } from "./settings.ts";
@@ -47,40 +50,16 @@ export type CoreOptions = {
   flags?: { allowBypass: boolean; keepApiKey: boolean };
   /** Reads the config file again. The core watches `config` and calls it on each change. */
   reload?(): { ok: true; config: CoreConfig } | { ok: false; problem: string };
+  /** How long a client may take none of what is queued for it before it is dropped. */
+  stallMs?: number;
   /** How often the config file is looked at, in ms. */
   watchMs?: number;
   /** Starts the remote side once the core runs: pairing, devices and the encrypted listener. */
   remoteLayer?(core: CoreInside): RemoteLayer;
 };
 
-/** What the remote layer gets from the core: the same line handling the Unix socket uses. */
-export type CoreInside = {
-  data: string;
-  note(line: string): void;
-  user: string;
-  /** Feeds one line from a peer, as the Unix socket does. */
-  line(peer: StreamPeer, line: string): void;
-  /** A peer went away. */
-  gone(peer: StreamPeer, why?: string): void;
-  /** Welcomes a greeted peer the layer held, once its device is approved. */
-  welcome(peer: Peer): void;
-  /** Sends a message to every local peer only. */
-  local(message: CoreMessage): void;
-  remote(): CoreConfig["remote"];
-};
-
-/** The remote side as the core sees it. */
-export type RemoteLayer = {
-  /** Requests about devices, answered for local peers. */
-  devices(peer: Peer, r: Request): ReturnType<NonNullable<HandlerContext["devices"]>>;
-  /** For `core_info`. */
-  info(): NonNullable<import("../protocol.ts").CoreInfo["remote"]>;
-  /** The `[remote]` table changed. */
-  reconfigure(): void;
-  /** A greeted channel peer is the layer's to welcome, hold or turn away: true when it took it. */
-  holds(peer: Peer, hello: Hello): boolean;
-  stop(): Promise<void>;
-};
+export type { CoreInside, RemoteLayer } from "./remote-layer.ts";
+import type { CoreInside } from "./remote-layer.ts";
 
 export type Core = { stop(): Promise<void>; stopped: Promise<void> };
 
@@ -167,6 +146,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
             { write: (b) => socket.write(b), end: () => socket.end(), terminate: () => socket.terminate() },
             { local: true, by: { kind: "user", name: user } },
             events,
+            options.stallMs,
           );
           opened.add(socket.data);
         },
@@ -200,9 +180,11 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     try {
       message = JSON.parse(line);
     } catch {
+      if (!peer.greeted) return refuse(peer, "bad_request", "say hello first");
       return peer.send({ type: "error", code: "bad_request", message: "not JSON" });
     }
     if (!peer.greeted) return greet(peer, message);
+    if (!peers.has(peer) && remote?.early(peer, message)) return;
     const id = typeof message?.id === "number" ? message.id : undefined;
     if (id === undefined) return peer.send({ type: "error", code: "bad_request", message: "a request needs a numeric id" });
     if (!peers.has(peer)) return peer.send({ type: "error", id, code: "forbidden", message: "this device waits for the owner's approval" });
@@ -224,11 +206,12 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       });
   }
 
+  /** The first line: a hello, or the connection is closed. A device elsewhere is the remote layer's to admit. */
   function greet(peer: StreamPeer, message: any) {
-    if (message?.type !== "hello") return refuse(peer, "bad_request", "say hello first");
-    if (message.protocol !== PROTOCOL) return refuse(peer, "unsupported", `this core speaks protocol ${PROTOCOL}, not ${message.protocol}`);
+    if (message?.type !== "hello" || typeof message.client !== "string") return refuse(peer, "bad_request", "say hello first");
+    if (message.protocol !== PROTOCOL) return refuse(peer, "unsupported", `this core speaks protocol ${PROTOCOL}, not ${printable(message.protocol, 16)}`);
     peer.greeted = true;
-    note(`client ${String(message.client)} connected${peer.device ? ` from ${peer.device.name}` : ""}`);
+    if (peer.local) note(`client ${printable(message.client)} connected`);
     if (remote?.holds(peer, message as Hello)) return;
     welcome(peer);
   }
@@ -236,6 +219,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   /** The welcome and what a new client needs at once. The remote layer calls it once a device is approved. */
   function welcome(peer: Peer) {
     peers.add(peer);
+    if (peer.device) note(`device ${printable(peer.device.name)} connected`);
     const profiles = profilesFor(peer, settings.withKnown(settings.hooks.profiles.list()), settings.remote.showEmail === true);
     peer.send({
       type: "welcome",
@@ -246,6 +230,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       profiles,
       local: peer.local,
       ...(peer.device ? { device: peer.device } : {}),
+      home: homedir(), cwd: process.cwd(),
     });
     for (const { backend, profile, windows } of limits.values()) peer.send({ type: "limits", backend, profile, windows });
     const known = settings.agentDefaults();
@@ -263,7 +248,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   }
 
   function refuse(peer: StreamPeer, code: "bad_request" | "unsupported", message: string) {
-    note(`client refused: ${message}`);
+    if (peer.local || !remote) note(`client refused: ${message}`);
+    else remote.refused(peer, `remote: refused a channel: ${message}`);
     peer.send({ type: "error", code, message });
     peer.close();
   }
@@ -275,6 +261,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     opened.delete(peer);
     for (const [id, subscriber] of peer.attached) sessions.get(id)?.detach(subscriber);
     peer.attached.clear();
+    peer.pumps.clear();
   }
 
   function stop(): Promise<void> {

@@ -1,0 +1,94 @@
+import type { Request, Result } from "../protocol.ts";
+import { fromHex } from "../wire/bytes.ts";
+import { encodeTicket } from "../wire/pairing.ts";
+import { cleanName, printable } from "./log-text.ts";
+import type { Pairing, Ticket } from "./pairing.ts";
+import type { Peer } from "./peer.ts";
+import { WispError } from "./session.ts";
+
+const ADMIN = new Set(["list_devices", "approve_device", "reject_device", "revoke_device", "set_device", "create_ticket"]);
+
+export function isDeviceRequest(r: Request): boolean {
+  return ADMIN.has(r.type);
+}
+
+/** Answers the requests that manage devices, for a local connection or an approver. Undefined for any other request. */
+export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result | undefined {
+  if (!ADMIN.has(r.type)) return undefined;
+  if (!pairing.mayApprove(peer)) throw new WispError("forbidden", "this device may not manage devices: an approver or the core's machine can");
+  const done: Result = { type: "done" };
+  const approverFlag = (asked: unknown) => (typeof asked === "boolean" ? asked : peer.local);
+  const { around, store } = pairing;
+  switch (r.type) {
+    case "list_devices":
+      return pairing.listing();
+    case "create_ticket": {
+      pairing.sweep();
+      if (pairing.tickets.length >= pairing.limits.tickets) pairing.tickets.shift();
+      const ticket: Ticket = {
+        id: crypto.getRandomValues(new Uint8Array(8)),
+        secret: crypto.getRandomValues(new Uint8Array(16)),
+        expiresAt: Date.now() + pairing.limits.pairingMs,
+        approver: approverFlag(r.approver),
+      };
+      pairing.tickets.push(ticket);
+      around.note(`ticket made by ${who(peer)}`);
+      return { type: "ticket", ticket: encodeTicket({ id: ticket.id, secret: ticket.secret, coreKey: around.coreKey, addresses: around.addresses() }), expiresAt: ticket.expiresAt };
+    }
+    case "approve_device": {
+      const name = cleanName(r.name);
+      if (!name) throw new WispError("bad_request", "a device needs a name");
+      if (typeof r.pending === "string") {
+        const w = pairing.waiting.get(r.pending);
+        if (!w || !w.code) throw new WispError("bad_request", "no device waits under that id: it may have gone or expired");
+        pairing.forget(r.pending);
+        const device = store.add(w.peer.key, name, approverFlag(r.approver));
+        pairing.admit(w.peer, device);
+        pairing.paired(device, "code");
+        return done;
+      }
+      const key = typeof r.key === "string" ? fromHex(r.key) : undefined;
+      if (!key || key.length !== 32) throw new WispError("bad_request", "approve_device needs pending, or key as 64 hex characters");
+      const device = store.add(key, name, approverFlag(r.approver));
+      // A connection already waiting under this key is let in now, and no longer listed as waiting.
+      const waiting = [...pairing.waiting.values()].filter((w) => w.key === device.key);
+      for (const w of waiting) pairing.forget(w.pending);
+      for (const w of waiting) pairing.admit(w.peer, device);
+      pairing.paired(device, "key", waiting.length > 0);
+      return done;
+    }
+    case "reject_device":
+      if (!pairing.waiting.get(r.pending)?.code) throw new WispError("bad_request", "no device waits under that id");
+      pairing.drop(r.pending, "the owner turned this device away");
+      return done;
+    case "revoke_device": {
+      if (!store.remove(r.device)) throw new WispError("bad_request", `no device ${printable(r.device)}`);
+      for (const p of around.live()) if (p.device?.id === r.device) p.drop("was revoked");
+      around.note(`device ${printable(r.device)} revoked by ${who(peer)}`);
+      pairing.push();
+      return done;
+    }
+    case "set_device": {
+      const change: { name?: string; approver?: boolean } = {};
+      if (r.name !== undefined) {
+        const name = cleanName(r.name);
+        if (!name) throw new WispError("bad_request", "a device needs a name");
+        change.name = name;
+      }
+      if (r.approver !== undefined) {
+        if (typeof r.approver !== "boolean") throw new WispError("bad_request", "approver is true or false");
+        change.approver = r.approver;
+      }
+      if (!store.update(r.device, change)) throw new WispError("bad_request", `no device ${printable(r.device)}`);
+      // Live connections act under the new name from now on. `by.device` is the same object.
+      if (change.name) for (const p of around.live()) if (p.device?.id === r.device) p.device.name = change.name;
+      pairing.push();
+      return done;
+    }
+  }
+  return undefined;
+}
+
+function who(peer: Peer): string {
+  return peer.device ? `device ${printable(peer.device.name)}` : "the core's machine";
+}

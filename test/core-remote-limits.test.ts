@@ -73,7 +73,7 @@ test("the owner sees each pairing happen, and a ticket names where to reach the 
   const info = await owner.request({ type: "core_info" });
   const { ticket } = await ask(owner, { type: "create_ticket" });
   const parsed = decodeTicket(ticket)!;
-  expect(toHex(parsed.coreKey)).toBe(info.remote!.key);
+  expect(toHex(parsed.coreKey)).toBe(info.remote!.key!);
   expect(parsed.addresses).toEqual([url]);
   expect(encodeTicket(parsed)).toBe(ticket);
   const d = await device({ ticket, name: "phone" });

@@ -1,0 +1,123 @@
+import { groupCode } from "../../client/channel.ts";
+import type { Device, PendingDevice } from "../../protocol.ts";
+import type { Grid, Line } from "../grid.ts";
+import type { State } from "../state.ts";
+import { width } from "../text.ts";
+import { qrLines } from "./qr.ts";
+import { drawRows, LABEL, type SettingRow } from "./settings.ts";
+
+const heading = (text: string): SettingRow => ({ line: [{ text, style: { fg: "accent2", bold: true } }] });
+const blank = (): SettingRow => ({ line: [] });
+
+/** "3 min ago", "2 h ago", or the date for anything older than a day. */
+export function ago(at: number, now: number): string {
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(at).toISOString().slice(0, 10);
+}
+
+/** Minutes and seconds left, as `4:07`. */
+export function left(until: number, now: number): string {
+  const s = Math.max(0, Math.ceil((until - now) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** The devices screen: paired devices, those waiting with their codes, and the ticket row. Or the ticket itself. */
+export function deviceRows(state: State): SettingRow[] {
+  const view = state.devicesView!;
+  if (view.ticket) return ticketRows(state);
+  const rows: SettingRow[] = [heading("Devices")];
+  if (view.error) return [...rows, { line: [{ text: `  ${view.error}`, style: { fg: "warn" } }] }];
+  if (!view.devices) return [...rows, { line: [{ text: "  loading", style: { fg: "textMute" } }] }];
+  if (view.off)
+    return [
+      ...rows,
+      { line: [{ text: "  Remote access is off, so no device can pair or connect.", style: { fg: "textDim" } }] },
+      { line: [{ text: "  Turn it on in /settings, under Remote, on the core's machine.", style: { fg: "textMute" } }] },
+      ...view.devices.map((d) => ({ line: [{ text: `  ${d.name}`, style: { fg: "textMute" } }] })),
+    ];
+  if (!view.devices.length) rows.push({ line: [{ text: "  no device is paired yet", style: { fg: "textMute" } }] });
+  for (const d of view.devices) rows.push(deviceRow(state, d));
+  rows.push({ id: "ticket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a pairing ticket`, style: { fg: "text" } }], hint: "enter makes one: it pairs one device, within 5 minutes" });
+  const pending = view.pending ?? [];
+  if (pending.length) rows.push(blank(), { line: [{ text: "Waiting", style: { fg: "accent2", bold: true } }, { text: "   approve only a device that shows the same code", style: { fg: "textMute" } }] });
+  for (const p of pending) rows.push(pendingRow(state, p));
+  rows.push(blank(), { line: [{ text: "  A device without a ticket runs wisp pair host:port and waits here with its code.", style: { fg: "textMute" } }] });
+  return rows;
+}
+
+function named(state: State, id: string, name: string, fg: string): { spans: Line; cursor?: number } {
+  const input = state.devicesView!.input?.id === id ? state.devicesView!.input : undefined;
+  const text = input ? input.editor.text : name;
+  const spans: Line = [{ text: "  " + text + " ".repeat(Math.max(1, LABEL - 2 - width(text))), style: { fg: input ? "text" : fg } }];
+  return input ? { spans, cursor: 2 + width(input.editor.text.slice(0, input.editor.cursor)) } : { spans };
+}
+
+function deviceRow(state: State, d: Device): SettingRow {
+  const { keys } = state.settings;
+  const view = state.devicesView!;
+  const id = `device.${d.id}`;
+  const head = named(state, id, d.name, "text");
+  if (view.confirm === d.id) return { id, act: { kind: "keys" }, line: [...head.spans, { text: `revoke ${d.name}? it is cut off at once   y/n`, style: { fg: "warn" } }] };
+  if (head.cursor !== undefined) return { id, act: { kind: "keys" }, cursor: head.cursor, line: [...head.spans, { text: "enter keeps the name, escape drops it", style: { fg: "textMute" } }] };
+  const facts = [`added ${ago(d.added, state.now)}`, d.connected ? "connected now" : d.lastSeen ? `seen ${ago(d.lastSeen, state.now)}` : "never seen"];
+  const hints = [`${keys.relabel[0] ?? ""} renames`, `${keys.toggleApprover[0] ?? ""} ${d.approver ? "stops approving" : "may approve"}`, `${keys.removeProfile[0] ?? ""} revokes`];
+  return {
+    id,
+    act: { kind: "keys" },
+    copy: d.key,
+    hint: hints.join("   "),
+    line: [
+      ...head.spans,
+      { text: facts.join("   "), style: { fg: "textDim" } },
+      ...(d.approver ? [{ text: "   approver", style: { fg: "accent2" } }] : []),
+    ],
+  };
+}
+
+function pendingRow(state: State, p: PendingDevice): SettingRow {
+  const { keys } = state.settings;
+  const id = `pending.${p.pending}`;
+  const head = named(state, id, p.name ?? "unnamed", "text");
+  if (head.cursor !== undefined)
+    return { id, act: { kind: "keys" }, cursor: head.cursor, line: [...head.spans, { text: `code ${groupCode(p.code)}   enter approves under this name, escape drops it`, style: { fg: "textMute" } }] };
+  return {
+    id,
+    act: { kind: "keys" },
+    hint: `enter approves   ${keys.rejectDevice[0] ?? ""} turns it away`,
+    line: [
+      ...head.spans,
+      { text: `code ${groupCode(p.code)}`, style: { fg: "warn", bold: true } },
+      { text: `   from ${p.address}   ${left(p.expiresAt, state.now)} left`, style: { fg: "textDim" } },
+    ],
+  };
+}
+
+/** The ticket as a QR code to scan and as text to copy, with the time it has left. */
+function ticketRows(state: State): SettingRow[] {
+  const { text, expiresAt } = state.devicesView!.ticket!;
+  const rows: SettingRow[] = [heading("Pairing ticket"), blank()];
+  for (const line of qrLines(text)) rows.push({ line: [{ text: "  " }, ...line] });
+  rows.push(blank());
+  const room = Math.max(20, state.size.width - 6);
+  for (let at = 0; at < text.length; at += room) rows.push({ copy: text, line: [{ text: `  ${text.slice(at, at + room)}`, style: { fg: "text" } }] });
+  const gone = expiresAt <= state.now;
+  rows.push({
+    line: [
+      { text: gone ? "  expired: make a new one" : `  expires in ${left(expiresAt, state.now)}`, style: { fg: gone ? "warn" : "textDim" } },
+      { text: "   enter copies it, then on the other machine: wisp pair <ticket>   escape goes back", style: { fg: "textMute" } },
+    ],
+  });
+  return rows;
+}
+
+export function devicesTop(state: State, rows: SettingRow[], height: number): number {
+  return Math.max(0, Math.min(state.devicesView!.top, rows.length - height));
+}
+
+export function drawDevices(state: State, grid: Grid, pane: { x: number; y: number; width: number; height: number }) {
+  const rows = deviceRows(state);
+  drawRows(state, grid, pane, rows, devicesTop(state, rows, pane.height), state.devicesView!.ticket ? undefined : state.devicesView!.selected);
+}

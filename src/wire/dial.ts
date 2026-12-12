@@ -1,8 +1,8 @@
 // Shared by the core's clients, browser included: dials a core over its encrypted channel.
-import { PROTOCOL, type Hello } from "../protocol.ts";
-import { equalBytes, toHex } from "./bytes.ts";
+import { PROTOCOL, type Hello, type PairReveal } from "../protocol.ts";
+import { equalBytes, fromHex, toHex } from "./bytes.ts";
 import { Handshake, MAX_MESSAGE, MAX_PAYLOAD, NoiseError, type KeyPair } from "./noise.ts";
-import { decodeTicket, pairingCode } from "./pairing.ts";
+import { NONCE, decodeTicket, pairingCode, pairingCommit } from "./pairing.ts";
 
 export type DialOptions = {
   /** `ws://host:port/`. Taken from the ticket when left out. */
@@ -13,13 +13,21 @@ export type DialOptions = {
   coreKey?: Uint8Array;
   /** A `wisp1:` ticket: pins the core's key it holds and pairs at once. */
   ticket?: string;
-  /** What the hello says: the client program, and the name this device gives itself when it pairs. */
+  /**
+   * What the hello says: the client program, the protocol it speaks (this build's by default) and
+   * the name this device gives itself when it pairs. `dial()` sends the only hello.
+   */
   client: string;
+  protocol?: number;
   name?: string;
   handshakeMs?: number;
 };
 
-/** An open channel: whole JSON lines each way, the core's key to pin, and the code both sides show. */
+/**
+ * An open channel: whole JSON lines each way and the core's key to pin. `code`: the eight digits
+ * to compare when pairing by code, worked out on this device. Empty until the core sent its
+ * nonce, and always set before `pending` is passed on, which `dial()` checks carries the same.
+ */
 export type Dialled = {
   coreKey: Uint8Array;
   code: string;
@@ -57,25 +65,33 @@ export function dial(options: DialOptions): Promise<Dialled> {
   let input = "";
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
+  const nonce = crypto.getRandomValues(new Uint8Array(NONCE));
+  let hash: Uint8Array | undefined;
+  let welcomed = false;
+  let dead = false;
+  let refuse!: (why: string) => false;
 
+  let opened: Dialled | undefined;
   return new Promise<Dialled>((resolve, reject) => {
-    let opened: Dialled | undefined;
     let send: ((bytes: Uint8Array) => void) | undefined;
     let receive: ((frame: Uint8Array) => Uint8Array) | undefined;
     const fail = (why: string) => {
+      dead = true;
       reason = why;
       if (!opened) reject(new DialError(why));
       ws.close();
     };
+    refuse = (why) => (fail(why), false);
     const timer = setTimeout(() => fail("the handshake took too long"), options.handshakeMs ?? 10_000);
 
     ws.onopen = () => ws.send(hs.write());
     ws.onmessage = (event) => {
+      if (dead) return;
       if (typeof event.data === "string") return fail("the core sent text where it must send binary");
       const frame = new Uint8Array(event.data as ArrayBuffer);
       try {
         if (!opened) {
-          hs.read(frame);
+          if (hs.read(frame).length) return fail("the core sent a handshake payload");
           if (pinned && !equalBytes(pinned, hs.remoteStatic!)) return fail(`the core's key is not the one pinned: ${toHex(hs.remoteStatic!)}`);
           ws.send(hs.write());
           clearTimeout(timer);
@@ -84,26 +100,30 @@ export function dial(options: DialOptions): Promise<Dialled> {
             for (let at = 0; at < bytes.length; at += MAX_PAYLOAD) ws.send(pair.send.encrypt(EMPTY, bytes.subarray(at, at + MAX_PAYLOAD)));
           };
           receive = (f) => pair.receive.decrypt(EMPTY, f);
+          hash = hs.hash;
           opened = {
             coreKey: hs.remoteStatic!,
-            code: pairingCode(hs.hash),
+            code: "",
             send: (line) => send!(encoder.encode(line.endsWith("\n") ? line : line + "\n")),
             lines: lines(),
             close: () => ws.close(1000),
             closed,
           };
-          const hello: Hello = { type: "hello", protocol: PROTOCOL, client: options.client };
-          if (options.name !== undefined || ticket)
-            hello.pair = { name: options.name ?? "", ...(ticket ? { ticket: { id: toHex(ticket.id), secret: toHex(ticket.secret) } } : {}) };
+          const hello: Hello = { type: "hello", protocol: options.protocol ?? PROTOCOL, client: options.client };
+          hello.pair = {
+            name: options.name ?? "",
+            ...(ticket ? { ticket: { id: toHex(ticket.id), secret: toHex(ticket.secret) } } : { commit: toHex(pairingCommit(nonce)) }),
+          };
           opened.send(JSON.stringify(hello));
           return resolve(opened);
         }
         if (frame.length > MAX_MESSAGE) return fail("a frame over 65535 bytes");
         input += decoder.decode(receive!(frame), { stream: true });
         let nl: number;
-        while ((nl = input.indexOf("\n")) !== -1) {
-          queue.push(input.slice(0, nl));
+        while ((nl = input.indexOf("\n")) !== -1 && !dead) {
+          const line = input.slice(0, nl);
           input = input.slice(nl + 1);
+          if (welcomed || pairing(line)) queue.push(line);
         }
         wake?.();
       } catch (error) {
@@ -120,6 +140,29 @@ export function dial(options: DialOptions): Promise<Dialled> {
     };
     ws.onerror = () => fail("the connection failed");
   });
+
+  /**
+   * Code pairing, before the welcome: answers the core's nonce with the reveal and keeps that
+   * exchange to itself. False for a line not to pass on.
+   */
+  function pairing(line: string): boolean {
+    let m: { type?: unknown; nonce?: unknown; code?: unknown };
+    try {
+      m = JSON.parse(line);
+    } catch {
+      return true;
+    }
+    if (m.type === "welcome") welcomed = true;
+    if (m.type === "pair_nonce") {
+      const theirs = typeof m.nonce === "string" ? fromHex(m.nonce) : undefined;
+      if (opened!.code || !theirs || theirs.length !== NONCE) return refuse("the core sent a bad pairing nonce");
+      opened!.code = pairingCode(hash!, nonce, theirs);
+      opened!.send(JSON.stringify({ type: "pair_reveal", nonce: toHex(nonce) } satisfies PairReveal));
+      return false;
+    }
+    if (m.type === "pending" && m.code !== opened!.code) return refuse("the core shows another code than this device worked out");
+    return true;
+  }
 
   async function* lines(): AsyncGenerator<string> {
     while (true) {

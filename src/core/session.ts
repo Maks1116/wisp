@@ -201,10 +201,19 @@ export class Session {
 
   /** Replays stored events from `from`, then sends live ones. Both happen in one tick, so nothing falls between. */
   attach(subscriber: Subscriber, from: number): void {
-    if (!Number.isInteger(from) || from < 0 || from > this.log.events.length)
-      throw new WispError("bad_request", `from must be 0..${this.log.events.length}`);
+    this.checkFrom(from);
     for (const event of this.log.events.slice(from)) subscriber({ type: "event", session: this.id, event });
     this.subscribers.add(subscriber);
+  }
+
+  /** Adds a subscriber that reads the stored events itself, as a paced `feed` does. */
+  subscribe(subscriber: Subscriber): void {
+    this.subscribers.add(subscriber);
+  }
+
+  checkFrom(from: number): void {
+    if (!Number.isInteger(from) || from < 0 || from > this.log.events.length)
+      throw new WispError("bad_request", `from must be 0..${this.log.events.length}`);
   }
 
   detach(subscriber: Subscriber): void {

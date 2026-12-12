@@ -1,13 +1,14 @@
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { writeEdits } from "../config-edit.ts";
-import type { CoreMessage, Profile, Request, Result, SessionId } from "../protocol.ts";
+import type { ConfigEdit, CoreMessage, Profile, Request, Result, SessionId } from "../protocol.ts";
 import { readStoredImage, savePromptImages } from "./attachments.ts";
-import { editProblem } from "./config-check.ts";
+import { editsProblem } from "./config-check.ts";
 import type { AgentChoice } from "./driver.ts";
+import { feed } from "./feed.ts";
 import { listFiles } from "./files.ts";
 import type { Peer } from "./peer.ts";
-import { Session, WispError, logPath, removeSessionFiles, titleFrom, type SessionHooks, type Subscriber } from "./session.ts";
+import { Session, WispError, logPath, removeSessionFiles, titleFrom, type SessionHooks } from "./session.ts";
 import type { Settings } from "./settings.ts";
 
 /** What the request handler works on. The same for every transport. */
@@ -64,16 +65,19 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       const session = find(ctx, r.session);
       const previous = peer.attached.get(r.session);
       if (previous) session.detach(previous);
-      const subscriber: Subscriber = (m) => peer.send(m);
-      session.attach(subscriber, r.from);
+      peer.pumps.delete(r.session);
+      session.checkFrom(r.from);
+      const { subscriber, replayed } = feed(peer, session, r.from);
+      session.subscribe(subscriber);
       peer.attached.set(r.session, subscriber);
-      return done;
+      return replayed.then(() => done);
     }
     case "detach": {
       const session = find(ctx, r.session);
       const subscriber = peer.attached.get(r.session);
       if (subscriber) session.detach(subscriber);
       peer.attached.delete(r.session);
+      peer.pumps.delete(r.session);
       return done;
     }
     case "set_title":
@@ -112,7 +116,10 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       const session = find(ctx, r.session);
       if (session.busy) throw new WispError("turn_running", "a turn is running in this session");
       sessions.delete(r.session);
-      for (const p of ctx.peers()) p.attached.delete(r.session);
+      for (const p of ctx.peers()) {
+        p.attached.delete(r.session);
+        p.pumps.delete(r.session);
+      }
       return session.close().then(() => {
         removeSessionFiles(ctx.data, r.session);
         ctx.note(`session ${r.session} deleted`);
@@ -162,14 +169,16 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       return done;
     }
     case "set_config": {
-      const problem = editProblem(r.edit, { local: peer.local, allowBypass: ctx.allowBypass, profiles: settings.specs.map((s) => s.id) });
+      need(("edit" in r) !== ("edits" in r), "set_config takes either edit or edits");
+      const edits = "edit" in r ? [r.edit] : r.edits;
+      const problem = editsProblem(edits, { local: peer.local, allowBypass: ctx.allowBypass, profiles: settings.specs.map((s) => s.id) });
       if (problem) throw new WispError(problem.code, problem.message);
       if (!ctx.config) throw new WispError("unsupported", "this core has no config file");
-      const written = writeEdits(ctx.config, [r.edit]);
+      const written = writeEdits(ctx.config, edits);
       if (!written.ok) throw new WispError("bad_request", `the config file could not be changed safely. By hand: ${written.byHand.join(", ")}`);
       const read = settings.reloadNow();
       if (!read.ok) throw new WispError("bad_request", read.problem);
-      ctx.note(`config: ${describe(r.edit)} by ${by.kind === "user" ? by.name + (by.device ? ` from ${by.device.name}` : "") : by.kind}`);
+      ctx.note(`config: ${edits.map(describe).join(", ")} by ${by.kind === "user" ? by.name + (by.device ? ` from ${by.device.name}` : "") : by.kind}`);
       return done;
     }
     case "shutdown":
@@ -180,7 +189,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
   }
 }
 
-function describe(edit: Extract<Request, { type: "set_config" }>["edit"]): string {
+function describe(edit: ConfigEdit): string {
   if ("drop" in edit) return `removed [${edit.table}]`;
   if ("unset" in edit) return `removed ${edit.table}.${edit.key}`;
   return `set ${edit.table}.${edit.key}`;
