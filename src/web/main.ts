@@ -92,6 +92,10 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   const prompt = $<HTMLTextAreaElement>("prompt");
   let stopScan: (() => void) | undefined;
   let wasOpen: string | undefined;
+  // The keyboard opening shrinks the transcript. One that showed its end keeps showing it, so the newest text does not slide under the box.
+  let pinned = true;
+  turns.addEventListener("scroll", () => (pinned = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 120), { passive: true });
+  new ResizeObserver(() => pinned && (turns.scrollTop = turns.scrollHeight)).observe(turns);
 
   /** The address names the session shown, so the worker can tell a page already on it. */
   function address() {
