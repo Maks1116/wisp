@@ -101,3 +101,26 @@ Update: the four copy commands again, then
 Cores and devices reconnect by themselves. There is no automatic update, on purpose: this
 service hands code to phones.
 
+One file in place of Bun and the source. `bun run relay:build` compiles the relay with Bun inside
+it to dist/wisp-relay, about 90 MB, for 64 bit x86 Linux (change --target in package.json for
+another kind of server). The server then needs no Bun, no /opt/wisp checkout and no bun install,
+only that file, the web client's folder and the unit deploy/wisp-relay-binary.service. With H set
+as above:
+
+Once:
+  ssh -t $H 'sudo useradd --system --no-create-home --shell /usr/sbin/nologin wisp-relay'
+  ssh -t $H 'sudo mkdir -p /opt/wisp/web && sudo chown -R $USER /opt/wisp'
+  scp deploy/wisp-relay-binary.service $H:/tmp/wisp-relay.service
+  ssh -t $H 'sudo mv /tmp/wisp-relay.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable wisp-relay'
+
+Install and update are the same four commands, from the wisp folder on your machine:
+  bun run web:build && bun run relay:build
+  tar -C dist/web -c . | ssh $H 'rm -rf /opt/wisp/web && mkdir /opt/wisp/web && tar -x -C /opt/wisp/web'
+  scp dist/wisp-relay $H:/tmp/wisp-relay
+  ssh -t $H 'sudo install -m 755 /tmp/wisp-relay /usr/local/bin/wisp-relay && rm /tmp/wisp-relay && sudo systemctl restart wisp-relay'
+`install` replaces the file in one step, so a running relay is never cut off by a half-written
+one. This builds what is in your working folder, committed or not.
+
+Check:
+  curl https://wisp.example.org/health
+

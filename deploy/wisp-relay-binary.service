@@ -1,0 +1,32 @@
+# systemd unit for a relay built as one file (bun run relay:build), behind a reverse proxy.
+# Install as deploy/README says: the file at /usr/local/bin/wisp-relay, the web build in
+# /opt/wisp/web, a user wisp-relay. The server needs neither Bun nor the source.
+[Unit]
+Description=wisp relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=wisp-relay
+ExecStart=/usr/local/bin/wisp-relay --listen 127.0.0.1:7811 --trust-proxy --data ${STATE_DIRECTORY} --files /opt/wisp/web
+# The user has no home, and ProtectHome hides /home: Bun is given the state folder as HOME and
+# keeps no transpiler cache, so it never needs to write anywhere else.
+Environment=HOME=/var/lib/wisp-relay
+Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
+# /var/lib/wisp-relay, made by systemd and owned by the user: the relay keeps its key there.
+StateDirectory=wisp-relay
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
