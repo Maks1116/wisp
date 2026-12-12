@@ -1,3 +1,4 @@
+import { plainLine } from "../../client/plain.ts";
 import type { Item, Subagent } from "../../client/transcript.ts";
 import { inner } from "../../client/transcript.ts";
 import type { Line, Span } from "../grid.ts";
@@ -78,7 +79,7 @@ export function subagentRows(sub: Subagent, ctx: Ctx, width: number, prefix: Spa
   if (!left) return;
   const report = sub.ended?.summary?.trim();
   const lines = report
-    ? wrap([{ text: clean(report.replace(/\s+/g, " ")), style: { fg: "textDim" } }], room - 2)
+    ? wrap([{ text: clean(plainLine(report)), style: { fg: "textDim" } }], room - 2)
     : [activity(sub.items, ctx)].filter((l): l is Span[] => !!l).map(([lead, text]) => [lead!, { ...text!, text: truncate(text!.text, Math.max(1, room - 2 - textWidth(lead!.text)), glyphs.ellipsis) }]);
   for (const line of lines.slice(0, left)) {
     const last = --left === 0 && lines.length > layout.subagentLines - 1 - (cost ? 1 : 0);

@@ -1,3 +1,4 @@
+import { plainLine } from "../client/plain.ts";
 import { responseNamer } from "../client/accounts.ts";
 import type { Landmark } from "../client/landmarks.ts";
 import { inner, type Item, type Subagent, type Turn } from "../client/transcript.ts";
@@ -60,7 +61,7 @@ function subagent(sub: Subagent, ctx: TurnContext, ended: boolean): HTMLElement 
       h("span", { class: "sub-head" }, !e && h("span", { class: "spin" }), h("span", { class: "sub-name", text: sub.description || "a subagent" }), sub.type && h("span", { class: "c-textMute", text: ` ${sub.type}` })),
       h("span", { class: `tool-state ${cls}`, text: state }),
       spent && h("span", { class: "sub-line c-textMute", text: spent }),
-      !open && (e?.summary || now) && h("span", { class: "sub-line c-textDim", text: e?.summary || now }),
+      !open && (e?.summary || now) && h("span", { class: "sub-line c-textDim", text: e?.summary ? plainLine(e.summary) : now }),
     ),
     open ? sub.items.map((c) => itemEl(c, ctx, ended)) : [],
   );

@@ -16,6 +16,7 @@ import type { RemoteLayer } from "./remote-layer.ts";
 import type { ProfileSpec } from "./profiles.ts";
 import { Session, WispError, type SessionHooks } from "./session.ts";
 import { coreSettings } from "./settings.ts";
+import { limitsStore } from "./limits-store.ts";
 
 export type { Baseline };
 export { MAX_BUFFERED } from "./peer.ts";
@@ -74,7 +75,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   /** Every open Unix socket peer, welcomed or not, to close on stop. */
   const opened = new Set<StreamPeer>();
   const sessions = new Map<SessionId, Session>();
-  const limits = new Map<string, { backend: string; profile: string; windows: LimitWindow[] }>();
+  const limits = limitsStore(data);
   let remote: RemoteLayer | undefined;
   const settings = coreSettings(options, {
     build,
@@ -101,9 +102,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     },
     limited: (session) => remote?.limit({ id: session.id, describe: () => session.pushable }),
     limits(backend, profile, windows) {
-      const key = JSON.stringify([backend, profile]);
-      if (JSON.stringify(limits.get(key)?.windows) === JSON.stringify(windows)) return;
-      limits.set(key, { backend, profile, windows });
+      if (!limits.set(backend, profile, windows)) return;
       broadcast({ type: "limits", backend, profile, windows });
     },
     profiles: settings.hooks.profiles,
@@ -241,7 +240,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       ...(peer.device ? { device: peer.device } : {}),
       home: homedir(), cwd: process.cwd(),
     });
-    for (const { backend, profile, windows } of limits.values()) peer.send({ type: "limits", backend, profile, windows });
+    for (const { backend, profile, windows } of limits.all()) peer.send({ type: "limits", backend, profile, windows });
     const known = settings.agentDefaults();
     if (known) peer.send(known);
     else settings.baselineOf(settings.defaultProfile()); // asked again if the warm-up failed: pushed when it answers
