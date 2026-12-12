@@ -1,5 +1,6 @@
 import type { AgentView } from "../../client/transcript.ts";
 import { runningSubagents } from "../../client/transcript.ts";
+import { overviewRows } from "../overview.ts";
 import type { LimitWindow } from "../../protocol.ts";
 import type { Segment } from "../defaults.ts";
 import type { Line, Span } from "../grid.ts";
@@ -83,7 +84,9 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
     }
     case "subagents": {
       const n = view ? runningSubagents(view.transcript.turns.flatMap((t) => t.items)).length : 0;
-      return n ? [[{ text: `${spinner(glyphs, state.now)} ${n} subagent${n === 1 ? "" : "s"}`, style: { fg: "accent" } }]] : [];
+      if (n) return [[{ text: `${spinner(glyphs, state.now)} ${n} subagent${n === 1 ? "" : "s"}`, style: { fg: "accent" } }]];
+      const listed = overviewRows(view).length;
+      return listed ? [[{ text: `${listed} subagent${listed === 1 ? "" : "s"}`, style: { fg: "textMute" } }]] : [];
     }
     case "state": {
       const groups: Span[][] = [];

@@ -1,7 +1,7 @@
 import { profileLabel } from "../client/accounts.ts";
 import type { AgentView } from "../client/transcript.ts";
 import { h, type Child } from "./dom.ts";
-import { agentOf, sheetFor } from "./sheets.ts";
+import { agentOf, sheetFor, subagentsOf } from "./sheets.ts";
 export { agentOf, sheetFor };
 import { leadingMarks, turnEl, type TurnContext } from "./turns.ts";
 import type { AgentOptions, Sheet, SessionView, WebState } from "./state.ts";
@@ -15,7 +15,17 @@ export function chips(state: WebState): Child[] {
     h("button", { class: "chip", "data-sheet": "model", text: [a.modelName ?? a.model ?? "model", a.effort].filter(Boolean).join(" ") }),
     h("button", { class: "chip", "data-sheet": "mode", text: mode ?? "mode" }),
     h("button", { class: "chip", "data-sheet": "account", text: profileLabel(state.profiles, a.profile ?? "default") }),
+    subagentChip(state),
   ];
+}
+
+/** How many subagents there are, the running ones said first: a tap lists them. */
+function subagentChip(state: WebState): Child {
+  const all = subagentsOf(state);
+  if (!all.length) return undefined;
+  const running = all.filter((r) => !r.sub.ended).length;
+  const text = running ? `${running} subagent${running === 1 ? "" : "s"} working` : `${all.length} subagent${all.length === 1 ? "" : "s"}`;
+  return h("button", { class: `chip${running ? " working" : ""}`, "data-sheet": "subagents", text });
 }
 
 export function sheetEl(sheet: Sheet): HTMLElement {

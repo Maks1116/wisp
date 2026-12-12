@@ -7,7 +7,7 @@ import { geometry } from "./views/frame.ts";
 import { statusLayout } from "./views/status.ts";
 
 /** The status line's pills that open something, and what they open. The rest are not stops. */
-export const BAR_STOPS: Partial<Record<Segment, PanelKind>> = { model: "model", profile: "profile", account: "profile", mode: "mode", changes: "changes" };
+export const BAR_STOPS: Partial<Record<Segment, PanelKind>> = { model: "model", profile: "profile", account: "profile", mode: "mode", changes: "changes", subagents: "subagents" };
 
 /** The stops shown now, left to right. A pill given way or hidden is not one. */
 export function barStops(state: State): Segment[] {
@@ -35,7 +35,7 @@ export function barKey(state: State, key: Key, actions: Action[], effects: Effec
   }
   const focused = state.barFocus!;
   state.barFocus = undefined;
-  if (actions.includes("send")) {
+  if (actions.includes("send") || (focused === "subagents" && actions.includes("down"))) {
     const kind = at === -1 ? undefined : BAR_STOPS[focused];
     if (kind) openPanel(state, kind, effects);
     return true;

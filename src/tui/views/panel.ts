@@ -1,6 +1,7 @@
 import type { Grid, Span } from "../grid.ts";
 import { shownDescription } from "../backend.ts";
 import { effortsOf, panelWindow } from "../panel.ts";
+import { drawOverview } from "./overview.ts";
 import type { PanelKind, State } from "../state.ts";
 import { truncate, width } from "../text.ts";
 
@@ -17,6 +18,7 @@ const EMPTY: Partial<Record<PanelKind, string>> = {
  */
 export function drawPanel(state: State, grid: Grid, area: { x: number; y: number; width: number; height: number }) {
   const panel = state.panel!;
+  if (panel.kind === "subagents") return drawOverview(state, grid, area);
   const { glyphs } = state.settings;
   const { rows, top, visible } = panelWindow(state);
   const end = area.x + area.width;

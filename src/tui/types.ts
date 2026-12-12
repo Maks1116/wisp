@@ -7,7 +7,7 @@ import type { AskId, CoreInfo, Device, IntroducedCore, PendingDevice, RequestBod
 export type DeviceRequest = Extract<RequestBody, { type: "list_devices" | "approve_device" | "reject_device" | "revoke_device" | "set_device" | "create_ticket" }>;
 import type { Editor } from "./editor.ts";
 
-export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes";
+export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes" | "subagents";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -46,6 +46,8 @@ export type Panel = {
   effort?: string;
   /** Picks the `[agent]` default in the config file, not the open session's. */
   defaults?: boolean;
+  /** The subagent the overview has selected, kept while the list reorders. */
+  pick?: string;
 };
 
 export type Menu = { x: number; y: number; target: Target; items: { action: Action; label: string }[]; selected: number };

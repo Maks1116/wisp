@@ -1,7 +1,7 @@
 import type { KnownCore } from "../client/cores.ts";
 import { keepCore } from "./identity.ts";
 import type { Deps } from "./pairing.ts";
-import { sheetFor } from "./sheets.ts";
+import { sheetFor, subagentSheet } from "./sheets.ts";
 import { notice, type Sheet } from "./state.ts";
 
 export type { Deps } from "./pairing.ts";
@@ -19,6 +19,7 @@ export async function openSheet(d: Deps, kind: Sheet["kind"], model?: string) {
   const { state } = d;
   const { open, core } = state;
   if (!open) return;
+  if (kind === "subagents") return void ((state.sheet = subagentSheet(state)), d.changed());
   let options = state.options;
   if (!options) {
     const got = await d.link.request({ type: "agent_options", session: open });

@@ -19,7 +19,7 @@ export type Conn =
 export type SessionView = { transcript: Transcript; lastSeq: number; marks: Landmark[] };
 
 /** A list to pick from, as a sheet over the bottom of the screen. */
-export type Sheet = { title: string; kind: "model" | "effort" | "mode" | "account"; options: { id: string; label: string; detail?: string; current?: boolean; disabled?: boolean }[]; model?: string };
+export type Sheet = { title: string; kind: "model" | "effort" | "mode" | "account" | "subagents"; options: { id: string; label: string; detail?: string; current?: boolean; disabled?: boolean }[]; model?: string };
 
 export type Pairing = {
   busy?: boolean;

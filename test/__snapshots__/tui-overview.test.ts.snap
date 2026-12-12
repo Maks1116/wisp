@@ -1,0 +1,81 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the overview on a wide terminal: the one asking first, then the running ones with a nested one under its parent, then the done one, and the selected one previewed beside the list 1`] = `
+" wisp                      │  ada  find where pairing, push and tickets are handled
+ ▌ Look around ?           │
+                           │ ⠸ Find where pairing is handled   general-purpose   working
+                           │ │ - Check the ticket's fields
+                           │
+                           │ ▶ Find where push is handled   Explore   done
+                           │ │ claude-haiku-4-5   18k tokens   6 tool calls   41.0s
+                           │ │ Push lives in src/web/push.ts, the worker in src/web/worker.ts.
+                           │
+                           │ ▶ Write down the ticket format   general-purpose   waiting for you
+                           │ │ ⠸ Write tickets.md
+                           │
+                           │ │ ? Write tickets.md
+                           │ │ asked by the subagent Write down the ticket format
+                           │ │ y Allow   n Reject
+                           │
+                           │ ⠸ working
+                           │
+                           ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                           │ ? Write tickets.md   y Allow   n Reject
+                           ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                           │ Subagents                                                                               enter shows it in the transcript
+                           │ ? Write down the ticket format  general-purpose   waiting for y…   12.3s │ asked to
+                           │ ⠸ Find where pairing is handled  general-purpose   - Check the …   12.3s │   Find where pairing is handled. List the
+                           │   ⠸ Check the ticket's fields  general-purpose   ⠸ Read src/wir…   12.3s │   files and say what each does.
+                           │ - Find where push is handled   done                   18k tokens   41.0s │
+                           │                                                                          │
+                           │                                                                          │ The device side of pairing is in
+                           │                                                                          │ src/client/channel.ts.
+                           │                                                                          │
+                           │                                                                          │ ⠸ Read src/wire/pairing.ts
+                           │                                                                          │
+                           │                                                                          │ ⠸ Check the tick…   general-purpose   working
+                           │                                                                          │ │ ⠸ Read src/wire/ticket.ts"
+`;
+
+exports[`on a narrow terminal the preview sits under the list, and it follows the selected one as it streams 1`] = `
+" wisp                      │  ada  find where pairing, push and tickets are
+ ▌ Look around ?           │       handled
+                           │
+                           │ ⠸ Find where pairing …   general-purpose   working
+                           │ │ Pairing by code is in src/core/pairing.ts.
+                           │
+                           │ ▶ Find where push is handled   Explore   done
+                           │ │ claude-haiku-4-5   18k tokens   6 tool calls   …
+                           │ │ Push lives in src/web/push.ts, the worker in…
+                           │
+                           │ ▶ Write down …   general-purpose   waiting for you
+                           │ │ ⠸ Write tickets.md
+                           │
+                           │ │ ? Write tickets.md
+                           │ │ asked by the subagent Write down the ticket for…
+                           │ │ y Allow   n Reject
+                           │
+                           │ ⠸ working
+                           │
+                           ├────────────────────────────────────────────────────
+                           │ ? Write tickets.md   y Allow   n Reject
+                           ├────────────────────────────────────────────────────
+                           │ Subagents         enter shows it in the transcript
+                           │ ? Write down the ticket format   waiting …   12.3s
+                           │ ⠸ Find where pairing is handled   Pairing…   12.3s
+                           │   ⠸ Check the ticket's fields   ⠸ Read sr…   12.3s
+                           │ - Find where push is handled…   18k tokens   41.0s
+                           │ ──────────────────────────────────────────────────
+                           │ asked to
+                           │   Find where pairing is handled. List the files
+                           │   and say what each does.
+                           │
+                           │ src/client/channel.ts.
+                           │
+                           │ ⠸ Read src/wire/pairing.ts
+                           │
+                           │ ⠸ Check the ticket's …   general-purpose   working
+                           │ │ ⠸ Read src/wire/ticket.ts
+                           │
+                           │ Pairing by code is in src/core/pairing.ts."
+`;

@@ -19,10 +19,12 @@ const asking = (sub: Subagent, ctx: Ctx) => [...(ctx.questions?.values() ?? [])]
 const within = (sub: Subagent, id: string): boolean => sub.id === id || sub.items.some((i) => i.kind === "subagent" && within(i, id));
 
 /** What it is doing now, or did last: its last tool call, text or nested subagent. */
-function activity(items: Item[], ctx: Ctx): Span[] | undefined {
+export function activity(items: Item[], ctx: Ctx): Span[] | undefined {
   const { glyphs } = ctx.settings;
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i]!;
+    const nested = item.kind === "tool" ? item.children.findLast((c) => c.kind === "subagent") : undefined;
+    if (nested?.kind === "subagent") return [{ text: glyphs.bullet, style: { fg: "textMute" } }, { text: ` ${nested.description || "a subagent"}`, style: { fg: "textDim" } }];
     if (item.kind === "tool") return [{ text: item.result ? glyphs.allowed || glyphs.bullet : spinner(glyphs, ctx.now), style: { fg: item.result ? "textMute" : "accent" } }, { text: ` ${clean(item.title)}`, style: { fg: "textDim" } }];
     if (item.kind === "subagent") return [{ text: glyphs.bullet, style: { fg: "textMute" } }, { text: ` ${item.description || "a subagent"}`, style: { fg: "textDim" } }];
     if (item.kind === "message" && item.text.trim()) return [{ text: "" }, { text: clean(item.text.trim().split("\n").at(-1)!), style: { fg: "textDim" } }];

@@ -9,6 +9,7 @@ import { isLocal, ticketFromHash, type Page } from "./place.ts";
 import { canScan, scanTicket } from "./scan.ts";
 import { coresScreen, header, pairScreen, sessionsKey, sessionsScreen } from "./screens.ts";
 import { chips, drawTurns, queueEls, sheetEl } from "./session.ts";
+import { subagentPath, subagentSheet, subagentsOf } from "./sheets.ts";
 import { initialState, notice, running, type Sheet } from "./state.ts";
 import { memoryStore, type Store } from "./store.ts";
 import { startPush } from "./push.ts";
@@ -103,6 +104,14 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     if (core && state.open && document.visibilityState === "visible") void push.seen(core, state.open);
   }
 
+  /** Closes the subagents sheet, opens that subagent's card and those around it, and scrolls to it. */
+  function showCard(id: string) {
+    state.sheet = undefined;
+    for (const around of subagentPath(state, id)) state.unfolded.add(`sub-${around}`);
+    render();
+    document.querySelector(`details[data-fold="sub-${CSS.escape(id)}"]`)?.scrollIntoView({ block: "start" });
+  }
+
   function render() {
     state.now = Date.now();
     address();
@@ -115,7 +124,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     if (inSession) {
       const view = state.views.get(state.open!);
       const info = state.sessions.find((s) => s.id === state.open);
-      region($("session-head"), JSON.stringify([info?.title, view?.transcript.title, view && Object.values(view.transcript.agents), state.profiles.length]), () => [
+      region($("session-head"), JSON.stringify([info?.title, view?.transcript.title, view && Object.values(view.transcript.agents), state.profiles.length, subagentsOf(state).map((r) => [r.sub.id, !!r.sub.ended])]), () => [
         h("div", { class: "head-row" }, h("button", { class: "quiet back", "data-go": "sessions", text: "Sessions" }), h("span", { class: "title", text: view?.transcript.title || info?.title || "untitled" })),
         h("div", { class: "chips" }, chips(state)),
       ]);
@@ -134,6 +143,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     } else if (state.screen === "devices" && state.devices) region($("main"), `devices|${JSON.stringify(state.devices)}`, () => devicesScreen(state));
     else if (state.screen === "cores") region($("main"), `cores|${sessionsKey(state)}|${JSON.stringify(state.push)}|${JSON.stringify(state.offers)}`, () => [...state.offers.slice(0, 1).map(offerEl), ...coresScreen(state)]);
     else region($("main"), `sessions|${sessionsKey(state)}|${JSON.stringify(state.offers)}`, () => [...state.offers.slice(0, 1).map(offerEl), ...sessionsScreen(state)]);
+    if (state.sheet?.kind === "subagents") state.sheet = subagentSheet(state);
     region($("sheet"), JSON.stringify(state.sheet ?? null), () => (state.sheet ? [sheetEl(state.sheet)] : []));
   }
 
@@ -196,7 +206,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     open: (el) => link.open(el.dataset.open!, el.dataset.core),
     folder: (el) => ($<HTMLInputElement>("new-cwd").value = el.dataset.folder!),
     sheet: (el) => openSheet(d, el.dataset.sheet as Sheet["kind"]),
-    pick: (el) => picked(d, el.dataset.pick!),
+    pick: (el) => (state.sheet?.kind === "subagents" ? showCard(el.dataset.pick!) : picked(d, el.dataset.pick!)),
     close: () => ((state.sheet = undefined), changed()),
     ask: (el) => link.request({ type: "answer", session: state.open!, ask: el.dataset.ask!, choice: el.dataset.choice! }),
     unqueue: (el) => link.request({ type: "unqueue", session: state.open!, queued: el.dataset.unqueue! }),

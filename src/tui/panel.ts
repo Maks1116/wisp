@@ -7,7 +7,9 @@ import { dismissMention, insertMention } from "./mentions.ts";
 import { profileRows } from "./pickers.ts";
 import type { ConfigEdit } from "../config-edit.ts";
 import { configWrites } from "./config-owner.ts";
-import { notice, pickerAgent, type Effect, type PanelKind, type PanelRow, type State } from "./state.ts";
+import { openOverview, overviewKey, overviewRows, showSubagent } from "./overview.ts";
+import { overviewLayout } from "./views/overview.ts";
+import { notice, openView, pickerAgent, type Effect, type PanelKind, type PanelRow, type State } from "./state.ts";
 
 /** The effort row's stand-in for `null`, the backend's own level. */
 export const DEFAULT_EFFORT = "default";
@@ -32,10 +34,11 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/delete", description: "delete this session, after asking", action: "deleteSession" },
 ];
 
-const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", profile: "Profile", slash: "Commands", files: "Files", changes: "Changes" };
+const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", profile: "Profile", slash: "Commands", files: "Files", changes: "Changes", subagents: "Subagents" };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
 export function openPanel(state: State, kind: PanelKind, effects: Effect[], defaults = false) {
+  if (kind === "subagents") return void openOverview(state);
   const saved = kind === "slash" ? undefined : state.editor;
   if (kind !== "slash") state.editor = ed.emptyEditor();
   const rows = kind === "slash" ? slashRows(state) : kind === "changes" ? changesRows(state) : kind === "profile" ? profileRows(state) : undefined;
@@ -84,6 +87,7 @@ export function shownRows(state: State): PanelRow[] {
 /** Rows the panel shows at once, and the first one shown, keeping the selection in view. */
 export function panelWindow(state: State): { rows: PanelRow[]; top: number; visible: number } {
   const panel = state.panel!;
+  if (panel.kind === "subagents") return { rows: [], top: panel.top, visible: overviewLayout(state).body };
   const rows = shownRows(state);
   const visible = Math.max(1, Math.min(state.settings.layout.panelMaxRows, rows.length || 1));
   panel.selected = step(rows, Math.max(0, Math.min(panel.selected, rows.length - 1)), 0);
@@ -99,6 +103,7 @@ export function panelWindow(state: State): { rows: PanelRow[]; top: number; visi
  */
 export function panelKey(state: State, key: Key, run: (action: Action, effects: Effect[]) => void, effects: Effect[]): boolean {
   const panel = state.panel!;
+  if (panel.kind === "subagents") return overviewKey(state, key, effects);
   const actions = state.settings.bindings.get(chord(key)) ?? [];
   const has = (...names: Action[]) => names.some((a) => actions.includes(a));
   const { rows, visible } = panelWindow(state);
@@ -151,6 +156,7 @@ export function choose(state: State, index: number, run: (action: Action, effect
     state.editor = { text: `${row.label} `, cursor: row.label.length + 1 };
     return;
   }
+  if (panel.kind === "subagents") return;
   const change: Change = {};
   const said: string[] = [];
   if (!row.current) {
@@ -205,6 +211,11 @@ export function panelMouse(state: State, m: Extract<Input, { type: "mouse" }>, a
     return effects;
   }
   const row = m.y - area.y - 2;
+  if (panel.kind === "subagents") {
+    const sub = overviewRows(openView(state))[panel.top + row]?.sub;
+    if (row >= 0 && sub && row < overviewLayout(state).list) showSubagent(state, sub);
+    return effects;
+  }
   if (row >= 0) choose(state, panelWindow(state).top + row, run, effects);
   return effects;
 }

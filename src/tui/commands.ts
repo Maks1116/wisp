@@ -1,14 +1,24 @@
+import { openOverview, toggleSubagents } from "./overview.ts";
 import type { Action } from "./defaults.ts";
 import { openPanel } from "./panel.ts";
 import { removeQueued, runQueue, takeBack } from "./queue.ts";
 import { askDelete, toggleArchived } from "./sessions.ts";
-import type { Effect, State } from "./state.ts";
+import { openView, type Effect, type State } from "./state.ts";
 import type { Target } from "./targets.ts";
 import { geometry } from "./views/frame.ts";
 
 /** Session, queue and changes actions on a target. False for any other action. */
 export function actMore(state: State, action: Action, target: Target, effects: Effect[]): boolean {
   switch (action) {
+    case "subagentOverview":
+      openOverview(state);
+      return true;
+    case "expandSubagent":
+    case "subagents": {
+      const view = openView(state);
+      if (view) toggleSubagents(view, action === "subagents", state.settings.layout.subagentsOpen);
+      return true;
+    }
     case "archive":
     case "unarchive":
       if (target.kind === "session") effects.push({ kind: "archive", session: target.session, archived: action === "archive" });

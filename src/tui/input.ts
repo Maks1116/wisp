@@ -1,7 +1,6 @@
 import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
 import { offerKey } from "./offer.ts";
-import { allSubagents, shownSubagents, subagentId, subagentOpen } from "./views/subagent.ts";
 import { onScreen } from "./views/screen.ts";
 import { coreKeys, openOn, scoped, switchCore } from "./cores.ts";
 import { chord, key, type Input, type Key } from "./keys.ts";
@@ -211,6 +210,9 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "toggleArchived":
     case "runQueue":
     case "changes":
+    case "subagentOverview":
+    case "expandSubagent":
+    case "subagents":
       act(state, action, current(state, action), effects);
       return true;
     case "showAll":
@@ -226,21 +228,6 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       if (!view) return true;
       const last = lastParent(view.transcript.turns.flatMap((t) => t.items));
       if (last) toggle(view.folded, last);
-      return true;
-    }
-    case "expandSubagent":
-    case "subagents": {
-      if (!view) return true;
-      const all = allSubagents(view.transcript.turns.flatMap((t) => t.items));
-      const ctx = { expanded: view.expanded, subagentsOpen: view.subagentsOpen ?? state.settings.layout.subagentsOpen };
-      if (action === "subagents") {
-        view.subagentsOpen = all.some((s) => !subagentOpen(s, ctx));
-        for (const s of all) view.expanded.delete(subagentId(s));
-        return true;
-      }
-      const shown = shownSubagents(view.transcript.turns.flatMap((t) => t.items), ctx);
-      const one = shown.findLast((s) => !s.ended) ?? shown.at(-1);
-      if (one) toggle(view.expanded, subagentId(one));
       return true;
     }
     case "expand": {
