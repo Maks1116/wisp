@@ -1,15 +1,15 @@
 ---
-anchors: [src/core/claude.ts#claudeDriver, src/client/transcript.ts#Transcript]
-date: 2026-12-11
+anchors: [src/core/claude.ts#claudeDriver, src/core/claude-subagents.ts#ClaudeSubagents.of, src/client/transcript.ts#Transcript]
+date: 2026-12-12
 ---
-# A subagent's messages carry the Agent call they belong to
+# A subagent's messages carry the Agent call and the subagent they belong to
 
-Since the first driver, every `message`, `thinking` and `tool_call` from an assistant message with
-`parent_tool_use_id` gets `parent: <call>`, and the transcript puts it in that tool's `children`,
-never in the main text. Seen on a real run: the subagent's answer arrived as an assistant message
-with `parent_tool_use_id` set to the Agent call, and no stream deltas came for it (all 24 deltas
-had no parent), so its text appears whole. That subagent ran in the background. One in the
-foreground is unverified. A backgrounded subagent can answer after its turn
-ended, so the transcript places a late event with a known parent under that tool, in its old turn.
+Every `message`, `thinking`, `tool_call`, `tool_result`, `asked` and `delta` from inside a
+subagent gets `subagent: <task id>`. Text, thinking and tool calls also keep `parent: <Agent call>`.
+The id comes from the message's `agent_id`. Older Claude Code sends only `parent_tool_use_id`, and
+the id is then found from that call. A question finds it from `canUseTool`'s `agentID`, else
+from the call it asks about. `forwardSubagentText` is on, so a subagent's own text and thinking
+arrive. Before, only its tool calls did, and a real run showed just its final answer. Whether
+its text also streams as deltas is unverified: either way it arrives whole as `message`.
 **Why:** mixed into the main text, a subagent's words read as the agent's answer.
-**Rules out:** dropping subagent output, or nesting it deeper than one tool for now.
+**Rules out:** dropping subagent output, and guessing the subagent from timing.

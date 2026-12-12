@@ -8,7 +8,7 @@ import { reader, type Input } from "./keys.ts";
 import { graphicsSupport, imageSender } from "./kitty.ts";
 import { paint } from "./paint.ts";
 import { load, watchConfig } from "./settings.ts";
-import { applySettings, configProblems, initialState, markOf, notice, openView, running, type Effect, type State } from "./state.ts";
+import { applySettings, busySubagents, configProblems, initialState, markOf, notice, openView, running, type Effect, type State } from "./state.ts";
 import { enterTerminal, osc52, type Terminal } from "./term.ts";
 import { startLinks, type Extra, type OtherCore } from "./links.ts";
 import { coreKeys, forEachCore, scoped } from "./cores.ts";
@@ -20,7 +20,7 @@ import { frame } from "./views/frame.ts";
  * `core`: the name of a paired core elsewhere, when that one is all this UI shows. Absent for the
  * local one. `others`: more cores, each on its own link, none waiting for another.
  */
-export type AppOptions = { connect(): Promise<Connection>; session?: string; configPath: string; core?: string; others?: OtherCore[]; extra?: Extra };
+export type AppOptions = { connect(): Promise<Connection>; session?: string; configPath: string; core?: string; others?: OtherCore[]; extra?: Extra; notices?: string[] };
 
 const size = () => ({ width: process.stdout.columns || 80, height: process.stdout.rows || 24 });
 
@@ -29,6 +29,7 @@ export async function runApp(opts: AppOptions): Promise<void> {
   const loaded = load(opts.configPath);
   const state = initialState(loaded.settings, size(), process.cwd(), homedir());
   configProblems(state, loaded.problems);
+  if (opts.notices?.length) notice(state, opts.notices[0]!, "warn", 12_000, opts.notices.length > 1 ? `and ${opts.notices.length - 1} more` : undefined);
 
   const term = enterTerminal();
   try {
@@ -175,6 +176,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     state.now = Date.now();
     const moving =
       running(openView(state)) ||
+      busySubagents(openView(state)) ||
       coreKeys(state).some((key) => {
         const each = scoped(state, key);
         return each.sessions.some((s) => markOf(each, s) === "working") || each.connection.state === "connecting" || each.connection.state === "lost";

@@ -48,6 +48,11 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
         const w = pairing.waiting.get(r.pending);
         if (!w || !w.code) throw new WispError("bad_request", "no device waits under that id: it may have gone or expired");
         pairing.forget(r.pending);
+        const stored = store.byKey(w.peer.key);
+        if (stored) {
+          pairing.admit(w.peer, stored);
+          return alreadyPaired(stored);
+        }
         const device = store.add(w.peer.key, name, approverFlag(r.approver));
         pairing.admit(w.peer, device);
         pairing.paired(device, "code");
@@ -55,6 +60,8 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
       }
       const key = typeof r.key === "string" ? fromHex(r.key) : undefined;
       if (!key || key.length !== 32) throw new WispError("bad_request", "approve_device needs pending, or key as 64 hex characters");
+      const stored = store.byKey(key);
+      if (stored) return alreadyPaired(stored);
       const device = store.add(key, name, approverFlag(r.approver));
       renameLive(pairing, device.id, device.name);
       // A connection already waiting under this key is let in now, and no longer listed as waiting.
@@ -93,6 +100,11 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
   return undefined;
 }
 
+/** The answer to approving a key that is already paired: nothing changed, here is what is stored. */
+function alreadyPaired(d: { id: string; name: string; approver: boolean }): Result {
+  return { type: "already_paired", device: { id: d.id, name: d.name, approver: d.approver } };
+}
+
 /** A device removes its own pairing. Its other connections are cut, this one ends after the reply. */
 function unpair(pairing: Pairing, peer: Peer): Result {
   const id = peer.device?.id;
@@ -106,6 +118,7 @@ function unpair(pairing: Pairing, peer: Peer): Result {
 /** Closes what a removed device still has open, notes it and tells the managers. */
 function forgotten(pairing: Pairing, id: string, how: string, except?: Peer) {
   for (const p of pairing.around.live()) if (p.device?.id === id && p !== except) p.drop(how);
+  pairing.around.forgotten?.(id);
   pairing.around.note(`device ${printable(id)} ${how}`);
   pairing.push();
 }

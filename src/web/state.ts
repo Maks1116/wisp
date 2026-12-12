@@ -42,7 +42,7 @@ export type AgentOptions = { models: ModelOption[]; modes: Option[]; profiles: P
 export type Screen = "cores" | "pair" | "sessions" | "session" | "devices";
 
 /** A core in the introduce list: `ready`, `checking`, or why it is not available. `outcome` once sent. */
-export type IntroRow = { name: string; status: string; picked: boolean; outcome?: { text: string; ok: boolean } };
+export type IntroRow = { name: string; status: string; picked: boolean; already?: boolean; outcome?: { text: string; ok: boolean } };
 
 /** One core's devices, for an approver. `introduce`: letting `device` into this page's other cores. */
 export type DevicesView = {

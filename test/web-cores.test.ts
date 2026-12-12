@@ -8,6 +8,7 @@ import { toHex } from "../src/wire/bytes.ts";
 import { generateKeyPair } from "../src/wire/noise.ts";
 import { coreState, slotOf } from "../src/web/cores.ts";
 import { storedCores } from "../src/web/identity.ts";
+import { openSheet, picked } from "../src/web/actions.ts";
 import { answerOffer, introduce, offered, openDevices, pickCore, startIntroducing } from "../src/web/introduce.ts";
 import { startLink } from "../src/web/link.ts";
 import type { Deps } from "../src/web/pairing.ts";
@@ -100,7 +101,7 @@ test("let a device into my other cores from the page: desk approves its key, the
   await openDevices(d, "lab");
   const target = state.devices!.list!.find((x) => x.name === "tablet")!;
   await startIntroducing(d, target.id);
-  expect(state.devices!.introduce!.rows).toEqual([{ name: "desk", status: "ready", picked: false }]);
+  expect(state.devices!.introduce!.rows).toEqual([{ name: "desk", status: "ready", picked: false, already: false }]);
   pickCore(d, "desk");
   await introduce(d);
   expect(state.devices!.introduce!.rows[0]!.outcome).toEqual({ text: "approved", ok: true });
@@ -142,4 +143,56 @@ test("declining an introduction keeps nothing", async () => {
   await answerOffer(d, false);
   expect(state.offers).toEqual([]);
   expect((await storedCores(d.store)).map((c) => c.name)).toEqual(["desk", "lab"]);
+});
+
+test("offers are checked and judged again on agreeing: a bad one is dropped, only the newest per core waits, and a second offer cannot replace a key kept by the first", async () => {
+  const store = memoryStore();
+  const state = initialState("http://127.0.0.1", []);
+  const d = { state, store, link: { connectAll() {} }, changed() {} } as unknown as Deps;
+  offered(state, "lab", "x", [{ name: "far", key: "not hex" }]);
+  expect(state.offers).toEqual([]);
+  expect(state.notice?.text).toStartWith("An introduction through lab was dropped: ");
+  offered(state, "lab", "old", [{ name: "far", key: "12".repeat(32) }]);
+  offered(state, "lab", "new", [{ name: "far", key: "34".repeat(32) }]);
+  offered(state, "desk", "other", [{ name: "far", key: "56".repeat(32) }, { name: "near", key: "34".repeat(32) }]);
+  expect(state.offers.map((o) => [o.via, o.by])).toEqual([["lab", "new"], ["desk", "other"]]);
+  await answerOffer(d, true);
+  await answerOffer(d, true);
+  expect((await storedCores(store)).map((c) => [c.name, c.key])).toEqual([["far", "34".repeat(32)]]);
+});
+
+test("a sheet's options, or a change's reply, that come back after switching cores touch nothing of the core now shown", async () => {
+  const state = initialState("http://127.0.0.1", []);
+  state.core = "desk";
+  state.open = "s1";
+  let answer!: (r: unknown) => void;
+  const asked: (string | undefined)[] = [];
+  const link = { request: (_: unknown, name?: string) => (asked.push(name), new Promise((r) => (answer = r))) };
+  const d = { state, link, changed() {} } as unknown as Deps;
+  const opening = openSheet(d, "model");
+  state.core = "lab";
+  state.open = "s2";
+  answer({ models: [{ id: "m", name: "M", description: "", efforts: [] }], modes: [], profiles: [] });
+  await opening;
+  expect(state.sheet).toBeUndefined();
+  expect(state.options).toBeUndefined();
+  state.core = "desk";
+  state.open = "s1";
+  state.options = { models: [], modes: [], profiles: [] };
+  state.sheet = { title: "Mode", kind: "mode", options: [] };
+  const picking = picked(d, "plan");
+  state.core = "lab";
+  const labOptions = (state.options = { models: [], modes: [], profiles: [] });
+  answer({ type: "done" });
+  await picking;
+  expect(asked.at(-1)).toBe("desk");
+  expect(state.options).toBe(labOptions);
+});
+
+test("a page dialling an introduced core that answers with another key than introduced is refused", async () => {
+  const { lab, state, d } = await twoCores();
+  offered(state, "desk", "x", [{ name: "posing", key: "9a".repeat(32), addresses: [await urlOf(lab.owner)] }]);
+  await answerOffer(d, true);
+  await until(() => slotOf(state, "posing").conn.state === "refused");
+  expect(slotOf(state, "lab").conn.state).toBe("connected");
 });

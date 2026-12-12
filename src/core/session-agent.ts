@@ -1,0 +1,104 @@
+import type { Actor, AgentId, AgentState, AskId, CallId, Choice, Event, Image, QueuedId, SubagentId } from "../protocol.ts";
+import type { AgentChoice, Driver } from "./driver.ts";
+
+/** One agent of a session as its log builds it, with what the running core adds. */
+export type Agent = {
+  id: AgentId;
+  backend: string;
+  state: AgentState;
+  model?: string;
+  resolved?: string;
+  modelName?: string;
+  effort?: string;
+  mode?: string;
+  /** What a person or the core chose, replayed from the log and applied at every start. */
+  chosen: AgentChoice;
+  turn: boolean;
+  profile?: string;
+  /** The prompt of the running or last turn, to run it again under another profile. */
+  last?: { by: Actor; text: string; queued?: QueuedId; images?: Image[] };
+  /** Profiles this prompt has tried, and whether the running turn hit its profile's limit. */
+  tried: Set<string>;
+  limitHit: boolean;
+  /** The last context recorded, to skip a repeat. */
+  context?: string;
+  /** Prompts sent during a turn, oldest first, with who sent them. */
+  queue: { queued: QueuedId; text: string; by: Actor; images?: Image[] }[];
+  asks: Map<AskId, Choice[]>;
+  /** Text streamed for blocks whose finished event has not come yet, by delta id. */
+  partial: Map<string, { kind: "message" | "thinking"; text: string; parent?: CallId; subagent?: SubagentId }>;
+  /** Subagents started and not yet ended. */
+  subagents: Set<SubagentId>;
+  driver?: Driver;
+};
+
+export function newAgent(id: AgentId, backend: string): Agent {
+  return { id, backend, state: "idle", chosen: {}, turn: false, tried: new Set(), limitHit: false, queue: [], asks: new Map(), partial: new Map(), subagents: new Set() };
+}
+
+/** Applies an event that names `agent` to it. Events of the session itself are the session's. */
+export function trackAgent(agent: Agent, event: Event): void {
+  switch (event.type) {
+      case "subagent_started":
+        agent.subagents.add(event.subagent);
+        break;
+      case "subagent_ended":
+        agent.subagents.delete(event.subagent);
+        break;
+      case "agent_state":
+        agent.state = event.state;
+        break;
+      case "agent_model": {
+        agent.model = event.model;
+        agent.resolved = event.resolved;
+        agent.modelName = event.name;
+        if (event.by.kind !== "agent") agent.chosen.model = event.model;
+        break;
+      }
+      case "agent_effort": {
+        agent.effort = event.effort ?? undefined;
+        agent.chosen.effort = event.effort;
+        break;
+      }
+      case "agent_profile": {
+        agent.profile = event.profile;
+        agent.chosen.profile = event.profile;
+        break;
+      }
+      case "agent_mode": {
+        // Once someone chose a mode, the backend's own switches (leaving plan mode) are kept too.
+        agent.mode = event.mode;
+        if (event.by.kind !== "agent" || agent.chosen.mode !== undefined) agent.chosen.mode = event.mode;
+        break;
+      }
+      case "prompt": {
+        agent.turn = true;
+        if (event.queued) agent.queue = agent.queue.filter((p) => p.queued !== event.queued);
+        break;
+      }
+      case "prompt_queued":
+        agent.queue.push({ queued: event.queued, text: event.text, by: event.by, ...(event.images ? { images: event.images } : {}) });
+        break;
+      case "prompt_unqueued": {
+        agent.queue = agent.queue.filter((p) => p.queued !== event.queued);
+        break;
+      }
+      case "turn_ended":
+        agent.turn = false;
+        break;
+      case "message":
+      case "thinking":
+        agent.partial.delete(event.id);
+        break;
+      case "asked":
+        agent.asks.set(event.ask, event.choices);
+        break;
+      case "answered":
+        agent.asks.delete(event.ask);
+        break;
+  }
+}
+
+export function isRunning(state: AgentState): boolean {
+  return state === "starting" || state === "ready" || state === "working";
+}

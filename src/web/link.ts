@@ -70,9 +70,9 @@ export function startLink(state: WebState, deps: LinkDeps) {
       if (name !== undefined && name !== state.core) this.attachCore(name);
       await shown()?.open(session);
     },
-    /** A request to the core shown. A refusal becomes a notice and `undefined`. */
-    async request<T extends RequestBody>(body: T) {
-      const l = shown();
+    /** A request to the core shown, or to the core named. A refusal becomes a notice and `undefined`. */
+    async request<T extends RequestBody>(body: T, name = state.core) {
+      const l = name === undefined ? undefined : links.get(name);
       if (l) return l.request(body);
       notice(state, "not connected: it will be sent when you try again", "warn");
       deps.changed();
@@ -144,8 +144,11 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         const why = await Promise.race([c.closed, undefined]);
         if (stopped) return;
         conn = undefined;
-        state.conn = { state: "lost", reason: knownFailure(why)?.text ?? "the connection dropped", retryAt: Date.now() };
+        const dropped = knownFailure(why);
+        const wait = dropped ? retryAfter(dropped, delays[0]! * 1000) : delays[0]! * 1000;
+        state.conn = { state: "lost", reason: dropped?.text ?? "the connection dropped", retryAt: Date.now() + wait };
         deps.changed();
+        await pause(wait);
         continue;
       } catch (error) {
         if (stopped) return;
@@ -161,13 +164,18 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         const wait = retryAfter(failed, delays[Math.min(attempt, delays.length - 1)]! * 1000);
         state.conn = { state: "lost", reason: failed.text, retryAt: Date.now() + wait };
         deps.changed();
-        await new Promise<void>((r) => {
-          const timer = setTimeout(r, wait);
-          wakeUp = () => (clearTimeout(timer), r());
-        });
-        wakeUp = undefined;
+        await pause(wait);
       }
     }
+  }
+
+  /** Waits before the next dial. Waking the page dials at once. */
+  async function pause(ms: number) {
+    await new Promise<void>((r) => {
+      const timer = setTimeout(r, ms);
+      wakeUp = () => (clearTimeout(timer), r());
+    });
+    wakeUp = undefined;
   }
 
   void run();

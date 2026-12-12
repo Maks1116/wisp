@@ -82,7 +82,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
       try {
         const key = coreKeyPair(core.data);
         const store = new DeviceStore(core.data);
-        const around = { user: core.user, coreKey: key.publicKey, note: core.note, refused, addresses, live: () => live, local: core.local, welcome: (peer: Peer) => (core.welcome(peer), intros.welcomed(peer)) };
+        const around = { user: core.user, coreKey: key.publicKey, note: core.note, refused, addresses, live: () => live, local: core.local, welcome: (peer: Peer) => (core.welcome(peer), intros.welcomed(peer)), forgotten: (id: string) => intros.forget(id) };
         state = { key, pairing: new Pairing(store, around, l) };
       } catch (error) {
         if (!(error instanceof StoreProblem)) throw error;
@@ -94,6 +94,14 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
 
     /** Where a ticket says to dial: the direct addresses, then the relay's. */
     function addresses(): string[] {
+      const out = direct();
+      const relay = core.remote().relay;
+      if (link && relay && state) out.push(relayDeviceUrl(relay, state.key.publicKey));
+      return out;
+    }
+
+    /** The listener's ws:// addresses as a device dials them: each interface's for a wildcard bind. */
+    function direct(): string[] {
       const out: string[] = [];
       if (server) {
         const host = hostPort(core.remote().listen ?? "")?.host ?? "127.0.0.1";
@@ -107,8 +115,6 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
         if (!hosts.length) hosts.push(host === "::" ? "::1" : "127.0.0.1");
         out.push(...hosts.map((h) => `ws://${h.includes(":") ? `[${h}]` : h}:${server!.port}/`));
       }
-      const relay = core.remote().relay;
-      if (link && relay && state) out.push(relayDeviceUrl(relay, state.key.publicKey));
       return out;
     }
 
@@ -241,7 +247,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
         return {
           ...(listen ? { listen } : {}),
           listening: server !== undefined,
-          ...(server ? { address: `${server.hostname}:${server.port}` } : {}),
+          ...(server ? { address: `${server.hostname}:${server.port}`, addresses: direct().slice(0, 4) } : {}),
           ...(state ? { key: toHex(state.key.publicKey) } : {}),
           ...(problem ? { problem } : {}),
           showEmail: core.remote().showEmail === true,
@@ -254,6 +260,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
         stopAll();
         start();
       },
+      manages: (peer) => state?.pairing.mayApprove(peer) ?? peer.local,
       sessionEvent: push.event,
       limit: push.limit,
       async stop() {

@@ -1,4 +1,4 @@
-import type { Item, Turn } from "../client/transcript.ts";
+import { inner, type Item, type Turn } from "../client/transcript.ts";
 import type { SessionId } from "../protocol.ts";
 import type { Action } from "./defaults.ts";
 import { codeBlocks } from "./markdown.ts";
@@ -21,7 +21,7 @@ type Message = Extract<Item, { text: string }>;
 function walk(items: Item[], visit: (item: Item) => void) {
   for (const item of items) {
     visit(item);
-    if (item.kind === "tool") walk(item.children, visit);
+    walk(inner(item), visit);
   }
 }
 

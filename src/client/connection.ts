@@ -7,8 +7,8 @@ import { connectOver, CoreError, type Connection, type Dial } from "./lines.ts";
 export * from "./lines.ts";
 
 /** Connects to a core: a path is its Unix socket, otherwise the given transport. */
-export function connect(to: string | Dial, client = "wisp"): Promise<Connection> {
-  return connectOver(typeof to === "string" ? unixSocket(to) : to, client, buildId());
+export function connect(to: string | Dial, client = "wisp", welcomeMs?: number): Promise<Connection> {
+  return connectOver(typeof to === "string" ? unixSocket(to) : to, client, buildId(), welcomeMs);
 }
 
 /** Whole lines over the core's Unix socket, written in order however slowly the socket drains. */

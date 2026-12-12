@@ -75,7 +75,12 @@ async function pairing(d: Deps, how: "ticket" | "code") {
   const others = state.cores.filter((c) => c.key !== paired.coreKey).map((c) => c.name);
   const wanted = p.coreName.trim();
   const core: KnownCore = { name: wanted && !others.includes(wanted) ? wanted : coreNameFor(wanted ? [`ws://${wanted}/`] : named, others), key: paired.coreKey, addresses: paired.addresses, added: Date.now() };
-  state.cores = await keepCore(d.store, core);
+  try {
+    state.cores = await keepCore(d.store, core, true);
+  } catch (error) {
+    notice(state, `paired, but not kept: ${(error as Error).message}`, "error");
+    return d.changed();
+  }
   p.ticket = "";
   p.coreName = "";
   state.screen = "sessions";

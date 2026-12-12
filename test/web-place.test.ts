@@ -40,13 +40,17 @@ test("names, and what a failed dial says", () => {
   expect(dialFailure("the core is not connected")).toBe("the core is offline or not connected to this relay");
 });
 
-test("the device key is made once and kept. Cores are kept by name and key", async () => {
+test("the device key is made once and kept. A core is replaced by name or key only by a pairing, and a short key that matches another core's is refused", async () => {
   const store = memoryStore();
   const a = await deviceKeyPair(store);
   expect((await deviceKeyPair(store)).publicKey).toEqual(a.publicKey);
   const core = { name: "home", key: KEY, addresses, added: 1 };
   await keepCore(store, core);
-  await keepCore(store, { ...core, name: "home 2" });
+  await expect(keepCore(store, { ...core, name: "home 2" })).rejects.toThrow("this core is kept already, as home");
+  await expect(keepCore(store, { ...core, key: "cd".repeat(32) })).rejects.toThrow("home is kept already with another key");
+  await expect(keepCore(store, { ...core, name: "twin", key: KEY.slice(0, 8) + "0".repeat(56) }, true)).rejects.toThrow(`twin's key starts as home's does (${KEY.slice(0, 8)})`);
+  expect((await storedCores(store)).map((c) => c.name)).toEqual(["home"]);
+  await keepCore(store, { ...core, name: "home 2" }, true);
   expect((await storedCores(store)).map((c) => c.name)).toEqual(["home 2"]);
   expect(await dropCore(store, "home 2")).toEqual([]);
 });

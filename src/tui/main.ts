@@ -1,9 +1,8 @@
 import { homedir } from "node:os";
 import { channel } from "../client/channel.ts";
 import { connect, connectOrStart, Unpaired, type Connection } from "../client/connection.ts";
-import { knownCores, rememberCore, type KnownCore } from "../client/cores.ts";
-import { fromHex } from "../wire/bytes.ts";
-import { relayDeviceUrl } from "../wire/relay.ts";
+import { knownCores, rememberCore, storedCores, type KnownCore } from "../client/cores.ts";
+import { cardOf, keptFrom } from "../client/kept.ts";
 import { clientFolder, deviceKey } from "../client/identity.ts";
 import { runApp } from "./app.ts";
 import type { OtherCore } from "./links.ts";
@@ -64,7 +63,8 @@ export async function ui(args: UiArgs): Promise<void> {
     session: args.session,
     configPath: configPath(),
     others: args.local || !load(configPath()).settings.layout.allCores ? [] : otherCores(),
-    extra: { remember: remember(clientFolder()) },
+    extra: { remember: remember(clientFolder()), stored: () => knownCores(clientFolder()) },
+    notices: storedCores(clientFolder()).skipped,
     connect: () => {
       if (!first) return connect(args.socket, "wisp ui");
       first = false;
@@ -87,16 +87,15 @@ function dialled(core: KnownCore, keys: ReturnType<typeof deviceKey>): OtherCore
   return { name: core.name, connect: () => connect(dial, "wisp ui"), card: cardOf(core) };
 }
 
-/** How an introduction names a paired core: as this client dials it. */
-export function cardOf(core: KnownCore): IntroducedCore {
-  return { name: core.name.slice(0, 40), key: core.key, ...(core.addresses.length ? { addresses: core.addresses.slice(0, 4) } : {}) };
-}
+export { cardOf };
 
-/** Keeps an introduced core as a ticket would, its key pinned, and dials it. */
+/**
+ * Keeps an introduced core as a ticket would, its key pinned, and dials it. The store refuses one
+ * whose name or key is kept otherwise, so an introduction never replaces a pinned key.
+ */
 export function remember(folder: string): (core: IntroducedCore) => OtherCore {
   return (core) => {
-    const addresses = [...(core.addresses ?? []), ...(core.relay ? [relayDeviceUrl(core.relay, fromHex(core.key)!)] : [])];
-    const known: KnownCore = { name: core.name, key: core.key, addresses, added: Date.now() };
+    const known = keptFrom(core);
     rememberCore(folder, known);
     return dialled(known, deviceKey(folder));
   };
@@ -120,7 +119,7 @@ async function remoteUi(name: string, session?: string) {
     session,
     configPath: configPath(),
     core: name,
-    extra: { card: cardOf(core), remember: remember(folder) },
+    extra: { card: cardOf(core), remember: remember(folder), stored: () => knownCores(folder) },
     connect: () => {
       const c = first ?? connect(dial, "wisp ui");
       first = undefined;

@@ -84,8 +84,12 @@ export type Connection = {
   closed: Promise<string | undefined>;
 };
 
+/** How long a core that took the connection may take to welcome it before the client gives up and dials again. */
+export const WELCOME_MS = 15_000;
+export const SILENT = "the core did not answer";
+
 /** Greets a core over `dial` and returns the connection once welcomed. `build` is this client's, for `Connection.build`. */
-export async function connectOver(dial: Dial, client = "wisp", build = ""): Promise<Connection> {
+export async function connectOver(dial: Dial, client = "wisp", build = "", welcomeMs = WELCOME_MS): Promise<Connection> {
   const pending = new Map<number, { resolve(r: Result): void; reject(e: Error): void }>();
   const updates = stream<Update>();
   const status = stream<Status>();
@@ -149,10 +153,13 @@ export async function connectOver(dial: Dial, client = "wisp", build = ""): Prom
 
   const lines = await dial({ line: (line) => receive(parse(line)), closed: end });
   if (!lines.greeted) lines.send(JSON.stringify({ type: "hello", protocol: PROTOCOL, client }));
-  const welcome = await greeting.catch((error: Error) => {
-    lines.close();
-    throw error;
-  });
+  const late = setTimeout(() => greet.reject(new Error(`${SILENT}: no welcome within ${Math.round(welcomeMs / 1000)} s`)), welcomeMs);
+  const welcome = await greeting
+    .catch((error: Error) => {
+      lines.close();
+      throw error;
+    })
+    .finally(() => clearTimeout(late));
 
   return {
     welcome,

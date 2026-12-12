@@ -10,19 +10,22 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, relative } from "node:path";
 import type {
-  Account, AskId, CallId, Choice, Command, EndReason, FileChange, Image, LimitWindow, ModelOption, Option, Usage } from "../protocol.ts";
+  Account, AskId, CallId, Choice, Command, EndReason, Image, LimitWindow, ModelOption, Option, Usage } from "../protocol.ts";
 import type { AgentChoice, Baseline, Driver, DriverContext } from "./driver.ts";
 import { claudeConfigDir, readCatalog, type CatalogMarks } from "./catalog.ts";
 import { carryConversation, DEFAULT_PROFILE, signInCommand, type ProfileSpec } from "./profiles.ts";
-import { imageSize } from "./image.ts";
+import { fileChange, limitWindows, resultContent, toolTitle } from "./claude-results.ts";
+import { ClaudeSubagents } from "./claude-subagents.ts";
+
+export { fileChange, toolTitle } from "./claude-results.ts";
 
 /** `allowBypass`: offer the mode that skips every permission check. Off unless the core was started with --allow-bypass. */
 /** `profiles`: the account profiles the core knows, by id. One not listed runs as `default`. */
-export type ClaudeOptions = { keepApiKey: boolean; allowBypass?: boolean; profiles?: ProfileSpec[] };
+/** `query`: Claude Code itself. Tests only give their own, to play recorded messages without a model. */
+export type ClaudeOptions = { keepApiKey: boolean; allowBypass?: boolean; profiles?: ProfileSpec[]; query?: typeof query };
 
 const EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -200,6 +203,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   /** Background tasks that finished since the last turn, as Claude Code tells them. */
   const tasks = new Map<string, string>();
   const finished: string[] = [];
+  const subagents = new ClaudeSubagents((out) => ctx.emit(out));
   const chosen: AgentChoice = { ...ctx.chosen };
   const modes = claudeModes(options.allowBypass ?? false);
   /** The conversation to resume at the next start. Cleared when it could not follow a profile change. */
@@ -225,12 +229,14 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     costBase = resume ? undefined : 0;
     starting = true;
     ctx.emit({ type: "agent_state", state: "starting" });
-    const q = query({
+    const q = (options.query ?? query)({
       prompt: inbox,
       options: {
         cwd: ctx.cwd,
         env,
         includePartialMessages: true,
+        // Subagents' own text and thinking too, not only their tool calls: shown under their call.
+        forwardSubagentText: true,
         pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined,
         resume,
         model: chosen.model,
@@ -238,7 +244,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         permissionMode: modes.some((m) => m.id === chosen.mode) ? (chosen.mode as PermissionMode) : undefined,
         allowDangerouslySkipPermissions: options.allowBypass || undefined,
         stderr: (data) => (stderr = (stderr + data).slice(-2000)),
-        canUseTool: (name, input, { signal, suggestions, title, toolUseID, suppressAlwaysAllowRule }) =>
+        canUseTool: (name, input, { signal, suggestions, title, toolUseID, suppressAlwaysAllowRule, agentID }) =>
           new Promise((resolve) => {
             const ask = crypto.randomUUID();
             asked.add(toolUseID);
@@ -251,7 +257,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             asks.set(ask, settle);
             signal.addEventListener("abort", () => settle(null));
             const choices = suppressAlwaysAllowRule ? CHOICES.filter((c) => c.kind !== "allow_always") : CHOICES;
-            ctx.emit({ type: "asked", ask, call: toolUseID, title: title ?? toolTitle(name, input, ctx.cwd), choices });
+            const subagent = agentID && subagents.known(agentID) ? agentID : subagents.caller(toolUseID);
+            ctx.emit({ type: "asked", ask, call: toolUseID, title: title ?? toolTitle(name, input, ctx.cwd), choices, ...(subagent ? { subagent } : {}) });
           }),
       },
     });
@@ -274,6 +281,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     run = undefined;
     for (const settle of asks.values()) settle(null);
     const message = stderr.trim() ? `${why}: ${stderr.trim()}` : why;
+    subagents.processEnded("the agent's process ended");
     if (turn) end("failed", message);
     ctx.emit({ type: "agent_state", state: loggedOut ? "needs_login" : "failed", message: loggedOut ? loginMessage(profile()) : message });
   }
@@ -285,6 +293,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
 
   function handle(m: SDKMessage) {
     const parent = "parent_tool_use_id" in m ? (m.parent_tool_use_id ?? undefined) : undefined;
+    const subagent = "parent_tool_use_id" in m ? subagents.of(m) : undefined;
+    const from = { ...(parent ? { parent } : {}), ...(subagent ? { subagent } : {}) };
     switch (m.type) {
       case "system":
         if (m.subtype === "init") {
@@ -301,8 +311,17 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           // What was measured before no longer holds. The next request, or Claude Code's own count, says.
           context = undefined;
           ctx.emit({ type: "compacted", auto: trigger === "auto", tokensBefore: pre_tokens, ...(post_tokens ? { tokensAfter: post_tokens } : {}) });
-        } else if (m.subtype === "task_started") tasks.set(m.task_id, m.description);
-        else if (m.subtype === "task_notification") finished.push(`Background task ${m.status}: ${tasks.get(m.task_id) ?? m.summary}`);
+        } else if (m.subtype === "task_started") {
+          if (!subagents.started(m)) tasks.set(m.task_id, m.description);
+        } else if (m.subtype === "task_progress") subagents.progress(m);
+        else if (m.subtype === "task_updated") subagents.updated(m);
+        else if (m.subtype === "task_notification") {
+          // A subagent in the foreground answered through its call: only background work is news at a wake.
+          const was = subagents.notified(m);
+          if (!was || was.background) finished.push(`Background task ${m.status}: ${tasks.get(m.task_id) ?? m.summary}`);
+          tasks.delete(m.task_id);
+          finished.splice(0, finished.length - 20);
+        }
         else if (m.subtype === "model_refusal_no_fallback") refused = true;
         else if (m.subtype === "permission_denied" && !asked.has(m.tool_use_id))
           denied.set(m.tool_use_id, m.decision_reason || m.decision_reason_type);
@@ -320,9 +339,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         }
         if (e.type !== "content_block_delta") return;
         const id = `${streaming.get(parent ?? "")}:${e.index}`;
-        if (e.delta.type === "text_delta") ctx.emit({ type: "delta", id, kind: "message", text: e.delta.text, parent });
-        if (e.delta.type === "thinking_delta" && e.delta.thinking)
-          ctx.emit({ type: "delta", id, kind: "thinking", text: e.delta.thinking, parent });
+        if (e.delta.type === "text_delta") ctx.emit({ type: "delta", id, kind: "message", text: e.delta.text, ...from });
+        if (e.delta.type === "thinking_delta" && e.delta.thinking) ctx.emit({ type: "delta", id, kind: "thinking", text: e.delta.thinking, ...from });
         return;
       }
       case "assistant": {
@@ -338,21 +356,23 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             if (window) ctx.emit({ type: "agent_context", usedTokens: used, windowTokens: window, ...(compactAt ? { compactAt } : {}) });
           }
         }
+        if (parent) subagents.model(subagent, m.message.model);
         for (const block of m.message.content) {
           const index = blocks.get(m.message.id) ?? 0;
           blocks.set(m.message.id, index + 1);
           const id = `${m.message.id}:${index}`;
-          if (block.type === "text") ctx.emit({ type: "message", id, text: block.text, parent });
-          else if (block.type === "thinking" && block.thinking) ctx.emit({ type: "thinking", id, text: block.thinking, parent });
+          if (block.type === "text") ctx.emit({ type: "message", id, text: block.text, ...from });
+          else if (block.type === "thinking" && block.thinking) ctx.emit({ type: "thinking", id, text: block.thinking, ...from });
           else if (block.type === "tool_use") {
             names.set(block.id, block.name);
+            if (subagent) subagents.calledBy(block.id, subagent);
             ctx.emit({
               type: "tool_call",
               call: block.id,
               name: block.name,
               title: toolTitle(block.name, block.input, ctx.cwd),
               input: block.input,
-              parent,
+              ...from,
             });
           }
         }
@@ -367,7 +387,16 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             denied.delete(call);
             const change = block.is_error ? undefined : fileChange(names.get(call) ?? "", m.tool_use_result, ctx.cwd);
             names.delete(call);
-            ctx.emit({ type: "tool_result", call, ok: !block.is_error, ...resultContent(ctx.blobs, call, block.content), ...marker, ...(change ? { change } : {}) });
+            subagents.result(call, !block.is_error);
+            ctx.emit({
+              type: "tool_result",
+              call,
+              ok: !block.is_error,
+              ...resultContent(ctx.blobs, call, block.content),
+              ...marker,
+              ...(change ? { change } : {}),
+              ...(subagent ? { subagent } : {}),
+            });
           }
         return;
       }
@@ -384,6 +413,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         };
         blocks.clear();
         asked.clear();
+        subagents.turnEnded(cancelled);
         if (claudeSession) void suggestTitle(claudeSession);
         if (!turn) return;
         if (loggedOut) {
@@ -507,6 +537,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     running.get(run.dir)?.delete(q);
     run = undefined;
     for (const settle of asks.values()) settle(null);
+    if (!stopping) subagents.processEnded("the agent's process was closed");
     inbox.end();
     q.close();
   }
@@ -588,93 +619,6 @@ function command(c: SlashCommand): Command {
 /** The context one request filled: what it read, cached or not, and what it wrote. */
 export function requestSize(u: { input_tokens: number; output_tokens?: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }): number {
   return u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0);
-}
-
-type Patch = { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] };
-
-/**
- * The file an Edit, Write or NotebookEdit result changed, from Claude Code's structured output
- * (`tool_use_result`, typed in sdk-tools.d.ts as FileEditOutput, FileWriteOutput and
- * NotebookEditOutput). Anything else, a staged edit, or an unexpected shape gives nothing.
- */
-export function fileChange(name: string, result: unknown, cwd: string): FileChange | undefined {
-  if (typeof result !== "object" || result === null) return undefined;
-  const r = result as Record<string, unknown>;
-  if (r.staged === true) return undefined;
-  const where = (path: string) => (path.startsWith(cwd + "/") ? relative(cwd, path) : path);
-  if (name === "NotebookEdit") {
-    if (typeof r.notebook_path !== "string" || typeof r.new_source !== "string") return undefined;
-    const [added, removed] = lineCounts(typeof r.old_source === "string" ? r.old_source : "", r.new_source);
-    return { path: where(r.notebook_path), added, removed };
-  }
-  if ((name !== "Edit" && name !== "Write") || typeof r.filePath !== "string" || !Array.isArray(r.structuredPatch)) return undefined;
-  let hunks = r.structuredPatch as Patch[];
-  if (!hunks.every((h) => typeof h === "object" && h !== null && Array.isArray(h.lines) && h.lines.every((l) => typeof l === "string"))) return undefined;
-  if (name === "Write" && r.type === "create" && !hunks.length && typeof r.content === "string") {
-    const lines = r.content.split("\n");
-    if (lines.at(-1) === "") lines.pop();
-    hunks = lines.length ? [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: lines.length, lines: lines.map((l) => "+" + l) }] : [];
-  }
-  const count = (mark: string) => hunks.reduce((n, h) => n + h.lines.filter((l) => l.startsWith(mark)).length, 0);
-  return { path: where(r.filePath), added: count("+"), removed: count("-"), hunks };
-}
-
-/** Lines added and removed between two texts, around their common start and end. */
-function lineCounts(before: string, after: string): [number, number] {
-  const a = before ? before.split("\n") : [];
-  const b = after ? after.split("\n") : [];
-  let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start++;
-  let end = 0;
-  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
-  return [b.length - start - end, a.length - start - end];
-}
-
-type Reported = { utilization?: number; resetsAt?: number };
-
-/** Plan windows from a rate limit event: `unifiedWindows` when the CLI sends it, else the one documented window. */
-function limitWindows(info: Reported & { rateLimitType?: string; unifiedWindows?: Record<string, Reported> }): LimitWindow[] {
-  const reported = info.unifiedWindows ?? (info.rateLimitType ? { [info.rateLimitType]: info } : {});
-  return Object.entries(reported).flatMap(([name, w]) =>
-    typeof w.utilization === "number"
-      ? [{ name, usedPercent: Math.round(w.utilization * 1000) / 10, ...(w.resetsAt ? { resetsAt: w.resetsAt * 1000 } : {}) }]
-      : [],
-  );
-}
-
-function resultContent(dir: string, call: CallId, content: unknown): { text: string; images?: Image[] } {
-  if (typeof content === "string") return { text: content };
-  if (!Array.isArray(content)) return { text: "" };
-  const texts: string[] = [];
-  const images: Image[] = [];
-  for (const block of content) {
-    if (block.type === "text") texts.push(block.text);
-    if (block.type === "image" && block.source?.type === "base64") images.push(saveImage(dir, call, images.length, block.source));
-  }
-  return images.length ? { text: texts.join("\n"), images } : { text: texts.join("\n") };
-}
-
-function saveImage(dir: string, call: CallId, n: number, source: { media_type: string; data: string }): Image {
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const path = join(dir, `${call.replace(/[^\w-]/g, "_")}-${n}.${source.media_type.split("/")[1] ?? "bin"}`);
-  const bytes = Buffer.from(source.data, "base64");
-  writeFileSync(path, bytes, { mode: 0o600 });
-  return { path, mime: source.media_type, ...imageSize(bytes) };
-}
-
-/** A short human line for a tool call: `Write hello.txt`, `Bash: ls -la`. */
-export function toolTitle(name: string, input: unknown, cwd: string): string {
-  const i = (input ?? {}) as Record<string, unknown>;
-  if (name === "Bash" && typeof i.command === "string") return clip(`Bash: ${i.command}`);
-  const path = i.file_path ?? i.notebook_path ?? i.path;
-  if (typeof path === "string") return clip(`${name} ${path.startsWith(cwd + "/") ? relative(cwd, path) : path}`);
-  const main = i.pattern ?? i.url ?? i.query ?? i.description ?? i.prompt;
-  return typeof main === "string" ? clip(`${name}: ${main}`) : name;
-}
-
-function clip(text: string): string {
-  const line = text.split("\n")[0]!;
-  return line.length > 80 ? line.slice(0, 79) + "…" : line;
 }
 
 type Inbox<T> = AsyncIterable<T> & { push(item: T): void; end(): void };

@@ -1,0 +1,76 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`two subagents side by side, collapsed: one says what it does now, the other its report and what it spent 1`] = `
+" wisp                      │  ada  find where pairing and push are handled
+ ▌ Look around ⠋           │
+                           │ ⠋ Find where pairing is handled   general-purpose   working
+                           │ │ ⠋ Read src/wire/pairing.ts
+                           │
+                           │ ▶ Find where push is handled   Explore   done
+                           │ │ claude-haiku-4-5   18k tokens   6 tool calls   41.0s
+                           │ │ Push lives in src/web/push.ts, the worker in…
+                           │
+                           │ ⠋ working
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────
+                           │ › escape cancels the running turn
+                           │  opus-4-5    ⠋ working   ⠋ 1 subagent   ~/Projects/wisp"
+`;
+
+exports[`expanded, a subagent shows its own transcript, a nested subagent inside it, drawn as the top level is 1`] = `
+" wisp                      │  ada  find where pairing and push are handled
+ ▌ Look around ⠋           │
+                           │ ⠋ Find where pairing is handled   general-purpose   working
+                           │ │ ▶ Read src/client/channel.ts   1 line
+                           │ │ ⠋ Read src/wire/pairing.ts
+                           │ │
+                           │ │ ⠋ Check the ticket format   general-purpose   working
+                           │ │ │ Tickets are base64url of the addresses and key.
+                           │
+                           │ ▶ Find where push is handled   Explore   done
+                           │ │ claude-haiku-4-5   18k tokens   6 tool calls   41.0s
+                           │ │ Push lives in src/web/push.ts, the worker in…
+                           │
+                           │ ⠋ working
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────
+                           │ › escape cancels the running turn
+                           │  opus-4-5    ⠋ working   ⠋ 2 subagents   ~/Projects/wisp"
+`;
+
+exports[`a question from inside a collapsed subagent stands out as a top-level one does, says who asks, and is answered without expanding 1`] = `
+" wisp                      │  ada  find where pairing and push are handled
+ ▌ Look around ?           │
+                           │ ▶ Find where pairing is…   general-purpose   waiting for you
+                           │ │ ⠋ Write notes.md
+                           │
+                           │ ▶ Find where push is handled   Explore   done
+                           │ │ claude-haiku-4-5   18k tokens   6 tool calls   41.0s
+                           │ │ Push lives in src/web/push.ts, the worker in…
+                           │
+                           │ │ ? Write notes.md
+                           │ │ asked by the subagent Find where pairing is handled
+                           │ │ y Allow   n Reject
+                           │
+                           │ ⠋ working
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────
+                           │ ? Write notes.md   y Allow   n Reject
+                           │  opus-4-5    ? waiting for you   ⠋ 1 subagent   wisp"
+`;

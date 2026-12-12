@@ -77,10 +77,12 @@ export const DEFAULTS = {
     sidebar: "left",
     sidebarWidth: 28,
     sidebarShown: true,
+    subagentLines: 3,
+    subagentsOpen: false,
     allCores: true,
     statusSpan: "main",
-    status: ["model", "profile", "mode", "state", "changes", "folder", "context", "limits", "connection", "core", "notice"],
-    statusPriority: ["connection", "core", "notice", "state", "mode", "model", "profile", "account", "changes", "context", "limits", "folder", "cost", "tokens", "title", "help"],
+    status: ["model", "profile", "mode", "state", "subagents", "changes", "folder", "context", "limits", "connection", "core", "notice"],
+    statusPriority: ["connection", "core", "notice", "state", "subagents", "mode", "model", "profile", "account", "changes", "context", "limits", "folder", "cost", "tokens", "title", "help"],
     promptMaxLines: 10,
     promptPadding: 0,
     promptRule: true,
@@ -138,6 +140,8 @@ export const DEFAULTS = {
     toggleSidebar: ["ctrl+b"],
     expand: ["ctrl+o"],
     fold: ["ctrl+f"],
+    expandSubagent: ["ctrl+g"],
+    subagents: ["alt+g"],
     scrollUp: ["ctrl+up"],
     scrollDown: ["ctrl+down"],
     pageUp: ["pageup"],
@@ -202,7 +206,7 @@ export type Layout = Omit<typeof DEFAULTS.layout, "sidebar" | "statusSpan" | "ac
   accountLabel: "auto" | "always" | "never";
   statusSpan: "main" | "full"; status: Segment[]; statusPriority: Segment[] };
 
-export const SEGMENTS = ["model", "profile", "account", "mode", "state", "changes", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
+export const SEGMENTS = ["model", "profile", "account", "mode", "state", "subagents", "changes", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
 export type Segment = (typeof SEGMENTS)[number];
 
 /** What each action does, for the bindings overlay. */
@@ -242,6 +246,8 @@ export const DESCRIPTIONS: Record<Action, string> = {
   toggleSidebar: "show or hide the sidebar",
   expand: "expand the last tool call, then show it all, then collapse it",
   fold: "fold or unfold the last subagent's steps",
+  expandSubagent: "expand or collapse the running subagent, or the last one",
+  subagents: "expand or collapse every subagent",
   scrollUp: "scroll up a line",
   scrollDown: "scroll down a line",
   pageUp: "scroll up a page",

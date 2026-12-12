@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import type { IntroLimits } from "../src/core/introduce.ts";
+import { INTRO_LIMITS, type IntroLimits } from "../src/core/introduce.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import type { IntroducedCore } from "../src/protocol.ts";
 import { fromHex } from "../src/wire/bytes.ts";
@@ -17,9 +17,9 @@ afterEach(async () => {
 });
 
 type Core = { fake: FakeCore; owner: Awaited<ReturnType<FakeCore["client"]>>; url: string; key: string };
-async function core(introductions?: IntroLimits): Promise<Core> {
+async function core(introductions?: Partial<IntroLimits>): Promise<Core> {
   const dir = tempDir();
-  const fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer(introductions ? { introductions } : {}) });
+  const fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ introductions: { ...INTRO_LIMITS, spacingMs: 0, ...introductions } }) });
   cleanup.push(() => dir[Symbol.dispose](), () => fake.core.stop());
   const owner = await fake.client();
   const info = (await ask(owner, { type: "core_info" })).remote;
@@ -39,7 +39,7 @@ async function again(c: Core, keyPair: KeyPair): Promise<Device> {
   return d;
 }
 const idOf = async (c: Core, name: string) => (await ask(c.owner, { type: "list_devices" })).devices.find((d: { name: string }) => d.name === name).id as string;
-const other: IntroducedCore = { name: "Desk", key: "ab".repeat(32), addresses: ["ws://192.168.1.20:7420/"], relay: "wss://relay.example.org" };
+const other: IntroducedCore = { name: "Desk", key: "ab".repeat(32), addresses: ["ws://192.168.1.20:7420/"], relay: "wss://relay.example.org/" };
 
 test("an approver or the core's machine introduces, a plain device may not, and the log names no key", async () => {
   const a = await core();
@@ -71,7 +71,7 @@ test("each field of an introduction is checked", async () => {
   for (const name of ["", "  ", "x".repeat(41), "a\nb", "a‮b", 3]) await refused([{ ...other, name }]);
   for (const addresses of [Array(5).fill("ws://h:1/"), ["http://h:1/"], ["ws://u:p@h:1/"], ["ws://h:1/#x"], [`ws://${"h".repeat(260)}:1/`], "ws://h:1/", [1]]) await refused([{ ...other, addresses }]);
   for (const relay of ["https://relay.example.org", "wss://relay.example.org/path", "wss://u@relay.example.org", 5]) await refused([{ ...other, relay }]);
-  expect(await ask(a.owner, { type: "introduce", device: id, cores: Array.from({ length: 8 }, (_, i) => ({ name: "é".repeat(40), key: "ab".repeat(32), addresses: Array(4).fill(`ws://h${i}:1/`) })) })).toMatchObject({ delivered: true });
+  expect(await ask(a.owner, { type: "introduce", device: id, cores: Array.from({ length: 8 }, (_, i) => ({ name: `${i}${"é".repeat(39)}`, key: `${i}`.padStart(64, "a"), addresses: Array(4).fill(`ws://h${i}:1/`) })) })).toMatchObject({ delivered: true });
 });
 
 test("an introduction waits for a device that is away, the newest one only, and is not on disk", async () => {
@@ -167,4 +167,69 @@ test("the approver flag is granted or changed only on the core's machine, a remo
   expect(listed.filter((d: { approver: boolean }) => d.approver).map((d: { name: string }) => d.name)).toEqual(["phone"]);
   expect(await ask(a.owner, { type: "set_device", device: laptop, approver: true })).toEqual({ type: "done" });
   expect(await ask(phone, { type: "revoke_device", device: laptop })).toEqual({ type: "done" });
+});
+
+test("approving a key or a device that is already paired changes nothing, from a device or the core's machine", async () => {
+  const a = await core();
+  const phone = await paired(a, "phone", true);
+  const laptopKeys = generateKeyPair();
+  const laptop = await paired(a, "laptop", true, laptopKeys);
+  const key = (await ask(a.owner, { type: "list_devices" })).devices.find((d: { name: string }) => d.name === "laptop").key;
+  const id = await idOf(a, "laptop");
+  const same = { type: "already_paired", device: { id, name: "laptop", approver: true } };
+  expect(await ask(phone, { type: "approve_device", key, name: "renamed" })).toEqual(same);
+  expect(await ask(phone, { type: "approve_device", key, name: "renamed", approver: false })).toEqual(same);
+  expect(await ask(a.owner, { type: "approve_device", key, name: "renamed", approver: false })).toEqual(same);
+  // A paired device that presents a plain ticket is welcomed as it is: the ticket cannot re-flag it.
+  laptop.close();
+  await laptop.closed;
+  const { ticket } = await ask(a.owner, { type: "create_ticket", approver: false });
+  const back = await device({ ticket, name: "other name", url: a.url }, laptopKeys);
+  cleanup.push(() => back.close());
+  await back.next((m) => m.type === "welcome");
+  expect((await ask(a.owner, { type: "list_devices" })).devices.find((d: { id: string }) => d.id === id)).toMatchObject({ name: "laptop", approver: true });
+});
+
+test("a held introduction is dropped when its device is revoked, and introductions to one device are spaced", async () => {
+  const a = await core({ spacingMs: 400 });
+  const keys = generateKeyPair();
+  const tablet = await paired(a, "tablet", false, keys);
+  const id = await idOf(a, "tablet");
+  const key = (await ask(a.owner, { type: "list_devices" })).devices.find((d: { id: string }) => d.id === id).key;
+  await paired(a, "other", false);
+  const otherId = await idOf(a, "other");
+  tablet.close();
+  await tablet.closed;
+  await Bun.sleep(50);
+  expect(await ask(a.owner, { type: "introduce", device: id, cores: [other] })).toMatchObject({ delivered: false });
+  expect(await failing(ask(a.owner, { type: "introduce", device: id, cores: [other] }))).toMatchObject({ code: "bad_request", message: expect.stringContaining("wait a few seconds") });
+  expect(await ask(a.owner, { type: "introduce", device: otherId, cores: [other] })).toMatchObject({ delivered: true });
+  await ask(a.owner, { type: "revoke_device", device: id });
+  await ask(a.owner, { type: "approve_device", key, name: "tablet" });
+  const back = await again(a, keys);
+  await Bun.sleep(100);
+  expect(back.seen.filter((m) => m.type === "introduced")).toEqual([]);
+  expect(await ask(a.owner, { type: "introduce", device: id, cores: [other] })).toMatchObject({ delivered: true });
+});
+
+test("core_info gives the addresses a device dials, as a ticket does, to the core's machine and approvers only", async () => {
+  const a = await core();
+  const info = (await ask(a.owner, { type: "core_info" })).remote;
+  expect(info.addresses).toEqual([`ws://${info.address}/`]);
+  const { decodeTicket } = await import("../src/wire/pairing.ts");
+  expect(decodeTicket((await ask(a.owner, { type: "create_ticket" })).ticket)!.addresses).toEqual(info.addresses);
+  const phone = await paired(a, "phone", true);
+  const tablet = await paired(a, "tablet", false);
+  expect((await ask(phone, { type: "core_info" })).remote).toMatchObject({ address: info.address, addresses: info.addresses });
+  const plain = (await ask(tablet, { type: "core_info" })).remote;
+  expect(plain).toMatchObject({ listening: true, key: info.key });
+  expect(plain.address).toBeUndefined();
+  expect(plain.addresses).toBeUndefined();
+  // Pushed after the profiles are asked again: the same filter.
+  await ask(a.owner, { type: "refresh_profile", profile: "default" });
+  const pushed = (d: Device) => d.next((m) => m.type === "core_info");
+  expect(((await pushed(phone)) as { remote: { addresses?: string[] } }).remote.addresses).toEqual(info.addresses);
+  const toTablet = (await pushed(tablet)) as { remote: { address?: string; addresses?: string[]; key: string } };
+  expect(toTablet.remote).toMatchObject({ key: info.key });
+  expect(toTablet.remote.address ?? toTablet.remote.addresses).toBeUndefined();
 });

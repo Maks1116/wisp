@@ -3,7 +3,7 @@ import type { KnownCore } from "../client/cores.ts";
 import { confirmed, openSheet, picked, renameCore, send, startPairing, type Deps } from "./actions.ts";
 import { region } from "./dom.ts";
 import { indexedStore } from "./idb.ts";
-import { deviceKeyPair, dropCore, storedCores } from "./identity.ts";
+import { deviceKeyPair, dropCore, readStored } from "./identity.ts";
 import { startLink } from "./link.ts";
 import { isLocal, ticketFromHash, type Page } from "./place.ts";
 import { canScan, scanTicket } from "./scan.ts";
@@ -49,7 +49,9 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     kept = false;
   }
   const keyPair = await deviceKeyPair(store);
-  const state = initialState(location.origin, await storedCores(store));
+  const read = await readStored(store);
+  const state = initialState(location.origin, read.cores);
+  for (const line of read.skipped) notice(state, line, "warn");
   let queued = false;
   const changed = () => {
     if (queued) return;
@@ -227,8 +229,9 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     if (core && core !== state.core) link.attachCore(core);
     const cwd = form.get("cwd")?.toString().trim() || state.welcome?.cwd;
     if (!cwd) return;
-    const made = await link.request({ type: "create_session", cwd });
-    if (made) await link.open(made.session.id);
+    const on = state.core;
+    const made = await link.request({ type: "create_session", cwd }, on);
+    if (made) await link.open(made.session.id, on);
   });
   document.addEventListener("toggle", (e) => {
     const id = (e.target as HTMLElement).dataset?.fold;

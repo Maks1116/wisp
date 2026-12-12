@@ -1,5 +1,5 @@
 import type { ProfileSpec } from "./profiles.ts";
-import type { AgentId, AskId, CallId, Command, EventBody, Image, LimitWindow, ModelOption, Option, SessionId } from "../protocol.ts";
+import type { AgentId, AskId, CallId, SubagentId, Command, EventBody, Image, LimitWindow, ModelOption, Option, SessionId } from "../protocol.ts";
 
 type WithoutAgent<T> = T extends unknown ? Omit<T, "agent"> : never;
 
@@ -8,10 +8,25 @@ export type DriverOutput =
   | WithoutAgent<
       Extract<
         EventBody,
-        { type: "agent_state" | "agent_model" | "agent_mode" | "agent_context" | "compacted" | "thinking" | "message" | "tool_call" | "tool_result" | "asked" | "turn_ended" }
+        {
+          type:
+            | "agent_state"
+            | "agent_model"
+            | "agent_mode"
+            | "agent_context"
+            | "compacted"
+            | "thinking"
+            | "message"
+            | "tool_call"
+            | "tool_result"
+            | "asked"
+            | "turn_ended"
+            | "subagent_started"
+            | "subagent_ended";
+        }
       >
     >
-  | { type: "delta"; id: string; kind: "message" | "thinking"; text: string; parent?: CallId }
+  | { type: "delta"; id: string; kind: "message" | "thinking"; text: string; parent?: CallId; subagent?: SubagentId }
   /** How the profile stands against its limit, each time the backend tells. */
   | { type: "limit_status"; rejected: boolean; resetsAt?: number }
   /** The conversation could not be carried to another profile. The next turn starts fresh. */

@@ -88,7 +88,7 @@ export type Effect =
   | { kind: "quit" };
 
 /** A core in the introduce list: `ready`, `checking`, or why it is not available. `outcome` once sent. */
-export type IntroduceRow = { key: string; name: string; status: string; picked: boolean; outcome?: { text: string; ok: boolean } };
+export type IntroduceRow = { key: string; name: string; status: string; picked: boolean; already?: boolean; outcome?: { text: string; ok: boolean } };
 
 /** The introduce list over the devices screen, for `device`. `result` is the introduction's own outcome. */
 export type IntroduceView = { device: Device; rows: IntroduceRow[]; selected: number; sending?: boolean; result?: { text: string; ok: boolean } };

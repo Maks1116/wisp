@@ -102,6 +102,7 @@ test("an introduction is shown, with each core's key and how it stands here, and
   const { state, folder, lab, links, labCard } = await offered();
   const keys = [labCard.key, knownCores(folder)[0]!.key].map(shortKey);
   expect(shot(state).text.replace(keys[0]!, "lab's key here").replace(keys[1]!, "home's key")).toMatchSnapshot();
+  expect(state.cores.has("lab")).toBe(false);
   expect(knownCores(folder).map((c) => c.name)).toEqual(["home"]);
   await runAll(links, k(state, "y"));
   expect(state.offers).toEqual([]);

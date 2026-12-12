@@ -76,6 +76,10 @@ export function questionBlock(item: Question, ctx: Ctx, inner: number, push: Pus
   const { glyphs, keys, strings } = ctx.settings;
   const rule: Span = { text: glyphs.ruleVertical + " ", style: { fg: "warn" } };
   for (const line of wrap([{ text: `${glyphs.question} ${clean(item.title)}`, style: { fg: "warn", bold: true } }], inner - 2)) push([rule, ...line]);
+  if (item.subagent !== undefined) {
+    const name = clean(ctx.subagentNames?.get(item.subagent) || "") || "a subagent";
+    push([rule, { text: truncate(`asked by the subagent ${name}`, inner - 2, glyphs.ellipsis), style: { fg: "textDim" } }]);
+  }
   const hints = item.choices.flatMap((c, i) => {
     const chord = (c.kind === "allow" ? keys.answerAllow : c.kind === "allow_always" ? keys.answerAlways : keys.answerReject)[0] ?? "";
     return [...(i ? [{ text: "   " }] : []), { text: chord, style: { fg: "warn", bold: true } }, { text: ` ${choiceLabel(strings, item, c, tool)}`, style: { fg: "text" } }];

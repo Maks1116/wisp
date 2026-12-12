@@ -1,5 +1,6 @@
 import { CoreError, type Connection } from "../client/connection.ts";
 import { elsewhere, refusal } from "./refusal.ts";
+import { isCurrent } from "./cores.ts";
 import { dialFailure, knownFailure, retryAfter, type Failure } from "../client/failures.ts";
 import type { IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
 import { ownBuild } from "./build.ts";
@@ -179,7 +180,7 @@ export function startLink(state: State, opts: LinkOptions) {
     if (!conn && state.connection.state === "connecting") await Promise.race([ready.promise, Bun.sleep(10_000)]);
     const c = conn;
     if (!c) {
-      if (effect.kind === "prompt" && !state.editor.text) state.editor = { text: effect.text, cursor: effect.text.length };
+      if (effect.kind === "prompt" && !state.editor.text && isCurrent(state)) state.editor = { text: effect.text, cursor: effect.text.length };
       return notice(state, "not connected to the core", "warn");
     }
     try {
@@ -245,7 +246,8 @@ export function startLink(state: State, opts: LinkOptions) {
           return;
         case "listFiles": {
           const session = state.open ?? (await create(c, state.newCwd));
-          filesListed(state, effect.query, (await c.request({ type: "list_files", session, query: effect.query })).files);
+          const { files } = await c.request({ type: "list_files", session, query: effect.query });
+          if (isCurrent(state) && state.open === session) filesListed(state, effect.query, files);
           return;
         }
         case "archive":
@@ -263,8 +265,10 @@ export function startLink(state: State, opts: LinkOptions) {
           return;
       }
     } catch (error) {
-      if (effect.kind === "prompt" && !state.editor.text) state.editor = { text: effect.text, cursor: effect.text.length };
-      notice(state, (error as Error).message, "error", 6000);
+      const kept = effect.kind === "prompt" && !state.editor.text && isCurrent(state);
+      if (kept) state.editor = { text: effect.text, cursor: effect.text.length };
+      const lost = effect.kind === "prompt" && !kept ? `not sent: ${effect.text.replace(/\s+/g, " ").slice(0, 80)}` : undefined;
+      notice(state, (error as Error).message, "error", 6000, lost);
     } finally {
       opts.changed();
     }

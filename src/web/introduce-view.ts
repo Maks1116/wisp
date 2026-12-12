@@ -2,7 +2,7 @@ import { h, type Child } from "./dom.ts";
 import type { WebOffer, WebState } from "./state.ts";
 
 const shortKey = (key: string) => key.slice(0, 16).replace(/(.{4})(?=.)/g, "$1 ");
-const SAID = { new: "new here", known: "already known here", conflict: "conflict: this name has another key here, kept as it is" };
+const SAID = { new: "new here", known: "already known here", conflict: "conflict: it clashes with a core kept here, which stays as it is" };
 
 export function offerEl(offer: WebOffer): Child {
   const fresh = offer.cores.some((c) => c.standing === "new");
@@ -27,7 +27,7 @@ export function devicesScreen(state: WebState): Child[] {
       h("p", { class: "c-textDim", text: `Each core picked approves ${intro.device.name}'s key, then ${view.core} tells ${intro.device.name} of them.` }),
       intro.rows.length === 0 && h("p", { class: "c-textDim", text: "This page knows no other core." }),
       h("ul", { class: "rows" }, intro.rows.map((r) => {
-        const said = r.outcome ?? (r.status === "ready" ? undefined : { text: r.status === "checking" ? "checking" : `not available: ${r.status}`, ok: true });
+        const said = r.outcome ?? (r.status === "ready" ? (r.already ? { text: "already lets it in", ok: true } : undefined) : { text: r.status === "checking" ? "checking" : `not available: ${r.status}`, ok: true });
         return h("li", { class: "intro-row" },
           h("input", { type: "checkbox", id: `pick-${r.name}`, "data-pick-core": r.name, checked: r.picked, disabled: r.status !== "ready" || !!intro.sending || !!intro.result }),
           h("label", { for: `pick-${r.name}`, class: "row-title", text: r.name }),

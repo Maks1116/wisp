@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { writeEdits } from "../config-edit.ts";
-import type { ConfigEdit, CoreMessage, Profile, Request, Result, SessionId } from "../protocol.ts";
+import type { ConfigEdit, CoreInfo, CoreMessage, Profile, Request, Result, SessionId } from "../protocol.ts";
 import { readStoredImage, savePromptImages } from "./attachments.ts";
 import { editsProblem } from "./config-check.ts";
 import type { AgentChoice } from "./driver.ts";
@@ -24,6 +24,8 @@ export type HandlerContext = {
   allowBypass: boolean;
   /** Requests the device layer answers, for a local peer. Undefined when the request is not one of them. */
   devices?(peer: Peer, r: Request): Result | Promise<Result> | undefined;
+  /** Whether `peer` may manage devices: the core's machine or an approver. */
+  manages?(peer: Peer): boolean;
 };
 
 /**
@@ -35,6 +37,18 @@ export function profilesFor(peer: Peer, profiles: Profile[], showEmail: boolean)
   if (peer.local || showEmail) return profiles;
   const hidden = (k: string, v: unknown) => k === "email" || (k === "organization" && typeof v === "string" && v.includes("@"));
   return profiles.map((p) => (p.account ? { ...p, account: Object.fromEntries(Object.entries(p.account).filter(([k, v]) => !hidden(k, v))) } : p));
+}
+
+/**
+ * What a remote device may see of `core_info`: profiles as `profilesFor` gives them, and the
+ * machine's addresses only for an approver, the one kind of device that introduces it elsewhere.
+ */
+export function coreInfoFor(peer: Peer, info: { type: "core_info" } & CoreInfo, showEmail: boolean, manages: boolean): { type: "core_info" } & CoreInfo {
+  if (peer.local) return info;
+  const profiles = profilesFor(peer, info.profiles, showEmail);
+  if (manages || !info.remote) return { ...info, profiles };
+  const { address: _, addresses: __, ...remote } = info.remote;
+  return { ...info, profiles, remote };
 }
 
 /** Answers one request from `peer`. Requests that make sense only on the core's machine are refused elsewhere. */
@@ -165,7 +179,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         .then(() => done);
     }
     case "core_info":
-      return settings.profilesNow().then((profiles): Result => settings.coreInfo(profilesFor(peer, profiles, showEmail)));
+      return settings.profilesNow().then((profiles): Result => coreInfoFor(peer, settings.coreInfo(profiles), showEmail, ctx.manages?.(peer) ?? false));
     case "refresh_profile": {
       need(typeof r.profile === "string" && r.profile !== "", "profile must be a name");
       const spec = settings.specs.find((s) => s.id === r.profile);

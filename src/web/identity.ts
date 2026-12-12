@@ -1,6 +1,6 @@
 import { deviceId } from "../wire/pairing.ts";
 import { generateKeyPair, keyPairFrom, type KeyPair } from "../wire/noise.ts";
-import type { KnownCore } from "../client/cores.ts";
+import { readCores, withKept, type KnownCore } from "../client/kept.ts";
 import type { Store } from "./store.ts";
 
 /**
@@ -17,13 +17,22 @@ export async function deviceKeyPair(store: Store): Promise<KeyPair> {
 
 export const shortId = (pair: KeyPair) => deviceId(pair.publicKey);
 
+/** The stored cores that can be read. One bad entry is skipped and never stops the page. */
 export async function storedCores(store: Store): Promise<KnownCore[]> {
-  return (await store.get<KnownCore[]>("cores")) ?? [];
+  return (await readStored(store)).cores;
 }
 
-/** Keeps a core, replacing one of the same name or key. */
-export async function keepCore(store: Store, core: KnownCore): Promise<KnownCore[]> {
-  const cores = [...(await storedCores(store)).filter((c) => c.name !== core.name && c.key !== core.key), core];
+/** The stored cores, and a line for each entry skipped. */
+export async function readStored(store: Store): Promise<{ cores: KnownCore[]; skipped: string[] }> {
+  return readCores((await store.get<unknown>("cores")) ?? []);
+}
+
+/**
+ * Keeps a core. One of the same name or key with something else is replaced only with `replace`,
+ * a pairing the person asked for. Otherwise it throws why, judged against what is stored now.
+ */
+export async function keepCore(store: Store, core: KnownCore, replace = false): Promise<KnownCore[]> {
+  const cores = withKept(await storedCores(store), core, replace);
   await store.set("cores", cores);
   return cores;
 }

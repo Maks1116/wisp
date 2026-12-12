@@ -4,6 +4,7 @@ import type { AgentView } from "../client/transcript.ts";
 import type { ModelOption, SessionId } from "../protocol.ts";
 import type { Backend, Choices } from "./backend.ts";
 import { DEFAULT_EFFORT, shownRows, slashRows } from "./panel.ts";
+import { isCurrent } from "./cores.ts";
 import { modesOf, notice, openAgent, pickerAgent, type Effect, type PanelRow, type State } from "./state.ts";
 
 /**
@@ -12,11 +13,12 @@ import { modesOf, notice, openAgent, pickerAgent, type Effect, type PanelRow, ty
  */
 export async function runPicker(state: State, effect: Extract<Effect, { kind: "load" | "configure" | "cycleMode" }>, backend: Backend, session: () => Promise<SessionId>) {
   try {
+    const panel = state.panel;
     const id = await session();
     if (effect.kind === "load") {
       const choices = await backend.options(id);
       state.choices.set(id, choices);
-      fill(state, choices);
+      if (isCurrent(state) && state.panel === panel) fill(state, choices);
       return;
     }
     if (effect.kind === "configure") {

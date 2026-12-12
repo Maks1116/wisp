@@ -1,6 +1,7 @@
 import { hostname } from "node:os";
 import { groupCode, pair, unpairFrom, wsUrl } from "./channel.ts";
-import { coreName, forgetCore, knownCores, rememberCore } from "./cores.ts";
+import { coreName, forgetCore, knownCores, rememberCore, storedCores } from "./cores.ts";
+import { printable } from "../wire/text.ts";
 import { clientFolder, deviceKey } from "./identity.ts";
 
 export const PAIR_USAGE = `usage:
@@ -74,8 +75,8 @@ async function pairing(argv: string[], opts: Partial<Out>): Promise<number> {
   if (!paired.ok) return err(`wisp: could not pair: ${paired.reason}`), 1;
   const taken = knownCores(folder).filter((c) => c.key !== paired.coreKey).map((c) => c.name);
   const core = parsed.as ?? coreName(paired.addresses, taken);
-  rememberCore(folder, { name: core, key: paired.coreKey, addresses: paired.addresses, added: Date.now() });
-  out(`paired as "${paired.device.name}" with ${core}. Open it with wisp ui --core ${core}`);
+  rememberCore(folder, { name: core, key: paired.coreKey, addresses: paired.addresses, added: Date.now() }, true);
+  out(`paired as "${printable(paired.device.name)}" with ${printable(core)}. Open it with wisp ui --core ${printable(core)}`);
   return 0;
 }
 
@@ -92,15 +93,17 @@ async function cores(argv: string[], opts: Partial<Out>): Promise<number> {
   const { out, err, folder } = io(opts);
   if (argv[0] === "forget" && argv[1] && argv.length === 2) {
     const core = knownCores(folder).find((c) => c.name === argv[1]);
-    if (!core) return err(`wisp: no core named ${argv[1]}`), 1;
+    if (!core) return err(`wisp: no core named ${printable(argv[1])}`), 1;
     const told = await unpairFrom(core, deviceKey(folder), "wisp cores");
     forgetCore(folder, core.name);
-    out(told ? `forgot ${core.name}, and it forgot this device.` : `forgot ${core.name}. It could not be reached, so it may still list this device: revoke it there from its devices screen.`);
+    const name = printable(core.name);
+    out(told ? `forgot ${name}, and it forgot this device.` : `forgot ${name}. It could not be reached, so it may still list this device: revoke it there from its devices screen.`);
     return 0;
   }
   if (argv.length) return err(PAIR_USAGE), 2;
-  const cores = knownCores(folder);
+  const { cores, skipped } = storedCores(folder);
+  for (const line of skipped) err(`wisp: ${printable(line, 200)}`);
   if (!cores.length) out("no cores yet: wisp pair <ticket> adds one");
-  for (const c of cores) out(`${c.name}   ${c.addresses.join(" ")}   key ${c.key.slice(0, 16)}   paired ${new Date(c.added).toISOString().slice(0, 10)}`);
+  for (const c of cores) out(`${printable(c.name)}   ${c.addresses.map((a) => printable(a, 300)).join(" ")}   key ${c.key.slice(0, 16)}   paired ${new Date(c.added).toISOString().slice(0, 10)}`);
   return 0;
 }

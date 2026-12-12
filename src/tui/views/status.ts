@@ -1,4 +1,5 @@
 import type { AgentView } from "../../client/transcript.ts";
+import { runningSubagents } from "../../client/transcript.ts";
 import type { LimitWindow } from "../../protocol.ts";
 import type { Segment } from "../defaults.ts";
 import type { Line, Span } from "../grid.ts";
@@ -79,6 +80,10 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       const totals = changeTotals(state);
       if (!totals) return [];
       return [[{ text: `${glyphs.plus}${totals.added}`, style: { fg: "diffAdded" } }, { text: ` ${glyphs.minus}${totals.removed}`, style: { fg: "diffRemoved" } }]];
+    }
+    case "subagents": {
+      const n = view ? runningSubagents(view.transcript.turns.flatMap((t) => t.items)).length : 0;
+      return n ? [[{ text: `${spinner(glyphs, state.now)} ${n} subagent${n === 1 ? "" : "s"}`, style: { fg: "accent" } }]] : [];
     }
     case "state": {
       const groups: Span[][] = [];

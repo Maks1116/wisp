@@ -18,9 +18,11 @@ import type {
   QueuedId,
   SessionId,
   SessionInfo,
+  SubagentId,
 } from "../protocol.ts";
 import type { AgentChoice, Baseline, Driver, DriverFactory, DriverOutput } from "./driver.ts";
 import { openLog, type Log } from "./log.ts";
+import { isRunning, newAgent, trackAgent, type Agent } from "./session-agent.ts";
 import type { ProfileSpec } from "./profiles.ts";
 
 export class WispError extends Error {
@@ -34,33 +36,6 @@ export class WispError extends Error {
 
 export type Subscriber = (message: CoreMessage) => void;
 
-type Agent = {
-  id: AgentId;
-  backend: string;
-  state: AgentState;
-  model?: string;
-  resolved?: string;
-  modelName?: string;
-  effort?: string;
-  mode?: string;
-  /** What a person or the core chose, replayed from the log and applied at every start. */
-  chosen: AgentChoice;
-  turn: boolean;
-  profile?: string;
-  /** The prompt of the running or last turn, to run it again under another profile. */
-  last?: { by: Actor; text: string; queued?: QueuedId; images?: Image[] };
-  /** Profiles this prompt has tried, and whether the running turn hit its profile's limit. */
-  tried: Set<string>;
-  limitHit: boolean;
-  /** The last context recorded, to skip a repeat. */
-  context?: string;
-  /** Prompts sent during a turn, oldest first, with who sent them. */
-  queue: { queued: QueuedId; text: string; by: Actor; images?: Image[] }[];
-  asks: Map<AskId, Choice[]>;
-  /** Text streamed for blocks whose finished event has not come yet, by delta id. */
-  partial: Map<string, { kind: "message" | "thinking"; text: string; parent?: CallId }>;
-  driver?: Driver;
-};
 
 export type SessionHooks = {
   data: string;
@@ -453,7 +428,7 @@ export class Session {
       return;
     }
     if (out.type === "delta") {
-      const partial = agent.partial.get(out.id) ?? { kind: out.kind, text: "", parent: out.parent };
+      const partial = agent.partial.get(out.id) ?? { kind: out.kind, text: "", parent: out.parent, subagent: out.subagent };
       partial.text += out.text;
       agent.partial.set(out.id, partial);
       const message: CoreMessage = { ...out, session: this.id, agent: agent.id };
@@ -478,7 +453,11 @@ export class Session {
     if (out.type === "agent_state" && !isRunning(out.state)) {
       if (agent.turn) this.endTurn(agent, CORE, { type: "turn_ended", reason: "failed", message: out.message });
       this.closeAsks(agent);
+      this.closeSubagents(agent, "the agent's process ended");
     }
+    // One start and one end each, whatever the backend repeats.
+    if (out.type === "subagent_started" && agent.subagents.has(out.subagent)) return;
+    if (out.type === "subagent_ended" && !agent.subagents.has(out.subagent)) return;
     if (out.type === "woke") {
       if (!agent.turn) this.record({ kind: "agent", agent: agent.id }, { type: "prompt", agent: agent.id, text: out.text });
       return;
@@ -505,8 +484,8 @@ export class Session {
 
   /** Records what streamed without a finished block, withdraws open questions, then ends the turn. */
   private endTurn(agent: Agent, by: Actor, end: Omit<Extract<EventBody, { type: "turn_ended" }>, "agent">): void {
-    for (const [id, { kind, text, parent }] of agent.partial)
-      if (text) this.record({ kind: "agent", agent: agent.id }, { type: kind, agent: agent.id, id, text, parent });
+    for (const [id, { kind, text, parent, subagent }] of agent.partial)
+      if (text) this.record({ kind: "agent", agent: agent.id }, { type: kind, agent: agent.id, id, text, ...(parent ? { parent } : {}), ...(subagent ? { subagent } : {}) });
     agent.partial.clear();
     this.closeAsks(agent);
     this.record(by, { ...end, agent: agent.id, profile: agent.profile ?? "default" });
@@ -516,11 +495,17 @@ export class Session {
     for (const ask of agent.asks.keys()) this.record(CORE, { type: "answered", agent: agent.id, ask, choice: null });
   }
 
-  /** Records the events that close open questions, turns and running states. */
+  /** Subagents still running when their process is gone end as lost, so none runs forever in the log. */
+  private closeSubagents(agent: Agent, why: string): void {
+    for (const subagent of agent.subagents) this.record(CORE, { type: "subagent_ended", agent: agent.id, subagent, outcome: "lost", message: why });
+  }
+
+  /** Records the events that close open questions, turns, subagents and running states. */
   private settle(why: string): void {
     for (const agent of this.agents.values()) {
       if (agent.turn) this.endTurn(agent, CORE, { type: "turn_ended", reason: "failed", message: why });
       this.closeAsks(agent);
+      this.closeSubagents(agent, why);
       if (isRunning(agent.state)) this.record(CORE, { type: "agent_state", agent: agent.id, state: "idle" });
     }
   }
@@ -563,63 +548,8 @@ export class Session {
         this.titledBy = event.by.kind === "user" ? "person" : event.by.kind;
         break;
       case "agent_added":
-        this.agents.set(event.agent, {
-          id: event.agent,
-          backend: event.backend,
-          state: "idle",
-          chosen: {},
-          turn: false,
-          tried: new Set(),
-          limitHit: false,
-          queue: [],
-          asks: new Map(),
-          partial: new Map(),
-        });
+        this.agents.set(event.agent, newAgent(event.agent, event.backend));
         break;
-      case "agent_state":
-        this.agents.get(event.agent)!.state = event.state;
-        break;
-      case "agent_model": {
-        const agent = this.agents.get(event.agent)!;
-        agent.model = event.model;
-        agent.resolved = event.resolved;
-        agent.modelName = event.name;
-        if (event.by.kind !== "agent") agent.chosen.model = event.model;
-        break;
-      }
-      case "agent_effort": {
-        const agent = this.agents.get(event.agent)!;
-        agent.effort = event.effort ?? undefined;
-        agent.chosen.effort = event.effort;
-        break;
-      }
-      case "agent_profile": {
-        const agent = this.agents.get(event.agent)!;
-        agent.profile = event.profile;
-        agent.chosen.profile = event.profile;
-        break;
-      }
-      case "agent_mode": {
-        // Once someone chose a mode, the backend's own switches (leaving plan mode) are kept too.
-        const agent = this.agents.get(event.agent)!;
-        agent.mode = event.mode;
-        if (event.by.kind !== "agent" || agent.chosen.mode !== undefined) agent.chosen.mode = event.mode;
-        break;
-      }
-      case "prompt": {
-        const agent = this.agents.get(event.agent)!;
-        agent.turn = true;
-        if (event.queued) agent.queue = agent.queue.filter((p) => p.queued !== event.queued);
-        break;
-      }
-      case "prompt_queued":
-        this.agents.get(event.agent)!.queue.push({ queued: event.queued, text: event.text, by: event.by, ...(event.images ? { images: event.images } : {}) });
-        break;
-      case "prompt_unqueued": {
-        const agent = this.agents.get(event.agent)!;
-        agent.queue = agent.queue.filter((p) => p.queued !== event.queued);
-        break;
-      }
       case "session_archived":
         this.archived = event.archived;
         break;
@@ -630,19 +560,11 @@ export class Session {
           this.removed += event.change.removed;
         }
         break;
-      case "turn_ended":
-        this.agents.get(event.agent)!.turn = false;
-        break;
-      case "message":
-      case "thinking":
-        this.agents.get(event.agent)!.partial.delete(event.id);
-        break;
-      case "asked":
-        this.agents.get(event.agent)!.asks.set(event.ask, event.choices);
-        break;
-      case "answered":
-        this.agents.get(event.agent)!.asks.delete(event.ask);
-        break;
+      default:
+        if ("agent" in event) {
+          const agent = this.agents.get(event.agent);
+          if (agent) trackAgent(agent, event);
+        }
     }
   }
 }
@@ -651,10 +573,6 @@ export class Session {
 export function titleFrom(text: string): string {
   const line = text.split("\n").map((l) => l.trim()).find((l) => l) ?? "";
   return [...line].slice(0, 80).join("");
-}
-
-function isRunning(state: AgentState): boolean {
-  return state === "starting" || state === "ready" || state === "working";
 }
 
 export function logPath(data: string, id: SessionId): string {

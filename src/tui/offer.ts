@@ -1,22 +1,14 @@
 import type { IntroducedCore } from "../protocol.ts";
+import { standing, type KnownCore } from "../client/kept.ts";
 import { nameOf } from "./cores.ts";
 import type { Key } from "./keys.ts";
 import type { Effect, State } from "./state.ts";
 import type { Offer } from "./types.ts";
 import type { SettingRow } from "./views/settings.ts";
 
-/** What this client knows already, to say how each introduced core stands. */
-export type Known = { cores: { name: string; key: string }[]; localKey?: string };
-
-/** An introduction that came through the core `via`. Nothing is kept until the person agrees. */
-export function offerArrived(state: State, via: string, by: string, cores: IntroducedCore[], known: Known) {
-  const standing = (core: IntroducedCore): Offer["cores"][number]["standing"] => {
-    if (core.key === known.localKey) return "local";
-    if (known.cores.some((k) => k.key === core.key)) return "known";
-    if (known.cores.some((k) => k.name === core.name)) return "conflict";
-    return "new";
-  };
-  (state.offers ??= []).push({ via, by, cores: cores.map((core) => ({ core, standing: standing(core) })) });
+/** An introduction that came through the core `via`, checked. Nothing is kept until the person agrees. */
+export function offerArrived(state: State, via: string, by: string, cores: IntroducedCore[], stored: KnownCore[], localKey?: string) {
+  (state.offers ??= []).push({ via, by, cores: cores.map((core) => ({ core, standing: standing(stored, core, localKey) })) });
 }
 
 /** y keeps the new cores and dials them, n or escape declines, other keys wait. With nothing new any key puts it away. */
@@ -35,7 +27,7 @@ const SAID: Record<Offer["cores"][number]["standing"], () => string> = {
   new: () => "new here",
   known: () => "already known here, left as it is",
   local: () => "this is the local core",
-  conflict: () => "conflict: this name has another key here",
+  conflict: () => "conflict: clashes with a kept core",
 };
 
 export function offerRows(state: State): SettingRow[] {

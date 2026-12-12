@@ -1,5 +1,5 @@
 ---
-anchors: [src/core/claude.ts#fileChange, src/client/transcript.ts#Transcript]
+anchors: [src/core/claude-results.ts#fileChange, src/client/transcript.ts#Transcript]
 date: 2026-12-11
 ---
 # Edits and writes carry their change, from Claude Code's structured result

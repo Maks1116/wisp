@@ -9,6 +9,7 @@ export function changedFiles(view: SessionView | undefined): Changed[] {
   const files = new Map<string, Changed>();
   const visit = (items: Item[]) => {
     for (const item of items) {
+      if (item.kind === "subagent") visit(item.items);
       if (item.kind !== "tool") continue;
       const change = item.result?.change;
       if (change) {

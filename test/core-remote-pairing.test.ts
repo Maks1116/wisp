@@ -219,10 +219,12 @@ test("reject_device turns a waiting device away, and a fifth ticket cancels the 
   await second.next((m) => m.type === "welcome");
 });
 
-test("approving a known key again renames its live connections, and a reveal no longer owed passes quietly", async () => {
+test("approving a known key again changes nothing, renaming renames its live connections, and a reveal no longer owed passes quietly", async () => {
   const owner = await setup();
   const phone = await byTicket(owner, "phone");
-  await ask(owner, { type: "approve_device", key: toHex(phone.keyPair.publicKey), name: "renamed" });
+  expect(await ask(owner, { type: "approve_device", key: toHex(phone.keyPair.publicKey), name: "other" })).toMatchObject({ type: "already_paired", device: { name: "phone" } });
+  const id = (await ask(owner, { type: "list_devices" })).devices[0].id;
+  await ask(owner, { type: "set_device", device: id, name: "renamed" });
   const { session } = await ask(phone, { type: "create_session", cwd: dir.path });
   await ask(phone, { type: "attach", session: session.id, from: 0 });
   expect(phone.events().find((e) => e.type === "session_created")!.by).toMatchObject({ device: { name: "renamed" } });

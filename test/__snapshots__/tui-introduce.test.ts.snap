@@ -33,8 +33,8 @@ exports[`an introduction is shown, with each core's key and how it stands here, 
    Keep only cores you expect: each key is trusted as a ticket's would be.
 
    lab                 key lab's key here   new here
-   home                key cdcd cdcd cdcd cdcd   conflict: this name has another key here
-   old home            key home's key   already known here, left as it is
+   home                key cdcd cdcd cdcd cdcd   conflict: clashes with a kept core
+   old home            key home's key   conflict: clashes with a kept core
 
    A conflict is never kept: the core known by that name stays as it is.
 

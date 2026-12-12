@@ -129,15 +129,14 @@ export class DeviceStore {
     return true;
   }
 
-  /** Approves a key, or renames and re-flags it when already known. */
+  /**
+   * Approves a key. A key already known is left as it is, name and flag included: those change
+   * only through `update`, so no approval can demote or rename a paired device.
+   */
   add(key: Uint8Array, name: string, approver: boolean): StoredDevice {
     const hex = toHex(key);
     const known = this.devices.find((d) => d.key === hex);
-    if (known) {
-      Object.assign(known, { name, approver });
-      this.save();
-      return bare(known);
-    }
+    if (known) return bare(known);
     const device: StoredDevice = { id: deviceId(key), key: toHex(key), name, added: Date.now(), approver };
     this.devices.push(device);
     this.save();

@@ -1,5 +1,5 @@
 ---
-anchors: [src/core/claude.ts#limitWindows, src/core/server.ts#startCore]
+anchors: [src/core/claude-results.ts#limitWindows, src/core/server.ts#startCore]
 date: 2026-12-10
 ---
 # Plan limits come from `rate_limit_event`

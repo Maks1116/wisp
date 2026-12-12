@@ -8,7 +8,7 @@ import { deviceKey } from "../../src/client/identity.ts";
 import { remoteLayer } from "../../src/core/remote.ts";
 import { handle } from "../../src/tui/input.ts";
 import { key } from "../../src/tui/keys.ts";
-import { startLinks, type OtherCore } from "../../src/tui/links.ts";
+import { startLinks, type Extra, type OtherCore } from "../../src/tui/links.ts";
 import { cardOf, remember } from "../../src/tui/main.ts";
 import { initialState, type State } from "../../src/tui/state.ts";
 import { testSettings } from "./tui.ts";
@@ -60,7 +60,7 @@ let dir: ReturnType<typeof tempDir>;
   }
   
   /** The local core and every paired one, each on its own link, as `wisp ui` starts them. */
-  async function setup(names: string[], extra: OtherCore[] = [], approverOn: string[] = []) {
+  async function setup(names: string[], extra: OtherCore[] = [], approverOn: string[] = [], more: Extra = {}) {
     dir = tempDir();
     const folder = join(dir.path, "client");
     const local = await startFake(join(dir.path, "local"), listening());
@@ -78,7 +78,7 @@ let dir: ReturnType<typeof tempDir>;
       ...extra,
     ];
     const state = initialState(testSettings(), { width: 90, height: 24 }, join(dir.path, "local"), dir.path);
-    const links = startLinks(state, { connect: () => connect(local.socket, "test ui"), changed: () => {} }, others, { remember: remember(folder) });
+    const links = startLinks(state, { connect: () => connect(local.socket, "test ui"), changed: () => {} }, others, { remember: remember(folder), stored: () => knownCores(folder), ...more });
     stops.push(() => links.stop());
     return { state, links, cores, local, localOwner, folder };
   }

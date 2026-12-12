@@ -1,4 +1,4 @@
-import type { Actor, AgentId, AgentState, AskId, CallId, Choice, EndReason, Event, FileChange, Image, QueuedId, Usage } from "../protocol.ts";
+import type { Actor, AgentId, AgentState, AskId, CallId, Choice, EndReason, Event, FileChange, Image, QueuedId, SubagentId, SubagentOutcome, SubagentUsage, Usage } from "../protocol.ts";
 import type { Update } from "./lines.ts";
 
 export type Item =
@@ -13,7 +13,35 @@ export type Item =
       result?: { ok: boolean; text: string; images?: Image[]; denied?: { reason?: string }; change?: FileChange };
       children: Item[];
     }
-  | { kind: "question"; ask: AskId; call: CallId; title: string; choices: Choice[]; answer?: string | null };
+  /** `subagent`: the subagent that asks, by id, when one does. The question still waits at the top of its turn. */
+  | { kind: "question"; ask: AskId; call: CallId; title: string; choices: Choice[]; answer?: string | null; subagent?: SubagentId }
+  | Subagent;
+
+/**
+ * A subagent and what it did, under the Agent call that started it, or the subagent that did.
+ * `known`: a `subagent_started` came, so `description` is its own. `ended` once it stopped.
+ */
+export type Subagent = {
+  kind: "subagent";
+  id: SubagentId;
+  known: boolean;
+  description: string;
+  type?: string;
+  background?: boolean;
+  call?: CallId;
+  items: Item[];
+  ended?: { outcome: SubagentOutcome; message?: string; summary?: string; model?: string; usage?: SubagentUsage };
+};
+
+/** What an item holds inside it: a tool call's steps or a subagent's transcript. */
+export function inner(item: Item): Item[] {
+  return item.kind === "tool" ? item.children : item.kind === "subagent" ? item.items : [];
+}
+
+/** Subagents still running, nested ones included. */
+export function runningSubagents(items: Item[]): Subagent[] {
+  return items.flatMap((i) => [...(i.kind === "subagent" && !i.ended ? [i] : []), ...runningSubagents(inner(i))]);
+}
 
 export type Turn = {
   seq: number;
@@ -61,16 +89,19 @@ export class Transcript {
   #partial = new Map<string, Item & { kind: "thinking" | "message" }>();
   #tools = new Map<CallId, Item & { kind: "tool" }>();
   #questions = new Map<AskId, Item & { kind: "question" }>();
+  #subagents = new Map<string, Subagent>();
+  #streaming = new Set<string>();
 
   apply(update: Update): void {
     if (update.type === "event") return this.#event(update.event);
-    const turn = this.#open(update.agent);
-    if (!turn) return;
     let item = this.#partial.get(update.id);
     if (!item) {
+      const turn = this.#open(update.agent) ?? this.#late(update);
+      if (!turn) return;
       item = { kind: update.kind, id: update.id, text: "", done: false };
       this.#partial.set(update.id, item);
-      this.#place(turn, item, update.parent);
+      if (update.subagent !== undefined) this.#streaming.add(update.id);
+      this.#put(turn, item, update.agent, update.parent, update.subagent);
     }
     item.text += update.text;
   }
@@ -145,13 +176,14 @@ export class Transcript {
         const partial = this.#partial.get(e.id);
         if (partial) this.#remove(turn.items, partial);
         this.#partial.delete(e.id);
-        this.#place(turn, { kind: e.type, id: e.id, text: e.text, done: true }, e.parent);
+        this.#streaming.delete(e.id);
+        this.#put(turn, { kind: e.type, id: e.id, text: e.text, done: true }, e.agent, e.parent, e.subagent);
         return;
       }
       case "tool_call": {
         const tool: Item & { kind: "tool" } = { kind: "tool", call: e.call, name: e.name, title: e.title, input: e.input, children: [] };
         this.#tools.set(e.call, tool);
-        this.#place(turn, tool, e.parent);
+        this.#put(turn, tool, e.agent, e.parent, e.subagent);
         return;
       }
       case "tool_result": {
@@ -168,15 +200,35 @@ export class Transcript {
       }
       case "asked": {
         const question: Item & { kind: "question" } = { kind: "question", ask: e.ask, call: e.call, title: e.title, choices: e.choices };
+        if (e.subagent !== undefined) {
+          question.subagent = e.subagent;
+          this.#subagent(turn, e.agent, e.subagent);
+        }
         this.#questions.set(e.ask, question);
         turn.items.push(question);
+        return;
+      }
+      case "subagent_started": {
+        const sub = this.#subagent(turn, e.agent, e.subagent);
+        Object.assign(sub, { known: true, description: e.description, ...(e.kind ? { type: e.kind } : {}), ...(e.background ? { background: true } : {}), ...(e.call ? { call: e.call } : {}) });
+        const home = this.#home(turn, e.agent, e.call, e.parent);
+        if (!home.includes(sub)) {
+          this.#remove(turn.items, sub);
+          home.push(sub);
+        }
+        return;
+      }
+      case "subagent_ended": {
+        const sub = this.#subagent(turn, e.agent, e.subagent);
+        sub.ended = { outcome: e.outcome, ...pick(e, ["message", "summary", "model", "usage"]) };
+        for (const [id, partial] of this.#partial) if (this.#streaming.has(id) && this.#remove(sub.items, partial)) this.#partial.delete(id);
         return;
       }
       case "cancel_requested":
         turn.cancelRequested = true;
         return;
       case "turn_ended": {
-        for (const [id, partial] of this.#partial) if (this.#remove(turn.items, partial)) this.#partial.delete(id);
+        for (const [id, partial] of this.#partial) if (!this.#streaming.has(id) && this.#remove(turn.items, partial)) this.#partial.delete(id);
         turn.ended = { reason: e.reason, message: e.message, usage: e.usage };
         if (e.profile) turn.profile = e.profile;
         const agent = this.agents[e.agent];
@@ -197,29 +249,62 @@ export class Transcript {
   }
 
   /**
-   * The turn that holds the tool a late subagent event belongs to. A subagent sent to the background
-   * can still speak after the turn that started it has ended.
+   * The turn that holds what a late event belongs to: its subagent, or the tool it hangs under. A
+   * subagent in the background can still speak after the turn that started it has ended. One never
+   * seen before goes to the agent's last turn.
    */
-  #late(e: Event): Turn | undefined {
-    const parent = "parent" in e ? e.parent : undefined;
-    const tool = parent === undefined ? undefined : this.#tools.get(parent);
-    return tool && this.turns.findLast((t) => "agent" in e && t.agent === e.agent && this.#holds(t.items, tool));
+  #late(e: { agent?: AgentId; parent?: CallId; subagent?: SubagentId; type: string }): Turn | undefined {
+    if (e.agent === undefined) return undefined;
+    const sub = e.subagent === undefined ? undefined : this.#subagents.get(key(e.agent, e.subagent));
+    const tool = e.parent === undefined ? undefined : this.#tools.get(e.parent);
+    const held = sub ?? tool;
+    if (held) return this.turns.findLast((t) => t.agent === e.agent && this.#holds(t.items, held));
+    return e.subagent === undefined ? undefined : this.turns.findLast((t) => t.agent === e.agent);
   }
 
   #holds(items: Item[], target: Item): boolean {
-    return items.some((i) => i === target || (i.kind === "tool" && this.#holds(i.children, target)));
+    return items.some((i) => i === target || this.#holds(inner(i), target));
   }
 
-  #place(turn: Turn, item: Item, parent: CallId | undefined) {
+  /** An item goes into its subagent, else under the tool it names, else into the turn. */
+  #put(turn: Turn, item: Item, agent: AgentId, parent: CallId | undefined, subagent: SubagentId | undefined) {
+    if (subagent !== undefined) return void this.#subagent(turn, agent, subagent, parent).items.push(item);
     const tool = parent === undefined ? undefined : this.#tools.get(parent);
     (tool ? tool.children : turn.items).push(item);
+  }
+
+  /** The subagent by id. One not started yet is made in place, under the call named if there is one. */
+  #subagent(turn: Turn, agent: AgentId, id: SubagentId, call?: CallId): Subagent {
+    let sub = this.#subagents.get(key(agent, id));
+    if (!sub) {
+      sub = { kind: "subagent", id, known: false, description: "", items: [] };
+      this.#subagents.set(key(agent, id), sub);
+      this.#home(turn, agent, call).push(sub);
+    }
+    return sub;
+  }
+
+  /** Where a subagent hangs: under its Agent call, else in the subagent that started it, else the turn. */
+  #home(turn: Turn, agent: AgentId, call?: CallId, parent?: SubagentId): Item[] {
+    const tool = call === undefined ? undefined : this.#tools.get(call);
+    if (tool) return tool.children;
+    const up = parent === undefined ? undefined : this.#subagents.get(key(agent, parent));
+    return up ? up.items : turn.items;
   }
 
   #remove(items: Item[], target: Item): boolean {
     const at = items.indexOf(target);
     if (at !== -1) return items.splice(at, 1), true;
-    return items.some((i) => i.kind === "tool" && this.#remove(i.children, target));
+    return items.some((i) => this.#remove(inner(i), target));
   }
+}
+
+const key = (agent: AgentId, id: SubagentId) => `${agent}\u0000${id}`;
+
+function pick<T extends object, K extends keyof T>(from: T, keys: K[]): Partial<Pick<T, K>> {
+  const out: Partial<Pick<T, K>> = {};
+  for (const k of keys) if (from[k] !== undefined) out[k] = from[k];
+  return out;
 }
 
 function emptyUsage(): Usage {

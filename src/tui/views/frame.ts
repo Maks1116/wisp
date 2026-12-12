@@ -96,7 +96,7 @@ function accountOf(state: State, t: Transcript): ((turn: Turn) => string | undef
 export function transcriptWindow(state: State, g: Geometry): { rows: Row[]; top: number; newBelow: boolean } {
   const view = openView(state);
   if (!view) return { rows: [], top: 0, newBelow: false };
-  const rows = transcriptRows(view.transcript, { settings: state.settings, me: state.me, now: state.now, expanded: view.expanded, folded: view.folded, full: view.full, graphics: state.graphics, marks: view.marks, account: accountOf(state, view.transcript) }, g.pane.width);
+  const rows = transcriptRows(view.transcript, { settings: state.settings, me: state.me, now: state.now, expanded: view.expanded, folded: view.folded, full: view.full, subagentsOpen: view.subagentsOpen ?? state.settings.layout.subagentsOpen, graphics: state.graphics, marks: view.marks, account: accountOf(state, view.transcript) }, g.pane.width);
   const bottom = Math.max(0, rows.length - g.pane.height);
   const top = view.scroll.follow ? bottom : Math.min(view.scroll.top, bottom);
   return { rows, top, newBelow: !view.scroll.follow && rows.length > view.scroll.seen && top < bottom };

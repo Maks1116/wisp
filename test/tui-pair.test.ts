@@ -114,7 +114,7 @@ test("a core with another key than the one pinned is refused, with both causes s
   const { owner, folder } = await setup();
   await ticketPaired(owner, folder);
   const core = knownCores(folder)[0]!;
-  rememberCore(folder, { ...core, key: "ab".repeat(32) });
+  rememberCore(folder, { ...core, key: "ab".repeat(32) }, true);
   const error = await connect(channel(knownCores(folder)[0]!, deviceKey(folder), "test"), "test").catch((e: Error) => e);
   expect(error).toBeInstanceOf(KeyMismatch);
   expect((error as Error).message).toContain("Either the core was reinstalled and made a new key, or someone between here and there is posing as it.");

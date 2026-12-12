@@ -4,6 +4,7 @@ import { deflateSync } from "node:zlib";
 import type { AgentChoice, Driver, DriverContext, DriverFactory, DriverOutput } from "../../src/core/driver.ts";
 import type { ProfileSpec } from "../../src/core/profiles.ts";
 import type { Command, Image, LimitWindow, ModelOption, Option, Usage } from "../../src/protocol.ts";
+import { subagentScript } from "./fake-subagents.ts";
 
 export const USAGE: Usage = { input: 3, output: 5, cacheRead: 100, cacheWrite: 0, costUsd: 0.001, durationMs: 20 };
 export const MODELS: ModelOption[] = [
@@ -48,6 +49,7 @@ export const LIMITS: LimitWindow[] = [
  * `growing` reports its context twice during the turn, the first size twice over.
  * `edit` edits b.txt, and writes a.txt in the driver's first turn, with changes as Claude Code reports them.
  * `background` starts a subagent that answers after the turn, then starts a turn of its own.
+ * `agents...` script subagents as the Claude driver reports them: see fake-subagents.ts.
  * It starts on the chosen model and mode, `fake-1` and `default` when none was chosen, reports
  * the model as the backend resolves it, and refuses a model or effort that `MODELS` does not list.
  */
@@ -237,6 +239,8 @@ export function fakeDriver(ctx: DriverContext): Driver & {
         emit({ type: "delta", id: `m${n}`, kind: "message", text: "thinking forever" });
         return;
     }
+    const io = { emit, tick, end, onAnswer: (f?: (c: string) => void) => void (onAnswer = f), onCancel: (f?: () => void) => void (onCancel = f) };
+    await subagentScript(word ?? "", text.trim().split(/\s+/).slice(1), n, io);
   }
 
   const driver = {

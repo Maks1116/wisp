@@ -10,6 +10,7 @@ import { clean, truncate, width as textWidth } from "../text.ts";
 import { cost, pill, seconds, spinner, tokens } from "./parts.ts";
 import { gap, kindOf, type Kind } from "./spacing.ts";
 import { questionBlock, toolRows, type Question } from "./tool.ts";
+import { subagentOpen, subagentRows } from "./subagent.ts";
 
 /** `target` is what a left click toggles. `menu` is what a right click offers actions for. */
 export type Row = { line: Line; target?: string; menu?: Target; image?: Box & { row: number } };
@@ -26,6 +27,12 @@ export type Ctx = {
   /** This turn's questions by the call they ask about, shown with that call. */
   questions?: Map<string, Question>;
   marks?: Landmark[];
+  /** Subagents start expanded: `[layout] subagentsOpen`, or the toggle for all. `expanded` flips one. */
+  subagentsOpen?: boolean;
+  /** The turn drawn has ended: a subagent still running there runs in the background. */
+  turnEnded?: boolean;
+  /** Each subagent's description by id, for saying who asks. */
+  subagentNames?: Map<string, string>;
   /** The account label a turn's response is shown with, if responses are labelled. */
   account?: (turn: Turn) => string | undefined;
 };
@@ -68,8 +75,9 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   rows.push(...memo(turn, `${width}`, ctx.settings, () => promptRows(turn, width, glyphs)));
   const questions = new Map<string, Question>();
   const calls = new Set<string>();
-  collect(turn.items, questions, calls);
-  const turnCtx = { ...ctx, questions };
+  const subagentNames = new Map<string, string>();
+  collect(turn.items, questions, calls, subagentNames, ctx);
+  const turnCtx = { ...ctx, questions, subagentNames, turnEnded: !!turn.ended };
   const shown = (items: Item[]) => items.filter((i) => !(i.kind === "question" && calls.has(i.call)));
   let from = 0;
   let previous: Kind = "prompt";
@@ -117,12 +125,20 @@ function markLine(c: Landmark, width: number, glyphs: Settings["glyphs"]): Line 
   ];
 }
 
-function collect(items: Item[], questions: Map<string, Question>, calls: Set<string>) {
+/**
+ * The turn's questions by call, and the calls drawn with their question. A call inside a collapsed
+ * subagent is not drawn, so its question stands at the top of the turn, saying which subagent asks.
+ */
+function collect(items: Item[], questions: Map<string, Question>, calls: Set<string>, names: Map<string, string>, ctx: Ctx, shown = true) {
   for (const item of items) {
     if (item.kind === "question") questions.set(item.call, item);
     if (item.kind === "tool") {
-      calls.add(item.call);
-      collect(item.children, questions, calls);
+      if (shown) calls.add(item.call);
+      collect(item.children, questions, calls, names, ctx, shown);
+    }
+    if (item.kind === "subagent") {
+      names.set(item.id, item.description);
+      collect(item.items, questions, calls, names, ctx, shown && subagentOpen(item, ctx));
     }
   }
 }
@@ -131,6 +147,15 @@ function collect(items: Item[], questions: Map<string, Question>, calls: Set<str
 export function itemsRows(items: Item[], ctx: Ctx, width: number, prefix: Span[], rows: Row[], before: Kind = "step"): Kind {
   let previous = before;
   for (const item of items) {
+    const subagents = item.kind === "subagent" ? [item] : item.kind === "tool" ? item.children.filter((c) => c.kind === "subagent") : [];
+    if (subagents.length) {
+      if (gap(previous, "block")) rows.push({ line: prefix.length ? [...prefix] : [] });
+      const rest = item.kind === "tool" ? item.children.filter((c) => c.kind !== "subagent") : [];
+      for (const sub of subagents) subagentRows(sub, ctx, width, prefix, rows, !!ctx.turnEnded);
+      if (rest.length) itemsRows(rest, ctx, width, prefix, rows, "block");
+      previous = "block";
+      continue;
+    }
     const kind = kindOf(item, ctx.expanded);
     if (gap(previous, kind)) rows.push({ line: prefix.length ? [...prefix] : [] });
     const own = memo(item, keyOf(item, ctx, width, prefix), ctx.settings, () => {
@@ -185,7 +210,9 @@ function keyOf(item: Item, ctx: Ctx, width: number, prefix: Span[]): string {
     case "thinking":
       return `${base}|${item.text.length}|${ctx.expanded.has(item.id)}`;
     case "question":
-      return `${base}|${item.answer}`;
+      return `${base}|${item.answer}|${item.subagent !== undefined && ctx.subagentNames?.get(item.subagent)}`;
+    case "subagent":
+      return `${base}|${ctx.now}`;
     case "tool": {
       const r = item.result;
       const q = ctx.questions?.get(item.call);

@@ -11,6 +11,11 @@ export type CoreState = Pick<State, PerCore>;
 
 const per = new Set<string | symbol>(PER_CORE);
 
+const CURRENT = Symbol("current");
+
+/** Whether a state seen through `scoped` is the open session's core now. The state itself always is. */
+export const isCurrent = (state: State) => (state as unknown as Record<symbol, boolean | undefined>)[CURRENT] !== false;
+
 /** The local core's key. A paired core elsewhere is keyed by the name it was stored under. */
 export const LOCAL = "";
 
@@ -46,7 +51,7 @@ export function addCore(state: State, key: string): CoreState {
 export function scoped(state: State, key: string): State {
   const core = () => state.cores.get(key) as Record<string | symbol, unknown>;
   return new Proxy(state, {
-    get: (target, k) => (per.has(k) ? core()[k] : k === "at" ? key : Reflect.get(target, k)),
+    get: (target, k) => (per.has(k) ? core()[k] : k === "at" ? key : k === CURRENT ? key === state.at : Reflect.get(target, k)),
     set: (target, k, value) => {
       if (per.has(k)) core()[k] = value;
       else if (k === "notice" && value && key !== state.at) target.notice = { ...value, text: `${nameOf(state, key)}: ${value.text}` };

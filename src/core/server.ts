@@ -7,7 +7,7 @@ import { buildId } from "../build.ts";
 import { PROTOCOL, type Account, type CoreMessage, type Hello, type LimitWindow, type Option, type Request, type SessionId } from "../protocol.ts";
 import type { CoreConfig } from "./config.ts";
 import type { AgentChoice, Baseline, DriverFactory } from "./driver.ts";
-import { handle, profilesFor, type HandlerContext } from "./handler.ts";
+import { coreInfoFor, handle, profilesFor, type HandlerContext } from "./handler.ts";
 import { lockFile } from "./lock.ts";
 import { printable } from "../wire/text.ts";
 import { ensureDir } from "./log.ts";
@@ -119,6 +119,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     config: options.config,
     allowBypass: options.flags?.allowBypass ?? false,
     devices: (peer, r) => remote?.devices(peer, r),
+    manages,
   };
 
   claimSocket(path);
@@ -246,11 +247,15 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     else settings.baselineOf(settings.defaultProfile()); // asked again if the warm-up failed: pushed when it answers
   }
 
+  function manages(peer: Peer): boolean {
+    return peer.local || (remote?.manages(peer) ?? false);
+  }
+
   function broadcast(message: CoreMessage) {
     const showEmail = settings.remote.showEmail === true;
     for (const peer of peers) {
-      if (!peer.local && (message.type === "profiles" || message.type === "core_info"))
-        peer.send({ ...message, profiles: profilesFor(peer, message.profiles, showEmail) } as CoreMessage);
+      if (!peer.local && message.type === "core_info") peer.send(coreInfoFor(peer, message, showEmail, manages(peer)));
+      else if (!peer.local && message.type === "profiles") peer.send({ ...message, profiles: profilesFor(peer, message.profiles, showEmail) });
       else peer.send(message);
     }
   }

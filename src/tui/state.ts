@@ -1,6 +1,6 @@
 import { profileLabel } from "./accounts.ts";
 import type { AgentDefaults, Update } from "../client/connection.ts";
-import { Transcript, type AgentView, type Item } from "../client/transcript.ts";
+import { runningSubagents, Transcript, type AgentView, type Item } from "../client/transcript.ts";
 import type { CoreInfo, Device, LimitWindow, Option, PendingDevice, Profile, SessionId, SessionInfo } from "../protocol.ts";
 import { emptyEditor, type Editor } from "./editor.ts";
 import type { ImageFile } from "./kitty.ts";
@@ -26,6 +26,8 @@ export type SessionView = {
   full: Set<string>;
   /** Compactions, switches the core made and fresh starts, at the turn and top-level item they came after. */
   marks: Landmark[];
+  /** Every subagent expanded, or collapsed, by the toggle for all. Absent: `[layout] subagentsOpen`. */
+  subagentsOpen?: boolean;
   /** Where Up has walked to in this session's earlier prompts, and what was typed before. */
   history?: { at: number; draft: Editor };
 };
@@ -215,16 +217,20 @@ export function applySession(state: State, info: SessionInfo) {
   else state.sessions[at] = info;
 }
 
+/** Subagents still running, as one in the background after its turn ended. */
+export function busySubagents(view: SessionView | undefined): boolean {
+  return !!view && view.transcript.turns.some((t) => runningSubagents(t.items).length > 0);
+}
+
 export function running(view: SessionView | undefined): boolean {
   return !!view?.transcript.turns.some((t) => !t.ended);
 }
 
-/** The first question still waiting for an answer. */
+/** The first question still waiting for an answer. After its turn only a background subagent's waits. */
 export function openQuestion(view: SessionView | undefined): (Item & { kind: "question" }) | undefined {
   for (const turn of view?.transcript.turns ?? []) {
-    if (turn.ended) continue;
     const found = findQuestion(turn.items);
-    if (found) return found;
+    if (found && (!turn.ended || found.subagent !== undefined)) return found;
   }
   return undefined;
 }
@@ -232,8 +238,8 @@ export function openQuestion(view: SessionView | undefined): (Item & { kind: "qu
 function findQuestion(items: Item[]): (Item & { kind: "question" }) | undefined {
   for (const item of items) {
     if (item.kind === "question" && item.answer === undefined) return item;
-    if (item.kind === "tool") {
-      const inner = findQuestion(item.children);
+    if (item.kind === "tool" || item.kind === "subagent") {
+      const inner = findQuestion(item.kind === "tool" ? item.children : item.items);
       if (inner) return inner;
     }
   }
@@ -247,7 +253,7 @@ export function markOf(state: State, info: SessionInfo): Mark {
   if (info.agents.some((a) => a.waiting || a.state === "needs_login") || openQuestion(view)) return "waiting";
   const states = info.agents.map((a) => a.state);
   if (states.includes("failed")) return "failed";
-  if (states.includes("working") || states.includes("starting") || running(view)) return "working";
+  if (states.includes("working") || states.includes("starting") || running(view) || busySubagents(view)) return "working";
   return "idle";
 }
 

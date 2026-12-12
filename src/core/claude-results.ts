@@ -1,0 +1,93 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import type { CallId, FileChange, Image, LimitWindow } from "../protocol.ts";
+import { imageSize } from "./image.ts";
+
+// What Claude Code's tool results and limit reports become in the session's events.
+
+type Patch = { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] };
+
+/**
+ * The file an Edit, Write or NotebookEdit result changed, from Claude Code's structured output
+ * (`tool_use_result`, typed in sdk-tools.d.ts as FileEditOutput, FileWriteOutput and
+ * NotebookEditOutput). Anything else, a staged edit, or an unexpected shape gives nothing.
+ */
+export function fileChange(name: string, result: unknown, cwd: string): FileChange | undefined {
+  if (typeof result !== "object" || result === null) return undefined;
+  const r = result as Record<string, unknown>;
+  if (r.staged === true) return undefined;
+  const where = (path: string) => (path.startsWith(cwd + "/") ? relative(cwd, path) : path);
+  if (name === "NotebookEdit") {
+    if (typeof r.notebook_path !== "string" || typeof r.new_source !== "string") return undefined;
+    const [added, removed] = lineCounts(typeof r.old_source === "string" ? r.old_source : "", r.new_source);
+    return { path: where(r.notebook_path), added, removed };
+  }
+  if ((name !== "Edit" && name !== "Write") || typeof r.filePath !== "string" || !Array.isArray(r.structuredPatch)) return undefined;
+  let hunks = r.structuredPatch as Patch[];
+  if (!hunks.every((h) => typeof h === "object" && h !== null && Array.isArray(h.lines) && h.lines.every((l) => typeof l === "string"))) return undefined;
+  if (name === "Write" && r.type === "create" && !hunks.length && typeof r.content === "string") {
+    const lines = r.content.split("\n");
+    if (lines.at(-1) === "") lines.pop();
+    hunks = lines.length ? [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: lines.length, lines: lines.map((l) => "+" + l) }] : [];
+  }
+  const count = (mark: string) => hunks.reduce((n, h) => n + h.lines.filter((l) => l.startsWith(mark)).length, 0);
+  return { path: where(r.filePath), added: count("+"), removed: count("-"), hunks };
+}
+
+/** Lines added and removed between two texts, around their common start and end. */
+function lineCounts(before: string, after: string): [number, number] {
+  const a = before ? before.split("\n") : [];
+  const b = after ? after.split("\n") : [];
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  return [b.length - start - end, a.length - start - end];
+}
+
+type Reported = { utilization?: number; resetsAt?: number };
+
+/** Plan windows from a rate limit event: `unifiedWindows` when the CLI sends it, else the one documented window. */
+export function limitWindows(info: Reported & { rateLimitType?: string; unifiedWindows?: Record<string, Reported> }): LimitWindow[] {
+  const reported = info.unifiedWindows ?? (info.rateLimitType ? { [info.rateLimitType]: info } : {});
+  return Object.entries(reported).flatMap(([name, w]) =>
+    typeof w.utilization === "number"
+      ? [{ name, usedPercent: Math.round(w.utilization * 1000) / 10, ...(w.resetsAt ? { resetsAt: w.resetsAt * 1000 } : {}) }]
+      : [],
+  );
+}
+
+export function resultContent(dir: string, call: CallId, content: unknown): { text: string; images?: Image[] } {
+  if (typeof content === "string") return { text: content };
+  if (!Array.isArray(content)) return { text: "" };
+  const texts: string[] = [];
+  const images: Image[] = [];
+  for (const block of content) {
+    if (block.type === "text") texts.push(block.text);
+    if (block.type === "image" && block.source?.type === "base64") images.push(saveImage(dir, call, images.length, block.source));
+  }
+  return images.length ? { text: texts.join("\n"), images } : { text: texts.join("\n") };
+}
+
+function saveImage(dir: string, call: CallId, n: number, source: { media_type: string; data: string }): Image {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const path = join(dir, `${call.replace(/[^\w-]/g, "_")}-${n}.${source.media_type.split("/")[1] ?? "bin"}`);
+  const bytes = Buffer.from(source.data, "base64");
+  writeFileSync(path, bytes, { mode: 0o600 });
+  return { path, mime: source.media_type, ...imageSize(bytes) };
+}
+
+/** A short human line for a tool call: `Write hello.txt`, `Bash: ls -la`. */
+export function toolTitle(name: string, input: unknown, cwd: string): string {
+  const i = (input ?? {}) as Record<string, unknown>;
+  if (name === "Bash" && typeof i.command === "string") return clip(`Bash: ${i.command}`);
+  const path = i.file_path ?? i.notebook_path ?? i.path;
+  if (typeof path === "string") return clip(`${name} ${path.startsWith(cwd + "/") ? relative(cwd, path) : path}`);
+  const main = i.pattern ?? i.url ?? i.query ?? i.description ?? i.prompt;
+  return typeof main === "string" ? clip(`${name}: ${main}`) : name;
+}
+
+function clip(text: string): string {
+  const line = text.split("\n")[0]!;
+  return line.length > 80 ? line.slice(0, 79) + "…" : line;
+}

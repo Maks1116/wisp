@@ -43,7 +43,7 @@ export function introduceRows(state: State, intro: IntroduceView): SettingRow[] 
   ];
   for (const row of intro.rows) {
     const mark = row.picked ? glyphs.current : " ";
-    const status = row.outcome ?? (row.status === "ready" ? undefined : { text: row.status === "checking" ? "checking" : `not available: ${row.status}`, ok: row.status === "checking" });
+    const status = row.outcome ?? (row.status === "ready" ? (row.already ? { text: "already lets it in", ok: true } : undefined) : { text: row.status === "checking" ? "checking" : `not available: ${row.status}`, ok: row.status === "checking" });
     rows.push({
       id: `intro.${row.key}`,
       act: { kind: "keys" },

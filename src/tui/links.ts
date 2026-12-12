@@ -4,6 +4,8 @@ import type { IntroducedCore } from "../protocol.ts";
 import { addCore, LOCAL, nameOf, scoped } from "./cores.ts";
 import { startLink, type LinkOptions } from "./link.ts";
 import { offerArrived } from "./offer.ts";
+import { byOf, checkOffer, deadline, standing, type KnownCore } from "../client/kept.ts";
+import { notice } from "./state.ts";
 import type { Effect, State } from "./state.ts";
 
 /**
@@ -16,7 +18,7 @@ export type OtherCore = { name: string; connect(): Promise<Connection>; card: In
  * `card`: the first core's, when it is a paired core rather than the local one. `remember`: keeps
  * an introduced core this client agreed to, pinned, and says how to dial it.
  */
-export type Extra = { card?: IntroducedCore; remember?(core: IntroducedCore): OtherCore };
+export type Extra = { card?: IntroducedCore; remember?(core: IntroducedCore): OtherCore; stored?(): KnownCore[]; askMs?: number };
 
 type Link = ReturnType<typeof startLink>;
 
@@ -42,27 +44,33 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
     add(other.name, { connect: other.connect, changed, core: other.name, ...(first.backend ? { backend: first.backend } : {}) }, other.card);
   }
 
-  /** A core's card. The local core's comes from its `core_info`: where it listens, and its relay. */
+  /** A core's card. The local core's comes from its `core_info`: the addresses a ticket gives, and its relay apart. */
   async function cardOf(key: string): Promise<IntroducedCore> {
     const known = cards.get(key);
     if (known) return known;
-    const { remote } = await links.get(key)!.ask({ type: "core_info" });
-    if (!remote?.key || (!remote.listening && !remote.relay)) throw new Error("remote access is off there");
-    return {
-      name: hostname().slice(0, 40) || "home",
-      key: remote.key,
-      ...(remote.listening && remote.address ? { addresses: [`ws://${remote.address}/`] } : {}),
-      ...(remote.relay ? { relay: remote.relay.url } : {}),
-    };
+    const { remote } = await deadline(links.get(key)!.ask({ type: "core_info" }), extra.askMs);
+    const addresses = (remote?.addresses ?? []).slice(0, 4);
+    if (!remote?.key || (!addresses.length && !remote.relay)) throw new Error("remote access is off there");
+    return { name: [...(hostname() || "home")].slice(0, 40).join(""), key: remote.key, ...(addresses.length ? { addresses } : {}), ...(remote.relay ? { relay: remote.relay.url } : {}) };
   }
 
-  async function offered(via: string, by: string, cores: IntroducedCore[]) {
+  /** What is stored, to judge an introduction by: every paired core, not only those dialled now. */
+  const stored = () => extra.stored?.() ?? [...cards.values()].map((c) => ({ name: c.name, key: c.key, addresses: c.addresses ?? [], added: 0 }));
+
+  /** An introduction is checked before anything is shown. The newest per carrying core is kept. */
+  async function offered(via: string, by: unknown, cores: unknown) {
+    const checked = checkOffer(cores);
+    if ("problem" in checked) {
+      notice(state, `an introduction through ${nameOf(state, via)} was dropped: ${checked.problem}`, "warn", 8000);
+      return changed();
+    }
     const localKey = extra.card ? undefined : await cardOf(LOCAL).then((c) => c.key, () => undefined);
-    offerArrived(state, via, by, cores, { cores: [...cards.entries()].map(([name, c]) => ({ name: name || c.name, key: c.key })), localKey });
+    state.offers = (state.offers ?? []).filter((o) => o.via !== via);
+    offerArrived(state, via, byOf(by), checked.cores, stored(), localKey);
     changed();
   }
 
-  /** Whether this client may approve on each other core: connected, and an approver there. */
+  /** Whether this client may approve on each other core: connected, an approver there, and whether the device is in already. */
   async function probe(origin: string) {
     const intro = scoped(state, origin).devicesView?.introduce;
     if (!intro) return;
@@ -72,7 +80,8 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
         else
           try {
             await cardOf(row.key);
-            await links.get(row.key)!.ask({ type: "list_devices" });
+            const { devices } = (await deadline(links.get(row.key)!.ask({ type: "list_devices" }), extra.askMs)) as unknown as { devices: { key: string }[] };
+            row.already = devices.some((d) => d.key === intro.device.key);
             row.status = "ready";
           } catch (error) {
             const { code, message } = error as { code?: string; message: string };
@@ -83,7 +92,7 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
     );
   }
 
-  /** Approves the device on each core picked, then introduces those that took it. */
+  /** Approves the device on each core picked that does not have it yet, then introduces them all. */
   async function introduce(origin: string) {
     const intro = scoped(state, origin).devicesView?.introduce;
     if (!intro) return;
@@ -94,8 +103,8 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
         if (!row.picked) return;
         try {
           const card = await cardOf(row.key);
-          await links.get(row.key)!.ask({ type: "approve_device", key: device.key, name: device.name, approver: false });
-          row.outcome = { text: "approved", ok: true };
+          const said = row.already ? { type: "already_paired" } : await deadline(links.get(row.key)!.ask({ type: "approve_device", key: device.key, name: device.name, approver: false }), extra.askMs);
+          row.outcome = { text: (said as { type: string }).type === "already_paired" ? "already lets it in" : "approved", ok: true };
           taken.push({ at, card });
         } catch (error) {
           row.outcome = { text: `not approved: ${(error as Error).message}`, ok: false };
@@ -104,10 +113,10 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
       }),
     );
     const cores = taken.sort((a, b) => a.at - b.at).map((t) => t.card);
-    if (!cores.length) intro.result = { text: "no core approved it, so nothing was sent", ok: false };
+    if (!cores.length) intro.result = { text: "no core let it in, so nothing was sent", ok: false };
     else
       try {
-        const { delivered } = await links.get(origin)!.ask({ type: "introduce", device: device.id, cores });
+        const { delivered } = await deadline(links.get(origin)!.ask({ type: "introduce", device: device.id, cores }), extra.askMs);
         intro.result = delivered
           ? { text: `${device.name} was told just now and asks its person before keeping them`, ok: true }
           : { text: `${nameOf(state, origin)} tells ${device.name} when it next connects, within 10 minutes`, ok: true };
@@ -118,14 +127,20 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
     changed();
   }
 
+  /** Keeps the new cores of the first offer, judged again against what is stored now, and dials them. */
   function accept() {
     const offer = state.offers?.shift();
-    if (!offer || !extra.remember) return;
-    for (const { core, standing } of offer.cores) {
-      if (standing !== "new" || state.cores.has(core.name)) continue;
-      const other = extra.remember(core);
-      addCore(state, other.name);
-      add(other.name, { connect: other.connect, changed, core: other.name }, other.card);
+    if (!offer || !extra.remember) return changed();
+    const localKey = offer.cores.find((c) => c.standing === "local")?.core.key;
+    for (const { core } of offer.cores) {
+      if (standing(stored(), core, localKey) !== "new" || state.cores.has(core.name)) continue;
+      try {
+        const other = extra.remember(core);
+        addCore(state, other.name);
+        add(other.name, { connect: other.connect, changed, core: other.name }, other.card);
+      } catch (error) {
+        notice(state, `${core.name} was not kept: ${(error as Error).message}`, "warn", 8000);
+      }
     }
     changed();
   }

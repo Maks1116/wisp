@@ -40,6 +40,8 @@ export type PairingAround = {
   /** Sends to every local connection. */
   local(message: CoreMessage): void;
   welcome(peer: Peer): void;
+  /** A device was revoked or unpaired. */
+  forgotten?(id: string): void;
 };
 
 /** Who may pair, by ticket, by code or by key. The requests that manage devices are in device-admin.ts. */

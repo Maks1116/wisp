@@ -66,7 +66,7 @@ export function scrollHelp(state: State, by: number) {
 export function lastTool(items: Item[]): string | undefined {
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i]!;
-    if (item.kind !== "tool") continue;
+    if (item.kind !== "tool" || item.children.some((c) => c.kind === "subagent")) continue;
     return lastTool(item.children) ?? item.call;
   }
   return undefined;

@@ -13,6 +13,11 @@ export type AgentId = string;
 export type CallId = string;
 /** A question waiting for a person's answer. */
 export type AskId = string;
+/**
+ * A subagent the agent started with its Agent (or Task) tool, by the backend's own task id. Unique
+ * within the agent. Events the subagent caused carry it as `subagent`.
+ */
+export type SubagentId = string;
 
 /**
  * Who did something. A person acting from an approved remote device carries `device`, so the log
@@ -62,8 +67,12 @@ export type EventBody =
   | { type: "prompt_unqueued"; agent: AgentId; queued: QueuedId }
   /** The session left the default listing (`archived`) or came back to it. */
   | { type: "session_archived"; archived: boolean }
-  | { type: "thinking"; agent: AgentId; id: string; text: string; parent?: CallId }
-  | { type: "message"; agent: AgentId; id: string; text: string; parent?: CallId }
+  /**
+   * `parent`: the Agent tool call whose subagent wrote it. `subagent`: that subagent, when the
+   * backend said which (see `subagent_started`). A client that ignores both shows it flat.
+   */
+  | { type: "thinking"; agent: AgentId; id: string; text: string; parent?: CallId; subagent?: SubagentId }
+  | { type: "message"; agent: AgentId; id: string; text: string; parent?: CallId; subagent?: SubagentId }
   | {
       type: "tool_call";
       agent: AgentId;
@@ -72,6 +81,7 @@ export type EventBody =
       title: string;
       input: unknown;
       parent?: CallId;
+      subagent?: SubagentId;
     }
   | {
       type: "tool_result";
@@ -84,6 +94,8 @@ export type EventBody =
       denied?: { reason?: string };
       /** A file the call edited or wrote, as the backend reports it. Shell commands give none. */
       change?: FileChange;
+      /** The subagent whose call this answers, as on its `tool_call`. */
+      subagent?: SubagentId;
     }
   | {
       type: "asked";
@@ -92,6 +104,39 @@ export type EventBody =
       call: CallId;
       title: string;
       choices: Choice[];
+      /** The subagent that asks, when it is one: the question still waits for a person. */
+      subagent?: SubagentId;
+    }
+  /**
+   * The agent started a subagent. `call`: the Agent tool call that started it. `parent`: the
+   * subagent that started it, when nested. `description`: what it was asked to do, at most 200
+   * characters. `kind`: its agent type, as "general-purpose". `background`: it runs on after the
+   * call returned and can outlive the turn.
+   */
+  | {
+      type: "subagent_started";
+      agent: AgentId;
+      subagent: SubagentId;
+      call?: CallId;
+      parent?: SubagentId;
+      description: string;
+      kind?: string;
+      background?: boolean;
+    }
+  /**
+   * A subagent ended. `outcome` "lost" means no end was reported: the agent's process ended, the
+   * core stopped, or the turn ended without word of it, and `message` says which. `summary`: its
+   * last report, at most 2000 characters. `model`: the model its replies came from.
+   */
+  | {
+      type: "subagent_ended";
+      agent: AgentId;
+      subagent: SubagentId;
+      outcome: SubagentOutcome;
+      message?: string;
+      summary?: string;
+      model?: string;
+      usage?: SubagentUsage;
     }
   /**
    * How full the agent's context is, recorded after a turn when the backend tells. `compactAt`: the
@@ -122,6 +167,10 @@ export type EventBody =
  * says why.
  */
 export type AgentState = "idle" | "starting" | "ready" | "working" | "needs_login" | "failed";
+
+export type SubagentOutcome = "completed" | "failed" | "stopped" | "lost";
+/** What a subagent used, as the backend counts it: tokens in all, tool calls, and time. */
+export type SubagentUsage = { tokens: number; toolUses: number; durationMs: number };
 
 export type EndReason = "completed" | "cancelled" | "refused" | "max_tokens" | "failed";
 
@@ -384,6 +433,7 @@ export type CoreMessage =
       kind: "message" | "thinking";
       text: string;
       parent?: CallId;
+      subagent?: SubagentId;
     };
 
 /** `name` is the backend's own, such as `five_hour` or `seven_day`. `resetsAt` is in ms. */
@@ -400,6 +450,11 @@ export type Result =
   | { type: "image"; mime: string; data: string }
   | { type: "devices"; devices: Device[]; pending: PendingDevice[] }
   | { type: "ticket"; ticket: string; expiresAt: number }
+  /**
+   * `approve_device` for a key or a waiting device whose key is already paired: nothing changed.
+   * `device` is what is stored. Renaming and the approver flag go through `set_device`.
+   */
+  | { type: "already_paired"; device: { id: string; name: string; approver: boolean } }
   /** `delivered`: the device was connected and has it. Otherwise it is held for its next connection. */
   | { type: "introduction"; delivered: boolean }
   /**
@@ -444,7 +499,13 @@ export type CoreInfo = {
   remote?: {
     listen?: string;
     listening: boolean;
+    /** Where the listener is bound, as `host:port`: a wildcard host stays a wildcard. */
     address?: string;
+    /**
+     * Where a device dials the listener, as a ticket gives it: ws:// URLs, one per interface for a
+     * wildcard bind, at most 4. The relay is `relay.url`, a device dials it at `/c/<key>`.
+     */
+    addresses?: string[];
     key?: string;
     problem?: string;
     showEmail: boolean;
