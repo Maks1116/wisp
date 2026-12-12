@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { sniffMime } from "./client/picture.ts";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
@@ -18,7 +19,7 @@ const USAGE = `usage:
   wisp cores [forget CORE]                                  the cores this device paired with
   wisp web [--port N]                                       serve the web client on 127.0.0.1, for a browser here
   wisp core [--data DIR] [--socket PATH] [--keep-api-key] [--allow-bypass]   run the core in the foreground
-  wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] <text>
+  wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] [--image PATH]... <text>
   wisp sessions [--socket PATH]                             list sessions
   wisp stop [--socket PATH]                                 stop the core
   wisp restart [--socket PATH] [--data DIR] [--force]       stop the core and start it again
@@ -29,9 +30,11 @@ const VALUED = new Set(["--data", "--socket", "--cwd", "--session"]);
 function parse(argv: string[]) {
   const flags: Record<string, string | true> = {};
   const rest: string[] = [];
+  const images: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
-    if (VALUED.has(arg) && i + 1 < argv.length) flags[arg] = argv[++i]!;
+    if (arg === "--image" && i + 1 < argv.length) images.push(resolve(argv[++i]!));
+    else if (VALUED.has(arg) && i + 1 < argv.length) flags[arg] = argv[++i]!;
     else if (arg === "--keep-api-key" || arg === "--allow-bypass" || arg === "--force") flags[arg] = true;
     else if (arg.startsWith("--")) fail(`unknown option ${arg}\n${USAGE}`);
     else rest.push(arg);
@@ -39,7 +42,7 @@ function parse(argv: string[]) {
   const socket = (flags["--socket"] as string | undefined) ?? defaultSocket();
   if (!isAbsolute(socket)) fail("--socket must be an absolute path");
   const data = resolve((flags["--data"] as string | undefined) ?? join(process.env.XDG_DATA_HOME || join(homedir(), ".local/share"), "wisp"));
-  return { flags, rest, socket, data };
+  return { flags, rest, socket, data, images };
 }
 
 function defaultSocket(): string {
@@ -95,12 +98,14 @@ async function core(args: ReturnType<typeof parse>) {
 
 async function say(args: ReturnType<typeof parse>) {
   const text = args.rest.join(" ");
-  if (!text) fail(USAGE);
+  if (!text && !args.images.length) fail(USAGE);
+  for (const path of args.images) if (!sniffMime(new Uint8Array(await Bun.file(path).slice(0, 16).arrayBuffer().catch(() => new ArrayBuffer(0))))) fail(`wisp: ${path} is not a PNG, JPEG, GIF or WebP picture`, 1);
   const conn = await connectOrStart(args.socket, args.data, coreCommand(args), "wisp say");
   let session = args.flags["--session"] as string | undefined;
   session ??= (await conn.request({ type: "create_session", cwd: resolve((args.flags["--cwd"] as string | undefined) ?? ".") })).session.id;
   await conn.request({ type: "attach", session, from: 0 });
-  const promptSeq = conn.request({ type: "prompt", session, text }).then((r) => r.seq);
+  const images = args.images.map((path) => ({ path }));
+  const promptSeq = conn.request({ type: "prompt", session, text, ...(images.length ? { images } : {}) }).then((r) => r.seq);
   process.on("SIGINT", () => conn.request({ type: "cancel", session }).catch(() => process.exit(130)));
 
   let mine: number | undefined;

@@ -1,5 +1,5 @@
 ---
-anchors: [src/client/transcript.ts#Transcript, src/client/transcript.ts#inner, src/client/transcript.ts#runningSubagents]
+anchors: [src/client/transcript.ts#Transcript, src/client/transcript-types.ts#inner, src/client/transcript-types.ts#runningSubagents]
 date: 2026-12-12
 ---
 # The shared reducer builds the subagent tree once, for both clients

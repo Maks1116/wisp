@@ -189,8 +189,8 @@ export type Image = { path: string; mime: string; width?: number; height?: numbe
  */
 export type ImageInput = { mime: string; data: string } | { path: string };
 
-/** The most bytes one picture may have, sent or read. */
-export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+/** The most bytes one picture may have, sent or read. As base64 it still fits in one `MAX_LINE` with room for the text. */
+export const MAX_IMAGE_BYTES = 2.5 * 1024 * 1024;
 
 /** One change to a core-owned table of the config file: set or remove a key, or remove a profile. */
 export type ConfigEdit =

@@ -1,6 +1,8 @@
 import { CoreError, type Connection } from "../client/connection.ts";
 import { elsewhere, refusal } from "./refusal.ts";
 import { isCurrent } from "./cores.ts";
+import { attach as attachPicture } from "./attach.ts";
+import { imageInputs } from "./attach-run.ts";
 import { dialFailure, knownFailure, retryAfter, type Failure } from "../client/failures.ts";
 import type { IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
 import { ownBuild } from "./build.ts";
@@ -187,7 +189,8 @@ export function startLink(state: State, opts: LinkOptions) {
       switch (effect.kind) {
         case "prompt": {
           const session = effect.session ?? (await create(c, effect.cwd));
-          await c.request({ type: "prompt", session, text: effect.text });
+          const images = effect.images?.length ? await imageInputs(effect.text, effect.images, state.local) : undefined;
+          await c.request({ type: "prompt", session, text: effect.text, ...(images ? { images } : {}) });
           return;
         }
         case "create":
@@ -267,6 +270,7 @@ export function startLink(state: State, opts: LinkOptions) {
     } catch (error) {
       const kept = effect.kind === "prompt" && !state.editor.text && isCurrent(state);
       if (kept) state.editor = { text: effect.text, cursor: effect.text.length };
+      if (kept) for (const a of effect.images ?? []) attachPicture(state, a);
       const lost = effect.kind === "prompt" && !kept ? `not sent: ${effect.text.replace(/\s+/g, " ").slice(0, 80)}` : undefined;
       notice(state, (error as Error).message, "error", 6000, lost);
     } finally {

@@ -41,15 +41,15 @@ test("many MiB each way in a burst arrive whole and in order, or the device is t
   const ask = (body: RequestBody) => phone.request(body) as Promise<any>;
   const { session } = await ask({ type: "create_session", cwd: dir.path });
   await ask({ type: "attach", session: session.id, from: 0 });
-  const sizes = [2_900_000, 2_800_000, 2_700_000, 2_600_000, 2_500_000];
+  const sizes = [2_600_000, 2_550_000, 2_500_000, 2_450_000, 2_400_000];
   const pictures = sizes.map((size, i) => picture(size, i));
-  // Upstream: five prompts of about 3.7 MiB each are sent at once, without waiting for replies.
+  // Upstream: five prompts of about 3.3 MiB each are sent at once, without waiting for replies.
   await Promise.all(pictures.map((p, i) => ask({ type: "prompt", session: session.id, text: `p${i}`, images: [{ mime: "image/png", data: p.toString("base64") }] })));
   const until = Date.now() + 10_000;
   const prompts = () => phone.events().filter((e): e is Extract<Event, { type: "prompt" }> => e.type === "prompt");
   while (prompts().length < pictures.length && Date.now() < until) await Bun.sleep(10);
   const paths = prompts().map((e) => e.images![0]!.path);
-  // Downstream: all five pictures asked back at once, about 18 MiB of replies queued in one go.
+  // Downstream: all five pictures asked back at once, about 16 MiB of replies queued in one go.
   const back = await Promise.all(paths.map((path) => ask({ type: "read_image", session: session.id, path }).then((r) => Buffer.from(r.data, "base64"))));
   back.forEach((b, i) => expect(b.equals(pictures[i]!)).toBe(true));
 }, 30_000);

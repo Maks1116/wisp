@@ -3,6 +3,7 @@ import { responseNamer } from "../client/accounts.ts";
 import type { Landmark } from "../client/landmarks.ts";
 import { inner, type Item, type Subagent, type Turn } from "../client/transcript.ts";
 import type { FileChange, Profile } from "../protocol.ts";
+import { pictureEls } from "./pictures.ts";
 import { h } from "./dom.ts";
 import { markdown } from "./markdown.ts";
 
@@ -128,6 +129,7 @@ export function turnEl(turn: Turn, ctx: TurnContext): HTMLElement {
     "section",
     { class: "turn" },
     h("div", { class: "prompt" }, by && h("span", { class: "pill", text: by }), device && h("span", { class: "c-textMute", text: ` from ${device}` }), h("div", { class: turn.by.kind === "agent" ? "c-textMute prompt-text" : "prompt-text", text: turn.prompt })),
+    pictureEls(turn),
     items,
     end
       ? h("div", { class: "end" }, end.reason !== "completed" && h("span", { class: end.reason === "cancelled" ? "c-warn" : "c-error", text: `${end.reason}${end.message ? `: ${end.message}` : ""}` }), usage && h("span", { text: usage }), account && h("span", { text: account }))

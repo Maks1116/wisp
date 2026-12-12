@@ -1,3 +1,4 @@
+import type { Attachment } from "./attach.ts";
 import type { ConfigEdit } from "../config-edit.ts";
 import type { Change } from "./backend.ts";
 import type { Target } from "./targets.ts";
@@ -53,7 +54,9 @@ export type Panel = {
 export type Menu = { x: number; y: number; target: Target; items: { action: Action; label: string }[]; selected: number };
 
 export type Effect =
-  | { kind: "prompt"; session?: SessionId; cwd: string; text: string }
+  | { kind: "prompt"; session?: SessionId; cwd: string; text: string; images?: Attachment[] }
+  | { kind: "attachPath"; path: string; text: string }
+  | { kind: "pasteImage" }
   | { kind: "cancel"; session: SessionId }
   | { kind: "answer"; session: SessionId; ask: AskId; choice: string }
   | { kind: "open"; session: SessionId }

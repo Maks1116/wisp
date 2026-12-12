@@ -13,6 +13,9 @@ export function actMore(state: State, action: Action, target: Target, effects: E
     case "subagentOverview":
       openOverview(state);
       return true;
+    case "pasteImage":
+      effects.push({ kind: "pasteImage" });
+      return true;
     case "expandSubagent":
     case "subagents": {
       const view = openView(state);

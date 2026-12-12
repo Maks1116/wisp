@@ -8,6 +8,7 @@ import { copy, menuKey } from "./menu.ts";
 import { onMouse } from "./mouse.ts";
 import { actMore } from "./commands.ts";
 import { barKey, enterBar, nextProfile } from "./bar.ts";
+import { attachedOf, backspaced, pasted, takeAttached } from "./attach.ts";
 import { syncMention } from "./mentions.ts";
 import { WISP_COMMANDS, openPanel, panelKey, syncSlash } from "./panel.ts";
 import { queueOf, takeBack } from "./queue.ts";
@@ -25,9 +26,9 @@ export function handle(state: State, input: Input): Effect[] {
   if (input.type === "key") return onKey(state, input.key);
   if (input.type === "paste") {
     if (state.menu || onScreen(state)) return [];
-    if (state.renaming) state.renaming.editor = ed.insert(state.renaming.editor, input.text.replace(/[\x00-\x1f\x7f]+/g, " "));
-    else if (!openQuestion(openView(state))) state.editor = ed.insert(state.editor, input.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
     const effects: Effect[] = [];
+    if (state.renaming) state.renaming.editor = ed.insert(state.renaming.editor, input.text.replace(/[\x00-\x1f\x7f]+/g, " "));
+    else if (!openQuestion(openView(state)) && !pasted(state, input.text, effects)) state.editor = ed.insert(state.editor, input.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
     syncSlash(state, effects);
     syncMention(state, effects);
     return effects;
@@ -136,7 +137,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "send": {
       if (question) return false;
       const text = state.editor.text;
-      if (!text.trim()) return true;
+      if (!text.trim() && !attachedOf(state).length) return true;
       const own = WISP_COMMANDS.find((c) => c.name === text.trim());
       if (own) {
         state.editor = ed.emptyEditor();
@@ -144,7 +145,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
         return true;
       }
       if (state.connection.state === "lost") return notice(state, "not connected to the core", "warn", 4000, "your text is kept"), true;
-      effects.push({ kind: "prompt", session: state.open, cwd: state.newCwd, text });
+      effects.push({ kind: "prompt", session: state.open, cwd: state.newCwd, text, ...takeAttached(state) });
       state.editor = ed.emptyEditor();
       if (view) {
         view.history = undefined;
@@ -210,6 +211,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "toggleArchived":
     case "runQueue":
     case "changes":
+    case "pasteImage":
     case "subagentOverview":
     case "expandSubagent":
     case "subagents":
@@ -273,7 +275,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "lineEnd":
       return edit(state, ed.lineEnd);
     case "backspace":
-      return edit(state, ed.backspace);
+      return backspaced(state) || edit(state, ed.backspace);
     case "deleteChar":
       return edit(state, ed.del);
     case "deleteWordBack":

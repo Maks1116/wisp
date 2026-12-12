@@ -1,4 +1,5 @@
 import type { KnownCore } from "../client/cores.ts";
+import type { ImageInput } from "../protocol.ts";
 import { keepCore } from "./identity.ts";
 import type { Deps } from "./pairing.ts";
 import { sheetFor, subagentSheet } from "./sheets.ts";
@@ -8,10 +9,10 @@ export type { Deps } from "./pairing.ts";
 export { confirmed, startPairing } from "./pairing.ts";
 
 /** Sends what is typed. While a turn runs the core queues it. */
-export async function send(d: Deps, text: string): Promise<boolean> {
+export async function send(d: Deps, text: string, images: ImageInput[] = []): Promise<boolean> {
   const { state } = d;
-  if (!state.open || !text.trim()) return false;
-  const sent = await d.link.request({ type: "prompt", session: state.open, text });
+  if (!state.open || (!text.trim() && !images.length)) return false;
+  const sent = await d.link.request({ type: "prompt", session: state.open, text, ...(images.length ? { images } : {}) });
   return sent !== undefined;
 }
 

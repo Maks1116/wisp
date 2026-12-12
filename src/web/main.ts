@@ -9,6 +9,8 @@ import { isLocal, ticketFromHash, type Page } from "./place.ts";
 import { canScan, scanTicket } from "./scan.ts";
 import { coresScreen, header, pairScreen, sessionsKey, sessionsScreen } from "./screens.ts";
 import { chips, drawTurns, queueEls, sheetEl } from "./session.ts";
+import { attachedEls, startAttach } from "./attach.ts";
+import { pictureStore } from "./pictures.ts";
 import { subagentPath, subagentSheet, subagentsOf } from "./sheets.ts";
 import { initialState, notice, running, type Sheet } from "./state.ts";
 import { memoryStore, type Store } from "./store.ts";
@@ -54,6 +56,8 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   const state = initialState(location.origin, read.cores);
   for (const line of read.skipped) notice(state, line, "warn");
   let queued = false;
+  const attaching = startAttach(state, () => changed());
+  const pictures = pictureStore((path) => (state.open ? (link.request({ type: "read_image", session: state.open, path }) as Promise<{ mime: string; data: string } | undefined>) : Promise.resolve(undefined)));
   const changed = () => {
     if (queued) return;
     queued = true;
@@ -134,11 +138,13 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       ]);
       const near = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 120 || wasOpen !== state.open;
       if (view) drawTurns(turns, view, { unfolded: state.unfolded, profiles: state.profiles, marks: view.marks, me: state.welcome?.user });
+      pictures.load(turns);
+      region($("attached"), state.attached.map((p) => p.url).join(), () => attachedEls(state));
       if (near) turns.scrollTop = turns.scrollHeight;
       if (wasOpen !== state.open) seen();
       wasOpen = state.open;
       region($("queue"), JSON.stringify(view && Object.values(view.transcript.agents).map((a) => a.queue)), () => queueEls(state));
-      region($("prompt-actions"), String(running(state)), () => [running(state) && h("button", { class: "danger", "data-cancel": "1", text: "Cancel" }), h("button", { class: "primary", "data-send": "1", text: running(state) ? "Queue" : "Send" })]);
+      region($("prompt-actions"), String(running(state)), () => [running(state) && h("button", { class: "danger", "data-cancel": "1", text: "Cancel" }), h("button", { class: "quiet", "data-picture-add": "1", "aria-label": "attach pictures", text: "Picture" }), h("button", { class: "primary", "data-send": "1", text: running(state) ? "Queue" : "Send" })]);
     } else if (state.screen === "pair") {
       const { name: _n, address: _a, ticket: _t, coreName: _c, ...shown } = state.pairing;
       region($("main"), `pair|${JSON.stringify(shown)}`, () => pairScreen(state, { local: isLocal(page), host: page.host, scan: canScan() }));
@@ -217,8 +223,10 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     cancel: () => link.request({ type: "cancel", session: state.open! }),
     send: async () => {
       const text = prompt.value;
-      if (await send(d, text)) {
+      const images = attaching.ready(text);
+      if (images && (await send(d, text, images))) {
         if (prompt.value === text) prompt.value = "";
+        if (images.length) attaching.clear();
         state.draft = "";
       }
     },

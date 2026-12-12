@@ -1,3 +1,4 @@
+import { chipClicked } from "./attach.ts";
 import { queueRows, runQueue, takeBack } from "./queue.ts";
 import { act } from "./input.ts";
 import { scroll, scrollHelp, toggle } from "./navigate.ts";
@@ -70,6 +71,7 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     if (m.button === "right" && target?.kind === "queued") openMenu(state, { kind: "queued", queued: target.queued, text: target.text }, m.x, m.y);
     else if (m.button === "left" && target?.kind === "queued") takeBack(state, target, effects);
     else if (m.button === "left" && target?.kind === "run") runQueue(state, effects);
+    else if (m.button === "left" && target?.kind === "chips") chipClicked(state, m.x - g.queue.x, g.queue.width);
     return effects;
   }
   if (m.button === "right") {

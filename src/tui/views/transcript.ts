@@ -11,6 +11,7 @@ import { cost, pill, seconds, spinner, tokens } from "./parts.ts";
 import { gap, kindOf, type Kind } from "./spacing.ts";
 import { questionBlock, toolRows, type Question } from "./tool.ts";
 import { subagentOpen, subagentRows } from "./subagent.ts";
+import { promptPictures } from "./prompt-pictures.ts";
 
 /** `target` is what a left click toggles. `menu` is what a right click offers actions for. */
 export type Row = { line: Line; target?: string; menu?: Target; image?: Box & { row: number } };
@@ -72,7 +73,7 @@ export function transcriptRows(t: Transcript, ctx: Ctx, width: number): Row[] {
 
 function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   const { glyphs } = ctx.settings;
-  rows.push(...memo(turn, `${width}`, ctx.settings, () => promptRows(turn, width, glyphs)));
+  rows.push(...memo(turn, `${width}`, ctx.settings, () => promptRows(turn, width, glyphs)), ...promptPictures(turn, ctx, width));
   const questions = new Map<string, Question>();
   const calls = new Set<string>();
   const subagentNames = new Map<string, string>();

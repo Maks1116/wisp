@@ -8,6 +8,7 @@ import { reader, type Input } from "./keys.ts";
 import { graphicsSupport, imageSender } from "./kitty.ts";
 import { paint } from "./paint.ts";
 import { load, watchConfig } from "./settings.ts";
+import { runAttach } from "./attach-run.ts";
 import { applySettings, busySubagents, configProblems, initialState, markOf, notice, openView, running, type Effect, type State } from "./state.ts";
 import { enterTerminal, osc52, type Terminal } from "./term.ts";
 import { startLinks, type Extra, type OtherCore } from "./links.ts";
@@ -143,6 +144,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
       else if (effect.kind === "signIn") void signIn(effect);
       else if (effect.kind === "suspend") suspend();
       else if (effect.kind === "openFile") openHere(state, effect.path);
+      else if (effect.kind === "attachPath" || effect.kind === "pasteImage") void runAttach(state, effect, changed);
       else void link.run(effect);
     }
     changed();

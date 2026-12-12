@@ -19,6 +19,9 @@ export type Conn =
 export type SessionView = { transcript: Transcript; lastSeq: number; marks: Landmark[] };
 
 /** A list to pick from, as a sheet over the bottom of the screen. */
+/** A picture attached on the page: its bytes as base64, what it weighs, and a URL for its thumbnail. */
+export type WebPicture = { mime: string; data: string; bytes: number; width?: number; height?: number; url: string };
+
 export type Sheet = { title: string; kind: "model" | "effort" | "mode" | "account" | "subagents"; options: { id: string; label: string; detail?: string; current?: boolean; disabled?: boolean }[]; model?: string };
 
 export type Pairing = {
@@ -78,6 +81,8 @@ export type WebState = {
   sheet?: Sheet;
   options?: AgentOptions;
   draft: string;
+  /** Pictures waiting to go with the next prompt, already shrunk to fit. */
+  attached: WebPicture[];
   /** Where the page came from, said once at pairing. */
   origin: string;
   now: number;
@@ -93,6 +98,7 @@ export function initialState(origin: string, cores: KnownCore[] = []): WebState 
     offers: [],
     push: initialPush(),
     draft: "",
+    attached: [],
     origin,
     now: Date.now(),
   } as unknown as WebState;
