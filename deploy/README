@@ -63,3 +63,11 @@ Logs: `journalctl -u wisp-relay -f` for the relay, `journalctl -u caddy -f` for 
 Other options go on ExecStart: limits with `--limit name=value` (the list and the defaults:
 `bun /opt/wisp/src/main.ts relay --help`). Without Caddy, give the relay `--cert FILE --key FILE`
 and a public `--listen` address instead of `--trust-proxy`.
+
+With nginx in place of Caddy, on a server that already runs it: skip caddy in step 3 and the
+Caddyfile in step 5. Get a certificate for the name (`certbot certonly --nginx -d NAME`), copy
+deploy/nginx.conf to /etc/nginx/sites-available/wisp-relay with NAME in place of
+wisp.example.org, link it into sites-enabled, then `nginx -t && systemctl reload nginx`. If
+another site already has the `map $http_upgrade $connection_upgrade` block, delete it from this
+file. The unit is the same: nginx sets X-Forwarded-For to the address it saw, which is what
+`--trust-proxy` reads. It listens on IPv4 and IPv6.

@@ -217,3 +217,26 @@ test.skipIf(!BROWSER)("the pickers' sheets, a tool unfolded, a queued prompt tak
   expect(await page.evaluate<number>(`document.querySelectorAll("[data-forget]").length`)).toBe(0);
   expect(page.logs.filter((l) => /Content.Security.Policy|exception|^error/i.test(l))).toEqual([]);
 });
+
+test.skipIf(!BROWSER)("a page frozen in the background is cut by the core for silence, and comes back with what it missed", async () => {
+  const out = await built();
+  fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 4000, silenceMs: 1500 }) });
+  const owner = await fake.client();
+  const server = serveWeb(out, 0);
+  stops.push(() => server.stop(true));
+  const origin = `http://127.0.0.1:${server.port}`;
+  const page = await phone(origin);
+  await pairPromptApprove(page, origin, await ticketOf(owner), dir.path);
+  await page.click(".choice.allow");
+  await page.until(ended(2));
+  const cuts = () => fake!.notes.filter((n) => /cut .*silent for/.test(n)).length;
+  const before = cuts();
+  await page.lifecycle("frozen");
+  await until(() => cuts() > before, 5000);
+  const { sessions } = await owner.request({ type: "list_sessions" });
+  await owner.request({ type: "prompt", session: sessions[0]!.id, text: "count 3" });
+  await page.lifecycle("active");
+  await page.until(`document.querySelector(".conn.connected")`, 20_000);
+  await page.until(ended(3), 20_000);
+  expect(page.logs.filter((l) => /Content.Security.Policy|exception|^error/i.test(l))).toEqual([]);
+});

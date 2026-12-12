@@ -1,6 +1,6 @@
 import { KeyMismatch } from "../client/channel.ts";
 import { CoreError, Unpaired, type Connection } from "../client/connection.ts";
-import { dialFailure, retryAfter, type Failure } from "../client/failures.ts";
+import { dialFailure, knownFailure, retryAfter, type Failure } from "../client/failures.ts";
 import type { SessionId } from "../protocol.ts";
 import { ownBuild } from "./build.ts";
 import { connectionBackend, type Backend } from "./backend.ts";
@@ -130,7 +130,8 @@ export function startLink(state: State, opts: LinkOptions) {
         const c = await opts.connect();
         attempt = 0;
         await connected(c);
-        await c.closed;
+        const why = await c.closed;
+        failed = knownFailure(why);
       } catch (error) {
         const why = refusal(error, opts.core);
         if (why) {

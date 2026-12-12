@@ -18,9 +18,16 @@ const RELAY: [string, Failure][] = [
 ];
 
 export function dialFailure(message: string): Failure {
-  for (const [reason, failure] of RELAY) if (message.includes(reason)) return failure;
+  const known = knownFailure(message);
+  if (known) return known;
   if (/connection failed|closed the connection/.test(message)) return { text: "the core cannot be reached", retry: "backoff" };
   return { text: message, retry: "backoff" };
+}
+
+/** Why a live connection ended, when it is one of the reasons said in a sentence here. */
+export function knownFailure(message: string | undefined): Failure | undefined {
+  for (const [reason, failure] of RELAY) if (message?.includes(reason)) return failure;
+  return undefined;
 }
 
 /** How long to wait before the next try, from the attempt's place in the usual backoff. */

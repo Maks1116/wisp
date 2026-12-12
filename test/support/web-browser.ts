@@ -106,6 +106,8 @@ export async function launch(path: string) {
     /** What the browser printed, for a failure that is the browser's own. */
     stderr: () => err,
     goto: (url: string) => on("Page.navigate", { url }),
+    /** Freezes the page as a phone does a tab in the background, or wakes it: its timers stop meanwhile. */
+    lifecycle: (state: "frozen" | "active") => on("Page.setWebLifecycleState", { state }),
     /** Runs `source` in every page this tab loads from now on, before the page's own script. */
     beforeLoad: (source: string) => on("Page.addScriptToEvaluateOnNewDocument", { source }),
     evaluate,

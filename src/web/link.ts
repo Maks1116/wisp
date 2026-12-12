@@ -2,7 +2,7 @@ import { KeyMismatch } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
 import { connectOver, CoreError, Unpaired, type Connection, type Dial } from "../client/lines.ts";
 import type { RequestBody, SessionId } from "../protocol.ts";
-import { dialFailure, retryAfter } from "../client/failures.ts";
+import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
 import { applySession, applyUpdate, notice, viewOf, type WebState } from "./state.ts";
 
 export type LinkDeps = {
@@ -76,9 +76,10 @@ export function startLink(state: WebState, deps: LinkDeps) {
         attempt = 0;
         await connected(c);
         c.close();
+        const why = await Promise.race([c.closed, undefined]);
         if (mine !== generation) return;
         conn = undefined;
-        state.conn = { state: "lost", reason: "the connection dropped", retryAt: Date.now() };
+        state.conn = { state: "lost", reason: knownFailure(why)?.text ?? "the connection dropped", retryAt: Date.now() };
         deps.changed();
         continue;
       } catch (error) {

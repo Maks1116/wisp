@@ -186,6 +186,7 @@ async function boot(fromLink: string | undefined) {
   });
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && void link.wake());
   addEventListener("online", () => void link.wake());
+  document.addEventListener("resume", () => void link.wake());
   addEventListener("pageshow", (e) => (e as PageTransitionEvent).persisted && void link.wake());
   setInterval(() => (state.conn.state === "lost" || state.screen === "sessions" || state.notice) && changed(), 1000);
   render();
