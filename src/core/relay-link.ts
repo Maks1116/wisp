@@ -17,6 +17,8 @@ export function relayLink(options: {
   url: string;
   key: KeyPair;
   note(line: string): void;
+  /** The link came up or went down, so what `connected()` and `problem()` answer changed. */
+  changed?(): void;
   open(sock: FrameSocket, address: string): Channel | undefined;
   backoff?: Backoff;
   /** Tests only: shorter keepalives, silence and connect deadline than `KEEPALIVE_MS` and the rest. */
@@ -71,6 +73,7 @@ export function relayLink(options: {
           problem = undefined;
           wait = backoff.minMs;
           options.note(`relay: connected to ${base}`);
+          options.changed?.();
           return;
         }
         const notice = JSON.parse(new TextDecoder().decode(receive.decrypt(EMPTY, frame))) as RelayNotice;
@@ -92,6 +95,7 @@ export function relayLink(options: {
         wait = backoff.maxMs;
       } else if (!problem && event.code !== 1000) problem = event.reason || "the relay cannot be reached";
       schedule();
+      options.changed?.();
     };
   }
 

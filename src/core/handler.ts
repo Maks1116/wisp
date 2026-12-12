@@ -26,10 +26,15 @@ export type HandlerContext = {
   devices?(peer: Peer, r: Request): Result | Promise<Result> | undefined;
 };
 
-/** What a remote device may see of a profile: the account's email only when the owner allowed it. */
+/**
+ * What a remote device may see of a profile: the account's email only when the owner allowed it.
+ * A personal account's organization is named after its email ("ann@example.org's Organization"),
+ * so an organization holding an address goes with it.
+ */
 export function profilesFor(peer: Peer, profiles: Profile[], showEmail: boolean): Profile[] {
   if (peer.local || showEmail) return profiles;
-  return profiles.map((p) => (p.account?.email ? { ...p, account: Object.fromEntries(Object.entries(p.account).filter(([k]) => k !== "email")) } : p));
+  const hidden = (k: string, v: unknown) => k === "email" || (k === "organization" && typeof v === "string" && v.includes("@"));
+  return profiles.map((p) => (p.account ? { ...p, account: Object.fromEntries(Object.entries(p.account).filter(([k, v]) => !hidden(k, v))) } : p));
 }
 
 /** Answers one request from `peer`. Requests that make sense only on the core's machine are refused elsewhere. */

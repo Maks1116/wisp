@@ -62,7 +62,7 @@ export async function connectOrStart(path: string, data: string, command: string
   }
   mkdirSync(data, { recursive: true, mode: 0o700 });
   const log = openSync(join(data, "core.log"), "a", 0o600);
-  Bun.spawn(command, { stdio: ["ignore", "ignore", log], detached: true }).unref();
+  Bun.spawn(command, { stdio: ["ignore", "ignore", log], detached: true, env: { ...process.env } }).unref();
   closeSync(log);
   for (let waited = 0; ; waited += 50) {
     await Bun.sleep(50);

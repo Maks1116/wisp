@@ -129,6 +129,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
         url,
         key: state!.key,
         note: core.note,
+        changed: core.changed,
         backoff: l.relayBackoff,
         ...(l.relayTiming ? { timing: l.relayTiming } : {}),
         open(sock, address) {

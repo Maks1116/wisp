@@ -31,7 +31,7 @@ async function setup(toml: string) {
     config: path,
     reload: () => readConfig(path, false),
     watchMs: 10_000,
-    account: async () => ({ email: EMAIL, plan: "max" }),
+    account: async () => ({ email: EMAIL, organization: `${EMAIL}'s Organization`, plan: "max" }),
     remoteLayer: remoteLayer(),
   });
   const owner = await fake.client();

@@ -17,6 +17,8 @@ export type CoreInside = {
   /** Sends a message to every local peer only. */
   local(message: CoreMessage): void;
   remote(): CoreConfig["remote"];
+  /** What `info()` answers changed by itself, as the relay link coming up or going down. */
+  changed(): void;
 };
 
 /** The remote side as the core sees it. */

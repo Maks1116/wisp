@@ -44,6 +44,17 @@ test("the screen: accounts by label with plan and meters, the open profile marke
   expect(shot(state).text).toContain("team   ann@corp.example   Corp Example");
 });
 
+test("a personal account's organization is named after its email, so it shows only with the email", async () => {
+  const { state } = await opened();
+  const info = structuredClone(INFO);
+  info.profiles[0]!.account = { email: "ann@example.com", organization: "ann@example.com's Organization", plan: "max" };
+  infoArrived(state, info);
+  expect(shot(state).text).not.toContain("@");
+  expect(shot(state).text).toContain("acc 1");
+  applySettings(state, resolve({ layout: { showEmail: true } }).settings);
+  expect(shot(state).text).toContain("ann@example.com's Organization");
+});
+
 test("enter on a profile switches the open session like the picker, and an unavailable one only says why", async () => {
   const { state, backend, calls } = await opened();
   infoArrived(state, structuredClone(INFO));

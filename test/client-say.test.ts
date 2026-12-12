@@ -15,6 +15,7 @@ async function say(text: string, input = "") {
   const proc = Bun.spawn([process.execPath, MAIN, "say", "--socket", fake.socket, "--data", fake.data, "--cwd", dir.path, text], {
     stdin: new Blob([input]),
     stdout: "pipe",
+    env: { ...process.env },
   });
   return { code: await proc.exited, out: await new Response(proc.stdout).text() };
 }

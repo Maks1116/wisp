@@ -177,6 +177,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       for (const peer of peers) if (peer.local && peer.greeted) peer.send(message);
     },
     remote: () => settings.remote,
+    changed: () => settings.pushInfo(),
   });
   note(`core ${build} listening on ${path}, data in ${data}, ${sessions.size} sessions`);
 

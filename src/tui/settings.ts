@@ -25,7 +25,7 @@ const COLOR = /^#[0-9a-fA-F]{6}$/;
 export function resolve(raw: unknown): { settings: Settings; problems: string[] } {
   const problems: string[] = [];
   const root = table(raw, "", problems);
-  for (const k of Object.keys(root)) if (k !== "theme" && k !== "layout" && k !== "keys" && k !== "menu" && k !== "agent" && k !== "profiles") problems.push(`unknown key ${k}`);
+  for (const k of Object.keys(root)) if (k !== "theme" && k !== "layout" && k !== "keys" && k !== "menu" && k !== "agent" && k !== "profiles" && k !== "remote") problems.push(`unknown key ${k}`);
   const theme = table(root.theme, "theme", problems);
   for (const k of Object.keys(theme)) if (k !== "colors" && k !== "glyphs" && k !== "strings") problems.push(`unknown key theme.${k}`);
 

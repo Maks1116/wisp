@@ -53,7 +53,8 @@ function profileRows(state: State, p: Profile): SettingRow[] {
   else if (a) {
     add(a.plan, "text");
     if (layout.showEmail) add(a.email, "textDim");
-    if (a.organization && a.organization !== a.email) add(a.organization, "textDim");
+    // A personal account's organization is named after its email, so it is shown only with it.
+    if (a.organization && a.organization !== a.email && (layout.showEmail || !a.organization.includes("@"))) add(a.organization, "textDim");
   } else {
     copy = signInCommand(p.dir);
     add("not signed in", "warn");

@@ -167,6 +167,11 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     });
   }
 
+  /** Pushes `core_info` alone, when something it reports changed outside the config, as the relay link. */
+  function pushInfo() {
+    broadcast(coreInfo(withKnown(profileList(specs))));
+  }
+
   /** Puts a changed config in force: new sessions take it, running ones keep their choices. */
   function apply(config: CoreConfig) {
     const before = new Map(specs.map((s) => [s.id, s.dir]));
@@ -258,6 +263,7 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     baselineOf,
     agentDefaults,
     coreInfo,
+    pushInfo,
     withKnown,
     profilesNow,
     refresh,

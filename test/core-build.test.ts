@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 function wisp(...args: string[]) {
-  const proc = Bun.spawn([process.execPath, MAIN, ...args], { stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn([process.execPath, MAIN, ...args], { stdout: "pipe", stderr: "pipe", env: { ...process.env } });
   return proc.exited.then(async (code) => ({ code, out: await new Response(proc.stdout).text(), err: await new Response(proc.stderr).text() }));
 }
 

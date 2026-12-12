@@ -11,6 +11,8 @@ function wisp(dir: string, ...args: string[]) {
   return Bun.spawn([process.execPath, MAIN, ...args, "--data", join(dir, "data"), "--socket", socket], {
     stdout: "pipe",
     stderr: "pipe",
+    // Named, so the folders test/support/isolate.ts set are the ones the child sees.
+    env: { ...process.env },
   });
 }
 
