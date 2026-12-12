@@ -91,3 +91,20 @@ test("a log with no subagent events stays as it was: a subagent's messages under
   const t = fed([call("c1"), { type: "message", agent: a, id: "m", text: "inside", parent: "c1" } as EventBody, said("top", "after")]);
   expect(shape(t.turns[0]!.items)).toEqual(["tool c1", "  message inside", "message after"]);
 });
+
+test("a subagent carries the prompt of the Agent call that started it", () => {
+  const t = new Transcript();
+  const base = { session: "s", at: 0, by: { kind: "agent" as const, agent: "a1" }, agent: "a1" };
+  const events = [
+    { ...base, seq: 1, type: "prompt", text: "go", by: { kind: "user" as const, name: "ada" } },
+    { ...base, seq: 2, type: "tool_call", call: "A1", name: "Agent", title: "Agent: look", input: { description: "look", prompt: "Find the pairing code.\nReport the files." } },
+    { ...base, seq: 3, type: "subagent_started", subagent: "t1", call: "A1", description: "look" },
+    { ...base, seq: 4, type: "tool_call", call: "A2", name: "Agent", title: "Agent: other", input: { description: "other" } },
+    { ...base, seq: 5, type: "subagent_started", subagent: "t2", call: "A2", description: "other" },
+  ];
+  for (const { session, ...event } of events) t.apply({ type: "event", session, event: event as never });
+  const subs: Record<string, string | undefined> = {};
+  const walk = (items: any[]) => items.forEach((i) => (i.kind === "subagent" ? (subs[i.id] = i.prompt) : walk(i.children ?? [])));
+  walk(t.turns[0]!.items);
+  expect(subs).toEqual({ t1: "Find the pairing code.\nReport the files.", t2: undefined });
+});

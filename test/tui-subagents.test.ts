@@ -24,7 +24,7 @@ function two(): State {
   opened(state, session("s1", "/home/ada/Projects/wisp", "Look around", NOW));
   feed(state, "s1", [
     { type: "prompt", agent: a, text: "find where pairing and push are handled" } as EventBody,
-    agentCall("c1", "Pairing"),
+    agentCall("c1", "Pairing", { input: { description: "Pairing", prompt: "Find where **pairing** is handled.\nList the files and say what each does." } }),
     agentCall("c2", "Push"),
     started("p1", "Find where pairing is handled", { call: "c1" }),
     started("p2", "Find where push is handled", { call: "c2", kind: "Explore" }),

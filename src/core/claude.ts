@@ -25,7 +25,14 @@ export { fileChange, toolTitle } from "./claude-results.ts";
 /** `allowBypass`: offer the mode that skips every permission check. Off unless the core was started with --allow-bypass. */
 /** `profiles`: the account profiles the core knows, by id. One not listed runs as `default`. */
 /** `query`: Claude Code itself. Tests only give their own, to play recorded messages without a model. */
-export type ClaudeOptions = { keepApiKey: boolean; allowBypass?: boolean; profiles?: ProfileSpec[]; query?: typeof query };
+export type ClaudeOptions = {
+  keepApiKey: boolean;
+  allowBypass?: boolean;
+  profiles?: ProfileSpec[];
+  query?: typeof query;
+  /** Text added after Claude Code's own system prompt, asked for each time a conversation starts. */
+  append?: () => string | undefined;
+};
 
 const EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -229,6 +236,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     costBase = resume ? undefined : 0;
     starting = true;
     ctx.emit({ type: "agent_state", state: "starting" });
+    const append = options.append?.();
     const q = (options.query ?? query)({
       prompt: inbox,
       options: {
@@ -237,6 +245,11 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         includePartialMessages: true,
         // Subagents' own text and thinking too, not only their tool calls: shown under their call.
         forwardSubagentText: true,
+        // Claude Code's own flag, which adds to the prompt it would use anyway. Naming the
+        // `claude_code` preset in `systemPrompt` instead swaps in a different, longer prompt
+        // (kb/prompt-append.md). Claude Code records the prompt on a conversation's first
+        // request, so a changed append reaches new conversations only.
+        ...(append ? { extraArgs: { "append-system-prompt": append } } : {}),
         pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined,
         resume,
         model: chosen.model,

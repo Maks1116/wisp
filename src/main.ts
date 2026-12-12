@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { connect, connectOrStart, type Update } from "./client/connection.ts";
+import { promptAppend } from "./core/prompt-append.ts";
 import { claudeAccount, claudeBaseline, claudeDriver, claudeForget, claudeModes } from "./core/claude.ts";
 import { configPath, readConfig, type CoreConfig } from "./core/config.ts";
 import { remoteLayer } from "./core/remote.ts";
@@ -80,7 +81,7 @@ async function core(args: ReturnType<typeof parse>) {
       remoteLayer: remoteLayer(),
       makeDriver: (backend, ctx) => {
         if (backend !== "claude") throw new Error(`unknown backend ${backend}`);
-        return claudeDriver(ctx, { keepApiKey, allowBypass });
+        return claudeDriver(ctx, { keepApiKey, allowBypass, append: () => promptAppend(path) });
       },
     });
     for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void running.stop());

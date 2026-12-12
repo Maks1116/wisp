@@ -29,6 +29,8 @@ export type Subagent = {
   type?: string;
   background?: boolean;
   call?: CallId;
+  /** What the agent asked of it: the `prompt` of the Agent call that started it. */
+  prompt?: string;
   items: Item[];
   ended?: { outcome: SubagentOutcome; message?: string; summary?: string; model?: string; usage?: SubagentUsage };
 };
@@ -211,6 +213,8 @@ export class Transcript {
       case "subagent_started": {
         const sub = this.#subagent(turn, e.agent, e.subagent);
         Object.assign(sub, { known: true, description: e.description, ...(e.kind ? { type: e.kind } : {}), ...(e.background ? { background: true } : {}), ...(e.call ? { call: e.call } : {}) });
+        const asked = e.call ? (this.#tools.get(e.call)?.input as { prompt?: unknown } | undefined)?.prompt : undefined;
+        if (typeof asked === "string" && asked.trim()) sub.prompt = asked;
         const home = this.#home(turn, e.agent, e.call, e.parent);
         if (!home.includes(sub)) {
           this.#remove(turn.items, sub);

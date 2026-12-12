@@ -72,6 +72,11 @@ export function subagentRows(sub: Subagent, ctx: Ctx, width: number, prefix: Spa
   const cost = spent(sub);
   if (cost) rows.push({ line: [...body, { text: truncate(cost, room - 2, glyphs.ellipsis), style: { fg: "textMute" } }], target });
   if (open) {
+    if (sub.prompt) {
+      rows.push({ line: [...body, { text: "asked to", style: { fg: "textMute", italic: true } }], target });
+      itemsRows([{ kind: "message", id: `${target}:prompt`, text: sub.prompt, done: true }], ctx, width, [...body, { text: "  " }], rows, "start");
+      rows.push({ line: [...body], target });
+    }
     itemsRows(sub.items, ctx, width, body, rows, "start");
     return;
   }

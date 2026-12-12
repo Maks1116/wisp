@@ -29,6 +29,10 @@ export function agentDefaults(path: string, allowBypass: boolean): { defaults: A
   if (typeof table !== "object" || table === null || Array.isArray(table)) return { defaults, problems: ["agent should be a table"] };
   for (const [key, value] of Object.entries(table)) {
     if (key === "switchOnLimit" || key === "switchOrder") continue; // read with the profiles
+    if (key === "subagentSummaries") {
+      if (typeof value !== "boolean") problems.push("agent.subagentSummaries should be true or false"); // read by promptAppend
+      continue;
+    }
     if (key !== "model" && key !== "effort" && key !== "mode" && key !== "profile") problems.push(`unknown key agent.${key}`);
     else if (typeof value !== "string" || !value) problems.push(`agent.${key} should be a name`);
     else if (key === "mode" && value === "bypassPermissions" && !allowBypass) problems.push("agent.mode bypassPermissions needs --allow-bypass");

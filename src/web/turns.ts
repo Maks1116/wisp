@@ -63,6 +63,7 @@ function subagent(sub: Subagent, ctx: TurnContext, ended: boolean): HTMLElement 
       spent && h("span", { class: "sub-line c-textMute", text: spent }),
       !open && (e?.summary || now) && h("span", { class: "sub-line c-textDim", text: e?.summary ? plainLine(e.summary) : now }),
     ),
+    open && sub.prompt ? h("div", { class: "sub-prompt" }, h("span", { class: "c-textMute", text: "asked to" }), h("div", { class: "sub-prompt-text c-textDim", text: sub.prompt })) : [],
     open ? sub.items.map((c) => itemEl(c, ctx, ended)) : [],
   );
 }

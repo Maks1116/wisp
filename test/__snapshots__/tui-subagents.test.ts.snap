@@ -29,6 +29,10 @@ exports[`expanded, a subagent shows its own transcript, a nested subagent inside
 " wisp                      │  ada  find where pairing and push are handled
  ▌ Look around ⠋           │
                            │ ⠋ Find where pairing is handled   general-purpose   working
+                           │ │ asked to
+                           │ │   Find where pairing is handled. List the files and say
+                           │ │   what each does.
+                           │ │
                            │ │ ▶ Read src/client/channel.ts   1 line
                            │ │ ⠋ Read src/wire/pairing.ts
                            │ │
@@ -40,10 +44,6 @@ exports[`expanded, a subagent shows its own transcript, a nested subagent inside
                            │ │ Push lives in src/web/push.ts, the worker in…
                            │
                            │ ⠋ working
-                           │
-                           │
-                           │
-                           │
                            │
                            ├──────────────────────────────────────────────────────────────
                            │ › escape cancels the running turn
