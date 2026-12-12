@@ -1,5 +1,5 @@
 ---
-anchors: [src/core/server.ts#startCore]
+anchors: [src/core/handler.ts#handle]
 date: 2026-12-10
 ---
 # Session ids are made by the core and only ever looked up

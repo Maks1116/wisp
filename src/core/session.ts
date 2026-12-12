@@ -11,6 +11,7 @@ import type {
   ErrorCode,
   Event,
   EventBody,
+  Image,
   LimitWindow,
   Profile,
   QueuedId,
@@ -46,14 +47,14 @@ type Agent = {
   turn: boolean;
   profile?: string;
   /** The prompt of the running or last turn, to run it again under another profile. */
-  last?: { by: Actor; text: string; queued?: QueuedId };
+  last?: { by: Actor; text: string; queued?: QueuedId; images?: Image[] };
   /** Profiles this prompt has tried, and whether the running turn hit its profile's limit. */
   tried: Set<string>;
   limitHit: boolean;
   /** The last context recorded, to skip a repeat. */
   context?: string;
   /** Prompts sent during a turn, oldest first, with who sent them. */
-  queue: { queued: QueuedId; text: string; by: Actor }[];
+  queue: { queued: QueuedId; text: string; by: Actor; images?: Image[] }[];
   asks: Map<AskId, Choice[]>;
   /** Text streamed for blocks whose finished event has not come yet, by delta id. */
   partial: Map<string, { kind: "message" | "thinking"; text: string; parent?: CallId }>;
@@ -211,18 +212,23 @@ export class Session {
   }
 
   /** Starts a turn now. Refused while one runs: `send` queues instead. */
-  prompt(by: Actor, agentId: AgentId | undefined, text: string): number {
+  prompt(by: Actor, agentId: AgentId | undefined, text: string, images?: Image[]): number {
     const agent = this.agent(agentId);
     if (agent.turn) throw new WispError("turn_running", `${agent.id} is still working`);
-    return this.start(agent, by, text);
+    return this.start(agent, by, text, images);
   }
 
   /** Starts a turn now, or queues the prompt behind the running one. */
-  send(by: Actor, agentId: AgentId | undefined, text: string): { type: "prompted"; seq: number } | { type: "queued"; queued: QueuedId; seq: number } {
+  send(
+    by: Actor,
+    agentId: AgentId | undefined,
+    text: string,
+    images?: Image[],
+  ): { type: "prompted"; seq: number } | { type: "queued"; queued: QueuedId; seq: number } {
     const agent = this.agent(agentId);
-    if (!agent.turn) return { type: "prompted", seq: this.start(agent, by, text) };
+    if (!agent.turn) return { type: "prompted", seq: this.start(agent, by, text, images) };
     const queued = crypto.randomUUID().slice(0, 8);
-    const event = this.record(by, { type: "prompt_queued", agent: agent.id, queued, text });
+    const event = this.record(by, { type: "prompt_queued", agent: agent.id, queued, text, ...(images?.length ? { images } : {}) });
     return { type: "queued", queued, seq: event.seq };
   }
 
@@ -236,7 +242,7 @@ export class Session {
   runQueue(agentId: AgentId | undefined): void {
     const agent = this.agent(agentId);
     const next = agent.queue[0];
-    if (!agent.turn && next) this.start(agent, next.by, next.text, next.queued);
+    if (!agent.turn && next) this.start(agent, next.by, next.text, next.images, next.queued);
   }
 
   archive(by: Actor, archived: boolean): void {
@@ -247,15 +253,15 @@ export class Session {
     return [...this.agents.values()].some((a) => a.turn);
   }
 
-  private start(agent: Agent, by: Actor, text: string, queued?: QueuedId, retry = false): number {
+  private start(agent: Agent, by: Actor, text: string, images?: Image[], queued?: QueuedId, retry = false): number {
     if (!retry) agent.tried = new Set([agent.profile ?? "default"]);
-    agent.last = { by, text, queued };
+    agent.last = { by, text, queued, images };
     agent.limitHit = false;
-    const event = this.record(by, { type: "prompt", agent: agent.id, text, ...(queued ? { queued } : {}) });
+    const event = this.record(by, { type: "prompt", agent: agent.id, text, ...(queued ? { queued } : {}), ...(images?.length ? { images } : {}) });
     const title = titleFrom(text);
     if (this.titledBy === "none" && title) this.record(CORE, { type: "session_titled", title });
     agent.driver ??= this.startDriver(agent);
-    agent.driver.prompt(text);
+    agent.driver.prompt(text, images);
     return event.seq;
   }
 
@@ -263,7 +269,7 @@ export class Session {
   private release(agent: Agent): void {
     queueMicrotask(() => {
       const next = agent.queue[0];
-      if (!this.closed && !agent.turn && next) this.start(agent, next.by, next.text, next.queued);
+      if (!this.closed && !agent.turn && next) this.start(agent, next.by, next.text, next.images, next.queued);
     });
   }
 
@@ -352,7 +358,7 @@ export class Session {
     if (this.closed) return;
     this.record(CORE, { type: "agent_profile", agent: agent.id, profile, reason: `${from} reached its limit` });
     const last = agent.last;
-    if (last && !agent.turn) this.start(agent, last.by, last.text, undefined, true);
+    if (last && !agent.turn) this.start(agent, last.by, last.text, last.images, undefined, true);
   }
 
   /** The failure to record when switching is on and no profile is left. */
@@ -580,7 +586,7 @@ export class Session {
         break;
       }
       case "prompt_queued":
-        this.agents.get(event.agent)!.queue.push({ queued: event.queued, text: event.text, by: event.by });
+        this.agents.get(event.agent)!.queue.push({ queued: event.queued, text: event.text, by: event.by, ...(event.images ? { images: event.images } : {}) });
         break;
       case "prompt_unqueued": {
         const agent = this.agents.get(event.agent)!;

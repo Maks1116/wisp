@@ -1,5 +1,6 @@
 import { profileLabel } from "./accounts.ts";
-import { writeEdits, type ConfigEdit } from "./config-write.ts";
+import { writeEdits, type ConfigEdit } from "../config-edit.ts";
+import { configWrites } from "./config-owner.ts";
 import type { Action } from "./defaults.ts";
 import type { Key } from "./keys.ts";
 import { copy } from "./menu.ts";
@@ -15,7 +16,7 @@ const NAME = /^[A-Za-z0-9-]+$/;
 export function choose(state: State, row: SettingRow, effects: Effect[]) {
   const view = state.settingsView!;
   const act = row.act!;
-  const write = (...edits: ConfigEdit[]) => effects.push({ kind: "writeConfig", edits });
+  const write = (...edits: ConfigEdit[]) => effects.push(...configWrites(edits));
   switch (act.kind) {
     case "keys":
       state.settingsView = undefined;
@@ -71,7 +72,7 @@ export function moveOrder(state: State, id: string, by: number, effects: Effect[
   if (at === -1 || to < 0 || to >= order.length) return;
   [order[at], order[to]] = [order[to]!, order[at]!];
   state.settingsView!.selected = `order.${id}`;
-  effects.push({ kind: "writeConfig", edits: [{ table: "agent", key: "switchOrder", value: order }] });
+  effects.push({ kind: "setConfig", edits: [{ table: "agent", key: "switchOrder", value: order }] });
 }
 
 /** Keys while a value is typed in place: the send key keeps it, the cancel key drops it. */
@@ -93,7 +94,7 @@ export function inputKey(state: State, key: Key, actions: Action[], effects: Eff
   if (input.kind === "label") {
     view.input = undefined;
     const table = `profiles.${input.id.slice("profile.".length)}`;
-    return void effects.push({ kind: "writeConfig", edits: [text ? { table, key: "label", value: text } : { table, key: "label", unset: true }] });
+    return void effects.push({ kind: "setConfig", edits: [text ? { table, key: "label", value: text } : { table, key: "label", unset: true }] });
   }
   if (!NAME.test(text)) return notice(state, "a name takes letters, digits and dashes", "warn");
   if (state.profiles.some((p) => p.id === text)) return notice(state, `there is a profile named ${text}`, "warn");
@@ -101,13 +102,10 @@ export function inputKey(state: State, key: Key, actions: Action[], effects: Eff
   const dir = `~/.claude-${text}`;
   view.offer = { profile: text, dir };
   view.selected = "account.offer";
-  effects.push({ kind: "writeConfig", edits: [{ table: `profiles.${text}`, key: "dir", value: dir }] });
+  effects.push({ kind: "setConfig", edits: [{ table: `profiles.${text}`, key: "dir", value: dir }] });
 }
 
-/**
- * Writes the edits to the config file, all or none, and shows them at once: the UI's own settings
- * are read again, and the core's values patched until it reloads and says so itself.
- */
+/** Writes the UI's own edits to the config file, all or none, and reads the file again. */
 export function runWrite(state: State, effect: Extract<Effect, { kind: "writeConfig" }>, path: string) {
   const result = writeEdits(path, effect.edits);
   const view = state.settingsView;
@@ -117,11 +115,13 @@ export function runWrite(state: State, effect: Extract<Effect, { kind: "writeCon
     return;
   }
   applySettings(state, load(path).settings);
-  for (const edit of effect.edits) patch(state, edit);
-  if (view && effect.edits.some((e) => e.table === "agent" || e.table.startsWith("profiles."))) view.waiting = state.now;
 }
 
-function patch(state: State, edit: ConfigEdit) {
+/**
+ * The core took an edit to its tables: shown at once, until the pushes that follow its reload
+ * replace it with what the core read.
+ */
+export function configTaken(state: State, edit: ConfigEdit) {
   const info = state.settingsView?.info;
   if (edit.table === "agent" && info && "key" in edit) {
     const defaults = info.defaults as Record<string, unknown>;

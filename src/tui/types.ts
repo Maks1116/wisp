@@ -1,4 +1,4 @@
-import type { ConfigEdit } from "./config-write.ts";
+import type { ConfigEdit } from "../config-edit.ts";
 import type { Change } from "./backend.ts";
 import type { Target } from "./targets.ts";
 import type { Action } from "./defaults.ts";
@@ -68,7 +68,10 @@ export type Effect =
   /** A new session started like `like` (its model, effort and mode), then opened. */
   | { kind: "create"; cwd: string; like: SessionId }
   | { kind: "coreInfo" }
+  /** Edits to the UI's own tables of the config file, written here. */
   | { kind: "writeConfig"; edits: ConfigEdit[] }
+  /** Edits to the core's tables, sent with `set_config` one by one. */
+  | { kind: "setConfig"; edits: ConfigEdit[] }
   | { kind: "signIn"; profile: string; dir?: string }
   | { kind: "refreshProfile"; profile: string }
   | { kind: "suspend" }

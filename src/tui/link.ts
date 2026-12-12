@@ -1,11 +1,12 @@
 import type { Connection } from "../client/connection.ts";
-import type { SessionId } from "../protocol.ts";
+import type { SessionId, SessionInfo } from "../protocol.ts";
 import { ownBuild } from "./build.ts";
 import { connectionBackend, type Backend } from "./backend.ts";
-import { imageFile } from "./kitty.ts";
 import { filesListed } from "./mentions.ts";
+import { picturesOf, pictureFetcher } from "./pictures.ts";
 import { runPicker } from "./pickers.ts";
 import { removeSession } from "./sessions.ts";
+import { configTaken } from "./settings-edit.ts";
 import { infoArrived, profilesArrived } from "./settings-screen.ts";
 import { applySession, applyUpdate, notice, viewOf, type Effect, type State } from "./state.ts";
 
@@ -26,6 +27,7 @@ export function startLink(state: State, opts: LinkOptions) {
   const attached = new Set<SessionId>();
   let failure: State["notice"];
   let ready = Promise.withResolvers<void>();
+  const pictures = pictureFetcher(state, () => opts.changed());
 
   /** Results from a connection that has since been replaced are dropped: the new one re-attaches. */
   async function attach(session: SessionId) {
@@ -50,6 +52,10 @@ export function startLink(state: State, opts: LinkOptions) {
     if (failure && state.notice === failure) state.notice = undefined;
     state.connection = { state: "connected" };
     state.me = c.welcome.user;
+    state.local = c.welcome.local !== false;
+    state.device = c.welcome.device;
+    state.graphics.local = state.local;
+    pictures.forget();
     state.modes = c.welcome.modes ?? {};
     const mine = ownBuild();
     state.staleCore = mine !== undefined && c.welcome.core !== mine;
@@ -62,6 +68,7 @@ export function startLink(state: State, opts: LinkOptions) {
     const { sessions } = await c.request({ type: "list_sessions" });
     if (first) {
       first = false;
+      if (!state.local) elsewhere(state, sessions);
       const here = sessions.filter((s) => s.cwd === state.cwd).sort((a, b) => b.updatedAt - a.updatedAt)[0];
       state.open = opts.session ?? here?.id;
     }
@@ -81,6 +88,7 @@ export function startLink(state: State, opts: LinkOptions) {
         state.profileLimits = { ...state.profileLimits, [push.profile]: push.windows };
       }
       else if (push.type === "profiles") profilesArrived(state, push.profiles);
+      else if (push.type === "error") notice(state, push.message, "warn", 8000);
       else if (push.type === "core_info") {
         const { type: _, ...info } = push;
         infoArrived(state, info);
@@ -97,11 +105,7 @@ export function startLink(state: State, opts: LinkOptions) {
   async function read(c: Connection) {
     for await (const update of c.updates) {
       applyUpdate(state, update.session, update);
-      if (update.type === "event" && update.event.type === "tool_result")
-        for (const image of update.event.images ?? []) {
-          const file = image.mime === "image/png" ? imageFile(image.path) : undefined;
-          if (file) state.graphics.files.set(image, file);
-        }
+      pictures.learn(c, update.session, picturesOf(update));
       opts.changed();
     }
   }
@@ -194,6 +198,16 @@ export function startLink(state: State, opts: LinkOptions) {
           }
           opts.changed();
           return;
+        case "setConfig":
+          for (const edit of effect.edits)
+            try {
+              await c.request({ type: "set_config", edit });
+              configTaken(state, edit);
+            } catch (error) {
+              if (state.settingsView) state.settingsView.offer = undefined;
+              return notice(state, (error as Error).message, "textDim", 8000);
+            }
+          return;
         case "unqueue":
           await c.request({ type: "unqueue", session: effect.session, queued: effect.queued });
           return;
@@ -236,4 +250,16 @@ export function startLink(state: State, opts: LinkOptions) {
       conn?.close();
     },
   };
+}
+
+/**
+ * This machine's folder and home mean nothing to a core elsewhere: the newest session's folder
+ * stands in for the folder wisp started in, and paths are shown whole.
+ */
+function elsewhere(state: State, sessions: SessionInfo[]) {
+  const newest = [...sessions].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  state.home = "";
+  if (!newest) return;
+  if (state.newCwd === state.cwd) state.newCwd = newest.cwd;
+  state.cwd = newest.cwd;
 }

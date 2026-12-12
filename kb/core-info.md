@@ -1,5 +1,5 @@
 ---
-anchors: [src/core/server.ts#startCore, src/protocol.ts#CoreInfo]
+anchors: [src/core/settings.ts#coreSettings, src/protocol.ts#CoreInfo]
 date: 2026-12-11
 ---
 # core_info answers what a settings screen shows, read only

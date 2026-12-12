@@ -40,8 +40,15 @@ export type Graphics = {
   /** The terminal answered the kitty graphics query with Unicode placeholder support. */
   supported: boolean;
   cell: { width: number; height: number };
-  /** Each PNG's pixel size and version (size and mtime), read when its tool result arrives. */
+  /**
+   * Each PNG's pixel size and version, read when its event arrives: from the file on the core's
+   * machine, or from the bytes `read_image` brought, which it then also holds.
+   */
   files: WeakMap<object, ImageFile>;
+  /** False when the client is elsewhere: a picture is shown only once its bytes have come. */
+  local?: boolean;
+  /** Pictures brought by `read_image`, by their path on the core's machine, to open here. */
+  fetched?: Map<string, ImageFile>;
 };
 
 export type SettingsView = {
@@ -57,8 +64,6 @@ export type SettingsView = {
   input?: { id: string; kind: "name" | "label" | "number"; editor: Editor };
   /** The profile whose removal waits for y or n. */
   confirm?: string;
-  /** When a write to `[agent]` or `[profiles]` was made that the core has not answered with `core_info`. */
-  waiting?: number;
   /** A profile just added, offered to sign in. */
   offer?: { profile: string; dir: string };
 };
@@ -69,6 +74,10 @@ export type State = {
   settings: Settings;
   size: { width: number; height: number };
   me: string;
+  /** The connection is on the core's machine, so its paths are this machine's. True until a welcome says otherwise. */
+  local: boolean;
+  /** The approved device this client connects as, when it is elsewhere. */
+  device?: { id: string; name: string };
   cwd: string;
   home: string;
   sessions: SessionInfo[];
@@ -128,6 +137,7 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
     settings,
     size,
     me: "",
+    local: true,
     cwd,
     home,
     sessions: [],

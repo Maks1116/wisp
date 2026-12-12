@@ -14,8 +14,12 @@ export type CallId = string;
 /** A question waiting for a person's answer. */
 export type AskId = string;
 
+/**
+ * Who did something. A person acting from an approved remote device carries `device`, so the log
+ * shows which one. A person on the core's own machine has none.
+ */
 export type Actor =
-  | { kind: "user"; name: string }
+  | { kind: "user"; name: string; device?: { id: string; name: string } }
   | { kind: "agent"; agent: AgentId }
   | { kind: "core" };
 
@@ -51,9 +55,9 @@ export type EventBody =
    * A turn starts. By a person: what they sent, with `queued` when it waited in the queue. By the
    * agent: the backend started a turn on its own, `text` says why.
    */
-  | { type: "prompt"; agent: AgentId; text: string; queued?: QueuedId }
+  | { type: "prompt"; agent: AgentId; text: string; queued?: QueuedId; images?: Image[] }
   /** A prompt sent during a turn waits in the agent's queue. */
-  | { type: "prompt_queued"; agent: AgentId; queued: QueuedId; text: string }
+  | { type: "prompt_queued"; agent: AgentId; queued: QueuedId; text: string; images?: Image[] }
   /** A queued prompt was taken back before it ran. */
   | { type: "prompt_unqueued"; agent: AgentId; queued: QueuedId }
   /** The session left the default listing (`archived`) or came back to it. */
@@ -123,8 +127,26 @@ export type EndReason = "completed" | "cancelled" | "refused" | "max_tokens" | "
 
 export type Choice = { id: string; label: string; kind: "allow" | "allow_always" | "reject" };
 
-/** A picture a tool produced, stored beside the log. `path` is absolute on the core's machine. */
+/**
+ * A picture stored beside the log: one a tool produced or one sent with a prompt. `path` is
+ * absolute on the core's machine. A client elsewhere asks for its bytes with `read_image`.
+ */
 export type Image = { path: string; mime: string; width?: number; height?: number };
+
+/**
+ * A picture sent with a prompt: its bytes in base64 with their type (PNG, JPEG, GIF or WebP), or
+ * a path the core reads, which only a client on the core's machine may send.
+ */
+export type ImageInput = { mime: string; data: string } | { path: string };
+
+/** The most bytes one picture may have, sent or read. */
+export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+
+/** One change to a core-owned table of the config file: set or remove a key, or remove a profile. */
+export type ConfigEdit =
+  | { table: string; key: string; value: boolean | string | number | string[] }
+  | { table: string; key: string; unset: true }
+  | { table: string; drop: true };
 
 export type Usage = {
   input: number;
@@ -137,8 +159,11 @@ export type Usage = {
 
 // ── Client → core ───────────────────────────────────────────────────────────────────────────
 
-/** The first line a client sends. */
-export type Hello = { type: "hello"; protocol: number; client: string };
+/**
+ * The first line a client sends. Over the encrypted channel a device not yet approved adds `pair`:
+ * the name it gives itself, and the ticket it pairs with when it has one (id and secret in hex).
+ */
+export type Hello = { type: "hello"; protocol: number; client: string; pair?: { name: string; ticket?: { id: string; secret: string } } };
 
 export type Request = { id: number } & RequestBody;
 
@@ -159,7 +184,14 @@ export type RequestBody =
   | { type: "detach"; session: SessionId }
   | { type: "set_title"; session: SessionId; title: string }
   /** `agent` may be left out while the session has one agent. Replies with the prompt's seq. */
-  | { type: "prompt"; session: SessionId; agent?: AgentId; text: string }
+  | { type: "prompt"; session: SessionId; agent?: AgentId; text: string; images?: ImageInput[] }
+  /** The bytes of a picture stored beside the session's log, named by its `Image.path`. Replies `image`. */
+  | { type: "read_image"; session: SessionId; path: string }
+  /**
+   * Writes one key of `[agent]`, `[remote]` or a `[profiles.<name>]` table, or removes a profile,
+   * keeping the file's comments and order. Checked first. The reload pushes confirm it.
+   */
+  | { type: "set_config"; edit: ConfigEdit }
   | { type: "answer"; session: SessionId; ask: AskId; choice: string }
   | { type: "cancel"; session: SessionId; agent?: AgentId }
   /** Takes a queued prompt back. */
@@ -184,16 +216,41 @@ export type RequestBody =
       profile?: string;
     }
   /** Stops every agent and the core. */
-  | { type: "shutdown" };
+  | { type: "shutdown" }
+  // Devices. Local connections and approver devices only.
+  /** Replies `devices`. */
+  | { type: "list_devices" }
+  /**
+   * Approves a waiting device (`pending`, after comparing codes) or a public key in hex before it
+   * ever connects (`key`). `approver` defaults to true from a local connection, false otherwise.
+   */
+  | { type: "approve_device"; pending?: string; key?: string; name: string; approver?: boolean }
+  | { type: "reject_device"; pending: string }
+  /** Forgets a device and closes its connections at once. */
+  | { type: "revoke_device"; device: string }
+  | { type: "set_device"; device: string; name?: string; approver?: boolean }
+  /** A one-use ticket for pairing a device, live five minutes. `approver` as for `approve_device`. Replies `ticket`. */
+  | { type: "create_ticket"; approver?: boolean };
 
 // ── Core → client ───────────────────────────────────────────────────────────────────────────
 
 export type CoreMessage =
   /**
    * The answer to `hello`. `user` is who the core takes this connection to be. `modes`: each
-   * backend's permission modes, so a mode id can be shown by name without asking.
+   * backend's permission modes, so a mode id can be shown by name without asking. `local`: the
+   * connection is on the core's own machine. Otherwise `device` names the approved device, and
+   * paths on the core's machine mean nothing to the client.
    */
-  | { type: "welcome"; protocol: number; core: string; user: string; modes: Record<string, Option[]>; profiles: Profile[] }
+  | {
+      type: "welcome";
+      protocol: number;
+      core: string;
+      user: string;
+      modes: Record<string, Option[]>;
+      profiles: Profile[];
+      local: boolean;
+      device?: { id: string; name: string };
+    }
   | { type: "reply"; id: number; result: Result }
   | { type: "error"; id?: number; code: ErrorCode; message: string }
   | { type: "event"; session: SessionId; event: Event }
@@ -215,6 +272,12 @@ export type CoreMessage =
       mode?: string;
       profile: string;
     }
+  /** To a device waiting for approval: show this code. The core shows the same one to the owner. */
+  | { type: "pending"; code: string; expiresAt: number }
+  /** The devices and waiting attempts, to local connections and approver devices whenever they change. */
+  | { type: "devices"; devices: Device[]; pending: PendingDevice[] }
+  /** A device was just paired, to local connections and approver devices. */
+  | { type: "device_paired"; device: Device; how: "ticket" | "code" | "key" }
   /** The profiles as they stand, sent to every client after the config changed or a profile was asked again. */
   | { type: "profiles"; profiles: Profile[] }
   /** What `core_info` answers, sent to every client after the config changed or a profile was asked again. */
@@ -246,6 +309,9 @@ export type Result =
   /** The prompt waits behind the running turn. `seq` is its `prompt_queued` event. */
   | { type: "queued"; queued: QueuedId; seq: number }
   | { type: "files"; files: FileEntry[] }
+  | { type: "image"; mime: string; data: string }
+  | { type: "devices"; devices: Device[]; pending: PendingDevice[] }
+  | { type: "ticket"; ticket: string; expiresAt: number }
   | { type: "agent_options"; models: ModelOption[]; modes: Option[]; commands: Command[]; profiles: Profile[] }
   | ({ type: "core_info" } & CoreInfo);
 
@@ -274,6 +340,11 @@ export type CoreInfo = {
   /** The `[agent]` settings in force. `switchOrder` is the order the core would switch in. */
   defaults: { model?: string; effort?: string | null; mode?: string; profile?: string; switchOnLimit: boolean; switchOrder: string[] };
   profiles: Profile[];
+  /**
+   * `[remote]`: where the encrypted listener is asked to listen, whether it does, and the core's
+   * public key a device pins. `problem` says why it does not listen.
+   */
+  remote?: { listen?: string; listening: boolean; address?: string; key: string; problem?: string; showEmail: boolean };
 };
 
 /** A slash command the backend takes as a prompt, `name` without the slash. `argumentHint` such as `<file>`. */
@@ -338,6 +409,12 @@ export type Hunk = { oldStart: number; oldLines: number; newStart: number; newLi
 /** `path` is relative to the session's folder when inside it. `hunks` absent when the backend gave none. */
 export type FileChange = { path: string; added: number; removed: number; hunks?: Hunk[] };
 
+/** A device approved to reach the core. `id` is short, `key` its static public key in hex. */
+export type Device = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean; connected: boolean };
+
+/** A device that completed the handshake and waits. `code` is what it shows. `address` is where it came from. */
+export type PendingDevice = { pending: string; device: string; key: string; name?: string; code: string; address: string; at: number; expiresAt: number };
+
 export type ErrorCode =
   | "bad_request"
   | "unsupported"
@@ -347,4 +424,10 @@ export type ErrorCode =
   | "turn_running"
   | "no_turn"
   | "shutting_down"
+  /** A message over `MAX_LINE`, or a picture over `MAX_IMAGE_BYTES`. */
+  | "too_large"
+  /** Only a client on the core's own machine may do this. */
+  | "local_only"
+  /** This connection may not do this: a device not yet approved, or one that is not an approver. */
+  | "forbidden"
   | "internal";

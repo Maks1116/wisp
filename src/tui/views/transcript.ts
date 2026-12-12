@@ -91,11 +91,12 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   if (end.length) rows.push({ line: [] }, { line: end });
 }
 
-/** A person's prompt under their name. A turn the agent started itself shows why, quietly. */
+/** A person's prompt under their name, and the device it came from when not the core's machine. A turn the agent started itself shows why, quietly. */
 function promptRows(turn: Turn, width: number, glyphs: Settings["glyphs"]): Row[] {
   const menu = { kind: "prompt" as const, seq: turn.seq };
   if (turn.by.kind === "agent") return wrap([{ text: clean(turn.prompt), style: { fg: "textMute" } }], width).map((line) => ({ line, menu }));
-  const head = pill(turn.by.kind === "user" ? turn.by.name : "core", "accent2", glyphs);
+  const device = turn.by.kind === "user" ? turn.by.device : undefined;
+  const head = [...pill(turn.by.kind === "user" ? turn.by.name : "core", "accent2", glyphs), ...(device ? [{ text: ` from ${device.name}`, style: { fg: "textMute" } }] : [])];
   const indent = textWidth(head.map((s) => s.text).join("")) + 1;
   return wrap([{ text: clean(turn.prompt) }], width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]).map((line) => ({ line, menu }));
 }

@@ -1,4 +1,6 @@
-import { homedir } from "node:os";
+import { writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import type { Connection } from "../client/connection.ts";
 import type { Grid } from "./grid.ts";
 import { handle } from "./input.ts";
@@ -126,7 +128,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
       else if (effect.kind === "writeConfig") runWrite(state, effect, opts.configPath);
       else if (effect.kind === "signIn") void signIn(effect);
       else if (effect.kind === "suspend") suspend();
-      else if (effect.kind === "openFile") Bun.spawn(["xdg-open", effect.path], { stdio: ["ignore", "ignore", "ignore"], detached: true }).unref();
+      else if (effect.kind === "openFile") openHere(state, effect.path);
       else void link.run(effect);
     }
     changed();
@@ -162,11 +164,25 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
       running(openView(state)) ||
       state.sessions.some((s) => markOf(state, s) === "working") ||
       (state.notice && state.notice.until > state.now - 100) ||
-      state.now - (state.settingsView?.waiting ?? -Infinity) < 3000 ||
       state.connection.state !== "connected";
     if (moving) changed();
   }, 80);
 
   render();
   await link.done;
+}
+
+/**
+ * Opens a picture in its default app. One on a core elsewhere is opened from the bytes that came
+ * for it, written to a file here first.
+ */
+function openHere(state: State, path: string) {
+  let file = path;
+  if (!state.local) {
+    const data = state.graphics.fetched?.get(path)?.data;
+    if (!data) return notice(state, "the picture has not come from the core yet", "warn");
+    file = join(tmpdir(), `wisp-${basename(path)}`);
+    writeFileSync(file, Buffer.from(data, "base64"), { mode: 0o600 });
+  }
+  Bun.spawn(["xdg-open", file], { stdio: ["ignore", "ignore", "ignore"], detached: true }).unref();
 }

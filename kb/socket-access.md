@@ -1,5 +1,5 @@
 ---
-anchors: [src/core/server.ts#startCore, src/core/server.ts#claimSocket]
+anchors: [src/core/server.ts#startCore, src/core/socket.ts#claimSocket]
 date: 2026-12-10
 ---
 # Who may connect: the socket's file modes, nothing else

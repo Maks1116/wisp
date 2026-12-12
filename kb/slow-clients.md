@@ -1,5 +1,5 @@
 ---
-anchors: [src/core/server.ts#MAX_BUFFERED, src/core/server.ts#startCore]
+anchors: [src/core/peer.ts#MAX_BUFFERED, src/core/server.ts#startCore]
 date: 2026-12-10
 ---
 # A client that falls behind is dropped

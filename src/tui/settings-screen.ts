@@ -2,8 +2,9 @@ import type { CoreInfo, Profile } from "../protocol.ts";
 import { chord, type Input, type Key } from "./keys.ts";
 import { openMenu } from "./menu.ts";
 import { choose, inputKey, moveOrder, startNumber, stepNumber } from "./settings-edit.ts";
-import { openAgent, type Effect, type State } from "./state.ts";
+import { notice, openAgent, type Effect, type State } from "./state.ts";
 import { geometry, helpPane } from "./views/frame.ts";
+import { AT_MACHINE } from "./views/settings-remote.ts";
 import { settingsRows, settingsTop, type SettingRow } from "./views/settings.ts";
 
 /** Opens the screen and asks the core what it runs with. */
@@ -23,7 +24,6 @@ export function infoArrived(state: State, info: CoreInfo) {
   const view = state.settingsView;
   if (!view) return;
   view.info = info;
-  view.waiting = undefined;
   const id = info.profiles.find((p) => p.id === (openAgent(state)?.profile ?? "default"))?.id ?? info.profiles[0]?.id;
   if (id !== undefined) view.selected ??= `profile.${id}`;
 }
@@ -46,7 +46,7 @@ export function settingsKey(state: State, key: Key, effects: Effect[]): boolean 
   if (view.confirm) {
     const id = view.confirm;
     view.confirm = undefined;
-    if ((key.text ?? key.name) === "y") effects.push({ kind: "writeConfig", edits: [{ table: `profiles.${id}`, drop: true }] });
+    if ((key.text ?? key.name) === "y") effects.push({ kind: "setConfig", edits: [{ table: `profiles.${id}`, drop: true }] });
     return true;
   }
   const height = pane(state).height;
@@ -63,11 +63,13 @@ export function settingsKey(state: State, key: Key, effects: Effect[]): boolean 
   else if (act?.kind === "profile" && actions.includes("relabel")) {
     const label = state.profiles.find((p) => p.id === act.id)?.label ?? "";
     view.input = { id: `profile.${act.id}`, kind: "label", editor: { text: label, cursor: label.length } };
-  } else if (act?.kind === "profile" && actions.includes("removeProfile") && act.id !== "default") view.confirm = act.id;
+  } else if (act?.kind === "profile" && !state.local && (actions.includes("removeProfile") || actions.includes("signIn")))
+    notice(state, `removing an account and signing in happen ${AT_MACHINE}`);
+  else if (act?.kind === "profile" && actions.includes("removeProfile") && act.id !== "default") view.confirm = act.id;
   else if (act?.kind === "profile" && actions.includes("signIn")) {
     const profile = state.profiles.find((p) => p.id === act.id);
     if (profile && !profile.account) effects.push({ kind: "signIn", profile: profile.id, ...(profile.dir ? { dir: profile.dir } : {}) });
-  } else if ((key.name === "enter" || key.name === "space") && row) choose(state, row, effects);
+  } else if ((key.name === "enter" || key.name === "space") && row?.act) choose(state, row, effects);
   return true;
 }
 

@@ -123,7 +123,7 @@ test("the screen asks a real core and shows its answer", async () => {
   }
 });
 
-test("a profile added from the screen comes back from a real core that reloads the file", async () => {
+test("a profile added from the screen is written by a real core, comes back in its pushes, and can be removed", async () => {
   using dir = tempDir();
   const path = join(dir.path, "config.toml");
   writeFileSync(path, "# mine\n");
@@ -137,16 +137,51 @@ test("a profile added from the screen comes back from a real core that reloads t
     for (const e of handle(state, press(",", { alt: true }))) await link.run(e);
     state.settingsView!.selected = "account.add";
     const effects = [...handle(state, press("enter")), ...[..."travel"].flatMap((c) => handle(state, { type: "key", key: { name: c, text: c, ctrl: false, alt: false, shift: false, super: false } })), ...handle(state, press("enter"))];
-    const write = effects.find((e) => e.kind === "writeConfig")!;
-    state.now = Date.now();
-    runWrite(state, write as Extract<typeof write, { kind: "writeConfig" }>, path);
+    expect(effects.filter((e) => e.kind === "writeConfig")).toEqual([]);
+    for (const e of effects) await link.run(e);
     expect(readFileSync(path, "utf8")).toBe('# mine\n\n[profiles.travel]\ndir = "~/.claude-travel"\n');
-    for (let waited = 0; waited < 3000 && state.settingsView!.waiting !== undefined; waited += 10) await Bun.sleep(10);
-    expect(state.settingsView!.waiting).toBeUndefined();
     expect(state.profiles.map((p) => p.id)).toEqual(["default", "travel"]);
+    state.settingsView!.selected = "profile.travel";
+    handle(state, press("d"));
+    for (const e of handle(state, press("y"))) await link.run(e);
+    expect(readFileSync(path, "utf8")).toBe("# mine\n");
+    for (let waited = 0; waited < 3000 && state.profiles.length > 1; waited += 10) await Bun.sleep(10);
+    expect(state.profiles.map((p) => p.id)).toEqual(["default"]);
     expect(state.settingsView!.info!.configExists).toBe(true);
   } finally {
     await link.stop();
     await fake.core.stop();
   }
+});
+
+test("elsewhere: the core's listener has its place, and what needs the core's machine says so", async () => {
+  const { state, backend } = await opened(110, 44);
+  state.local = false;
+  infoArrived(state, { ...structuredClone(INFO), remote: { listen: "0.0.0.0:7420", listening: false, key: "k3y-made-up", problem: "the port is taken", showEmail: false } });
+  const s = shot(state);
+  expect(s.text).toMatchSnapshot();
+  expect(s.text).toContain("adding an account happens only at the core's machine");
+  expect(s.text).toContain("showEmail         off   only at the core's machine");
+  expect(s.grid.roleOf("the port is taken")).toBe("warn");
+  state.settingsView!.selected = "profile.work";
+  expect(shot(state).text).toContain("profile work   enter switches   r renames\n");
+  for (const name of ["d", "s"]) {
+    state.notice = undefined;
+    expect(await send(state, backend, press(name))).toEqual([]);
+    expect(state.settingsView!.confirm).toBeUndefined();
+    expect((state as { notice?: { text: string } }).notice?.text).toBe("removing an account and signing in happen only at the core's machine");
+  }
+  state.settingsView!.selected = "remote.showEmail";
+  expect(await send(state, backend, press("enter"))).toEqual([]);
+});
+
+test("on the core's machine the listener's email switch is a setting sent to the core", async () => {
+  const { state, backend } = await opened(110, 44);
+  infoArrived(state, { ...structuredClone(INFO), remote: { listening: false, key: "k3y-made-up", showEmail: false } });
+  expect(shot(state).text).toContain("listening         no, [remote] listen is not set");
+  state.settingsView!.selected = "remote.showEmail";
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "showEmail", value: true }] }]);
+  state.settingsView!.selected = "account.add";
+  await send(state, backend, press("enter"));
+  expect(state.settingsView!.input?.id).toBe("account.add");
 });

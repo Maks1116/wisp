@@ -48,14 +48,21 @@ export function imageFile(path: string): ImageFile | undefined {
   }
 }
 
-export type ImageFile = { width?: number; height?: number; stamp: string };
+/** `data`: the PNG in base64, when it came over the connection rather than from a file here. */
+export type ImageFile = { width?: number; height?: number; stamp: string; data?: string };
 
-export type Box = { id: number; path: string; cols: number; rows: number };
+export type Box = { id: number; path: string; cols: number; rows: number; data?: string };
+
+/** A PNG that came as bytes: its size from its header, its version from its content. */
+export function imageBytes(data: string): ImageFile {
+  return { ...pngHeader(Buffer.from(data.slice(0, 32), "base64")), stamp: `b${Bun.hash.crc32(data)}`, data };
+}
 
 /** How many cells an image takes to fit `maxCols` by `maxRows`, keeping its shape. Undefined if it cannot be shown. */
 export function fit(image: Image, g: Graphics, maxCols: number, maxRows: number): Box | undefined {
   if (!g.supported || image.mime !== "image/png") return undefined;
   const file = g.files.get(image);
+  if (g.local === false && !file?.data) return undefined;
   const size = image.width && image.height ? { width: image.width, height: image.height } : file?.width && file.height ? { width: file.width, height: file.height } : undefined;
   if (!size) return undefined;
   let cols = Math.min(maxCols, MAX_CELLS, Math.ceil(size.width / g.cell.width));
@@ -64,7 +71,7 @@ export function fit(image: Image, g: Graphics, maxCols: number, maxRows: number)
     rows = Math.min(maxRows, MAX_CELLS);
     cols = Math.max(1, Math.ceil((rows * g.cell.height * size.width) / size.height / g.cell.width));
   }
-  return { id: imageId(image.path, file?.stamp), path: image.path, cols, rows: Math.max(1, rows) };
+  return { id: imageId(image.path, file?.stamp), path: image.path, cols, rows: Math.max(1, rows), ...(file?.data ? { data: file.data } : {}) };
 }
 
 /** Width and height from a PNG's IHDR chunk. */
@@ -74,11 +81,15 @@ export function pngSize(path: string): { width: number; height: number } | undef
     const head = Buffer.alloc(24);
     readSync(fd, head, 0, 24, 0);
     closeSync(fd);
-    if (head.readUInt32BE(0) !== 0x89504e47 || head.toString("ascii", 12, 16) !== "IHDR") return undefined;
-    return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
+    return pngHeader(head);
   } catch {
     return undefined;
   }
+}
+
+function pngHeader(head: Buffer): { width: number; height: number } | undefined {
+  if (head.length < 24 || head.readUInt32BE(0) !== 0x89504e47 || head.toString("ascii", 12, 16) !== "IHDR") return undefined;
+  return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
 }
 
 const APC = "\x1b_G";
@@ -112,13 +123,13 @@ export function graphicsSupport(replies: string[], term: string | undefined): bo
   return term === "xterm-kitty" || term === "xterm-ghostty";
 }
 
-/** Sends an image once and makes its virtual placement of `cols` by `rows` cells. */
+/** Sends an image once, by path when the terminal can read it, else its bytes in chunks and makes its virtual placement of `cols` by `rows` cells. */
 export function transmit(box: Box, byPath: boolean): string {
   const place = `a=T,U=1,q=2,f=100,i=${box.id},p=1,c=${box.cols},r=${box.rows}`;
-  if (byPath) return `${APC}${place},t=f;${Buffer.from(box.path).toString("base64")}${ST}`;
-  let data: string;
+  if (byPath && !box.data) return `${APC}${place},t=f;${Buffer.from(box.path).toString("base64")}${ST}`;
+  let data = box.data ?? "";
   try {
-    data = readFileSync(box.path).toString("base64");
+    data ||= readFileSync(box.path).toString("base64");
   } catch {
     return "";
   }

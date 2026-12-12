@@ -1,13 +1,14 @@
 ---
-anchors: [src/protocol.ts#CoreInfo]
-date: 2026-12-11
+anchors: [src/core/handler.ts#handle, src/core/config-check.ts#editProblem, src/config-edit.ts#applyEdit]
+date: 2026-12-12
 ---
-# Clients write the config file themselves, the core only watches it
+# The core writes its own tables of the config file, a client writes the rest
 
-`core_info` gives the config file's absolute path and whether it exists. A client on the same
-machine edits the file with its own writer, and the core picks the change up by watching.
-`refresh_profile` asks one profile again after the owner signed in to it with Claude Code.
-**Why:** the writer that keeps the owner's comments and order lives in the client. Who may
-change settings on a core that several people attach to is not decided.
-**Rules out:** config writes over the socket for now. Adding them would need that writer in the
-core and a rule for which clients may use it.
+`[theme]`, `[layout]`, `[keys]` and `[menu]` belong to the client's machine and the client writes
+them. `[agent]`, `[profiles.<name>]` and `[remote]` belong to the core's machine. `set_config`
+writes one of their keys, or removes a profile, checked by `editProblem` and then read back, so
+the reload pushes are the confirmation. The comment-keeping writer moved to `src/config-edit.ts`,
+shared like `protocol.ts`, so both sides use one copy. A remote device may set `[agent]` and
+profile labels. Folders, `[remote]` and removals need the core's machine.
+**Why:** a client elsewhere has no file to write. One writer keeps both sides' edits alike.
+**Rules out:** a client writing core tables straight into the file when it is elsewhere.

@@ -42,9 +42,14 @@ export type CoreConfig = {
   profiles: ProfileSpec[];
   switchOnLimit: boolean;
   switchOrder?: string[];
+  /** `[remote]`: the encrypted listener, off without `listen`. */
+  remote: RemoteConfig;
   /** Values left out, by name, for the core log. */
   problems: string[];
 };
+
+/** `listen` is `host:port`. `showEmail` lets remote devices see account emails. */
+export type RemoteConfig = { listen?: string; showEmail?: boolean };
 
 /**
  * Reads `[agent]` and `[profiles]`. A file that does not parse, as one half written, is not a
@@ -64,5 +69,42 @@ export function readConfig(path: string, allowBypass: boolean): { ok: true; conf
     problems.push(`agent.profile ${defaults.profile} is not a profile`);
     delete defaults.profile;
   }
-  return { ok: true, config: { defaults, profiles, switchOnLimit, ...(switchOrder ? { switchOrder } : {}), problems: [...problems, ...more] } };
+  const remote = readRemote(path, problems);
+  return {
+    ok: true,
+    config: { defaults, profiles, switchOnLimit, ...(switchOrder ? { switchOrder } : {}), remote, problems: [...problems, ...more] },
+  };
+}
+
+function readRemote(path: string, problems: string[]): RemoteConfig {
+  if (!existsSync(path)) return {};
+  const table = (Bun.TOML.parse(readFileSync(path, "utf8")) as Record<string, unknown>).remote;
+  if (table === undefined) return {};
+  if (typeof table !== "object" || table === null || Array.isArray(table)) {
+    problems.push("remote should be a table");
+    return {};
+  }
+  const remote: RemoteConfig = {};
+  for (const [key, value] of Object.entries(table)) {
+    const problem = remoteProblem(key, value);
+    if (problem) problems.push(problem);
+    else if (key === "listen") remote.listen = value as string;
+    else remote.showEmail = value as boolean;
+  }
+  return remote;
+}
+
+/** Why a `[remote]` value cannot be used, or undefined. */
+export function remoteProblem(key: string, value: unknown): string | undefined {
+  if (key === "listen") return typeof value === "string" && hostPort(value) ? undefined : "remote.listen should be host:port";
+  if (key === "showEmail") return typeof value === "boolean" ? undefined : "remote.showEmail should be true or false";
+  return `unknown key remote.${key}`;
+}
+
+/** `host:port` split, with `[::1]:port` for IPv6. Undefined when it is not one. */
+export function hostPort(text: string): { host: string; port: number } | undefined {
+  const m = /^(\[[0-9a-fA-F:.]+\]|[^:\s\[\]]+):(\d{1,5})$/.exec(text);
+  const port = m ? Number(m[2]) : NaN;
+  if (!m || port > 65535) return undefined;
+  return { host: m[1]!.replace(/^\[|\]$/g, ""), port };
 }

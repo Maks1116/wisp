@@ -134,7 +134,8 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
     rows.slice(top, top + g.pane.height).forEach((row, y) => {
       const x = grid.line(g.pane.x, y, row.line, g.pane.x + g.pane.width);
       if (row.image) {
-        images.set(row.image.id, { id: row.image.id, path: row.image.path, cols: row.image.cols, rows: row.image.rows });
+        const { row: _, ...box } = row.image;
+        images.set(row.image.id, box);
         for (let col = 0; col < row.image.cols && x + col < g.pane.x + g.pane.width; col++) grid.set(x + col, y, placeholder(row.image.row, col), 1, idColor(row.image.id), "none", 0);
       }
     });

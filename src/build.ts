@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** What a core runs: a change to any of these is a different build. Faces are left out on purpose. */
-const SOURCES = ["src/core/**/*.ts", "src/protocol.ts", "src/build.ts", "src/main.ts", "package.json", "bun.lock"];
+const SOURCES = ["src/core/**/*.ts", "src/wire/**/*.ts", "src/protocol.ts", "src/config-edit.ts", "src/build.ts", "src/main.ts", "package.json", "bun.lock"];
 
 /** A short hash over the core's sources in the checkout at `root`. */
 export function buildIdOf(root: string): string {

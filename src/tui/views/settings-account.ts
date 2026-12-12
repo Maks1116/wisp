@@ -4,6 +4,7 @@ import type { Line, Span } from "../grid.ts";
 import { openAgent, type State } from "../state.ts";
 import { truncate, width } from "../text.ts";
 import { LABEL, type SettingRow } from "./settings.ts";
+import { AT_MACHINE } from "./settings-remote.ts";
 import { limitGroups } from "./status.ts";
 
 /** The command that signs a profile in, run by hand. */
@@ -28,7 +29,8 @@ export function accountRows(state: State): SettingRow[] {
         { text: "   letters, digits and dashes", style: { fg: "textMute" } },
       ],
     });
-  } else rows.push({ id: "account.add", act: { kind: "add" }, line: [{ text: `  ${state.settings.glyphs.plus} add an account`, style: { fg: "text" } }], hint: "enter asks for a name" });
+  } else if (!state.local) rows.push({ line: [{ text: `  adding an account happens ${AT_MACHINE}`, style: { fg: "textMute" } }] });
+  else rows.push({ id: "account.add", act: { kind: "add" }, line: [{ text: `  ${state.settings.glyphs.plus} add an account`, style: { fg: "text" } }], hint: "enter asks for a name" });
   if (view.offer)
     rows.push({
       id: "account.offer",
@@ -65,7 +67,8 @@ function profileRows(state: State, p: Profile): SettingRow[] {
     { text: " " + name + " ".repeat(Math.max(1, LABEL - 2 - width(name))), style: { fg: input ? "text" : p.available ? "text" : "textMute" } },
     ...(input ? [{ text: "enter keeps the label, an empty one goes back to the default", style: { fg: "textMute" } }] : parts),
   ];
-  const hints = ["enter switches", `${keys.relabel[0] ?? ""} renames`, ...(p.id === "default" ? [] : [`${keys.removeProfile[0] ?? ""} removes`]), ...(a ? [] : [`${keys.signIn[0] ?? ""} signs in`])];
+  const hints = ["enter switches", `${keys.relabel[0] ?? ""} renames`];
+  if (state.local) hints.push(...(p.id === "default" ? [] : [`${keys.removeProfile[0] ?? ""} removes`]), ...(a ? [] : [`${keys.signIn[0] ?? ""} signs in`]));
   const rows: SettingRow[] = [
     { line: head, id: `profile.${p.id}`, act: { kind: "profile", id: p.id }, ...(copy ? { copy } : {}), ...(input ? { cursor: 2 + width(input.editor.text.slice(0, input.editor.cursor)) } : { hint: hints.join("   ") }) },
   ];

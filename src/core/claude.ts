@@ -10,7 +10,7 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import type {
@@ -512,13 +512,13 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   }
 
   return {
-    prompt(text) {
+    prompt(text, images) {
       turn = true;
       finished.length = 0;
       cancelled = refused = loggedOut = false;
       if (run) ctx.emit({ type: "agent_state", state: "working" });
       else if (!start()) return;
-      run!.inbox.push({ type: "user", message: { role: "user", content: text }, parent_tool_use_id: null });
+      run!.inbox.push({ type: "user", message: { role: "user", content: promptContent(text, images) }, parent_tool_use_id: null });
     },
     answer(ask, choice) {
       asks.get(ask)?.(choice);
@@ -552,6 +552,16 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
  * `overflow` is in Claude Code's answer but not in the SDK's type. `marks` come from its model
  * catalog, matched by the id the row resolves to, so an alias gets its model's badge.
  */
+/** A prompt as Claude takes it: plain text, or its pictures in base64 then the text. */
+function promptContent(text: string, images: Image[] | undefined): SDKUserMessage["message"]["content"] {
+  if (!images?.length) return text;
+  const blocks = images.map((image) => ({
+    type: "image" as const,
+    source: { type: "base64" as const, media_type: image.mime as "image/png", data: readFileSync(image.path).toString("base64") },
+  }));
+  return text ? [...blocks, { type: "text" as const, text }] : blocks;
+}
+
 function isDir(path: string): boolean {
   try {
     return statSync(path).isDirectory();

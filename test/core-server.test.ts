@@ -35,7 +35,7 @@ const settled = (c: Awaited<ReturnType<FakeCore["client"]>>, seq: number, state 
 test("a turn: prompt, deltas, message, usage, over the socket", async () => {
   await setup();
   const c = await fake.client();
-  expect(c.welcome).toEqual({ type: "welcome", protocol: PROTOCOL, core: buildId(), user: process.env.USER ?? "unknown", modes: {}, profiles: [{ id: "default", available: true }] });
+  expect(c.welcome).toEqual({ type: "welcome", protocol: PROTOCOL, core: buildId(), user: process.env.USER ?? "unknown", modes: {}, profiles: [{ id: "default", available: true }], local: true });
   expect(c.build).toBe(c.welcome.core);
   expect(statSync(fake.socket).mode & 0o777).toBe(0o600);
   expect(statSync(dirname(fake.socket)).mode & 0o777).toBe(0o700);
@@ -153,21 +153,24 @@ test("a client speaking another protocol is refused and closed", async () => {
   await expect(connect(fake.socket)).resolves.toBeDefined();
 });
 
-test("a line over MAX_LINE drops the connection", async () => {
+test("a line over MAX_LINE is answered too_large and skipped, and the connection goes on", async () => {
   await setup();
   const c = await fake.client();
   const r = await raw(fake.socket);
   r.s.write(JSON.stringify({ type: "hello", protocol: PROTOCOL, client: "big" }) + "\n");
   const chunk = Buffer.alloc(64 * 1024, "x");
-  let closed = false;
-  r.done.then(() => (closed = true));
-  for (let sent = 0; !closed && sent <= 2 * MAX_LINE; ) {
-    const n = r.s.write(chunk);
-    if (n > 0) sent += n;
+  const tail = Buffer.from("\n" + JSON.stringify({ id: 1, type: "list_sessions" }) + "\n");
+  const all = Buffer.concat([...Array.from({ length: Math.ceil((MAX_LINE + 1) / chunk.length) + 2 }, () => chunk), tail]);
+  for (let at = 0; at < all.length; ) {
+    const n = r.s.write(all.subarray(at, at + 256 * 1024));
+    if (n > 0) at += n;
     else await Bun.sleep(1);
   }
-  await r.done;
-  expect(fake.notes.some((n) => n.includes("over MAX_LINE"))).toBe(true);
+  const deadline = Date.now() + 5000;
+  while (!r.text().includes('"reply"') && Date.now() < deadline) await Bun.sleep(5);
+  const lines = r.text().trim().split("\n").map((l) => JSON.parse(l));
+  expect(lines.find((m) => m.type === "error")).toMatchObject({ code: "too_large" });
+  expect(lines.at(-1)).toMatchObject({ type: "reply", id: 1, result: { type: "sessions" } });
   await expect(c.request({ type: "list_sessions" })).resolves.toMatchObject({ type: "sessions" });
 });
 

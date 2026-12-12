@@ -1,5 +1,5 @@
 import type { ProfileSpec } from "./profiles.ts";
-import type { AgentId, AskId, CallId, Command, EventBody, LimitWindow, ModelOption, Option, SessionId } from "../protocol.ts";
+import type { AgentId, AskId, CallId, Command, EventBody, Image, LimitWindow, ModelOption, Option, SessionId } from "../protocol.ts";
 
 type WithoutAgent<T> = T extends unknown ? Omit<T, "agent"> : never;
 
@@ -50,7 +50,8 @@ export type DriverContext = {
 
 /** The session's view of one agent's backend. The driver starts its process on the first prompt. */
 export type Driver = {
-  prompt(text: string): void;
+  /** `images`: pictures stored beside the log, sent before the text. */
+  prompt(text: string, images?: Image[]): void;
   answer(ask: AskId, choice: string): void;
   cancel(): void;
   /** What the agent can be set to. May start something to ask, but never a model turn. */

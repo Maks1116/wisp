@@ -5,7 +5,8 @@ import type { Change } from "./backend.ts";
 import { changesRows, showChange } from "./changes.ts";
 import { dismissMention, insertMention } from "./mentions.ts";
 import { profileRows } from "./pickers.ts";
-import type { ConfigEdit } from "./config-write.ts";
+import type { ConfigEdit } from "../config-edit.ts";
+import { configWrites } from "./config-owner.ts";
 import { notice, pickerAgent, type Effect, type PanelKind, type PanelRow, type State } from "./state.ts";
 
 /** The effort row's stand-in for `null`, the backend's own level. */
@@ -163,7 +164,7 @@ export function choose(state: State, index: number, run: (action: Action, effect
       said.push(`effort: ${effort}`);
     }
   }
-  if (said.length && panel.defaults) effects.push({ kind: "writeConfig", edits: defaultEdits(change) });
+  if (said.length && panel.defaults) effects.push(...configWrites(defaultEdits(change)));
   else if (said.length) effects.push({ kind: "configure", change, label: said.join(", ") });
   else notice(state, `${row.label} is already in use`);
 }

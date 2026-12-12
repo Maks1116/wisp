@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { profileLabel } from "../src/tui/accounts.ts";
-import { applyEdit, writeEdits, type Value } from "../src/tui/config-write.ts";
+import { applyEdit, writeEdits, type Value } from "../src/config-edit.ts";
 
 const setKey = (text: string, table: string, key: string, value: Value) => applyEdit(text, { table, key, value });
 import { tempDir } from "./support/harness.ts";

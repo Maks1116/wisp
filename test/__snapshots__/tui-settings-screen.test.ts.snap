@@ -46,3 +46,50 @@ exports[`the screen: accounts by label with plan and meters, the open profile ma
                              ›
                               sonnet     Ann    x   5h ━━━━━━━━━━ 72% Thu 23:40   7d ━━━━━━━━━━ 66% Mon 02:00"
 `;
+
+exports[`elsewhere: the core's listener has its place, and what needs the core's machine says so 1`] = `
+" Settings
+
+ Account
+ ✓ Ann               max   Ann's Organization   profile default   enter switches   r renames
+   acc 2             team   Corp Example   profile work
+   acc 3             not signed in   CLAUDE_CONFIG_DIR=~/.claude-spare claude   profile spare
+   adding an account happens only at the core's machine
+
+ Agent defaults
+   model             sonnet
+   effort            high
+   mode              default
+   profile           Ann
+   switch on limit   on
+   switch order      1  Ann
+                     2  acc 2
+
+ Remote
+   listening         not on 0.0.0.0:7420
+                     the port is taken
+   core key          k3y-made-up
+   showEmail         off   only at the core's machine
+
+ Interface
+   sidebarShown      on
+   sidebar           left
+   statusSpan        main
+   meterUsedFirst    on
+   showEmail         off
+   promptRule        off
+   accountLabel      auto
+   account pill      off
+   sidebarWidth      28
+   promptMaxLines    10
+   promptPadding     0
+   panelMaxRows      8
+   queueMaxRows      4
+   wheelLines        3
+   imageMaxRows      14
+   summaryWidth      48
+
+                            ──────────────────────────────────────────────────────────────────────────────────
+                             ›
+                              sonnet     Ann    ~/x"
+`;

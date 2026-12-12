@@ -1,14 +1,14 @@
 ---
-anchors: [src/tui/config-write.ts#applyEdit, src/tui/settings-edit.ts#runWrite]
-date: 2026-12-11
+anchors: [src/tui/config-owner.ts#configWrites, src/tui/settings-edit.ts#runWrite, src/tui/settings-edit.ts#configTaken, src/config-edit.ts#applyEdit]
+date: 2026-12-12
 ---
-# The settings screen writes one key or one table and nothing else, or says what to do by hand
+# The UI writes its own tables, and sends the core's to the core
 
-An edit sets a key (a value in place keeping its comment, else after the table's last key, else
-a table after its siblings or at the end), takes a key out, or takes a `[profiles.<name>]` table
-out. Values are booleans, numbers, strings and lists of strings. The result is parsed and must
-equal the old file with only that change, or nothing is written and the screen says it by hand.
-Several edits from one choice are all or none. Inline or dotted tables, duplicates, multi-line
-values and a broken file are refused. The file is written in place, so a symlink stays.
-**Why:** the owner's comments and order are theirs. A TOML library would rewrite the whole file.
-**Rules out:** a dependency for TOML editing, and touching anything but the one key or table.
+An edit from the settings screen or a picker goes by its table. `[theme]`, `[layout]`, `[keys]`
+and `[menu]` are written here with the shared writer in `src/config-edit.ts`, then the file is
+read again. `[agent]`, `[remote]` and `[profiles.<name>]` go as `set_config`, one edit at a time,
+on the core's machine as well as elsewhere. A `done` shows the edit at once and the reload pushes
+replace it. A refusal, `local_only` included, is a plain notice. The UI's own copy of the writer
+is gone, with its bug that refused removing a profile.
+**Why:** a client elsewhere has no file to write, and one path is tested by every local use.
+**Rules out:** writing the core's tables into the file directly, and waiting for a reload.

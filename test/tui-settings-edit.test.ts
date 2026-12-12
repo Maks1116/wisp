@@ -1,11 +1,10 @@
 import { expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { infoArrived, profilesArrived } from "../src/tui/settings-screen.ts";
-import { runWrite } from "../src/tui/settings-edit.ts";
+import { configTaken } from "../src/tui/settings-edit.ts";
 import { launchEnv, NESTED, signInPlan } from "../src/tui/signin.ts";
 import type { Effect } from "../src/tui/state.ts";
-import { tempDir } from "./support/harness.ts";
 import { shot } from "./support/tui.ts";
 import { press, send, typeText } from "./support/tui-pickers.ts";
 import { INFO, opened } from "./support/tui-settings.ts";
@@ -19,6 +18,9 @@ async function screen(width = 110, height = 44) {
 }
 
 const writes = (effects: Effect[]) => effects.flatMap((e) => (e.kind === "writeConfig" ? e.edits : []));
+/** Edits to the core's tables, which go to the core as `set_config`. */
+const sent = (effects: Effect[]) => effects.flatMap((e) => (e.kind === "setConfig" ? e.edits : []));
+const taken = (state: Parameters<typeof configTaken>[0], effects: Effect[]) => sent(effects).forEach((edit) => configTaken(state, edit));
 
 test("the agent's defaults open the same pickers, which write [agent] and leave the session alone", async () => {
   const { state, calls, on, key, backend } = await screen();
@@ -30,26 +32,26 @@ test("the agent's defaults open the same pickers, which write [agent] and leave 
   await key("left");
   const effects = await key("enter");
   expect(calls).toEqual([]);
-  expect(writes(effects)).toEqual([{ table: "agent", key: "model", value: "opus" }, { table: "agent", key: "effort", value: "medium" }]);
+  expect(writes(effects)).toEqual([]);
+  expect(sent(effects)).toEqual([{ table: "agent", key: "model", value: "opus" }, { table: "agent", key: "effort", value: "medium" }]);
   on("agent.mode");
   await key("enter");
   expect(state.panel?.kind).toBe("mode");
   await typeText(state, backend, "plan");
-  expect(writes(await key("enter"))).toEqual([{ table: "agent", key: "mode", value: "plan" }]);
+  expect(sent(await key("enter"))).toEqual([{ table: "agent", key: "mode", value: "plan" }]);
 });
 
 test("switch on limit toggles, and the switch order moves in place and is written as the list", async () => {
   const { state, on, key } = await screen();
   on("agent.switchOnLimit");
-  expect(writes(await key("enter"))).toEqual([{ table: "agent", key: "switchOnLimit", value: false }]);
+  expect(sent(await key("enter"))).toEqual([{ table: "agent", key: "switchOnLimit", value: false }]);
   on("order.default");
   const effects = await key("down", { shift: true });
-  expect(writes(effects)).toEqual([{ table: "agent", key: "switchOrder", value: ["work", "default"] }]);
-  using dir = tempDir();
-  runWrite(state, effects[0] as Extract<Effect, { kind: "writeConfig" }>, join(dir.path, "config.toml"));
+  expect(sent(effects)).toEqual([{ table: "agent", key: "switchOrder", value: ["work", "default"] }]);
+  taken(state, effects);
   expect(shot(state).text).toContain("switch order      1  acc 2\n                     2  Ann");
   expect(state.settingsView!.selected).toBe("order.default");
-  expect(writes(await key("down", { shift: true }))).toEqual([]);
+  expect(sent(await key("down", { shift: true }))).toEqual([]);
 });
 
 test("numbers step with left and right or are typed in place, and the account pill toggles its segment", async () => {
@@ -93,15 +95,14 @@ test("adding an account asks for a name in place, writes its table, then offers 
   on("account.add");
   await key("enter");
   await typeText(state, backend, "two words");
-  expect(writes(await key("enter"))).toEqual([]);
+  expect(sent(await key("enter"))).toEqual([]);
   expect(state.notice?.text).toBe("a name takes letters, digits and dashes");
   for (let i = 0; i < 9; i++) await key("backspace");
   await typeText(state, backend, "travel");
   expect(shot(state).text).toMatchSnapshot();
   const effects = await key("enter");
-  expect(writes(effects)).toEqual([{ table: "profiles.travel", key: "dir", value: "~/.claude-travel" }]);
-  using dir = tempDir();
-  runWrite(state, effects[0] as Extract<Effect, { kind: "writeConfig" }>, join(dir.path, "config.toml"));
+  expect(sent(effects)).toEqual([{ table: "profiles.travel", key: "dir", value: "~/.claude-travel" }]);
+  taken(state, effects);
   const s = shot(state).text;
   expect(s).toContain("acc 4             not signed in   CLAUDE_CONFIG_DIR=~/.claude-travel claude   profile travel");
   expect(s).toContain("open Claude Code in ~/.claude-travel to sign in there   enter opens it: /login, then exit");
@@ -113,14 +114,14 @@ test("a profile's label is renamed in place, a profile is removed after y, and o
   on("profile.work");
   await key("r");
   await typeText(state, backend, "office");
-  expect(writes(await key("enter"))).toEqual([{ table: "profiles.work", key: "label", value: "office" }]);
+  expect(sent(await key("enter"))).toEqual([{ table: "profiles.work", key: "label", value: "office" }]);
   await key("r");
-  expect(writes(await key("enter"))).toEqual([{ table: "profiles.work", key: "label", unset: true }]);
+  expect(sent(await key("enter"))).toEqual([{ table: "profiles.work", key: "label", unset: true }]);
   await key("d");
   expect(shot(state).text).toContain("remove acc 2 from the config? its folder stays   y/n");
-  expect(writes(await key("n"))).toEqual([]);
+  expect(sent(await key("n"))).toEqual([]);
   await key("d");
-  expect(writes(await key("y"))).toEqual([{ table: "profiles.work", drop: true }]);
+  expect(sent(await key("y"))).toEqual([{ table: "profiles.work", drop: true }]);
   on("profile.default");
   await key("d");
   expect(state.settingsView!.confirm).toBeUndefined();
@@ -163,25 +164,17 @@ test("the variables stripped for Claude Code match the core's list", () => {
   expect([...list!.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort()).toEqual([...NESTED].sort());
 });
 
-test("pushes from the core win over what the screen patched in, and silence after a write is said", async () => {
-  using dir = tempDir();
+test("pushes from the core win over what the screen patched in", async () => {
   const { state, key, on, backend } = await screen();
   on("account.add");
   await key("enter");
   await typeText(state, backend, "travel");
-  const effects = await key("enter");
-  state.now = 1000;
-  runWrite(state, effects[0] as Extract<Effect, { kind: "writeConfig" }>, join(dir.path, "config.toml"));
+  taken(state, await key("enter"));
   expect(state.profiles.map((p) => p.id)).toContain("travel");
-  state.now = 2500;
-  expect(shot(state).text).not.toContain("did not pick the change up");
-  state.now = 3100;
-  expect(shot(state).text).toContain("the core did not pick the change up: its log says why");
   profilesArrived(state, INFO.profiles);
   expect(state.profiles.map((p) => p.id)).toEqual(["default", "work", "spare"]);
   infoArrived(state, { ...structuredClone(INFO), defaults: { ...INFO.defaults, switchOnLimit: false } });
   const text = shot(state).text;
-  expect(text).not.toContain("did not pick the change up");
   expect(text).not.toContain("travel   ");
   expect(text).toContain("switch on limit   off");
 });

@@ -1,5 +1,5 @@
 ---
-anchors: [src/core/server.ts#AlreadyRunning, src/core/server.ts#answers, src/main.ts#core]
+anchors: [src/core/server.ts#AlreadyRunning, src/core/socket.ts#answers, src/main.ts#core]
 date: 2026-12-10
 ---
 # One core per socket, found by connecting

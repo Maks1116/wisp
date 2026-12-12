@@ -1,11 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
+import type { ConfigEdit } from "./protocol.ts";
+
+// Shared by the core and its clients, like protocol.ts: edits the config file keeping the owner's
+// comments and order. The core uses it for `set_config`, a client on the core's machine may too.
+
+export type { ConfigEdit };
 export type Scalar = boolean | string | number;
 export type Value = Scalar | string[];
-
-/** One change to the config file: set or remove a key in a table, or remove a whole table. */
-export type ConfigEdit = { table: string; key: string; value: Value } | { table: string; key: string; unset: true } | { table: string; drop: true };
 
 const literal = (v: Value): string => (Array.isArray(v) ? `[${v.map(literal).join(", ")}]` : typeof v === "string" ? JSON.stringify(v) : String(v));
 const STRING = String.raw`("[^"\\]*"|'[^']*')`;
@@ -47,10 +50,23 @@ export function applyEdit(text: string, edit: ConfigEdit): string | undefined {
     if (last !== undefined) delete at[last];
     else if ("unset" in edit) delete at[edit.key];
     else if ("value" in edit) at[edit.key] = edit.value;
-    return Bun.deepEquals(Bun.TOML.parse(result), expected, true) ? result : undefined;
+    // A table emptied by a removal disappears when it had no header of its own: compare without empties.
+    return Bun.deepEquals(prune(Bun.TOML.parse(result)), prune(expected), true) ? result : undefined;
   } catch {
     return undefined;
   }
+}
+
+/** The value with tables that hold nothing taken out, at any depth. */
+function prune(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, inner] of Object.entries(value)) {
+    const kept = prune(inner);
+    if (typeof kept === "object" && kept !== null && !Array.isArray(kept) && !Object.keys(kept).length) continue;
+    out[key] = kept;
+  }
+  return out;
 }
 
 function lines(text: string, edit: ConfigEdit): string[] | undefined {

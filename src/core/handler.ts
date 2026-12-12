@@ -1,0 +1,216 @@
+import { existsSync, statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import { writeEdits } from "../config-edit.ts";
+import type { CoreMessage, Profile, Request, Result, SessionId } from "../protocol.ts";
+import { readStoredImage, savePromptImages } from "./attachments.ts";
+import { editProblem } from "./config-check.ts";
+import type { AgentChoice } from "./driver.ts";
+import { listFiles } from "./files.ts";
+import type { Peer } from "./peer.ts";
+import { Session, WispError, logPath, removeSessionFiles, titleFrom, type SessionHooks, type Subscriber } from "./session.ts";
+import type { Settings } from "./settings.ts";
+
+/** What the request handler works on. The same for every transport. */
+export type HandlerContext = {
+  data: string;
+  note(line: string): void;
+  sessions: Map<SessionId, Session>;
+  peers(): Iterable<Peer>;
+  settings: Settings;
+  hooks: SessionHooks;
+  broadcast(message: CoreMessage): void;
+  config?: string;
+  allowBypass: boolean;
+  /** Requests the device layer answers, for a local peer. Undefined when the request is not one of them. */
+  devices?(peer: Peer, r: Request): Result | Promise<Result> | undefined;
+};
+
+/** What a remote device may see of a profile: the account's email only when the owner allowed it. */
+export function profilesFor(peer: Peer, profiles: Profile[], showEmail: boolean): Profile[] {
+  if (peer.local || showEmail) return profiles;
+  return profiles.map((p) => (p.account?.email ? { ...p, account: Object.fromEntries(Object.entries(p.account).filter(([k]) => k !== "email")) } : p));
+}
+
+/** Answers one request from `peer`. Requests that make sense only on the core's machine are refused elsewhere. */
+export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Promise<Result> {
+  const { sessions, settings } = ctx;
+  const by = peer.by;
+  const done: Result = { type: "done" };
+  const showEmail = settings.remote.showEmail === true;
+  const localOnly = (what: string) => {
+    if (!peer.local) throw new WispError("local_only", `${what} only from the core's own machine`);
+  };
+  const device = ctx.devices?.(peer, r);
+  if (device) return device;
+  switch (r.type) {
+    case "list_sessions": {
+      const all = [...sessions.values()].map((s) => s.info()).filter((s) => r.archived === true || !s.archived);
+      return { type: "sessions", sessions: all.sort((a, b) => b.updatedAt - a.updatedAt) };
+    }
+    case "create_session": {
+      need(typeof r.cwd === "string" && isAbsolute(r.cwd) && isDir(r.cwd), "cwd must be an absolute path to a folder");
+      need(r.title === undefined || typeof r.title === "string", "title must be a string");
+      need(optionalString(r.like), "like must be a session id");
+      const id = newId(ctx);
+      const like = r.like === undefined ? undefined : sessions.get(r.like)?.choices();
+      const session = Session.create(id, r.cwd, titleFrom(r.title ?? ""), by, ctx.hooks, like);
+      sessions.set(id, session);
+      const baseline = settings.baselineOf(session.profileOf());
+      if (baseline) session.fill(baseline);
+      ctx.note(`session ${id} created in ${r.cwd}`);
+      return { type: "session", session: session.info() };
+    }
+    case "attach": {
+      const session = find(ctx, r.session);
+      const previous = peer.attached.get(r.session);
+      if (previous) session.detach(previous);
+      const subscriber: Subscriber = (m) => peer.send(m);
+      session.attach(subscriber, r.from);
+      peer.attached.set(r.session, subscriber);
+      return done;
+    }
+    case "detach": {
+      const session = find(ctx, r.session);
+      const subscriber = peer.attached.get(r.session);
+      if (subscriber) session.detach(subscriber);
+      peer.attached.delete(r.session);
+      return done;
+    }
+    case "set_title":
+      need(typeof r.title === "string", "set_title needs a title");
+      find(ctx, r.session).setTitle(by, r.title);
+      return done;
+    case "prompt": {
+      need(typeof r.text === "string" && optionalString(r.agent), "prompt needs text");
+      const session = find(ctx, r.session);
+      const images = savePromptImages(r.images, blobsOf(ctx, r.session), peer.local);
+      need(r.text.trim() !== "" || (images?.length ?? 0) > 0, "prompt needs text or an image");
+      return session.send(by, r.agent, r.text, images);
+    }
+    case "read_image":
+      find(ctx, r.session);
+      return readStoredImage(blobsOf(ctx, r.session), r.path);
+    case "unqueue":
+      need(typeof r.queued === "string", "unqueue needs queued");
+      find(ctx, r.session).unqueue(by, r.queued);
+      return done;
+    case "run_queue":
+      need(optionalString(r.agent), "agent must be a string");
+      find(ctx, r.session).runQueue(r.agent);
+      return done;
+    case "list_files": {
+      need(typeof r.query === "string", "list_files needs a query");
+      need(r.limit === undefined || (Number.isInteger(r.limit) && r.limit > 0), "limit must be a positive whole number");
+      const session = find(ctx, r.session);
+      return listFiles(session.info().cwd, r.query, Math.min(r.limit ?? 50, 1000)).then((files) => ({ type: "files", files }));
+    }
+    case "archive_session":
+      need(typeof r.archived === "boolean", "archive_session needs archived");
+      find(ctx, r.session).archive(by, r.archived);
+      return done;
+    case "delete_session": {
+      const session = find(ctx, r.session);
+      if (session.busy) throw new WispError("turn_running", "a turn is running in this session");
+      sessions.delete(r.session);
+      for (const p of ctx.peers()) p.attached.delete(r.session);
+      return session.close().then(() => {
+        removeSessionFiles(ctx.data, r.session);
+        ctx.note(`session ${r.session} deleted`);
+        ctx.broadcast({ type: "session_deleted", session: r.session });
+        return done;
+      });
+    }
+    case "answer":
+      need(typeof r.ask === "string" && typeof r.choice === "string", "answer needs ask and choice");
+      find(ctx, r.session).answer(by, r.ask, r.choice);
+      return done;
+    case "cancel":
+      need(optionalString(r.agent), "agent must be a string");
+      find(ctx, r.session).cancel(by, r.agent);
+      return done;
+    case "agent_options":
+      need(optionalString(r.agent), "agent must be a string");
+      return find(ctx, r.session)
+        .options(r.agent)
+        .then(async (o): Promise<Result> => ({ type: "agent_options", ...o, profiles: profilesFor(peer, await settings.profilesNow(), showEmail) }));
+    case "configure_agent": {
+      need(optionalString(r.agent), "agent must be a string");
+      need(r.model === undefined || (typeof r.model === "string" && r.model !== ""), "model must be a name");
+      need(r.effort === undefined || r.effort === null || (typeof r.effort === "string" && r.effort !== ""), "effort must be a level or null");
+      need(r.mode === undefined || (typeof r.mode === "string" && r.mode !== ""), "mode must be a name");
+      need(r.profile === undefined || (typeof r.profile === "string" && r.profile !== ""), "profile must be a name");
+      need(
+        r.model !== undefined || r.effort !== undefined || r.mode !== undefined || r.profile !== undefined,
+        "configure_agent needs a model, an effort, a mode or a profile",
+      );
+      const change: AgentChoice = {};
+      if (r.model !== undefined) change.model = r.model;
+      if (r.effort !== undefined) change.effort = r.effort;
+      if (r.mode !== undefined) change.mode = r.mode;
+      if (r.profile !== undefined) change.profile = r.profile;
+      return find(ctx, r.session)
+        .configure(by, r.agent, change)
+        .then(() => done);
+    }
+    case "core_info":
+      return settings.profilesNow().then((profiles): Result => settings.coreInfo(profilesFor(peer, profiles, showEmail)));
+    case "refresh_profile": {
+      need(typeof r.profile === "string" && r.profile !== "", "profile must be a name");
+      const spec = settings.specs.find((s) => s.id === r.profile);
+      if (!spec) throw new WispError("bad_request", `no profile ${r.profile}`);
+      settings.refresh(spec);
+      return done;
+    }
+    case "set_config": {
+      const problem = editProblem(r.edit, { local: peer.local, allowBypass: ctx.allowBypass, profiles: settings.specs.map((s) => s.id) });
+      if (problem) throw new WispError(problem.code, problem.message);
+      if (!ctx.config) throw new WispError("unsupported", "this core has no config file");
+      const written = writeEdits(ctx.config, [r.edit]);
+      if (!written.ok) throw new WispError("bad_request", `the config file could not be changed safely. By hand: ${written.byHand.join(", ")}`);
+      const read = settings.reloadNow();
+      if (!read.ok) throw new WispError("bad_request", read.problem);
+      ctx.note(`config: ${describe(r.edit)} by ${by.kind === "user" ? by.name + (by.device ? ` from ${by.device.name}` : "") : by.kind}`);
+      return done;
+    }
+    case "shutdown":
+      localOnly("the core stops");
+      return done;
+    default:
+      throw new WispError("bad_request", `unknown request ${(r as { type?: unknown }).type}`);
+  }
+}
+
+function describe(edit: Extract<Request, { type: "set_config" }>["edit"]): string {
+  if ("drop" in edit) return `removed [${edit.table}]`;
+  if ("unset" in edit) return `removed ${edit.table}.${edit.key}`;
+  return `set ${edit.table}.${edit.key}`;
+}
+
+function blobsOf(ctx: HandlerContext, session: SessionId): string {
+  return join(ctx.data, "blobs", session);
+}
+
+function find(ctx: HandlerContext, id: unknown): Session {
+  const session = typeof id === "string" ? ctx.sessions.get(id) : undefined;
+  if (!session) throw new WispError("unknown_session", `no session ${String(id)}`);
+  return session;
+}
+
+function newId(ctx: HandlerContext): SessionId {
+  while (true) {
+    const id = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+    if (!ctx.sessions.has(id) && !existsSync(logPath(ctx.data, id))) return id;
+  }
+}
+
+export function need(condition: boolean, message: string): asserts condition {
+  if (!condition) throw new WispError("bad_request", message);
+}
+
+function optionalString(value: unknown): boolean {
+  return value === undefined || typeof value === "string";
+}
+
+function isDir(path: string): boolean {
+  return existsSync(path) && statSync(path).isDirectory();
+}

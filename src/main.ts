@@ -4,7 +4,8 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { connect, connectOrStart, type Update } from "./client/connection.ts";
 import { claudeAccount, claudeBaseline, claudeDriver, claudeForget, claudeModes } from "./core/claude.ts";
-import { configPath, readConfig } from "./core/config.ts";
+import { configPath, readConfig, type CoreConfig } from "./core/config.ts";
+import { remoteLayer } from "./core/remote.ts";
 import { AlreadyRunning, startCore } from "./core/server.ts";
 import type { AgentId, Event } from "./protocol.ts";
 
@@ -51,7 +52,7 @@ async function core(args: ReturnType<typeof parse>) {
   const path = configPath();
   const read = readConfig(path, allowBypass);
   if (!read.ok) note(`config: ${read.problem}, so none of it applies until it does`);
-  const config = read.ok ? read.config : { defaults: {}, profiles: [], switchOnLimit: false, problems: [] };
+  const config: CoreConfig = read.ok ? read.config : { defaults: {}, profiles: [], switchOnLimit: false, remote: {}, problems: [] };
   for (const problem of config.problems) note(`config: ${problem}`);
   try {
     const running = await startCore({
@@ -63,12 +64,14 @@ async function core(args: ReturnType<typeof parse>) {
       profiles: config.profiles,
       switchOnLimit: config.switchOnLimit,
       switchOrder: config.switchOrder,
+      remote: config.remote,
       reload: () => readConfig(path, allowBypass),
       forget: (profile) => claudeForget(profile),
       account: (profile) => claudeAccount(profile, keepApiKey),
       baseline: (profile) => claudeBaseline(profile, keepApiKey),
       config: path,
       flags: { allowBypass, keepApiKey },
+      remoteLayer: remoteLayer(),
       makeDriver: (backend, ctx) => {
         if (backend !== "claude") throw new Error(`unknown backend ${backend}`);
         return claudeDriver(ctx, { keepApiKey, allowBypass });
