@@ -16,11 +16,25 @@ test("the latest limits are kept across a restart, without windows whose reset h
   expect(first.set("claude", "work", [{ name: "five_hour", usedPercent: 3, resetsAt: 2000 }])).toBe(true);
 
   expect(limitsStore(dir.path, () => 1500).all()).toEqual([
-    { backend: "claude", profile: "default", windows },
-    { backend: "claude", profile: "work", windows: [{ name: "five_hour", usedPercent: 3, resetsAt: 2000 }] },
+    { backend: "claude", profile: "default", windows, at: 1000 },
+    { backend: "claude", profile: "work", windows: [{ name: "five_hour", usedPercent: 3, resetsAt: 2000 }], at: 1000 },
   ]);
   // Past 5000 the five hour window of "default" is gone, and "work" has nothing left to say.
-  expect(limitsStore(dir.path, () => 6000).all()).toEqual([{ backend: "claude", profile: "default", windows: [windows[1]!] }]);
+  expect(limitsStore(dir.path, () => 6000).all()).toEqual([{ backend: "claude", profile: "default", windows: [windows[1]!], at: 1000 }]);
+});
+
+test("the same list learned a minute later is kept and sent again with its new time, sooner it is not", () => {
+  using dir = tempDir();
+  let now = 1000;
+  const store = limitsStore(dir.path, () => now);
+  const windows = [{ name: "five_hour", usedPercent: 40 }];
+  expect(store.set("claude", "default", windows)).toBe(true);
+  now = 50_000;
+  expect(store.set("claude", "default", windows)).toBe(false);
+  expect(store.set("claude", "default", windows, 61_000)).toBe(true);
+  expect(limitsStore(dir.path).get("claude", "default")).toEqual({ backend: "claude", profile: "default", windows, at: 61_000 });
+  writeFileSync(join(dir.path, "limits.json"), JSON.stringify([{ backend: "claude", profile: "old", windows, at: "yesterday" }]));
+  expect(limitsStore(dir.path).all()).toEqual([{ backend: "claude", profile: "old", windows }]);
 });
 
 test("a limits file that cannot be read counts as empty and is replaced by the next list", () => {

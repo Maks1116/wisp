@@ -243,6 +243,12 @@ export type RequestBody =
   /** What the core runs with, for a settings screen. */
   | { type: "core_info" }
   /**
+   * Asks Claude Code for the plan limits of `profile`, or of every profile, now. Replies
+   * `refreshing` at once. What it learns arrives as `limits`. A profile asked in the last 30 s is
+   * not asked again.
+   */
+  | { type: "refresh_limits"; profile?: string }
+  /**
    * Asks a profile's folder again: its models and its account. For after the owner signed in to it
    * with Claude Code. Answers at once, then `profiles` and `core_info` are pushed.
    */
@@ -420,8 +426,11 @@ export type CoreMessage =
   | { type: "profiles"; profiles: Profile[] }
   /** What `core_info` answers, sent to every client after the config changed or a profile was asked again. */
   | ({ type: "core_info" } & CoreInfo)
-  /** One profile's usage limits as the backend last reported them. Sent to every client and never stored. */
-  | { type: "limits"; backend: string; profile: string; windows: LimitWindow[] }
+  /**
+   * One profile's usage limits as the backend last reported them, during a turn or asked. Sent to
+   * every client. `at`: when they were learned, in ms, to say how old a number is.
+   */
+  | { type: "limits"; backend: string; profile: string; windows: LimitWindow[]; at?: number }
   /**
    * Text as it is written, never stored. The finished `message` or `thinking` with the same
    * `id` replaces it. A client that attaches mid-block gets only the rest of that block's text.
@@ -465,6 +474,7 @@ export type Result =
   | { type: "push_info"; available: boolean; reason?: string; publicKey?: string; kinds: PushKinds; endpoints: string[] }
   | { type: "push_tested"; delivered: number; failed: number }
   | { type: "agent_options"; models: ModelOption[]; modes: Option[]; commands: Command[]; profiles: Profile[] }
+  | { type: "refreshing" }
   | ({ type: "core_info" } & CoreInfo);
 
 /**
@@ -481,6 +491,8 @@ export type Account = { email?: string; organization?: string; plan?: string; pr
 
 /** What the core runs with, for a settings screen. Read only. */
 export type CoreInfo = {
+  /** The latest limits per backend and profile, as the `limits` messages gave them. */
+  limits?: { backend: string; profile: string; windows: LimitWindow[]; at?: number }[];
   core: string;
   data: string;
   socket: string;

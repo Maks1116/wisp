@@ -4,60 +4,23 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { answers, claimSocket } from "./socket.ts";
 import { buildId } from "../build.ts";
-import { PROTOCOL, type Account, type CoreMessage, type Hello, type LimitWindow, type Option, type Request, type SessionId } from "../protocol.ts";
-import type { CoreConfig } from "./config.ts";
-import type { AgentChoice, Baseline, DriverFactory } from "./driver.ts";
+import { PROTOCOL, type CoreMessage, type Hello, type Request, type SessionId } from "../protocol.ts";
+import type { Baseline } from "./driver.ts";
 import { coreInfoFor, handle, profilesFor, type HandlerContext } from "./handler.ts";
 import { lockFile } from "./lock.ts";
 import { printable } from "../wire/text.ts";
 import { ensureDir } from "./log.ts";
 import { stopFeeds, streamPeer, type Peer, type StreamPeer } from "./peer.ts";
 import type { RemoteLayer } from "./remote-layer.ts";
-import type { ProfileSpec } from "./profiles.ts";
 import { Session, WispError, type SessionHooks } from "./session.ts";
 import { coreSettings } from "./settings.ts";
-import { limitsStore } from "./limits-store.ts";
+import { coreLimits } from "./limits.ts";
 
 export type { Baseline };
 export { MAX_BUFFERED } from "./peer.ts";
 
-export type CoreOptions = {
-  data: string;
-  socket: string;
-  makeDriver: DriverFactory;
-  note(line: string): void;
-  /** Model, effort and mode for the agent of every new session. */
-  defaults?: AgentChoice;
-  /** Each backend's permission modes, for the welcome. */
-  modes?: Record<string, Option[]>;
-  /** Account profiles. `default` is added first when missing. */
-  profiles?: ProfileSpec[];
-  /** Move an agent to the next profile when its own reaches its limit, in `switchOrder` (else listing) order. */
-  switchOnLimit?: boolean;
-  switchOrder?: string[];
-  /** `[remote]`: the encrypted listener for devices elsewhere. Off without `listen`. */
-  remote?: CoreConfig["remote"];
-  /**
-   * The account a profile is signed into, as the backend reports it, or undefined when it is not
-   * signed in. Asked only for profiles whose folder exists.
-   */
-  account?(profile: ProfileSpec): Promise<Account | undefined>;
-  /** What the backend runs with under a profile when nothing is chosen. Asked at start, never awaited by `welcome`. */
-  baseline?(profile: ProfileSpec): Promise<Baseline | undefined>;
-  /** Drops what the backend keeps for a profile, so the next ask probes it afresh. */
-  forget?(profile: ProfileSpec): void;
-  /** For `core_info` and `set_config`: the config file, and the flags the core was started with. */
-  config?: string;
-  flags?: { allowBypass: boolean; keepApiKey: boolean };
-  /** Reads the config file again. The core watches `config` and calls it on each change. */
-  reload?(): { ok: true; config: CoreConfig } | { ok: false; problem: string };
-  /** How long a client may take none of what is queued for it before it is dropped. */
-  stallMs?: number;
-  /** How often the config file is looked at, in ms. */
-  watchMs?: number;
-  /** Starts the remote side once the core runs: pairing, devices and the encrypted listener. */
-  remoteLayer?(core: CoreInside): RemoteLayer;
-};
+export type { CoreOptions } from "./core-options.ts";
+import type { CoreOptions } from "./core-options.ts";
 
 export type { CoreInside, RemoteLayer } from "./remote-layer.ts";
 import type { CoreInside } from "./remote-layer.ts";
@@ -75,7 +38,6 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   /** Every open Unix socket peer, welcomed or not, to close on stop. */
   const opened = new Set<StreamPeer>();
   const sessions = new Map<SessionId, Session>();
-  const limits = limitsStore(data);
   let remote: RemoteLayer | undefined;
   const settings = coreSettings(options, {
     build,
@@ -86,6 +48,17 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     sessions: () => sessions.values(),
     remoteChanged: () => remote?.reconfigure(),
     remoteInfo: () => remote?.info(),
+    limits: () => limits.all(),
+  });
+  const limits = coreLimits({
+    data,
+    note,
+    broadcast,
+    profiles: () => settings.specs,
+    needsLogin: settings.needsLogin,
+    everyMinutes: settings.limitsEvery,
+    ...(options.usage ? { usage: options.usage } : {}),
+    ...(options.limitsClock ? { clock: options.limitsClock } : {}),
   });
   const hooks: SessionHooks = {
     data,
@@ -101,10 +74,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         remote.sessionEvent({ id: session.id, describe: () => session.pushable }, event);
     },
     limited: (session) => remote?.limit({ id: session.id, describe: () => session.pushable }),
-    limits(backend, profile, windows) {
-      if (!limits.set(backend, profile, windows)) return;
-      broadcast({ type: "limits", backend, profile, windows });
-    },
+    limits: limits.reported,
     profiles: settings.hooks.profiles,
   };
   const context: HandlerContext = {
@@ -119,6 +89,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     allowBypass: options.flags?.allowBypass ?? false,
     devices: (peer, r) => remote?.devices(peer, r),
     manages,
+    refreshLimits: limits.request,
   };
 
   claimSocket(path);
@@ -240,7 +211,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       ...(peer.device ? { device: peer.device } : {}),
       home: homedir(), cwd: process.cwd(),
     });
-    for (const { backend, profile, windows } of limits.all()) peer.send({ type: "limits", backend, profile, windows });
+    for (const message of limits.messages()) peer.send(message);
     const known = settings.agentDefaults();
     if (known) peer.send(known);
     else settings.baselineOf(settings.defaultProfile()); // asked again if the warm-up failed: pushed when it answers
@@ -281,6 +252,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   function stop(): Promise<void> {
     stopping ??= (async () => {
       note("core shutting down");
+      limits.stop();
       await remote?.stop();
       await Promise.all([...sessions.values()].map((s) => s.close()));
       for (const peer of new Set<Peer>([...peers, ...opened])) peer.close();

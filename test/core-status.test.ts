@@ -82,7 +82,7 @@ test("limits go to every client when they change, and to a new client right afte
   await turn(a, session.id, "limits");
   await Bun.sleep(5);
   expect(a.limits).toEqual({ claude: LIMITS });
-  expect(a.statuses.filter((s) => s.type === "limits")).toEqual([{ type: "limits", backend: "claude", profile: "default", windows: LIMITS }]);
+  expect(a.statuses.filter((s) => s.type === "limits")).toEqual([{ type: "limits", backend: "claude", profile: "default", windows: LIMITS, at: expect.any(Number) }]);
   const b = await fake.client();
   await b.request({ type: "list_sessions" });
   expect(b.limits).toEqual({ claude: LIMITS });

@@ -4,9 +4,11 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { connect, connectOrStart, type Update } from "./client/connection.ts";
+import { limitsCommand } from "./client/limits-cli.ts";
 import { promptAppend } from "./core/prompt-append.ts";
 import { claudeAccount, claudeBaseline, claudeDriver, claudeForget, claudeModes } from "./core/claude.ts";
-import { configPath, readConfig, type CoreConfig } from "./core/config.ts";
+import { configPath, LIMITS_EVERY, readConfig, type CoreConfig } from "./core/config.ts";
+import { claudeUsage } from "./core/claude-usage.ts";
 import { remoteLayer } from "./core/remote.ts";
 import { AlreadyRunning, startCore } from "./core/server.ts";
 import type { AgentId, Event } from "./protocol.ts";
@@ -21,6 +23,7 @@ const USAGE = `usage:
   wisp core [--data DIR] [--socket PATH] [--keep-api-key] [--allow-bypass]   run the core in the foreground
   wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] [--image PATH]... <text>
   wisp sessions [--socket PATH]                             list sessions
+  wisp limits [--socket PATH] [--json] [--refresh]          each account's usage limits
   wisp stop [--socket PATH]                                 stop the core
   wisp restart [--socket PATH] [--data DIR] [--force]       stop the core and start it again
   wisp relay [--listen HOST:PORT] [--files DIR] ...         run a relay (wisp relay --help)`;
@@ -35,7 +38,7 @@ function parse(argv: string[]) {
     const arg = argv[i]!;
     if (arg === "--image" && i + 1 < argv.length) images.push(resolve(argv[++i]!));
     else if (VALUED.has(arg) && i + 1 < argv.length) flags[arg] = argv[++i]!;
-    else if (arg === "--keep-api-key" || arg === "--allow-bypass" || arg === "--force") flags[arg] = true;
+    else if (["--keep-api-key", "--allow-bypass", "--force", "--json", "--refresh"].includes(arg)) flags[arg] = true;
     else if (arg.startsWith("--")) fail(`unknown option ${arg}\n${USAGE}`);
     else rest.push(arg);
   }
@@ -62,7 +65,7 @@ async function core(args: ReturnType<typeof parse>) {
   const path = configPath();
   const read = readConfig(path, allowBypass);
   if (!read.ok) note(`config: ${read.problem}, so none of it applies until it does`);
-  const config: CoreConfig = read.ok ? read.config : { defaults: {}, profiles: [], switchOnLimit: false, remote: {}, problems: [] };
+  const config: CoreConfig = read.ok ? read.config : { defaults: {}, profiles: [], switchOnLimit: false, limitsEvery: LIMITS_EVERY, remote: {}, problems: [] };
   for (const problem of config.problems) note(`config: ${problem}`);
   try {
     const running = await startCore({
@@ -74,6 +77,8 @@ async function core(args: ReturnType<typeof parse>) {
       profiles: config.profiles,
       switchOnLimit: config.switchOnLimit,
       switchOrder: config.switchOrder,
+      limitsEvery: config.limitsEvery,
+      usage: (profile) => claudeUsage(profile, { keepApiKey }),
       remote: config.remote,
       reload: () => readConfig(path, allowBypass),
       forget: (profile) => claudeForget(profile),
@@ -220,6 +225,12 @@ async function sessions(args: ReturnType<typeof parse>) {
   conn.close();
 }
 
+async function limits(args: ReturnType<typeof parse>) {
+  const conn = await connect(args.socket, "wisp limits").catch(() => fail("no core is running", 1));
+  process.stdout.write(await limitsCommand(conn, { json: args.flags["--json"] === true, refresh: args.flags["--refresh"] === true }));
+  conn.close();
+}
+
 async function stop(args: ReturnType<typeof parse>) {
   const conn = await connect(args.socket, "wisp stop").catch(() => fail("no core is running", 1));
   await conn.request({ type: "shutdown" });
@@ -273,7 +284,7 @@ if (command === "pair" || command === "cores") {
   const cli = await import("./client/cli.ts");
   process.exit(command === "pair" ? await cli.pairCommand(argv) : await cli.coresCommand(argv));
 }
-const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>> = { core, say, sessions, stop, restart };
+const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>> = { core, say, sessions, limits, stop, restart };
 const run = command === undefined ? undefined : commands[command];
 if (command === undefined && !process.stdout.isTTY) process.stdout.write(USAGE + "\n");
 else if (command === undefined || command === "ui" || command.startsWith("--")) await ui(command === undefined || command === "ui" ? argv : [command, ...argv]);

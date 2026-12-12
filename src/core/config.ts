@@ -29,6 +29,11 @@ export function agentDefaults(path: string, allowBypass: boolean): { defaults: A
   if (typeof table !== "object" || table === null || Array.isArray(table)) return { defaults, problems: ["agent should be a table"] };
   for (const [key, value] of Object.entries(table)) {
     if (key === "switchOnLimit" || key === "switchOrder") continue; // read with the profiles
+    if (key === "limitsEvery") {
+      const problem = limitsEveryProblem(value); // read by readConfig
+      if (problem) problems.push(problem);
+      continue;
+    }
     if (key === "subagentSummaries") {
       if (typeof value !== "boolean") problems.push("agent.subagentSummaries should be true or false"); // read by promptAppend
       continue;
@@ -47,6 +52,8 @@ export type CoreConfig = {
   profiles: ProfileSpec[];
   switchOnLimit: boolean;
   switchOrder?: string[];
+  /** `[agent] limitsEvery`: minutes between asks for every profile's limits, 0 for none. */
+  limitsEvery: number;
   /** `[remote]`: the encrypted listener, off without `listen`. */
   remote: RemoteConfig;
   /** Values left out, by name, for the core log. */
@@ -93,8 +100,22 @@ export function readConfig(path: string, allowBypass: boolean): { ok: true; conf
   const remote = readRemote(path, problems);
   return {
     ok: true,
-    config: { defaults, profiles, switchOnLimit, ...(switchOrder ? { switchOrder } : {}), remote, problems: [...problems, ...more] },
+    config: { defaults, profiles, switchOnLimit, limitsEvery: readLimitsEvery(path), ...(switchOrder ? { switchOrder } : {}), remote, problems: [...problems, ...more] },
   };
+}
+
+export const LIMITS_EVERY = 10;
+
+/** Why `[agent] limitsEvery` cannot be used: a whole number of minutes, 0 for off, else at least 1. */
+export function limitsEveryProblem(value: unknown): string | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 24 * 60 ? undefined : "agent.limitsEvery should be a whole number of minutes, 0 to turn it off";
+}
+
+/** `[agent] limitsEvery`, or the default when it is missing or cannot be used (agentDefaults names why). */
+function readLimitsEvery(path: string): number {
+  if (!existsSync(path)) return LIMITS_EVERY;
+  const value = ((Bun.TOML.parse(readFileSync(path, "utf8")) as { agent?: { limitsEvery?: unknown } }).agent ?? {}).limitsEvery;
+  return limitsEveryProblem(value) ? LIMITS_EVERY : (value as number);
 }
 
 function readRemote(path: string, problems: string[]): RemoteConfig {

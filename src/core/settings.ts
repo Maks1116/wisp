@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Account, CoreInfo, CoreMessage, Profile } from "../protocol.ts";
-import type { CoreConfig } from "./config.ts";
+import { LIMITS_EVERY, type CoreConfig } from "./config.ts";
 import type { AgentChoice, Baseline } from "./driver.ts";
 import { DEFAULT_PROFILE, profileList, type ProfileSpec } from "./profiles.ts";
 import type { Session, SessionHooks } from "./session.ts";
@@ -15,6 +15,7 @@ export type SettingsOptions = {
   profiles?: ProfileSpec[];
   switchOnLimit?: boolean;
   switchOrder?: string[];
+  limitsEvery?: number;
   remote?: CoreConfig["remote"];
   account?(profile: ProfileSpec): Promise<Account | undefined>;
   baseline?(profile: ProfileSpec): Promise<Baseline | undefined>;
@@ -36,6 +37,8 @@ type Around = {
   remoteChanged?(remote: CoreConfig["remote"]): void;
   /** What `core_info` says of the remote listener. */
   remoteInfo?(): CoreInfo["remote"];
+  /** The latest limits, for `core_info`. */
+  limits?(): CoreInfo["limits"];
 };
 
 export type Settings = ReturnType<typeof coreSettings>;
@@ -47,9 +50,10 @@ export type Settings = ReturnType<typeof coreSettings>;
 export function coreSettings(options: SettingsOptions, around: Around) {
   const { note, broadcast } = around;
   const withDefault = (given: ProfileSpec[]) => (given.some((p) => p.id === DEFAULT_PROFILE) ? given : [{ id: DEFAULT_PROFILE }, ...given]);
-  let settings: { defaults: AgentChoice; switchOnLimit: boolean; switchOrder?: string[]; remote: CoreConfig["remote"] } = {
+  let settings: { defaults: AgentChoice; switchOnLimit: boolean; switchOrder?: string[]; limitsEvery: number; remote: CoreConfig["remote"] } = {
     defaults: options.defaults ?? {},
     switchOnLimit: options.switchOnLimit ?? false,
+    limitsEvery: options.limitsEvery ?? LIMITS_EVERY,
     ...(options.switchOrder ? { switchOrder: options.switchOrder } : {}),
     remote: options.remote ?? {},
   };
@@ -60,6 +64,8 @@ export function coreSettings(options: SettingsOptions, around: Around) {
   const asking = new Map<string, Promise<Baseline | undefined>>();
   /** The last account each profile reported. Kept in memory only, never logged. */
   const accounts = new Map<string, Account>();
+  /** Profiles whose account came back as not signed in when last asked. */
+  const signedOut = new Set<string>();
   const defaultProfile = () => settings.defaults.profile ?? DEFAULT_PROFILE;
 
   const profilesHook: NonNullable<SessionHooks["profiles"]> = {
@@ -117,7 +123,9 @@ export function coreSettings(options: SettingsOptions, around: Around) {
   function coreInfo(profiles: Profile[]): { type: "core_info" } & CoreInfo {
     const { defaults, switchOnLimit } = settings;
     const remote = around.remoteInfo?.();
+    const limits = around.limits?.();
     return {
+      ...(limits?.length ? { limits } : {}),
       type: "core_info",
       core: around.build,
       data: around.data,
@@ -149,6 +157,8 @@ export function coreSettings(options: SettingsOptions, around: Around) {
           if (account === "late") return note(`account of ${p.id} did not answer in time`);
           if (account) accounts.set(p.id, account);
           else accounts.delete(p.id);
+          if (account) signedOut.delete(p.id);
+          else signedOut.add(p.id);
         } catch {
           note(`account of ${p.id} could not be read`);
         }
@@ -180,6 +190,7 @@ export function coreSettings(options: SettingsOptions, around: Around) {
       defaults: config.defaults,
       switchOnLimit: config.switchOnLimit,
       ...(config.switchOrder ? { switchOrder: config.switchOrder } : {}),
+      limitsEvery: config.limitsEvery,
       remote: config.remote,
     };
     specs = withDefault(config.profiles);
@@ -259,6 +270,9 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     get remote() {
       return settings.remote;
     },
+    limitsEvery: () => settings.limitsEvery,
+    /** Known to need a sign-in: its folder is missing, or its account said it is not signed in. */
+    needsLogin: (id: string) => !profileList(specs).find((p) => p.id === id)?.available || signedOut.has(id),
     defaultProfile,
     baselineOf,
     agentDefaults,

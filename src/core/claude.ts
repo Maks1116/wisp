@@ -84,6 +84,11 @@ export async function claudeAccount(profile: ProfileSpec, keepApiKey: boolean): 
   }
 }
 
+/** A Claude Code process already running for a config folder, to ask without starting another. */
+export function runningQuery(dir: string): Query | undefined {
+  return running.get(dir)?.values().next().value;
+}
+
 /** Drops what is kept for a profile's folder, so the next ask starts a fresh probe. */
 export function claudeForget(profile: ProfileSpec): void {
   const dir = profile.dir ?? claudeConfigDir();
@@ -110,7 +115,7 @@ export function accountOf(info: AccountInfo): Account | undefined {
 }
 
 /** The environment for Claude Code under a profile folder (none for `default`). */
-function claudeEnv(keepApiKey: boolean, dir: string | undefined) {
+export function claudeEnv(keepApiKey: boolean, dir: string | undefined) {
   const env = { ...process.env };
   if (!keepApiKey) delete env.ANTHROPIC_API_KEY;
   for (const name of NESTED) delete env[name];
@@ -637,7 +642,7 @@ export function requestSize(u: { input_tokens: number; output_tokens?: number; c
 
 type Inbox<T> = AsyncIterable<T> & { push(item: T): void; end(): void };
 
-function createInbox<T>(): Inbox<T> {
+export function createInbox<T>(): Inbox<T> {
   const items: T[] = [];
   let ended = false;
   let wake: (() => void) | undefined;

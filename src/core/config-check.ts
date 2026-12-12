@@ -1,5 +1,5 @@
 import { MAX_CONFIG_EDITS, type ConfigEdit } from "../protocol.ts";
-import { REMOTE_KEYS, remoteProblem } from "./config.ts";
+import { limitsEveryProblem, REMOTE_KEYS, remoteProblem } from "./config.ts";
 import { DEFAULT_PROFILE } from "./profiles.ts";
 
 /** What a `set_config` may change, by whom: a client elsewhere may set `[agent]` and profile labels only. */
@@ -26,7 +26,7 @@ export function editProblem(edit: ConfigEdit, rights: EditRights): { code: "bad_
   if (typeof edit.key !== "string" || !edit.key) return bad("set_config needs a key");
   if (!unset && !("value" in edit)) return bad("set_config needs a value, unset or drop");
   if (edit.table === "agent") {
-    if (unset) return AGENT_NAMES.has(edit.key) || edit.key === "switchOnLimit" || edit.key === "switchOrder" || edit.key === "subagentSummaries" ? undefined : bad(`unknown key agent.${edit.key}`);
+    if (unset) return AGENT_NAMES.has(edit.key) || edit.key === "switchOnLimit" || edit.key === "switchOrder" || edit.key === "subagentSummaries" || edit.key === "limitsEvery" ? undefined : bad(`unknown key agent.${edit.key}`);
     if (AGENT_NAMES.has(edit.key)) {
       if (typeof value !== "string" || !value) return bad(`agent.${edit.key} should be a name`);
       if (edit.key === "mode" && value === "bypassPermissions" && !rights.allowBypass) return bad("agent.mode bypassPermissions needs --allow-bypass");
@@ -34,6 +34,10 @@ export function editProblem(edit: ConfigEdit, rights: EditRights): { code: "bad_
       return undefined;
     }
     if (edit.key === "subagentSummaries") return typeof value === "boolean" ? undefined : bad("agent.subagentSummaries should be true or false");
+    if (edit.key === "limitsEvery") {
+      const problem = limitsEveryProblem(value);
+      return problem ? bad(problem) : undefined;
+    }
     if (edit.key === "switchOnLimit") return typeof value === "boolean" ? undefined : bad("agent.switchOnLimit should be true or false");
     if (edit.key === "switchOrder")
       return Array.isArray(value) && value.every((id) => rights.profiles.includes(id)) ? undefined : bad("agent.switchOrder should list profile names");

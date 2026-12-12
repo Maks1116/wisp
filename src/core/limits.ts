@@ -1,0 +1,57 @@
+import type { CoreMessage, LimitWindow } from "../protocol.ts";
+import type { UsageAnswer } from "./claude-usage.ts";
+import { limitsRefresher, type Clock } from "./limits-refresh.ts";
+import { limitsStore } from "./limits-store.ts";
+import type { ProfileSpec } from "./profiles.ts";
+
+/** Plan limits are asked of Claude Code only: other backends report theirs during turns, if at all. */
+const ASKED_BACKEND = "claude";
+
+export type CoreLimitsOptions = {
+  data: string;
+  note(line: string): void;
+  broadcast(message: CoreMessage): void;
+  profiles(): ProfileSpec[];
+  needsLogin(id: string): boolean;
+  everyMinutes(): number;
+  /** Asks Claude Code for a profile's limits. Without it the core learns limits from turns only. */
+  usage?(profile: ProfileSpec): Promise<UsageAnswer>;
+  clock?: Clock;
+};
+
+/**
+ * The core's plan limits: kept on disk, learned from turns and asked of Claude Code on a schedule
+ * or on request, and sent to every client with when they were learned. An asked answer is newer
+ * and whole, so it replaces what a turn reported, as a turn's report replaces an older answer.
+ */
+export function coreLimits(o: CoreLimitsOptions) {
+  const store = limitsStore(o.data, o.clock?.now);
+  const take = (backend: string, profile: string, windows: LimitWindow[], at?: number) => {
+    if (!store.set(backend, profile, windows, at)) return;
+    o.broadcast({ type: "limits", ...store.get(backend, profile)! });
+  };
+  const refresher = o.usage
+    ? limitsRefresher({
+        profiles: o.profiles,
+        needsLogin: o.needsLogin,
+        everyMinutes: o.everyMinutes,
+        ask: o.usage,
+        learned: (profile, windows, at) => take(ASKED_BACKEND, profile, windows, at),
+        note: o.note,
+        ...(o.clock ? { clock: o.clock } : {}),
+      })
+    : undefined;
+  return {
+    /** A turn reported a profile's limits. */
+    reported(backend: string, profile: string, windows: LimitWindow[]) {
+      if (backend === ASKED_BACKEND) refresher?.reported(profile);
+      take(backend, profile, windows);
+    },
+    /** Every kept list, as `limits` messages for a client that just connected. */
+    messages: (): CoreMessage[] => store.all().map((k) => ({ type: "limits", ...k })),
+    all: () => store.all(),
+    /** A client asked for fresh limits. False for a profile the config does not name. */
+    request: (profile?: string) => refresher?.request(profile) ?? (profile === undefined || o.profiles().some((p) => p.id === profile)),
+    stop: () => refresher?.stop(),
+  };
+}

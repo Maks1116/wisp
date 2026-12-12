@@ -24,6 +24,8 @@ export type HandlerContext = {
   allowBypass: boolean;
   /** Requests the device layer answers, for a local peer. Undefined when the request is not one of them. */
   devices?(peer: Peer, r: Request): Result | Promise<Result> | undefined;
+  /** Asks for fresh plan limits. False for a profile the config does not name. */
+  refreshLimits?(profile?: string): boolean;
   /** Whether `peer` may manage devices: the core's machine or an approver. */
   manages?(peer: Peer): boolean;
 };
@@ -178,6 +180,10 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         .configure(by, r.agent, change)
         .then(() => done);
     }
+    case "refresh_limits":
+      need(r.profile === undefined || typeof r.profile === "string", "profile must be a name");
+      if (ctx.refreshLimits && !ctx.refreshLimits(r.profile)) throw new WispError("bad_request", `no profile ${r.profile}`);
+      return { type: "refreshing" };
     case "core_info":
       return settings.profilesNow().then((profiles): Result => coreInfoFor(peer, settings.coreInfo(profiles), showEmail, ctx.manages?.(peer) ?? false));
     case "refresh_profile": {

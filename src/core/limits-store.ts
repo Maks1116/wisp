@@ -3,7 +3,10 @@ import { join } from "node:path";
 import { replaceFile } from "../durable.ts";
 import type { LimitWindow } from "../protocol.ts";
 
-export type KeptLimits = { backend: string; profile: string; windows: LimitWindow[] };
+/** `at`: when the windows were learned, in ms. Absent in a file from before it was kept. */
+export type KeptLimits = { backend: string; profile: string; windows: LimitWindow[]; at?: number };
+/** A list equal to the kept one is written and sent again only when it is this much newer. */
+const RESTAMP_MS = 60_000;
 
 const key = (backend: string, profile: string) => JSON.stringify([backend, profile]);
 
@@ -26,18 +29,24 @@ export function limitsStore(data: string, now: () => number = Date.now) {
           typeof w.usedPercent === "number" &&
           (w.resetsAt === undefined || (typeof w.resetsAt === "number" && w.resetsAt > now())),
       );
-      if (windows.length) kept.set(key(e.backend, e.profile), { backend: e.backend, profile: e.profile, windows });
+      const at = typeof e.at === "number" && Number.isFinite(e.at) ? { at: e.at } : {};
+      if (windows.length) kept.set(key(e.backend, e.profile), { backend: e.backend, profile: e.profile, windows, ...at });
     }
   } catch {
     // No file yet, or one that cannot be read: nothing is known.
   }
   return {
     all: () => [...kept.values()],
-    /** Takes a new list. False when it equals what is kept, so nothing is written or broadcast. */
-    set(backend: string, profile: string, windows: LimitWindow[]): boolean {
+    get: (backend: string, profile: string) => kept.get(key(backend, profile)),
+    /**
+     * Takes a new list learned `at`. False when it equals what is kept and is not a minute newer,
+     * so nothing is written or broadcast.
+     */
+    set(backend: string, profile: string, windows: LimitWindow[], at = now()): boolean {
       const k = key(backend, profile);
-      if (JSON.stringify(kept.get(k)?.windows) === JSON.stringify(windows)) return false;
-      kept.set(k, { backend, profile, windows });
+      const before = kept.get(k);
+      if (JSON.stringify(before?.windows) === JSON.stringify(windows) && before?.at !== undefined && at - before.at < RESTAMP_MS) return false;
+      kept.set(k, { backend, profile, windows, at });
       try {
         replaceFile(path, JSON.stringify([...kept.values()]));
       } catch {
