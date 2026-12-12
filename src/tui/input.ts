@@ -1,5 +1,8 @@
 import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
+import { offerKey } from "./offer.ts";
+import { onScreen } from "./views/screen.ts";
+import { coreKeys, openOn, scoped, switchCore } from "./cores.ts";
 import { chord, key, type Input, type Key } from "./keys.ts";
 import { copy, menuKey } from "./menu.ts";
 import { onMouse } from "./mouse.ts";
@@ -21,7 +24,7 @@ import { edit, lastParent, lastTool, onLastLine, open, scroll, scrollHelp, toggl
 export function handle(state: State, input: Input): Effect[] {
   if (input.type === "key") return onKey(state, input.key);
   if (input.type === "paste") {
-    if (state.menu || state.help || state.settingsView || state.devicesView) return [];
+    if (state.menu || onScreen(state)) return [];
     if (state.renaming) state.renaming.editor = ed.insert(state.renaming.editor, input.text.replace(/[\x00-\x1f\x7f]+/g, " "));
     else if (!openQuestion(openView(state))) state.editor = ed.insert(state.editor, input.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
     const effects: Effect[] = [];
@@ -35,6 +38,7 @@ export function handle(state: State, input: Input): Effect[] {
 
 function onKey(state: State, key: Key): Effect[] {
   if (state.menu) return menuKey(state, key, act);
+  if (state.offers?.length) return offerKey(state, key, []);
   if (state.renaming) return renameKey(state, key);
   if (state.deleting) return deleteKey(state, key);
   if (state.help) {
@@ -175,11 +179,17 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       return true;
     case "nextSession":
     case "previousSession": {
-      const ids = ordered(state).flatMap((g) => g.sessions.map((s) => s.id));
+      const ids = coreKeys(state).flatMap((core) => ordered(scoped(state, core)).flatMap((g) => g.sessions.map((s) => ({ core, id: s.id }))));
       if (!ids.length) return true;
-      const at = state.open === undefined ? -1 : ids.indexOf(state.open);
+      const at = state.open === undefined ? -1 : ids.findIndex((s) => s.core === state.at && s.id === state.open);
       const next = ids[(at + (action === "nextSession" ? 1 : ids.length - (at === -1 ? 0 : 1))) % ids.length]!;
-      return open(state, next, effects);
+      return openOn(state, next.core, next.id, effects);
+    }
+    case "nextCore": {
+      const keys = coreKeys(state);
+      switchCore(state, keys[(keys.indexOf(state.at) + 1) % keys.length]!);
+      state.open = undefined;
+      return true;
     }
     case "toggleSidebar":
       state.sidebar = !state.sidebar;

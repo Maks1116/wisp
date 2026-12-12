@@ -3,6 +3,8 @@ import { chord, type Input, type Key } from "./keys.ts";
 import { copy } from "./menu.ts";
 import { editLine } from "./rename.ts";
 import { notice, type Effect, type State } from "./state.ts";
+import { nameOf } from "./cores.ts";
+import { introduceKey, startIntroducing } from "./introduce.ts";
 import { deviceRows, devicesTop } from "./views/devices.ts";
 import { geometry, helpPane } from "./views/frame.ts";
 import type { SettingRow } from "./views/settings.ts";
@@ -48,6 +50,7 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
   if (actions.includes("quit") || actions.includes("quitIfEmpty") || actions.includes("suspend")) return false;
   if (!view.input && actions.includes("settings")) return (state.devicesView = undefined), false;
   const send = (request: Extract<Effect, { kind: "device" }>["request"]) => effects.push({ kind: "device", request });
+  if (view.introduce) return introduceKey(state, key, actions, effects);
   if (view.input) {
     const input = view.input;
     if (actions.includes("cancel") || key.name === "escape") view.input = undefined;
@@ -95,6 +98,8 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
   else if (waiting && key.name === "enter") view.input = { id: selected, editor: { text: waiting.name ?? "", cursor: (waiting.name ?? "").length } };
   else if (waiting && actions.includes("rejectDevice")) send({ type: "reject_device", pending: waiting.pending });
   else if (device && actions.includes("relabel")) view.input = { id: selected, editor: { text: device.name, cursor: device.name.length } };
+  else if (device && actions.includes("toggleApprover") && !state.local) notice(state, `who may approve others is changed at ${nameOf(state, state.at)}'s machine`, "warn", 6000);
+  else if (device && actions.includes("introduce") && state.cores.size > 1) startIntroducing(state, device, effects);
   else if (device && actions.includes("toggleApprover")) send({ type: "set_device", device: device.id, approver: !device.approver });
   else if (device && actions.includes("removeProfile")) view.confirm = device.id;
   return true;

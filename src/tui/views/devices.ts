@@ -1,4 +1,6 @@
 import { decodeTicket, encodeTicket } from "../../wire/pairing.ts";
+import { nameOf, whose } from "../cores.ts";
+import { introduceRows } from "../introduce.ts";
 import { groupCode } from "../../client/channel.ts";
 import type { Device, PendingDevice } from "../../protocol.ts";
 import type { Grid, Line } from "../grid.ts";
@@ -29,7 +31,8 @@ export function left(until: number, now: number): string {
 export function deviceRows(state: State): SettingRow[] {
   const view = state.devicesView!;
   if (view.ticket) return ticketRows(state);
-  const rows: SettingRow[] = [heading("Devices")];
+  if (view.introduce) return introduceRows(state, view.introduce);
+  const rows: SettingRow[] = [heading(whose(state, "Devices", "Devices paired with"))];
   if (view.error) return [...rows, { line: [{ text: `  ${view.error}`, style: { fg: "warn" } }] }];
   if (!view.devices) return [...rows, { line: [{ text: "  loading", style: { fg: "textMute" } }] }];
   if (view.off)
@@ -40,6 +43,7 @@ export function deviceRows(state: State): SettingRow[] {
       ...view.devices.map((d) => ({ line: [{ text: `  ${d.name}`, style: { fg: "textMute" } }] })),
     ];
   if (!view.devices.length) rows.push({ line: [{ text: "  no device is paired yet", style: { fg: "textMute" } }] });
+  if (!state.local && view.devices.length) rows.push({ line: [{ text: `  Who may approve others is changed at ${nameOf(state, state.at)}'s machine.`, style: { fg: "textMute" } }] });
   for (const d of view.devices) rows.push(deviceRow(state, d));
   rows.push({ id: "ticket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a pairing ticket`, style: { fg: "text" } }], hint: "enter makes one: it pairs one device, within 5 minutes" });
   const pending = view.pending ?? [];
@@ -64,7 +68,12 @@ function deviceRow(state: State, d: Device): SettingRow {
   if (view.confirm === d.id) return { id, act: { kind: "keys" }, line: [...head.spans, { text: `revoke ${d.name}? it is cut off at once   y/n`, style: { fg: "warn" } }] };
   if (head.cursor !== undefined) return { id, act: { kind: "keys" }, cursor: head.cursor, line: [...head.spans, { text: "enter keeps the name, escape drops it", style: { fg: "textMute" } }] };
   const facts = [`added ${ago(d.added, state.now)}`, d.connected ? "connected now" : d.lastSeen ? `seen ${ago(d.lastSeen, state.now)}` : "never seen"];
-  const hints = [`${keys.relabel[0] ?? ""} renames`, `${keys.toggleApprover[0] ?? ""} ${d.approver ? "stops approving" : "may approve"}`, `${keys.removeProfile[0] ?? ""} revokes`];
+  const hints = [
+    `${keys.relabel[0] ?? ""} renames`,
+    ...(state.local ? [`${keys.toggleApprover[0] ?? ""} ${d.approver ? "stops approving" : "may approve"}`] : []),
+    ...(state.cores.size > 1 ? [`${keys.introduce[0] ?? ""} lets it into my other cores`] : []),
+    `${keys.removeProfile[0] ?? ""} revokes`,
+  ];
   return {
     id,
     act: { kind: "keys" },
@@ -131,7 +140,13 @@ export function devicesTop(state: State, rows: SettingRow[], height: number): nu
   return Math.max(0, Math.min(state.devicesView!.top, rows.length - height));
 }
 
+function selectedRow(state: State): string | undefined {
+  const view = state.devicesView!;
+  if (view.introduce) return `intro.${view.introduce.rows[view.introduce.selected]?.key}`;
+  return view.ticket ? undefined : view.selected;
+}
+
 export function drawDevices(state: State, grid: Grid, pane: { x: number; y: number; width: number; height: number }) {
   const rows = deviceRows(state);
-  drawRows(state, grid, pane, rows, devicesTop(state, rows, pane.height), state.devicesView!.ticket ? undefined : state.devicesView!.selected);
+  drawRows(state, grid, pane, rows, devicesTop(state, rows, pane.height), selectedRow(state));
 }

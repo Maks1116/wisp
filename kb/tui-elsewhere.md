@@ -1,5 +1,5 @@
 ---
-anchors: [src/tui/link.ts#elsewhere, src/tui/views/settings-remote.ts#remoteRows, src/tui/views/transcript.ts#promptRows, src/tui/config-owner.ts#coreOwns]
+anchors: [src/tui/refusal.ts#elsewhere, src/tui/views/settings-remote.ts#remoteRows, src/tui/views/transcript.ts#promptRows, src/tui/config-owner.ts#coreOwns]
 date: 2026-12-12
 ---
 # A client elsewhere follows `welcome.local`, and the core's machine stays the core's

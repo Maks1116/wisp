@@ -2,9 +2,9 @@
 anchors: [src/web/link.ts#startLink, src/client/failures.ts#dialFailure, src/client/failures.ts#retryAfter]
 date: 2026-12-12
 ---
-# The page keeps one core attached and resumes after the last event seen
+# Each core's link on the page resumes after the last event seen
 
-Each connect is `pair: false` with the pinned key. After a drop it dials again with backoff and
+Each core has its own link (kb/web-cores.md). Each connect is `pair: false` with the pinned key. After a drop it dials again with backoff and
 attaches the open session `from: lastSeq + 1`, and events already seen are skipped. Coming back
 from the background or out of a freeze, coming online or a page restored from cache calls `wake`: a wait is cut
 short, or a `core_info` that does not answer in 4 s marks the channel dead and replaces it. The

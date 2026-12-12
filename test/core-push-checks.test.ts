@@ -140,6 +140,7 @@ test("an address in a backend's message is hidden from the log, and from devices
   const event = { type: "event", session: "s", event: { type: "turn_ended", agent: "a1", reason: "failed", message: "denied for me@example.org", seq: 1, at: 1, by: { kind: "core" } } } as const;
   expect(JSON.stringify(withoutEmails(event as never))).not.toContain("me@example.org");
   expect(withoutEmails({ type: "pong" })).toEqual({ type: "pong" });
+  expect(withoutEmails({ type: "introduced", by: "me@example.org's phone", cores: [{ name: "a@b.io", key: "k" }] })).toEqual({ type: "introduced", by: "(an email)'s phone", cores: [{ name: "(an email)", key: "k" }] });
 });
 
 test("names from a peer or the command line never match what an object inherits", async () => {

@@ -2,7 +2,7 @@ import type { ConfigEdit } from "../config-edit.ts";
 import type { Change } from "./backend.ts";
 import type { Target } from "./targets.ts";
 import type { Action } from "./defaults.ts";
-import type { AskId, CoreInfo, Device, PendingDevice, RequestBody, SessionId } from "../protocol.ts";
+import type { AskId, CoreInfo, Device, IntroducedCore, PendingDevice, RequestBody, SessionId } from "../protocol.ts";
 
 export type DeviceRequest = Extract<RequestBody, { type: "list_devices" | "approve_device" | "reject_device" | "revoke_device" | "set_device" | "create_ticket" }>;
 import type { Editor } from "./editor.ts";
@@ -79,7 +79,22 @@ export type Effect =
   | { kind: "suspend" }
   /** A request of the devices screen: listing, approving, rejecting, revoking, changing, or a ticket. */
   | { kind: "device"; request: DeviceRequest }
+  /** Asks each other core whether this client may approve there, for the introduce list. */
+  | { kind: "probeCores" }
+  /** Approves the device on each core picked, then introduces it through the core of the devices screen. */
+  | { kind: "introduce" }
+  /** Keeps the first offer's new cores, pinned, and dials them. */
+  | { kind: "acceptOffer" }
   | { kind: "quit" };
+
+/** A core in the introduce list: `ready`, `checking`, or why it is not available. `outcome` once sent. */
+export type IntroduceRow = { key: string; name: string; status: string; picked: boolean; outcome?: { text: string; ok: boolean } };
+
+/** The introduce list over the devices screen, for `device`. `result` is the introduction's own outcome. */
+export type IntroduceView = { device: Device; rows: IntroduceRow[]; selected: number; sending?: boolean; result?: { text: string; ok: boolean } };
+
+/** An introduction that came: `via` the key of the core it came through. Each core's `standing` here. */
+export type Offer = { via: string; by: string; cores: { core: IntroducedCore; standing: "new" | "known" | "conflict" | "local" }[] };
 
 export type DevicesView = {
   /** The core's list, absent until it answers. */
@@ -97,6 +112,7 @@ export type DevicesView = {
   confirm?: string;
   /** A ticket just made, shown with its QR code until it expires, is used, or is put away. */
   ticket?: { text: string; expiresAt: number };
+  introduce?: IntroduceView;
 };
 
 export type SettingsView = {

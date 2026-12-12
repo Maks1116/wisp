@@ -1,7 +1,7 @@
-import { KeyMismatch } from "../client/channel.ts";
-import { CoreError, Unpaired, type Connection } from "../client/connection.ts";
+import { CoreError, type Connection } from "../client/connection.ts";
+import { elsewhere, refusal } from "./refusal.ts";
 import { dialFailure, knownFailure, retryAfter, type Failure } from "../client/failures.ts";
-import type { SessionId } from "../protocol.ts";
+import type { IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
 import { ownBuild } from "./build.ts";
 import { connectionBackend, type Backend } from "./backend.ts";
 import { filesListed } from "./mentions.ts";
@@ -23,6 +23,8 @@ export type LinkOptions = {
   core?: string;
   /** The core refused this device for good: a changed key, or it no longer knows it. No retry follows. */
   fatal?(message: string): void;
+  /** An introduction came through this core. */
+  introduced?(by: string, cores: IntroducedCore[]): void;
   /** What the pickers ask of the core; by default whatever the connection offers. */
   backend?: (conn: Connection) => Backend;
 };
@@ -105,7 +107,8 @@ export function startLink(state: State, opts: LinkOptions) {
         const { type: _, ...info } = push;
         infoArrived(state, info);
         remoteKnown(state, info);
-      } else if (push.type === "agent_defaults") state.agentDefaults = { ...state.agentDefaults, [push.backend]: push };
+      } else if (push.type === "introduced") opts.introduced?.(push.by, push.cores);
+      else if (push.type === "agent_defaults") state.agentDefaults = { ...state.agentDefaults, [push.backend]: push };
       else if (push.type === "session_deleted") {
         removeSession(state, push.session);
         attached.delete(push.session);
@@ -271,28 +274,14 @@ export function startLink(state: State, opts: LinkOptions) {
   return {
     run,
     done,
+    /** A request of this core's connection, for work across cores. Refused while it is not connected. */
+    ask<T extends RequestBody>(body: T) {
+      if (!conn) return Promise.reject(new Error("not connected"));
+      return conn.request(body);
+    },
     stop() {
       stopped = true;
       conn?.close();
     },
   };
-}
-
-/**
- * This machine's folder and home mean nothing to a core elsewhere: the folder the core started in
- * stands in for the one wisp started in, and paths are shortened by the core machine's home.
- */
-function elsewhere(state: State, welcome: Connection["welcome"]) {
-  if (state.newCwd === state.cwd) state.newCwd = welcome.cwd;
-  state.cwd = welcome.cwd;
-  state.home = welcome.home;
-}
-
-/** Why the core will never take this device as it is, or undefined when dialling again may work. */
-function refusal(error: unknown, core = "the core"): string | undefined {
-  if (error instanceof KeyMismatch) return error.message;
-  if (error instanceof Unpaired)
-    return `${core} no longer knows this device: it was revoked there, or its devices were reset. Pair again with wisp pair, using a ticket from the core's devices screen.`;
-  const failed = dialFailure((error as Error)?.message ?? "");
-  return failed.retry === "never" ? `${core}: ${failed.text}` : undefined;
 }

@@ -13,6 +13,7 @@ import { DeviceStore, StoreProblem, coreKeyPair } from "./devices.ts";
 import { PAIRING_LIMITS, Pairing, type ChannelPeer, type PairingLimits } from "./pairing.ts";
 import { STALL_MS, type Peer, type StreamPeer } from "./peer.ts";
 import { pushService, type PushTiming } from "./push.ts";
+import { Introductions, type IntroLimits } from "./introduce.ts";
 import { relayLink, type Backoff } from "./relay-link.ts";
 import type { CoreInside, RemoteLayer } from "./server.ts";
 import { WispError } from "./session.ts";
@@ -33,6 +34,8 @@ export type RemoteLimits = PairingLimits & {
   /** Reconnecting to the relay, and for tests its keepalive timing. */
   relayBackoff?: Backoff;
   relayTiming?: { keepaliveMs: number; silenceMs: number; connectMs: number };
+  /** How long and how many introductions wait for their device. Tests only. */
+  introductions?: IntroLimits;
   /** Tests only: push coalescing and deadlines, and host:port of a fake push service allowed over http. */
   pushTiming?: Partial<PushTiming>;
   pushTestHosts?: string[];
@@ -61,6 +64,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
     const refusals = new Refusals(core.note);
     const refused = (address: string, line: string) => refusals.log(address, line);
     const chans = channels({ core, key: () => state!.key, pairing: () => state!.pairing, live, refused, limits: l });
+    const intros = new Introductions(() => state?.pairing, () => live, core.note, l.introductions);
     const push = pushService({
       data: core.data,
       store: () => state?.pairing.store,
@@ -78,7 +82,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
       try {
         const key = coreKeyPair(core.data);
         const store = new DeviceStore(core.data);
-        const around = { user: core.user, coreKey: key.publicKey, note: core.note, refused, addresses, live: () => live, local: core.local, welcome: core.welcome };
+        const around = { user: core.user, coreKey: key.publicKey, note: core.note, refused, addresses, live: () => live, local: core.local, welcome: (peer: Peer) => (core.welcome(peer), intros.welcomed(peer)) };
         state = { key, pairing: new Pairing(store, around, l) };
       } catch (error) {
         if (!(error instanceof StoreProblem)) throw error;
@@ -210,6 +214,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
           if (r.type === "push_kinds") return push.setKinds(device, r.kinds);
           if (r.type === "push_test") return push.test(device);
         }
+        if (r.type === "introduce" && state) return intros.introduce(peer, r.device, r.cores);
         if (!state) {
           if (r.type === "list_devices" && (peer.local || peer.device)) return { type: "devices", devices: [], pending: [] };
           if (isDeviceRequest(r)) throw new WispError("unsupported", problem ?? "remote access has not run yet: set [remote] listen or relay first");
@@ -253,6 +258,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
       limit: push.limit,
       async stop() {
         push.stop();
+        intros.stop();
         state?.pairing.stop();
         stopAll();
       },

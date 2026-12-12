@@ -47,8 +47,11 @@ export async function renameCore(d: Deps, from: string, to: string) {
   const core = state.cores.find((c) => c.name === from);
   if (!core || !name || name === from) return;
   if (state.cores.some((c) => c.name === name)) return notice(state, `there is a core named ${name}`, "warn"), d.changed();
+  const shown = state.core === from;
   state.cores = await keepCore(d.store, { ...core, name });
-  if (state.core === from) state.core = name;
+  d.link.detachCore(from);
+  if (shown) d.link.attachCore(name);
+  else d.link.connectAll();
   if ((await d.store.get<string>("last")) === from) await d.store.set("last", name);
   d.changed();
 }

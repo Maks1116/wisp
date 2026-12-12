@@ -6,7 +6,7 @@ import type { Pairing, Ticket } from "./pairing.ts";
 import type { Peer } from "./peer.ts";
 import { WispError } from "./session.ts";
 
-const ADMIN = new Set(["list_devices", "approve_device", "reject_device", "revoke_device", "set_device", "create_ticket", "unpair"]);
+const ADMIN = new Set(["list_devices", "approve_device", "reject_device", "revoke_device", "set_device", "create_ticket", "unpair", "introduce"]);
 
 export function isDeviceRequest(r: Request): boolean {
   return ADMIN.has(r.type);
@@ -17,6 +17,11 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
   if (!ADMIN.has(r.type)) return undefined;
   if (r.type === "unpair") return unpair(pairing, peer);
   if (!pairing.mayApprove(peer)) throw new WispError("forbidden", "this device may not manage devices: an approver or the core's machine can");
+  // The approver flag is granted or changed only on the core's machine: a lost approver phone must
+  // not leave a second approver behind that outlives its own revocation.
+  const flag = (r as { approver?: unknown }).approver;
+  if (!peer.local && (r.type === "approve_device" || r.type === "create_ticket" || r.type === "set_device") && (r.type === "set_device" ? flag !== undefined : flag === true))
+    throw new WispError("forbidden", "only the core's machine may make a device an approver or change that flag: do it there");
   const done: Result = { type: "done" };
   const approverFlag = (asked: unknown) => (typeof asked === "boolean" ? asked : peer.local);
   const { around, store } = pairing;

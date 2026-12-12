@@ -11,7 +11,8 @@ import type { AgentId, Event } from "./protocol.ts";
 
 const USAGE = `usage:
   wisp [ui] [--socket PATH] [--data DIR] [--session ID] [--frame WxH [--ansi] [--settings]] [--print-defaults]   the terminal UI
-  wisp ui --core NAME [--session ID]                          the terminal UI on a paired core elsewhere
+  wisp ui --core NAME [--session ID]                          the terminal UI on one paired core elsewhere
+  wisp ui --local                                            the terminal UI on the local core only, without the paired ones
   wisp pair <ticket | host:port> [--name NAME] [--as CORE]   pair this device with a core elsewhere
   wisp cores [forget CORE]                                  the cores this device paired with
   wisp web [--port N]                                       serve the web client on 127.0.0.1, for a browser here

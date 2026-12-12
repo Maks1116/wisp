@@ -10,13 +10,17 @@ import { paint } from "./paint.ts";
 import { load, watchConfig } from "./settings.ts";
 import { applySettings, configProblems, initialState, markOf, notice, openView, running, type Effect, type State } from "./state.ts";
 import { enterTerminal, osc52, type Terminal } from "./term.ts";
-import { startLink } from "./link.ts";
+import { startLinks, type Extra, type OtherCore } from "./links.ts";
+import { coreKeys, forEachCore, scoped } from "./cores.ts";
 import { runWrite } from "./settings-edit.ts";
 import { launchEnv, signInPlan } from "./signin.ts";
 import { frame } from "./views/frame.ts";
 
-/** `core`: the name of a paired core elsewhere, shown quietly in the bar. Absent for the local one. */
-export type AppOptions = { connect(): Promise<Connection>; session?: string; configPath: string; core?: string };
+/**
+ * `core`: the name of a paired core elsewhere, when that one is all this UI shows. Absent for the
+ * local one. `others`: more cores, each on its own link, none waiting for another.
+ */
+export type AppOptions = { connect(): Promise<Connection>; session?: string; configPath: string; core?: string; others?: OtherCore[]; extra?: Extra };
 
 const size = () => ({ width: process.stdout.columns || 80, height: process.stdout.rows || 24 });
 
@@ -61,7 +65,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     setTimeout(render, 8);
   };
 
-  const link = startLink(state, { connect: opts.connect, session: opts.session, changed, core: opts.core, fatal });
+  const link = startLinks(state, { connect: opts.connect, session: opts.session, changed, core: opts.core, fatal }, opts.others, opts.extra);
 
   /** The core will not have this device: the screen goes and the reason stays in the terminal. */
   function fatal(message: string) {
@@ -124,10 +128,10 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
         graphicsReplies.push(input.reply);
         return;
       case "deviceAttributes":
-        state.graphics.supported = graphicsSupport(graphicsReplies, process.env.TERM);
+        forEachCore(state, (c) => (c.graphics.supported = graphicsSupport(graphicsReplies, process.env.TERM)));
         return changed();
       case "cellSize":
-        if (input.width > 0 && input.height > 0) state.graphics.cell = { width: input.width, height: input.height };
+        if (input.width > 0 && input.height > 0) forEachCore(state, (c) => (c.graphics.cell = { width: input.width, height: input.height }));
         return changed();
     }
     state.now = Date.now();
@@ -171,7 +175,10 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     state.now = Date.now();
     const moving =
       running(openView(state)) ||
-      state.sessions.some((s) => markOf(state, s) === "working") ||
+      coreKeys(state).some((key) => {
+        const each = scoped(state, key);
+        return each.sessions.some((s) => markOf(each, s) === "working") || each.connection.state === "connecting" || each.connection.state === "lost";
+      }) ||
       (state.notice && state.notice.until > state.now - 100) ||
       !!state.devicesView?.ticket ||
       !!state.devicesView?.pending?.length ||

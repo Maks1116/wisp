@@ -3,7 +3,8 @@ import { landmarkOf, type Landmark } from "../client/landmarks.ts";
 import type { Update } from "../client/lines.ts";
 import { Transcript } from "../client/transcript.ts";
 import { initialPush, type PushView } from "./push.ts";
-import type { CoreMessage, ModelOption, Option, Profile, SessionId, SessionInfo } from "../protocol.ts";
+import { holdSlots, type Slot } from "./cores.ts";
+import type { CoreMessage, Device, IntroducedCore, ModelOption, Option, Profile, SessionId, SessionInfo } from "../protocol.ts";
 
 export type Welcome = Extract<CoreMessage, { type: "welcome" }>;
 
@@ -38,13 +39,29 @@ export type Pairing = {
 
 export type AgentOptions = { models: ModelOption[]; modes: Option[]; profiles: Profile[] };
 
-export type Screen = "cores" | "pair" | "sessions" | "session";
+export type Screen = "cores" | "pair" | "sessions" | "session" | "devices";
+
+/** A core in the introduce list: `ready`, `checking`, or why it is not available. `outcome` once sent. */
+export type IntroRow = { name: string; status: string; picked: boolean; outcome?: { text: string; ok: boolean } };
+
+/** One core's devices, for an approver. `introduce`: letting `device` into this page's other cores. */
+export type DevicesView = {
+  core: string;
+  list?: Device[];
+  error?: string;
+  introduce?: { device: Device; rows: IntroRow[]; sending?: boolean; result?: { text: string; ok: boolean } };
+};
+
+/** An introduction that came through `via`, and how each core stands here. Nothing is kept until agreed. */
+export type WebOffer = { via: string; by: string; cores: { core: IntroducedCore; standing: "new" | "known" | "conflict" }[] };
 
 export type WebState = {
   screen: Screen;
   cores: KnownCore[];
-  /** The core attached, by name. One at a time. */
+  /** The core shown, by name: its sessions, its open session and its devices. Every core stays connected. */
   core?: string;
+  /** Each core's own connection and sessions, by name. The fields `PER_CORE` names read the shown core's. */
+  slots: Map<string, Slot>;
   conn: Conn;
   welcome?: Welcome;
   sessions: SessionInfo[];
@@ -55,6 +72,8 @@ export type WebState = {
   unfolded: Set<string>;
   notice?: { text: string; level: "info" | "warn" | "error"; until: number };
   pairing: Pairing;
+  devices?: DevicesView;
+  offers: WebOffer[];
   push: PushView;
   sheet?: Sheet;
   options?: AgentOptions;
@@ -65,20 +84,19 @@ export type WebState = {
 };
 
 export function initialState(origin: string, cores: KnownCore[] = []): WebState {
-  return {
+  const state = {
     screen: cores.length ? "cores" : "pair",
     cores,
-    conn: { state: "off" },
-    sessions: [],
-    views: new Map(),
-    profiles: [],
+    slots: new Map(),
     unfolded: new Set(),
     pairing: { name: "phone", address: "", coreName: "" },
+    offers: [],
     push: initialPush(),
     draft: "",
     origin,
     now: Date.now(),
-  };
+  } as unknown as WebState;
+  return holdSlots(state);
 }
 
 export function viewOf(state: WebState, session: SessionId): SessionView {

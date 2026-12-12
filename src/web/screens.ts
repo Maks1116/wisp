@@ -3,6 +3,7 @@ import type { SessionInfo } from "../protocol.ts";
 import { h, type Child } from "./dom.ts";
 import { pushSection } from "./push-view.ts";
 import { connText, type WebState } from "./state.ts";
+import { coreState, slotOf } from "./cores.ts";
 
 /** The connection line, always on screen, with a way to the cores. */
 export function header(state: WebState): Child[] {
@@ -24,7 +25,8 @@ export function coresScreen(state: WebState): Child[] {
         h(
           "li",
           { class: "row" },
-          h("button", { class: "row-main", "data-attach": c.name }, h("span", { class: "row-title", text: c.name }), h("span", { class: "row-sub", text: `${c.name === state.core ? "attached   " : ""}key ${c.key.slice(0, 12)}` })),
+          h("button", { class: "row-main", "data-attach": c.name }, h("span", { class: "row-title", text: c.name }), h("span", { class: "row-sub", text: `${coreState(slotOf(state, c.name).conn, state.now)?.text ?? "connected"}   key ${c.key.slice(0, 12)}` })),
+          h("button", { class: "quiet", "data-devices": c.name, text: "devices" }),
           h("button", { class: "quiet", "data-rename": c.name, text: "rename" }),
           h("button", { class: "quiet", "data-forget": c.name, text: "forget" }),
         ),
@@ -82,12 +84,36 @@ export function stateOf(s: SessionInfo): { text: string; cls: string } {
 
 export const shortPath = (path: string, home = "") => (home && path.startsWith(home) ? `~${path.slice(home.length)}` : path);
 
+/** Every core's sessions under its heading, the core shown first, then a new session on any connected one. */
 export function sessionsScreen(state: WebState): Child[] {
-  const home = state.welcome?.home ?? "";
-  const list = state.sessions.filter((s) => !s.archived).sort((a, b) => b.updatedAt - a.updatedAt);
+  const order = [...state.cores].sort((a, b) => Number(b.name === state.core) - Number(a.name === state.core));
+  const live = state.cores.filter((c) => slotOf(state, c.name).conn.state === "connected");
+  const here = slotOf(state, state.core).welcome;
   return [
     h("h1", { text: "Sessions" }),
-    state.conn.state === "connected" && list.length === 0 && h("p", { class: "c-textDim", text: "No sessions yet." }),
+    ...order.map((core) => coreSessions(state, core.name)),
+    live.length > 0 &&
+      h("form", { class: "new", "data-create": "1" },
+        live.length > 1 && h("label", { for: "new-core", text: "New session on" }),
+        live.length > 1 && h("select", { id: "new-core", name: "core" }, live.map((c) => h("option", { value: c.name, selected: c.name === state.core, text: c.name }))),
+        live.length === 1 && h("input", { type: "hidden", name: "core", value: live[0]!.name }),
+        h("label", { for: "new-cwd", text: "New session in" }),
+        h("input", { id: "new-cwd", name: "cwd", value: here?.cwd ?? "", placeholder: "the core's folder when empty", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }),
+        h("div", { class: "actions" }, here && h("button", { type: "button", "data-folder": here.cwd, text: "core's folder" }), here && h("button", { type: "button", "data-folder": here.home, text: "home" }), h("button", { class: "primary", type: "submit", text: "Create" })),
+      ),
+  ];
+}
+
+function coreSessions(state: WebState, name: string): Child {
+  const slot = slotOf(state, name);
+  const home = slot.welcome?.home ?? "";
+  const list = slot.sessions.filter((s) => !s.archived).sort((a, b) => b.updatedAt - a.updatedAt);
+  const how = coreState(slot.conn, state.now);
+  return h(
+    "section",
+    { class: "core-group", "data-core-group": name },
+    h("h2", { class: "core-head" }, h("span", { text: name }), how && h("span", { class: `core-state ${how.cls}`, text: how.text })),
+    slot.conn.state === "connected" && list.length === 0 && h("p", { class: "c-textDim", text: "No sessions yet." }),
     h(
       "ul",
       { class: "rows" },
@@ -96,16 +122,17 @@ export function sessionsScreen(state: WebState): Child[] {
         return h(
           "li",
           { class: "row" },
-          h("button", { class: "row-main", "data-open": s.id }, h("span", { class: "row-title", text: s.title || "untitled" }), h("span", { class: "row-sub", text: shortPath(s.cwd, home) })),
+          h("button", { class: "row-main", "data-open": s.id, "data-core": name }, h("span", { class: "row-title", text: s.title || "untitled" }), h("span", { class: "row-sub", text: shortPath(s.cwd, home) })),
           h("span", { class: "row-side" }, st.text && h("span", { class: st.cls, text: st.text }), h("span", { class: "c-textMute", text: ago(s.updatedAt, state.now) })),
         );
       }),
     ),
-    state.welcome &&
-      h("form", { class: "new", "data-create": "1" },
-        h("label", { for: "new-cwd", text: "New session in" }),
-        h("input", { id: "new-cwd", name: "cwd", value: state.welcome.cwd, autocomplete: "off", autocapitalize: "off", spellcheck: "false" }),
-        h("div", { class: "actions" }, h("button", { type: "button", "data-folder": state.welcome.cwd, text: "core's folder" }), h("button", { type: "button", "data-folder": state.welcome.home, text: "home" }), h("button", { class: "primary", type: "submit", text: "Create" })),
-      ),
-  ];
+  );
+}
+
+/** What the sessions screen shows, to redraw it only when that changes. */
+export function sessionsKey(state: WebState): string {
+  const slots = state.cores.map((c) => slotOf(state, c.name));
+  const tick = slots.some((s) => s.conn.state === "lost") ? 1000 : 60_000;
+  return JSON.stringify([state.core, Math.floor(state.now / tick), state.cores.map((c, i) => [c.name, slots[i]!.conn, slots[i]!.sessions, slots[i]!.welcome?.cwd])]);
 }

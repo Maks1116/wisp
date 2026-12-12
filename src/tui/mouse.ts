@@ -1,6 +1,6 @@
 import { queueRows, runQueue, takeBack } from "./queue.ts";
 import { act } from "./input.ts";
-import { open, scroll, scrollHelp, toggle } from "./navigate.ts";
+import { scroll, scrollHelp, toggle } from "./navigate.ts";
 import type { Input } from "./keys.ts";
 import { menuMouse, openMenu } from "./menu.ts";
 import { openPanel, panelMouse } from "./panel.ts";
@@ -13,6 +13,7 @@ import type { Target } from "./targets.ts";
 import { width } from "./text.ts";
 import { geometry, transcriptWindow } from "./views/frame.ts";
 import { sidebarRows, sidebarTop } from "./views/sidebar.ts";
+import { openOn, switchCore } from "./cores.ts";
 
 type Mouse = Extract<Input, { type: "mouse" }>;
 
@@ -26,6 +27,7 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   if (state.panel) return panelMouse(state, m, geometry(state).panel!, (action, out) => act(state, action, current(state, action), out));
   const wheel = m.button === "wheelUp" || m.button === "wheelDown";
   const by = (m.button === "wheelUp" ? -1 : 1) * state.settings.layout.wheelLines;
+  if (state.offers?.length) return [];
   if (state.settingsView) return settingsMouse(state, m);
   if (state.devicesView) return devicesMouse(state, m);
   if (state.help) {
@@ -38,7 +40,7 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   const inSidebar = g.sidebar && m.x >= g.sidebar.x && m.x < g.sidebar.x + g.sidebar.width && m.y < g.sidebar.height;
   const sidebarRow = () => {
     const rows = sidebarRows(state, g.sidebar!.width - 3);
-    return rows[(state.sidebarTop ?? sidebarTop(rows, state.open, g.sidebar!.height)) + m.y];
+    return rows[(state.sidebarTop ?? sidebarTop(rows, state, g.sidebar!.height)) + m.y];
   };
   const paneRow = () => {
     if (!openView(state) || m.y < g.pane.y || m.y >= g.pane.y + g.pane.height || m.x < g.pane.x - 1) return undefined;
@@ -56,7 +58,7 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   if (wheel) {
     if (inSidebar) {
       const rows = sidebarRows(state, g.sidebar!.width - 3);
-      const top = state.sidebarTop ?? sidebarTop(rows, state.open, g.sidebar!.height);
+      const top = state.sidebarTop ?? sidebarTop(rows, state, g.sidebar!.height);
       state.sidebarTop = Math.max(0, Math.min(rows.length - g.sidebar!.height, top + by));
     } else scroll(state, by);
     return [];
@@ -71,7 +73,9 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     return effects;
   }
   if (m.button === "right") {
-    const session = inSidebar ? sidebarRow()?.session : undefined;
+    const row = inSidebar ? sidebarRow() : undefined;
+    if (row?.session && row.core !== undefined && row.core !== state.at) openOn(state, row.core, row.session, effects);
+    const session = row?.session;
     const target: Target = session ? { kind: "session", session } : inSidebar ? { kind: "elsewhere" } : (paneTarget() ?? { kind: "elsewhere" });
     openMenu(state, target, m.x, m.y);
     return effects;
@@ -85,8 +89,10 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   }
   if (inSidebar) {
     const row = sidebarRow();
-    if (row?.session === null) state.open = undefined;
-    else if (row?.session) open(state, row.session, effects);
+    if (row?.core !== undefined && (row.session === null || row.heading)) {
+      switchCore(state, row.core);
+      state.open = undefined;
+    } else if (row?.session) openOn(state, row.core ?? state.at, row.session, effects);
     return effects;
   }
   const view = openView(state);

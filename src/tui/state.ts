@@ -6,8 +6,9 @@ import { emptyEditor, type Editor } from "./editor.ts";
 import type { ImageFile } from "./kitty.ts";
 import type { Settings } from "./settings.ts";
 import type { Choices } from "./backend.ts";
-import type { Effect, Menu, Panel } from "./types.ts";
+import type { Effect, Menu, Offer, Panel } from "./types.ts";
 import type { Segment } from "./defaults.ts";
+import { holdCores, type CoreState } from "./cores.ts";
 
 export type { Effect, Menu, Panel, PanelKind, PanelRow } from "./types.ts";
 
@@ -55,6 +56,10 @@ export type Graphics = {
 export type Connection = { state: "connecting" | "connected" | "lost" | "refused"; retryAt?: number; reason?: string };
 
 export type State = {
+  /** Each core's own state, by key: the local core's is `LOCAL`. The fields `PER_CORE` names read the open core's. */
+  cores: Map<string, CoreState>;
+  /** The key of the core of the open session, or where a new one goes. */
+  at: string;
   settings: Settings;
   size: { width: number; height: number };
   me: string;
@@ -116,14 +121,14 @@ export type State = {
   showArchived?: boolean;
   /** An `@` word whose file list was closed: it stays closed until the word changes. */
   mentionDismissed?: string;
+  /** Introductions that came, the first one shown over everything until it is answered. */
+  offers?: Offer[];
   /** A session title being edited in its sidebar row. */
   renaming?: { session: SessionId; editor: Editor };
 };
 
 export function initialState(settings: Settings, size: State["size"], cwd: string, home: string): State {
-  return {
-    settings,
-    size,
+  const local: CoreState = {
     me: "",
     local: true,
     cwd,
@@ -131,21 +136,26 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
     sessions: [],
     views: new Map(),
     newCwd: cwd,
-    editor: emptyEditor(),
-    sidebar: settings.layout.sidebarShown,
-    help: false,
     connection: { state: "connecting" },
-    now: Date.now(),
     graphics: { supported: false, cell: { width: 8, height: 16 }, files: new WeakMap() },
     limits: {},
     profileLimits: {},
     profiles: [],
     agentDefaults: {},
-    configProblems: [],
-    helpTop: 0,
     choices: new Map(),
     modes: {},
   };
+  const state = {
+    settings,
+    size,
+    editor: emptyEditor(),
+    sidebar: settings.layout.sidebarShown,
+    help: false,
+    now: Date.now(),
+    configProblems: [],
+    helpTop: 0,
+  } as unknown as State;
+  return holdCores(state, local);
 }
 
 export function viewOf(state: State, session: SessionId): SessionView {

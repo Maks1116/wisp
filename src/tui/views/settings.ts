@@ -1,4 +1,5 @@
 import { profileLabel } from "../accounts.ts";
+import { whose } from "../cores.ts";
 import type { Value } from "../../config-edit.ts";
 import type { Grid, Line } from "../grid.ts";
 import type { State } from "../state.ts";
@@ -35,7 +36,7 @@ const shown = (v: unknown) => (v === true ? "on" : v === false ? "off" : String(
 /** The settings screen's rows: accounts, the agent's defaults, the interface, keys, then the facts. */
 export function settingsRows(state: State): SettingRow[] {
   const view = state.settingsView;
-  const rows: SettingRow[] = [heading("Settings")];
+  const rows: SettingRow[] = [heading(whose(state, "Settings", "Settings for"))];
   for (const problem of state.configProblems) rows.push({ line: [{ text: `config: ${problem}`, style: { fg: "warn" } }], copy: problem });
   if (!view?.info) {
     rows.push(view?.error ? { line: [{ text: `could not read the core's settings: ${view.error}`, style: { fg: "error" } }] } : { line: [{ text: "loading", style: { fg: "textMute" } }] });

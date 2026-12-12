@@ -262,6 +262,12 @@ export type RequestBody =
   | { type: "set_device"; device: string; name?: string; approver?: boolean }
   /** A one-use ticket for pairing a device, live five minutes. `approver` as for `approve_device`. Replies `ticket`. */
   | { type: "create_ticket"; approver?: boolean }
+  /**
+   * Tells the paired device `device` of other cores, as `introduced`: at once if it is connected,
+   * else when it next connects within ten minutes. The core checks and carries them, nothing more.
+   * At most 8 cores. Replies `introduction`.
+   */
+  | { type: "introduce"; device: string; cores: IntroducedCore[] }
   // Push notifications. A paired remote device only, always about itself. Each replies `push_info`
   // but `push_test`, which replies `push_tested` once every subscription of the device was tried.
   | { type: "push_info" }
@@ -355,6 +361,11 @@ export type CoreMessage =
   | { type: "devices"; devices: Device[]; pending: PendingDevice[] }
   /** A device was just paired, to local connections and approver devices. */
   | { type: "device_paired"; device: Device; how: "ticket" | "code" | "key" }
+  /**
+   * Other cores an approver told this device of. `by` is the approver device's name, or "this
+   * machine". Show them to the person and keep nothing until they agree.
+   */
+  | { type: "introduced"; by: string; cores: IntroducedCore[] }
   /** The profiles as they stand, sent to every client after the config changed or a profile was asked again. */
   | { type: "profiles"; profiles: Profile[] }
   /** What `core_info` answers, sent to every client after the config changed or a profile was asked again. */
@@ -389,6 +400,8 @@ export type Result =
   | { type: "image"; mime: string; data: string }
   | { type: "devices"; devices: Device[]; pending: PendingDevice[] }
   | { type: "ticket"; ticket: string; expiresAt: number }
+  /** `delivered`: the device was connected and has it. Otherwise it is held for its next connection. */
+  | { type: "introduction"; delivered: boolean }
   /**
    * Push for this device. `publicKey`: the core's VAPID key, base64url of the uncompressed point,
    * for `applicationServerKey`. `reason` says why push is unavailable. `endpoints`: its subscriptions.
@@ -501,6 +514,13 @@ export type Hunk = { oldStart: number; oldLines: number; newStart: number; newLi
 
 /** `path` is relative to the session's folder when inside it. `hunks` absent when the backend gave none. */
 export type FileChange = { path: string; added: number; removed: number; hunks?: Hunk[] };
+
+/**
+ * A core as an introduction gives it. `key`: its static public key, 64 lowercase hex. `addresses`:
+ * at most 4 ws:// or wss:// URLs, as a ticket carries. `relay`: the wss:// relay it is reached through.
+ * `name`: at most 40 printable characters.
+ */
+export type IntroducedCore = { name: string; key: string; addresses?: string[]; relay?: string };
 
 /** A device approved to reach the core. `id` is short, `key` its static public key in hex. */
 export type Device = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean; connected: boolean };

@@ -7,7 +7,7 @@ import { deviceKeyPair, dropCore, storedCores } from "./identity.ts";
 import { startLink } from "./link.ts";
 import { isLocal, ticketFromHash, type Page } from "./place.ts";
 import { canScan, scanTicket } from "./scan.ts";
-import { coresScreen, header, pairScreen, sessionsScreen } from "./screens.ts";
+import { coresScreen, header, pairScreen, sessionsKey, sessionsScreen } from "./screens.ts";
 import { chips, drawTurns, queueEls, sheetEl } from "./session.ts";
 import { initialState, notice, running, type Sheet } from "./state.ts";
 import { memoryStore, type Store } from "./store.ts";
@@ -16,6 +16,8 @@ import { browserPlatform } from "./push-browser.ts";
 import { openTarget, shortKey } from "./push-shapes.ts";
 import type { OpenMessage } from "./worker.ts";
 import { h } from "./dom.ts";
+import { answerOffer, introduce, offered, openDevices, pickCore, startIntroducing } from "./introduce.ts";
+import { devicesScreen, offerEl } from "./introduce-view.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -54,8 +56,8 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     queued = true;
     requestAnimationFrame(() => ((queued = false), render()));
   };
-  const link = startLink(state, { dial: (core) => channel(core, keyPair, "wisp web", STAGGER_MS, "forget it in the list of cores"), changed, connected: (core) => void push.connected(core) });
-  const ask = (core: KnownCore, body: object) => (state.core === core.name && link.connected() ? link.ask(body) : withCore(core, keyPair, "wisp web", (c) => c.request(body as never)));
+  const link = startLink(state, { dial: (core) => channel(core, keyPair, "wisp web", STAGGER_MS, "forget it in the list of cores"), changed, connected: (core) => void push.connected(core), introduced: (via, by, cores) => (offered(state, via, by, cores), changed()) });
+  const ask = (core: KnownCore, body: object) => (link.connected(core.name) ? link.ask(body, core.name) : withCore(core, keyPair, "wisp web", (c) => c.request(body as never)));
   const push = startPush({ view: state.push, cores: () => state.cores, store, platform: browserPlatform(), base: new URL("./", location.href).href, ask, said: (text, level) => (notice(state, text, level), changed()), changed });
   /** Shows a core's session, or its list, attaching it first when another is attached. */
   const show = (short: string, session?: string) => {
@@ -82,6 +84,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     state.screen = "sessions";
   }
 
+  link.connectAll();
   const turns = $("turns");
   const prompt = $<HTMLTextAreaElement>("prompt");
   let stopScan: (() => void) | undefined;
@@ -126,8 +129,9 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       region($("main"), `pair|${JSON.stringify(shown)}`, () => pairScreen(state, { local: isLocal(page), host: page.host, scan: canScan() }));
       const ticket = document.getElementById("pair-ticket") as HTMLTextAreaElement | null;
       if (ticket && ticket.value !== (state.pairing.ticket ?? "") && document.activeElement !== ticket) ticket.value = state.pairing.ticket ?? "";
-    } else if (state.screen === "cores") region($("main"), `cores|${JSON.stringify(state.cores.map((c) => c.name))}|${state.core}|${JSON.stringify(state.push)}`, () => coresScreen(state));
-    else region($("main"), `sessions|${JSON.stringify(state.sessions)}|${state.welcome?.cwd}|${Math.floor(state.now / 60_000)}|${state.conn.state}`, () => sessionsScreen(state));
+    } else if (state.screen === "devices" && state.devices) region($("main"), `devices|${JSON.stringify(state.devices)}`, () => devicesScreen(state));
+    else if (state.screen === "cores") region($("main"), `cores|${sessionsKey(state)}|${JSON.stringify(state.push)}|${JSON.stringify(state.offers)}`, () => [...state.offers.slice(0, 1).map(offerEl), ...coresScreen(state)]);
+    else region($("main"), `sessions|${sessionsKey(state)}|${JSON.stringify(state.offers)}`, () => [...state.offers.slice(0, 1).map(offerEl), ...sessionsScreen(state)]);
     region($("sheet"), JSON.stringify(state.sheet ?? null), () => (state.sheet ? [sheetEl(state.sheet)] : []));
   }
 
@@ -142,7 +146,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       const name = el.dataset.forget!;
       const core = state.cores.find((c) => c.name === name);
       if (!core || !confirm(`Forget ${name}? It is asked to forget this device too. Pairing again is the way back.`)) return;
-      if (state.core === name) link.detachCore();
+      link.detachCore(name);
       notice(state, `asking ${name} to forget this device`);
       changed();
       await push.forget(core);
@@ -152,6 +156,12 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       changed();
     },
     pair: (el) => startPairing(d, el.dataset.pair as "ticket" | "code"),
+    devices: (el) => openDevices(d, el.dataset.devices!),
+    introduceDevice: (el) => startIntroducing(d, el.dataset.introduceDevice!),
+    pickCore: (el) => pickCore(d, el.dataset.pickCore!),
+    introduce: () => introduce(d),
+    introduceBack: () => (state.devices && (state.devices.introduce = undefined), changed()),
+    offer: (el) => answerOffer(d, el.dataset.offer === "yes"),
     push: (el) => {
       const what = el.dataset.push;
       if (what === "on") return push.turnOn();
@@ -181,7 +191,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
         changed();
       }
     },
-    open: (el) => link.open(el.dataset.open!),
+    open: (el) => link.open(el.dataset.open!, el.dataset.core),
     folder: (el) => ($<HTMLInputElement>("new-cwd").value = el.dataset.folder!),
     sheet: (el) => openSheet(d, el.dataset.sheet as Sheet["kind"]),
     pick: (el) => picked(d, el.dataset.pick!),
@@ -199,7 +209,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   };
 
   document.addEventListener("click", (e) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go],[data-attach],[data-rename],[data-forget],[data-pair],[data-confirm],[data-scan],[data-open],[data-folder],[data-sheet],[data-pick],[data-close],[data-ask],[data-unqueue],[data-cancel],[data-send],[data-push],[data-push-kind]");
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go],[data-attach],[data-rename],[data-forget],[data-pair],[data-confirm],[data-scan],[data-open],[data-folder],[data-sheet],[data-pick],[data-close],[data-ask],[data-unqueue],[data-cancel],[data-send],[data-push],[data-push-kind],[data-devices],[data-introduce-device],[data-pick-core],[data-introduce],[data-introduce-back],[data-offer]");
     if (!el) return;
     const name = Object.keys(actions).find((k) => k in el.dataset);
     if (name) void actions[name]!(el);
@@ -212,7 +222,10 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   });
   document.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const cwd = new FormData(e.target as HTMLFormElement).get("cwd")?.toString().trim();
+    const form = new FormData(e.target as HTMLFormElement);
+    const core = form.get("core")?.toString();
+    if (core && core !== state.core) link.attachCore(core);
+    const cwd = form.get("cwd")?.toString().trim() || state.welcome?.cwd;
     if (!cwd) return;
     const made = await link.request({ type: "create_session", cwd });
     if (made) await link.open(made.session.id);
@@ -238,7 +251,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       const m = e.data as OpenMessage | { type: "wisp-resubscribed" };
       const target = m?.type === "wisp-open" ? openTarget(m.core, m.session) : undefined;
       if (target) show(target.core, target.session);
-      if (m?.type === "wisp-resubscribed") for (const core of state.cores.filter((c) => c.name === state.core)) void push.connected(core);
+      if (m?.type === "wisp-resubscribed") for (const core of state.cores.filter((c) => link.connected(c.name))) void push.connected(core);
     });
     navigator.serviceWorker.startMessages();
   }

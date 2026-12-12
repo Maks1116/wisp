@@ -210,7 +210,7 @@ test.skipIf(!BROWSER)("the pickers' sheets, a tool unfolded, a queued prompt tak
   await page.until(`document.querySelector("[data-rename]")`);
   await page.click("[data-rename]");
   await page.until(`document.querySelector(".conn").textContent === "on desk"`);
-  expect(await page.evaluate<string>(`document.querySelector(".row-sub").textContent`)).toMatch(/^attached   key [0-9a-f]{12}$/);
+  expect(await page.evaluate<string>(`document.querySelector(".row-sub").textContent`)).toMatch(/^(connected|connecting)   key [0-9a-f]{12}$/);
   await page.evaluate(`window.confirm = () => true`);
   await page.click('[data-forget="desk"]');
   await page.until(`document.querySelector(".notice")?.textContent === "forgot desk, and it forgot this device"`);

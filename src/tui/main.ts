@@ -1,25 +1,37 @@
 import { homedir } from "node:os";
 import { channel } from "../client/channel.ts";
 import { connect, connectOrStart, Unpaired, type Connection } from "../client/connection.ts";
-import { knownCores } from "../client/cores.ts";
+import { knownCores, rememberCore, type KnownCore } from "../client/cores.ts";
+import { fromHex } from "../wire/bytes.ts";
+import { relayDeviceUrl } from "../wire/relay.ts";
 import { clientFolder, deviceKey } from "../client/identity.ts";
 import { runApp } from "./app.ts";
+import type { OtherCore } from "./links.ts";
 import { Grid } from "./grid.ts";
 import { ansiLines } from "./paint.ts";
 import { configPath, defaultsToml, load } from "./settings.ts";
 import { applyUpdate, initialState } from "./state.ts";
 import { frame } from "./views/frame.ts";
 import { infoArrived } from "./settings-screen.ts";
-import type { Profile } from "../protocol.ts";
+import type { IntroducedCore, Profile } from "../protocol.ts";
 
 /** Takes the UI's own flags out of argv. The rest are the shared ones `main.ts` parses. */
-export function uiFlags(argv: string[]): { frame?: { width: number; height: number }; ansi: boolean; printDefaults: boolean; settings: boolean; core?: string; rest: string[] } {
+export function uiFlags(argv: string[]): {
+  frame?: { width: number; height: number };
+  ansi: boolean;
+  printDefaults: boolean;
+  settings: boolean;
+  core?: string;
+  local: boolean;
+  rest: string[];
+} {
   const rest: string[] = [];
   let core: string | undefined;
   let size: { width: number; height: number } | undefined;
   let ansi = false;
   let printDefaults = false;
   let settings = false;
+  let local = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--frame") {
@@ -32,9 +44,11 @@ export function uiFlags(argv: string[]): { frame?: { width: number; height: numb
     } else if (arg === "--ansi") ansi = true;
     else if (arg === "--print-defaults") printDefaults = true;
     else if (arg === "--settings") settings = true;
+    else if (arg === "--local") local = true;
     else rest.push(arg);
   }
-  return { frame: size, ansi, printDefaults, settings, ...(core ? { core } : {}), rest };
+  if (core && local) throw new Error("--core and --local each pick the cores: give one of them");
+  return { frame: size, ansi, printDefaults, settings, ...(core ? { core } : {}), local, rest };
 }
 
 export type UiArgs = ReturnType<typeof uiFlags> & { socket: string; data: string; session?: string; coreCommand: string[] };
@@ -49,12 +63,43 @@ export async function ui(args: UiArgs): Promise<void> {
   await runApp({
     session: args.session,
     configPath: configPath(),
+    others: args.local || !load(configPath()).settings.layout.allCores ? [] : otherCores(),
+    extra: { remember: remember(clientFolder()) },
     connect: () => {
       if (!first) return connect(args.socket, "wisp ui");
       first = false;
       return connectOrStart(args.socket, args.data, args.coreCommand, "wisp ui");
     },
   });
+}
+
+/** Every paired core, each dialled on its own when its link starts. */
+function otherCores(): OtherCore[] {
+  const folder = clientFolder();
+  const cores = knownCores(folder);
+  if (!cores.length) return [];
+  const keys = deviceKey(folder);
+  return cores.map((core) => dialled(core, keys));
+}
+
+function dialled(core: KnownCore, keys: ReturnType<typeof deviceKey>): OtherCore {
+  const dial = channel(core, keys, "wisp ui");
+  return { name: core.name, connect: () => connect(dial, "wisp ui"), card: cardOf(core) };
+}
+
+/** How an introduction names a paired core: as this client dials it. */
+export function cardOf(core: KnownCore): IntroducedCore {
+  return { name: core.name.slice(0, 40), key: core.key, ...(core.addresses.length ? { addresses: core.addresses.slice(0, 4) } : {}) };
+}
+
+/** Keeps an introduced core as a ticket would, its key pinned, and dials it. */
+export function remember(folder: string): (core: IntroducedCore) => OtherCore {
+  return (core) => {
+    const addresses = [...(core.addresses ?? []), ...(core.relay ? [relayDeviceUrl(core.relay, fromHex(core.key)!)] : [])];
+    const known: KnownCore = { name: core.name, key: core.key, addresses, added: Date.now() };
+    rememberCore(folder, known);
+    return dialled(known, deviceKey(folder));
+  };
 }
 
 /**
@@ -75,6 +120,7 @@ async function remoteUi(name: string, session?: string) {
     session,
     configPath: configPath(),
     core: name,
+    extra: { card: cardOf(core), remember: remember(folder) },
     connect: () => {
       const c = first ?? connect(dial, "wisp ui");
       first = undefined;

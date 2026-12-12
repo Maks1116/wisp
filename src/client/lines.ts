@@ -16,7 +16,7 @@ export type Update = Extract<CoreMessage, { type: "event" | "delta" }>;
  */
 export type Status = Extract<
   CoreMessage,
-  { type: "session" | "session_deleted" | "limits" | "agent_defaults" | "profiles" | "core_info" | "error" | "devices" | "device_paired" }
+  { type: "session" | "session_deleted" | "limits" | "agent_defaults" | "profiles" | "core_info" | "error" | "devices" | "device_paired" | "introduced" }
 >;
 export type AgentDefaults = Extract<CoreMessage, { type: "agent_defaults" }>;
 type Welcome = Extract<CoreMessage, { type: "welcome" }>;
@@ -35,7 +35,9 @@ type ResultFor<T extends RequestBody["type"]> = T extends "list_sessions"
             ? Extract<Result, { type: "core_info" }>
             : T extends "read_image"
               ? Extract<Result, { type: "image" }>
-              : Extract<Result, { type: "done" }>;
+              : T extends "introduce"
+                ? Extract<Result, { type: "introduction" }>
+                : Extract<Result, { type: "done" }>;
 
 export class CoreError extends Error {
   constructor(

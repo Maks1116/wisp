@@ -1,8 +1,9 @@
 import { KeyMismatch } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
 import { connectOver, CoreError, Unpaired, type Connection, type Dial } from "../client/lines.ts";
-import type { RequestBody, SessionId } from "../protocol.ts";
+import type { IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
 import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
+import { scoped } from "./cores.ts";
 import { applySession, applyUpdate, notice, viewOf, type WebState } from "./state.ts";
 
 export type LinkDeps = {
@@ -12,21 +13,81 @@ export type LinkDeps = {
   delays?: number[];
   /** How long a check after coming back from the background may take before the channel counts as dead. */
   probeMs?: number;
-  /** Called each time the attached core is connected and its sessions are listed. */
+  /** Called each time a core is connected and its sessions are listed. */
   connected?(core: KnownCore): void;
+  /** An introduction came through the core `via`. */
+  introduced?(via: string, by: string, cores: IntroducedCore[]): void;
 };
 
 export type Link = ReturnType<typeof startLink>;
+type CoreLink = ReturnType<typeof coreLink>;
 
 const DELAYS = [1, 2, 4, 8, 15];
 
 /**
- * Keeps one core attached: dials, re-attaches the open session after the last event seen, and
- * retries with backoff. `wake` is for the page coming back: retry now, or check the channel lives.
+ * Keeps every paired core connected, each on its own, and shows one: `attachCore` picks which.
+ * What the page asks goes to the core shown. A core that cannot be reached holds up no other.
  */
 export function startLink(state: WebState, deps: LinkDeps) {
+  const links = new Map<string, CoreLink>();
+  const shown = () => (state.core === undefined ? undefined : links.get(state.core));
+
+  function ensure(name: string) {
+    const core = state.cores.find((c) => c.name === name);
+    if (!core || links.has(name)) return;
+    links.set(name, coreLink(scoped(state, name), core, deps));
+  }
+
+  return {
+    /** Shows the named core, connecting it if it is not yet. The others stay connected. */
+    attachCore(name: string) {
+      if (!state.cores.some((c) => c.name === name)) return;
+      state.core = name;
+      ensure(name);
+      deps.changed();
+    },
+    /** Connects every paired core not connected yet. */
+    connectAll() {
+      for (const core of state.cores) ensure(core.name);
+    },
+    /** Stops a core, the one shown by default, and drops what it held, as forgetting it does. */
+    detachCore(name = state.core) {
+      if (name === undefined) return;
+      links.get(name)?.stop();
+      links.delete(name);
+      state.slots.delete(name);
+      if (state.core === name) state.core = undefined;
+    },
+    stop() {
+      for (const name of [...links.keys()]) this.detachCore(name);
+    },
+    /** The page is visible again or the network changed: retry at once, or check each channel. */
+    async wake() {
+      await Promise.all([...links.values()].map((l) => l.wake()));
+    },
+    /** Opens a session of the core shown, or of the core named, which is then shown. */
+    async open(session: SessionId, name = state.core) {
+      if (name !== undefined && name !== state.core) this.attachCore(name);
+      await shown()?.open(session);
+    },
+    /** A request to the core shown. A refusal becomes a notice and `undefined`. */
+    async request<T extends RequestBody>(body: T) {
+      const l = shown();
+      if (l) return l.request(body);
+      notice(state, "not connected: it will be sent when you try again", "warn");
+      deps.changed();
+      return undefined;
+    },
+    connected: (name = state.core) => !!(name !== undefined && links.get(name)?.connected()),
+    /** A request that rejects on a refusal, for callers that say it their own way. To the core shown unless named. */
+    ask: (body: object, name = state.core): Promise<unknown> => links.get(name ?? "")?.ask(body) ?? Promise.reject(new Error("not connected")),
+  };
+}
+
+/** One core: dials, re-attaches its open session after the last event seen, and retries with backoff. */
+function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
   let conn: Connection | undefined;
-  let generation = 0;
+  let stopped = false;
   let wakeUp: (() => void) | undefined;
   let abandon: (() => void) | undefined;
   const delays = deps.delays ?? DELAYS;
@@ -57,6 +118,7 @@ export function startLink(state: WebState, deps: LinkDeps) {
         else if (p.type === "session_deleted") state.sessions = state.sessions.filter((s) => s.id !== p.session);
         else if (p.type === "profiles") state.profiles = p.profiles;
         else if (p.type === "error") notice(state, p.message, "warn");
+        else if (p.type === "introduced") deps.introduced?.(core.name, p.by, p.cores);
         deps.changed();
       }
     })();
@@ -64,30 +126,29 @@ export function startLink(state: WebState, deps: LinkDeps) {
     state.sessions = sessions;
     if (state.open) await attach(c, state.open);
     deps.changed();
-    const core = state.cores.find((k) => k.name === state.core);
-    if (core) deps.connected?.(core);
+    deps.connected?.(core);
     await Promise.race([Promise.all([updates, pushes, c.closed]), new Promise<void>((r) => (abandon = r))]);
     abandon = undefined;
   }
 
-  async function run(core: KnownCore, mine: number) {
-    for (let attempt = 0; mine === generation; attempt++) {
+  async function run() {
+    for (let attempt = 0; !stopped; attempt++) {
       state.conn = { state: "connecting" };
       deps.changed();
       try {
         const c = await connectOver(deps.dial(core), "wisp web");
-        if (mine !== generation) return c.close();
+        if (stopped) return c.close();
         attempt = 0;
         await connected(c);
         c.close();
         const why = await Promise.race([c.closed, undefined]);
-        if (mine !== generation) return;
+        if (stopped) return;
         conn = undefined;
         state.conn = { state: "lost", reason: knownFailure(why)?.text ?? "the connection dropped", retryAt: Date.now() };
         deps.changed();
         continue;
       } catch (error) {
-        if (mine !== generation) return;
+        if (stopped) return;
         if (error instanceof KeyMismatch || error instanceof Unpaired) {
           state.conn = { state: "refused", reason: error instanceof Unpaired ? `${core.name} no longer knows this device. Forget it and pair again.` : error.message };
           return deps.changed();
@@ -109,29 +170,15 @@ export function startLink(state: WebState, deps: LinkDeps) {
     }
   }
 
+  void run();
   return {
-    /** Attaches the named core, closing any other. */
-    attachCore(name: string) {
-      const core = state.cores.find((c) => c.name === name);
-      if (!core) return;
-      this.detachCore();
-      state.core = name;
-      const mine = ++generation;
-      void run(core, mine);
-    },
-    detachCore() {
-      generation++;
+    stop() {
+      stopped = true;
       conn?.close();
       conn = undefined;
       abandon?.();
       wakeUp?.();
-      state.core = undefined;
-      state.conn = { state: "off" };
-      state.sessions = [];
-      state.open = undefined;
-      state.views.clear();
     },
-    /** The page is visible again or the network changed: retry at once, or check the channel. */
     async wake() {
       if (wakeUp) return wakeUp();
       const c = conn;
@@ -156,7 +203,6 @@ export function startLink(state: WebState, deps: LinkDeps) {
       await attach(c, session);
       deps.changed();
     },
-    /** A request to the attached core. A refusal becomes a notice and `undefined`. */
     async request<T extends RequestBody>(body: T) {
       const c = conn;
       if (!c) {
@@ -173,7 +219,6 @@ export function startLink(state: WebState, deps: LinkDeps) {
       }
     },
     connected: () => conn !== undefined,
-    /** A request to the attached core that rejects on a refusal, for callers that say it their own way. */
     ask: (body: object): Promise<unknown> => (conn ? conn.request(body as RequestBody) : Promise.reject(new Error("not connected"))),
   };
 }

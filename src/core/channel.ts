@@ -139,8 +139,10 @@ export function channels(around: {
   return { open };
 }
 
-/** A message for a remote device, with addresses hidden in the free text a backend wrote. */
+/** A message for a remote device, with addresses hidden in the free text a backend or an introducer wrote. */
 export function withoutEmails(message: CoreMessage): CoreMessage {
+  if (message.type === "introduced")
+    return { ...message, by: hideEmails(message.by), cores: message.cores.map((c) => ({ ...c, name: hideEmails(c.name) })) };
   if (message.type !== "event") return message;
   const e = message.event;
   if ((e.type === "turn_ended" || e.type === "agent_state") && e.message) return { ...message, event: { ...e, message: hideEmails(e.message) } };

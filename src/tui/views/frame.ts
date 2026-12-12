@@ -16,6 +16,8 @@ import { statusLine } from "./status.ts";
 import { drawDevices } from "./devices.ts";
 import { drawSettings } from "./settings.ts";
 import { drawFooter, footerRows, onScreen } from "./screen.ts";
+import { offerRows } from "../offer.ts";
+import { drawRows } from "./settings.ts";
 import { queueRows } from "../queue.ts";
 import { transcriptRows, type Row } from "./transcript.ts";
 
@@ -50,7 +52,7 @@ export function geometry(state: State): Geometry {
   const full = side > 0 && layout.statusSpan === "full" && !panelH;
   const bottom = panelH ? height - panelH : full ? height - 2 : height - 1;
   const promptH = promptBox(state, mainW - 2).lines.length;
-  const queueH = state.help || state.settingsView || state.devicesView ? 0 : queueRows(state, mainW - 2).length;
+  const queueH = onScreen(state) ? 0 : queueRows(state, mainW - 2).length;
   const { pad, rule } = promptRoom(state, height, bottom - promptH - 1 - queueH, !panelH && !full);
   const promptY = bottom - rule - pad - promptH;
   const top = promptY - pad;
@@ -117,9 +119,9 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
     grid.put(x, y, glyph.repeat(n), { fg: "border" });
     for (let k = 0; k < n; k++) rules.add(y * width + x + k * Bun.stringWidth(glyph));
   };
-  if (g.sidebar && !state.help && !state.settingsView && !state.devicesView) {
+  if (g.sidebar && !onScreen(state)) {
     const rows = sidebarRows(state, g.sidebar.width - 3);
-    const top = state.sidebarTop ?? sidebarTop(rows, state.open, g.sidebar.height);
+    const top = state.sidebarTop ?? sidebarTop(rows, state, g.sidebar.height);
     const left = state.settings.layout.sidebar === "left";
     const textX = left ? g.sidebar.x + 1 : g.sidebar.x + 2;
     rows.slice(top, top + g.sidebar.height).forEach((r, y) => {
@@ -131,7 +133,8 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   }
   if (onScreen(state)) {
     const pane = helpPane(state, g);
-    if (state.settingsView) drawSettings(state, grid, pane);
+    if (state.offers?.length) drawRows(state, grid, pane, offerRows(state), 0, undefined);
+    else if (state.settingsView) drawSettings(state, grid, pane);
     else if (state.devicesView) drawDevices(state, grid, pane);
     else help(state, grid, pane);
     if (g.panel) {
@@ -166,7 +169,7 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   if (g.promptRule !== undefined) rule(mainX, g.promptRule, mainW, glyphs.rule);
   const box = promptBox(state, g.prompt.width);
   box.lines.forEach((line, y) => grid.line(g.prompt.x, g.prompt.y + y, line, g.prompt.x + g.prompt.width));
-  if (box.cursor && !state.help && !state.settingsView && !state.devicesView && !state.renaming && !state.barFocus) grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
+  if (box.cursor && !onScreen(state) && !state.renaming && !state.barFocus) grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
   if (g.statusRule !== undefined) rule(0, g.statusRule, width, glyphs.rule);
   if (g.panel) {
     rule(g.panel.x - 1, g.panel.y, g.panel.width + 2, glyphs.rule);
