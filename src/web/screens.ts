@@ -1,6 +1,7 @@
 import { groupCode } from "../client/channel.ts";
 import type { SessionInfo } from "../protocol.ts";
 import { h, type Child } from "./dom.ts";
+import { pushSection } from "./push-view.ts";
 import { connText, type WebState } from "./state.ts";
 
 /** The connection line, always on screen, with a way to the cores. */
@@ -30,6 +31,7 @@ export function coresScreen(state: WebState): Child[] {
       ),
     ),
     h("button", { class: "wide", "data-go": "pair", text: "Pair a core" }),
+    state.cores.length > 0 && h("section", { class: "push" }, pushSection(state.push, state.cores.map((c) => c.name))),
   ];
 }
 

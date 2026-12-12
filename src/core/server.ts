@@ -94,6 +94,12 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       return settings.hooks.defaults;
     },
     changed: (session) => broadcast({ type: "session", session: session.info() }),
+    recorded(session, event) {
+      // Only what may become a push: the rest costs one comparison.
+      if (remote && (event.type === "asked" || event.type === "answered" || event.type === "turn_ended" || event.type === "agent_profile"))
+        remote.sessionEvent(session.id, session.info().title, event);
+    },
+    limited: (session) => remote?.limit(session.id, session.info().title),
     limits(backend, profile, windows) {
       const key = JSON.stringify([backend, profile]);
       if (JSON.stringify(limits.get(key)?.windows) === JSON.stringify(windows)) return;

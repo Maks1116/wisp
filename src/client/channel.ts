@@ -3,7 +3,7 @@ import { fromHex, toHex } from "../wire/bytes.ts";
 import { dial, DialError, type Dialled } from "../wire/dial.ts";
 import { decodeTicket } from "../wire/pairing.ts";
 import type { KeyPair } from "../wire/noise.ts";
-import { connectOver, type Dial } from "./lines.ts";
+import { connectOver, type Connection, type Dial } from "./lines.ts";
 import type { KnownCore } from "./cores.ts";
 
 /** A core answered with another key than the one pinned. Never retried and never bypassed. */
@@ -116,19 +116,26 @@ async function leave(opened: Dialled, ms = 3000) {
  * could not be reached or refused within `ms`: forgetting it here still goes ahead.
  */
 export async function unpairFrom(core: KnownCore, keyPair: KeyPair, client: string, ms = 5000): Promise<boolean> {
+  return withCore(core, keyPair, client, (c) => c.request({ type: "unpair" }).then(() => true), ms).catch(() => false);
+}
+
+/**
+ * Runs `use` over a connection of its own to a stored core, closed after. Rejects when the core
+ * cannot be reached, refuses, or all of it takes longer than `ms`.
+ */
+export async function withCore<T>(core: KnownCore, keyPair: KeyPair, client: string, use: (c: Connection) => Promise<T>, ms = 8000): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<false>((r) => (timer = setTimeout(() => r(false), ms)));
-  const asked = (async () => {
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`${core.name} did not answer in time`)), ms)));
+  const done = (async () => {
     const c = await connectOver(channel(core, keyPair, client), client);
     try {
-      await c.request({ type: "unpair" });
-      return true;
+      return await use(c);
     } finally {
       c.close();
     }
-  })().catch(() => false);
+  })();
   try {
-    return await Promise.race([asked, late]);
+    return await Promise.race([done, late]);
   } finally {
     clearTimeout(timer);
   }

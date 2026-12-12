@@ -61,6 +61,7 @@ export async function launch(path: string) {
   await new Promise((r, j) => ((ws.onopen = r), (ws.onerror = j)));
   let next = 1;
   const waiting = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
+  const registrations: { registrationId: string; scopeURL: string; isDeleted: boolean }[] = [];
   const logs: string[] = [];
   let paused: ((stack: string) => void) | undefined;
   ws.onmessage = (e) => {
@@ -71,6 +72,7 @@ export async function launch(path: string) {
       if (m.error) w?.reject(new Error(m.error.message));
       else w?.resolve(m.result);
     } else if (m.method === "Debugger.paused") paused?.(m.params.callFrames.map((f: { functionName: string; location: { lineNumber: number } }) => `${f.functionName}:${f.location.lineNumber}`).join(" < "));
+    else if (m.method === "ServiceWorker.workerRegistrationUpdated") registrations.push(...m.params.registrations);
     else if (m.method === "Log.entryAdded") logs.push(`${m.params.entry.level}: ${m.params.entry.text}`);
     else if (m.method === "Runtime.exceptionThrown") logs.push(`exception: ${m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text}`);
     else if (/^(Page|Inspector|Target)\./.test(m.method ?? "") && !/lifecycle|frameStoppedLoading|domContent|loadEvent|frameStartedLoading/.test(m.method)) logs.push(`${m.method}: ${JSON.stringify(m.params).slice(0, 300)}`);
@@ -103,6 +105,10 @@ export async function launch(path: string) {
   };
   return {
     logs,
+    /** Worker registrations as the browser reported them, once `ServiceWorker.enable` was sent. */
+    registrations,
+    /** A DevTools command to the page, or with `browser` to the browser itself. */
+    cdp: <T = Record<string, unknown>>(method: string, params: object = {}, browser = false) => (browser ? call<T>(method, params) : call<T>(method, params, sessionId)),
     /** What the browser printed, for a failure that is the browser's own. */
     stderr: () => err,
     goto: (url: string) => on("Page.navigate", { url }),

@@ -12,6 +12,7 @@ import { deviceRequest, isDeviceRequest } from "./device-admin.ts";
 import { DeviceStore, StoreProblem, coreKeyPair } from "./devices.ts";
 import { PAIRING_LIMITS, Pairing, type ChannelPeer, type PairingLimits } from "./pairing.ts";
 import { STALL_MS, type Peer, type StreamPeer } from "./peer.ts";
+import { pushService, type PushTiming } from "./push.ts";
 import { relayLink, type Backoff } from "./relay-link.ts";
 import type { CoreInside, RemoteLayer } from "./server.ts";
 import { WispError } from "./session.ts";
@@ -32,6 +33,9 @@ export type RemoteLimits = PairingLimits & {
   /** Reconnecting to the relay, and for tests its keepalive timing. */
   relayBackoff?: Backoff;
   relayTiming?: { keepaliveMs: number; silenceMs: number; connectMs: number };
+  /** Tests only: push coalescing and deadlines, and host:port of a fake push service allowed over http. */
+  pushTiming?: Partial<PushTiming>;
+  pushTestHosts?: string[];
 };
 
 export const LIMITS: RemoteLimits = { ...PAIRING_LIMITS, handshakeMs: 10_000, handshakes: 16, perAddress: 20, perMinute: 120, stallMs: STALL_MS, silenceMs: SILENCE_MS };
@@ -57,6 +61,16 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
     const refusals = new Refusals(core.note);
     const refused = (address: string, line: string) => refusals.log(address, line);
     const chans = channels({ core, key: () => state!.key, pairing: () => state!.pairing, live, refused, limits: l });
+    const push = pushService({
+      data: core.data,
+      store: () => state?.pairing.store,
+      coreKey: () => state?.key.publicKey,
+      config: core.remote,
+      note: core.note,
+      attached: (device, session) => [...live].some((p) => !p.dead && p.device?.id === device && p.attached.has(session)),
+      ...(l.pushTiming ? { timing: l.pushTiming } : {}),
+      ...(l.pushTestHosts ? { testHosts: l.pushTestHosts } : {}),
+    });
 
     /** The key and the devices, read once. Undefined, with `problem` set, when a file is bad. */
     function load(): typeof state {
@@ -184,7 +198,17 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
 
     start();
     return {
-      devices(peer: Peer, r: Request): Result | undefined {
+      devices(peer: Peer, r: Request): Result | Promise<Result> | undefined {
+        if (r.type.startsWith("push_")) {
+          // Push is a device's own business: the core's machine has its own notifications.
+          const device = peer.local ? undefined : peer.device?.id;
+          if (!device) throw new WispError("forbidden", "push is for a paired device, about itself");
+          if (r.type === "push_info") return push.info(device);
+          if (r.type === "push_subscribe") return push.subscribe(device, r.subscription);
+          if (r.type === "push_unsubscribe") return push.unsubscribe(device, r.endpoint);
+          if (r.type === "push_kinds") return push.setKinds(device, r.kinds);
+          if (r.type === "push_test") return push.test(device);
+        }
         if (!state) {
           if (r.type === "list_devices" && (peer.local || peer.device)) return { type: "devices", devices: [], pending: [] };
           if (isDeviceRequest(r)) throw new WispError("unsupported", problem ?? "remote access has not run yet: set [remote] listen or relay first");
@@ -224,7 +248,10 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
         stopAll();
         start();
       },
+      sessionEvent: push.event,
+      limit: push.limit,
       async stop() {
+        push.stop();
         state?.pairing.stop();
         stopAll();
       },

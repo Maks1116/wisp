@@ -5,9 +5,27 @@ import { fromHex, toHex } from "../wire/bytes.ts";
 import { generateKeyPair, keyPairFrom, type KeyPair } from "../wire/noise.ts";
 import { deviceId } from "../wire/pairing.ts";
 import { cleanName } from "../wire/text.ts";
+import type { PushKinds } from "../protocol.ts";
 
 /** An approved device as the core stores it. `approver`: it may approve, reject and revoke others and make tickets. */
 export type StoredDevice = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean };
+
+/** A Web Push subscription of a device: where to post, and the keys its pushes are sealed to. */
+export type PushSub = { endpoint: string; p256dh: string; auth: string; added: number };
+/** A device's push state, stored with it and never listed to anyone else. */
+export type DevicePush = { subs: PushSub[]; kinds?: Partial<PushKinds> };
+
+/** What is stored per device: its record, and its push state apart from what `list` shows. */
+type Stored = StoredDevice & { push?: DevicePush };
+
+/** A push state read from the file, or undefined when it is not one: it is then dropped, not fatal. */
+function readPush(value: unknown): DevicePush | undefined {
+  const p = value as DevicePush | undefined;
+  if (!p || !Array.isArray(p.subs)) return undefined;
+  const subs = p.subs.filter((s) => typeof s?.endpoint === "string" && typeof s.p256dh === "string" && typeof s.auth === "string" && typeof s.added === "number");
+  const kinds = p.kinds && typeof p.kinds === "object" ? Object.fromEntries(Object.entries(p.kinds).filter(([, v]) => typeof v === "boolean")) : undefined;
+  return { subs, ...(kinds ? { kinds } : {}) };
+}
 
 /** A file the remote layer cannot use. The core runs on with the listener off and says why. */
 export class StoreProblem extends Error {}
@@ -37,7 +55,7 @@ export function coreKeyPair(data: string): KeyPair {
 }
 
 /** The devices in `devices.json`, each checked, or a `StoreProblem` naming the first bad one. */
-function readDevices(path: string): StoredDevice[] {
+function readDevices(path: string): Stored[] {
   if (!existsSync(path)) return [];
   let parsed: unknown;
   try {
@@ -57,14 +75,20 @@ function readDevices(path: string): StoredDevice[] {
       (d.lastSeen === undefined || typeof d.lastSeen === "number") &&
       typeof d.approver === "boolean";
     if (!ok) throw new StoreProblem(`${path}: device ${i + 1} is not valid: fix it or remove it`);
-    return { id: d.id, key: d.key, name: d.name, added: d.added, ...(d.lastSeen !== undefined ? { lastSeen: d.lastSeen } : {}), approver: d.approver } as StoredDevice;
+    const push = readPush(d.push);
+    return { id: d.id, key: d.key, name: d.name, added: d.added, ...(d.lastSeen !== undefined ? { lastSeen: d.lastSeen } : {}), approver: d.approver, ...(push ? { push } : {}) } as Stored;
   });
+}
+
+/** A device's record without its push state, which only the push code and the device itself see. */
+function bare({ push: _, ...device }: Stored): StoredDevice {
+  return device;
 }
 
 /** The approved devices, in `devices.json` in the data folder, mode 0600. */
 export class DeviceStore {
   private readonly path: string;
-  private devices: StoredDevice[];
+  private devices: Stored[];
 
   constructor(data: string) {
     this.path = join(data, "devices.json");
@@ -72,25 +96,47 @@ export class DeviceStore {
   }
 
   list(): StoredDevice[] {
-    return this.devices.map((d) => ({ ...d }));
+    return this.devices.map(bare);
   }
 
   byKey(key: Uint8Array): StoredDevice | undefined {
     const hex = toHex(key);
-    return this.devices.find((d) => d.key === hex);
+    const d = this.devices.find((d) => d.key === hex);
+    return d && bare(d);
   }
 
   byId(id: string): StoredDevice | undefined {
-    return this.devices.find((d) => d.id === id);
+    const d = this.devices.find((d) => d.id === id);
+    return d && bare(d);
+  }
+
+  /** A device's push state: empty when it has none, undefined when there is no such device. */
+  push(id: string): DevicePush | undefined {
+    const d = this.devices.find((d) => d.id === id);
+    return d && structuredClone(d.push ?? { subs: [] });
+  }
+
+  /** Devices with at least one push subscription. */
+  pushing(): { id: string; push: DevicePush }[] {
+    return this.devices.filter((d) => d.push?.subs.length).map((d) => ({ id: d.id, push: structuredClone(d.push!) }));
+  }
+
+  setPush(id: string, push: DevicePush): boolean {
+    const d = this.devices.find((d) => d.id === id);
+    if (!d) return false;
+    d.push = push;
+    this.save();
+    return true;
   }
 
   /** Approves a key, or renames and re-flags it when already known. */
   add(key: Uint8Array, name: string, approver: boolean): StoredDevice {
-    const known = this.byKey(key);
+    const hex = toHex(key);
+    const known = this.devices.find((d) => d.key === hex);
     if (known) {
       Object.assign(known, { name, approver });
       this.save();
-      return { ...known };
+      return bare(known);
     }
     const device: StoredDevice = { id: deviceId(key), key: toHex(key), name, added: Date.now(), approver };
     this.devices.push(device);
@@ -99,11 +145,11 @@ export class DeviceStore {
   }
 
   update(id: string, change: { name?: string; approver?: boolean; lastSeen?: number }): StoredDevice | undefined {
-    const device = this.byId(id);
+    const device = this.devices.find((d) => d.id === id);
     if (!device) return undefined;
     Object.assign(device, change);
     this.save();
-    return { ...device };
+    return bare(device);
   }
 
   remove(id: string): boolean {

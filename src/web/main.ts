@@ -1,4 +1,5 @@
-import { channel, STAGGER_MS, unpairFrom } from "../client/channel.ts";
+import { channel, STAGGER_MS, unpairFrom, withCore } from "../client/channel.ts";
+import type { KnownCore } from "../client/cores.ts";
 import { confirmed, openSheet, picked, renameCore, send, startPairing, type Deps } from "./actions.ts";
 import { region } from "./dom.ts";
 import { indexedStore } from "./idb.ts";
@@ -10,6 +11,10 @@ import { coresScreen, header, pairScreen, sessionsScreen } from "./screens.ts";
 import { chips, drawTurns, queueEls, sheetEl } from "./session.ts";
 import { initialState, notice, running, type Sheet } from "./state.ts";
 import { memoryStore, type Store } from "./store.ts";
+import { startPush } from "./push.ts";
+import { browserPlatform } from "./push-browser.ts";
+import { shortKey } from "./push-shapes.ts";
+import type { OpenMessage } from "./worker.ts";
 import { h } from "./dom.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -21,11 +26,18 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 function takeTicket(): string | undefined {
   if (!location.hash) return undefined;
   const ticket = ticketFromHash(location.hash);
-  history.replaceState(null, "", location.pathname);
+  history.replaceState(null, "", location.pathname + location.search);
   return ticket;
 }
 
-async function boot(fromLink: string | undefined) {
+/** A tapped notification opens the page on `?core=<short key>&session=<id>`. */
+function takeTarget(): { core: string; session?: string } | undefined {
+  const q = new URLSearchParams(location.search);
+  const core = q.get("core");
+  return core ? { core, ...(q.get("session") ? { session: q.get("session")! } : {}) } : undefined;
+}
+
+async function boot(fromLink: string | undefined, target: ReturnType<typeof takeTarget>) {
   const page: Page = { protocol: location.protocol, host: location.host, local: document.querySelector('meta[name="wisp-served"]')?.getAttribute("content") === "local" };
   let store: Store;
   let kept = true;
@@ -43,13 +55,28 @@ async function boot(fromLink: string | undefined) {
     queued = true;
     requestAnimationFrame(() => ((queued = false), render()));
   };
-  const link = startLink(state, { dial: (core) => channel(core, keyPair, "wisp web", STAGGER_MS, "forget it in the list of cores"), changed });
+  const link = startLink(state, { dial: (core) => channel(core, keyPair, "wisp web", STAGGER_MS, "forget it in the list of cores"), changed, connected: (core) => void push.connected(core) });
+  const ask = (core: KnownCore, body: object) => (state.core === core.name && link.connected() ? link.ask(body) : withCore(core, keyPair, "wisp web", (c) => c.request(body as never)));
+  const push = startPush({ view: state.push, cores: () => state.cores, store, platform: browserPlatform(), base: new URL("./", location.href).href, ask, said: (text, level) => (notice(state, text, level), changed()), changed });
+  /** Shows a core's session, or its list, attaching it first when another is attached. */
+  const show = (short: string, session?: string) => {
+    const core = state.cores.find((c) => c.key.startsWith(short));
+    if (!core) return false;
+    if (state.core !== core.name) link.attachCore(core.name);
+    void store.set("last", core.name);
+    if (session) void link.open(session);
+    else state.screen = "sessions";
+    changed();
+    return true;
+  };
   const d: Deps = { state, link, store, keyPair, page, changed };
   if (!kept) notice(state, "This browser keeps nothing for this page: pairing will not survive a reload.", "warn", 15_000);
 
   if (fromLink) {
     state.pairing.ticket = fromLink;
     state.screen = "pair";
+  } else if (target && show(target.core, target.session)) {
+    state.screen = target.session ? "session" : "sessions";
   } else if (state.cores.length) {
     const last = await store.get<string>("last");
     link.attachCore(state.cores.find((c) => c.name === last)?.name ?? state.cores[0]!.name);
@@ -61,8 +88,20 @@ async function boot(fromLink: string | undefined) {
   let stopScan: (() => void) | undefined;
   let wasOpen: string | undefined;
 
+  /** The address names the session shown, so the worker can tell a page already on it. */
+  function address() {
+    const core = state.cores.find((c) => c.name === state.core);
+    const want = state.screen === "session" && state.open && core ? `?${new URLSearchParams({ core: shortKey(core.key), session: state.open })}` : "";
+    if (location.search !== want) history.replaceState(null, "", location.pathname + want);
+  }
+  function seen() {
+    const core = state.cores.find((c) => c.name === state.core);
+    if (core && state.open && document.visibilityState === "visible") void push.seen(core, state.open);
+  }
+
   function render() {
     state.now = Date.now();
+    address();
     if (state.notice && state.notice.until < state.now) state.notice = undefined;
     region($("top"), `${state.conn.state}|${JSON.stringify(state.conn)}|${state.core}|${Math.floor(state.now / 1000)}`, () => header(state));
     region($("notice"), JSON.stringify(state.notice ?? null), () => (state.notice ? [h("p", { class: `notice ${state.notice.level}`, text: state.notice.text })] : []));
@@ -79,6 +118,7 @@ async function boot(fromLink: string | undefined) {
       const near = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 120 || wasOpen !== state.open;
       if (view) drawTurns(turns, view, { unfolded: state.unfolded, profiles: state.profiles, marks: view.marks, me: state.welcome?.user });
       if (near) turns.scrollTop = turns.scrollHeight;
+      if (wasOpen !== state.open) seen();
       wasOpen = state.open;
       region($("queue"), JSON.stringify(view && Object.values(view.transcript.agents).map((a) => a.queue)), () => queueEls(state));
       region($("prompt-actions"), String(running(state)), () => [running(state) && h("button", { class: "danger", "data-cancel": "1", text: "Cancel" }), h("button", { class: "primary", "data-send": "1", text: running(state) ? "Queue" : "Send" })]);
@@ -87,7 +127,7 @@ async function boot(fromLink: string | undefined) {
       region($("main"), `pair|${JSON.stringify(shown)}`, () => pairScreen(state, { local: isLocal(page), host: page.host, scan: canScan() }));
       const ticket = document.getElementById("pair-ticket") as HTMLTextAreaElement | null;
       if (ticket && ticket.value !== (state.pairing.ticket ?? "") && document.activeElement !== ticket) ticket.value = state.pairing.ticket ?? "";
-    } else if (state.screen === "cores") region($("main"), `cores|${JSON.stringify(state.cores.map((c) => c.name))}|${state.core}`, () => coresScreen(state));
+    } else if (state.screen === "cores") region($("main"), `cores|${JSON.stringify(state.cores.map((c) => c.name))}|${state.core}|${JSON.stringify(state.push)}`, () => coresScreen(state));
     else region($("main"), `sessions|${JSON.stringify(state.sessions)}|${state.welcome?.cwd}|${Math.floor(state.now / 60_000)}|${state.conn.state}`, () => sessionsScreen(state));
     region($("sheet"), JSON.stringify(state.sheet ?? null), () => (state.sheet ? [sheetEl(state.sheet)] : []));
   }
@@ -106,12 +146,21 @@ async function boot(fromLink: string | undefined) {
       if (state.core === name) link.detachCore();
       notice(state, `asking ${name} to forget this device`);
       changed();
+      await push.forget(core);
       const told = await unpairFrom(core, keyPair, "wisp web");
       state.cores = await dropCore(store, name);
       notice(state, told ? `forgot ${name}, and it forgot this device` : `forgot ${name}. It could not be reached, so it may still list this device: revoke it there.`, told ? "info" : "warn", 12_000);
       changed();
     },
     pair: (el) => startPairing(d, el.dataset.pair as "ticket" | "code"),
+    push: (el) => {
+      const what = el.dataset.push;
+      if (what === "on") return push.turnOn();
+      if (what === "off") return push.turnOff();
+      const core = state.cores.find((c) => c.name === state.core) ?? state.cores.find((c) => state.push.cores[c.name] === "on");
+      if (core) return push.test(core);
+    },
+    pushKind: (el) => push.toggle(el.dataset.pushKind as "needs_you"),
     confirm: (el) => confirmed(d, el.dataset.confirm === "yes"),
     scan: async () => {
       stopScan?.();
@@ -151,7 +200,7 @@ async function boot(fromLink: string | undefined) {
   };
 
   document.addEventListener("click", (e) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go],[data-attach],[data-rename],[data-forget],[data-pair],[data-confirm],[data-scan],[data-open],[data-folder],[data-sheet],[data-pick],[data-close],[data-ask],[data-unqueue],[data-cancel],[data-send]");
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go],[data-attach],[data-rename],[data-forget],[data-pair],[data-confirm],[data-scan],[data-open],[data-folder],[data-sheet],[data-pick],[data-close],[data-ask],[data-unqueue],[data-cancel],[data-send],[data-push],[data-push-kind]");
     if (!el) return;
     const name = Object.keys(actions).find((k) => k in el.dataset);
     if (name) void actions[name]!(el);
@@ -184,7 +233,16 @@ async function boot(fromLink: string | undefined) {
       void actions.send!(prompt);
     }
   });
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && void link.wake());
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && (void link.wake(), seen()));
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      const m = e.data as OpenMessage | { type: "wisp-resubscribed" };
+      if (m?.type === "wisp-open") show(m.core, m.session);
+      if (m?.type === "wisp-resubscribed") for (const core of state.cores.filter((c) => c.name === state.core)) void push.connected(core);
+    });
+    navigator.serviceWorker.startMessages();
+  }
+  void push.boot();
   addEventListener("online", () => void link.wake());
   document.addEventListener("resume", () => void link.wake());
   addEventListener("pageshow", (e) => (e as PageTransitionEvent).persisted && void link.wake());
@@ -193,7 +251,7 @@ async function boot(fromLink: string | undefined) {
 }
 
 const fromLink = takeTicket();
-boot(fromLink).catch((error: unknown) => {
+boot(fromLink, takeTarget()).catch((error: unknown) => {
   const shown = document.createElement("p");
   shown.className = "c-error boot-failed";
   shown.setAttribute("role", "alert");

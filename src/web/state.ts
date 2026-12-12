@@ -2,6 +2,7 @@ import type { KnownCore } from "../client/cores.ts";
 import { landmarkOf, type Landmark } from "../client/landmarks.ts";
 import type { Update } from "../client/lines.ts";
 import { Transcript } from "../client/transcript.ts";
+import { initialPush, type PushView } from "./push.ts";
 import type { CoreMessage, ModelOption, Option, Profile, SessionId, SessionInfo } from "../protocol.ts";
 
 export type Welcome = Extract<CoreMessage, { type: "welcome" }>;
@@ -54,6 +55,7 @@ export type WebState = {
   unfolded: Set<string>;
   notice?: { text: string; level: "info" | "warn" | "error"; until: number };
   pairing: Pairing;
+  push: PushView;
   sheet?: Sheet;
   options?: AgentOptions;
   draft: string;
@@ -72,6 +74,7 @@ export function initialState(origin: string, cores: KnownCore[] = []): WebState 
     profiles: [],
     unfolded: new Set(),
     pairing: { name: "phone", address: "", coreName: "" },
+    push: initialPush(),
     draft: "",
     origin,
     now: Date.now(),

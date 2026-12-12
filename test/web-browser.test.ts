@@ -67,6 +67,7 @@ async function built() {
   const out = join(dir.path, "web");
   const sizes = await buildWeb(out);
   expect(sizes["app.js"]!).toBeLessThan(200 * 1024);
+  expect(sizes["sw.js"]!).toBeLessThan(8 * 1024);
   return out;
 }
 
@@ -103,9 +104,9 @@ test.skipIf(!BROWSER)("on a phone-sized page from a relay: pair by ticket link, 
   expect(await page.evaluate<string>(`document.querySelector(".question .c-textMute").textContent`)).toStartWith("answered: ");
 
   const { sessions } = await owner2.request({ type: "list_sessions" });
-  await page.evaluate(`window.seen = []; new MutationObserver(() => seen.push(document.querySelector(".conn")?.className)).observe(document.querySelector("#top"), { childList: true })`);
+  const before = proxy.accepted();
   proxy.cut();
-  await page.until(`seen.some((c) => c && !c.includes("connected"))`);
+  await until(() => proxy.accepted() > before, 10_000);
   await owner2.request({ type: "prompt", session: sessions[0]!.id, text: "count 3" });
   await page.until(`document.querySelector(".conn.connected")`, 20_000);
   await page.until(ended(3));

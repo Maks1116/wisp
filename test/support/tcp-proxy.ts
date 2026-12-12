@@ -2,12 +2,14 @@ import type { Socket } from "bun";
 
 /** A TCP relay to `port` on loopback whose connections a test can cut, as a dropped network would. */
 export async function tcpProxy(port: number) {
+  let accepted = 0;
   const pairs = new Set<{ down: Socket<{ up?: Socket; held: Uint8Array[] }>; up?: Socket; frozen?: boolean }>();
   const server = Bun.listen<{ up?: Socket; held: Uint8Array[] }>({
     hostname: "127.0.0.1",
     port: 0,
     socket: {
       open(down) {
+        accepted++;
         down.data = { held: [] };
         const pair: { down: typeof down; up?: Socket; frozen?: boolean } = { down };
         pairs.add(pair);
@@ -38,6 +40,8 @@ export async function tcpProxy(port: number) {
   });
   return {
     port: server.port,
+    /** Connections taken so far, cut or not. */
+    accepted: () => accepted,
     /** Cuts every connection through the relay at once. */
     cut() {
       for (const p of pairs) {

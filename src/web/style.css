@@ -110,3 +110,9 @@ details[open] > summary::before { content: "▼"; }
 .sheet .row-main { min-height: 52px; }
 .b { font-weight: 700; } .i { font-style: italic; } .s { text-decoration: line-through; } .u { text-decoration: underline; }
 @media (min-width: 900px) { #main, #turns, #session-head, #composer { padding-left: max(12px, calc(50% - 400px)); padding-right: max(12px, calc(50% - 400px)); } }
+section.push { margin-top: 28px; }
+h2 { font-size: 15px; margin: 0 0 8px; }
+.push-state.failed, .push-state.blocked { color: var(--warn); }
+.push-kinds { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+button.toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+button.toggle[aria-pressed="false"] { color: var(--textMute); }

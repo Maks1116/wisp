@@ -1,4 +1,4 @@
-import type { CoreInfo, CoreMessage, Hello, Request } from "../protocol.ts";
+import type { CoreInfo, CoreMessage, Event, Hello, Request, SessionId } from "../protocol.ts";
 import type { CoreConfig } from "./config.ts";
 import type { HandlerContext } from "./handler.ts";
 import type { Peer, StreamPeer } from "./peer.ts";
@@ -31,6 +31,10 @@ export type RemoteLayer = {
   holds(peer: Peer, hello: Hello): boolean;
   /** A line from a greeted peer not yet welcomed: true when the layer took it, as code pairing's reveal. */
   early(peer: Peer, message: any): boolean;
+  /** An event recorded in a session, for push notifications. */
+  sessionEvent(session: SessionId, title: string, event: Event): void;
+  /** An account of a session's agent reached its limit during a turn. */
+  limit(session: SessionId, title: string): void;
   /** Logs the refusal of a stranger, within the per-address limit. */
   refused(peer: Peer, line: string): void;
   stop(): Promise<void>;

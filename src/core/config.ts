@@ -53,7 +53,20 @@ export type CoreConfig = {
  * `listen` is `host:port`. `relay` is a relay's `wss://` address the core keeps a connection to.
  * `showEmail` lets remote devices see account emails.
  */
-export type RemoteConfig = { listen?: string; relay?: string; showEmail?: boolean };
+export type RemoteConfig = {
+  listen?: string;
+  relay?: string;
+  showEmail?: boolean;
+  /** The https address push services may contact, when there is no relay. Never an email. */
+  pushContact?: string;
+  /** Push service hosts to allow beyond the built-in list, as `push.example.org` or `.example.org`. */
+  pushHosts?: string[];
+  /** False sends "a session" in a push instead of the session's title. */
+  pushTitles?: boolean;
+};
+
+/** The `[remote]` keys, for checks and unsetting. */
+export const REMOTE_KEYS = ["listen", "relay", "showEmail", "pushContact", "pushHosts", "pushTitles"];
 
 /**
  * Reads `[agent]` and `[profiles]`. A file that does not parse, as one half written, is not a
@@ -94,9 +107,27 @@ function readRemote(path: string, problems: string[]): RemoteConfig {
     if (problem) problems.push(problem);
     else if (key === "listen") remote.listen = value as string;
     else if (key === "relay") remote.relay = value as string;
+    else if (key === "pushContact") remote.pushContact = value as string;
+    else if (key === "pushHosts") remote.pushHosts = value as string[];
+    else if (key === "pushTitles") remote.pushTitles = value as boolean;
     else remote.showEmail = value as boolean;
   }
   return remote;
+}
+
+/**
+ * Push services may contact whoever sends pushes through the token's `sub`. It must be an https
+ * address: an email there would hand the owner's address to every push service.
+ */
+function pushContactProblem(value: unknown): string | undefined {
+  const bad = "remote.pushContact should be an https:// address of yours, never an email";
+  if (typeof value !== "string") return bad;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && !value.includes("@") ? undefined : bad;
+  } catch {
+    return bad;
+  }
 }
 
 /** Why a `[remote]` value cannot be used, or undefined. */
@@ -104,6 +135,12 @@ export function remoteProblem(key: string, value: unknown): string | undefined {
   if (key === "listen") return typeof value === "string" && hostPort(value) ? undefined : "remote.listen should be host:port";
   if (key === "relay") return relayUrlProblem(value);
   if (key === "showEmail") return typeof value === "boolean" ? undefined : "remote.showEmail should be true or false";
+  if (key === "pushTitles") return typeof value === "boolean" ? undefined : "remote.pushTitles should be true or false";
+  if (key === "pushContact") return pushContactProblem(value);
+  if (key === "pushHosts")
+    return Array.isArray(value) && value.every((h) => typeof h === "string" && /^\.?[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(h))
+      ? undefined
+      : "remote.pushHosts should list host names, as push.example.org or .example.org";
   return `unknown key remote.${key}`;
 }
 

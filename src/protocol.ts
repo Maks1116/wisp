@@ -261,7 +261,42 @@ export type RequestBody =
   | { type: "unpair" }
   | { type: "set_device"; device: string; name?: string; approver?: boolean }
   /** A one-use ticket for pairing a device, live five minutes. `approver` as for `approve_device`. Replies `ticket`. */
-  | { type: "create_ticket"; approver?: boolean };
+  | { type: "create_ticket"; approver?: boolean }
+  // Push notifications. A paired remote device only, always about itself. Each replies `push_info`
+  // but `push_test`, which replies `push_tested` once every subscription of the device was tried.
+  | { type: "push_info" }
+  /** Stores a subscription, `PushSubscription.toJSON()`: one with the same endpoint is replaced. */
+  | { type: "push_subscribe"; subscription: PushSubscriptionInput }
+  /** Removes one subscription of this device, or all of them without `endpoint`. */
+  | { type: "push_unsubscribe"; endpoint?: string }
+  /** Which kinds of push this device wants. Kinds left out keep their setting. */
+  | { type: "push_kinds"; kinds: Partial<PushKinds> }
+  | { type: "push_test" };
+
+/** What a browser's `PushSubscription.toJSON()` gives, `expirationTime` aside. Keys are base64url. */
+export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };
+
+/**
+ * The kinds of push a device may want, each on by default. `needs_you`: an agent asks for a
+ * permission or a plan decision. `limits`: an account reached its limit, or the core switched
+ * profiles because of it.
+ */
+export type PushKinds = { needs_you: boolean; completed: boolean; failed: boolean; limits: boolean };
+
+/**
+ * What a push carries, sealed to the subscription so only the browser reads it. `title` is the
+ * session's title, or "a session" when `[remote] pushTitles` is false. `core`: the first 8 hex of
+ * the core's key. Show it under `tag`, which is the same for every push of one session. Never
+ * prompt text, tool input, paths, code or account details.
+ */
+export type PushPayload = {
+  v: 1;
+  kind: "needs_you" | "completed" | "failed" | "limit" | "switched" | "test";
+  session?: SessionId;
+  title: string;
+  core: string;
+  tag: string;
+};
 
 // ── Core → client ───────────────────────────────────────────────────────────────────────────
 
@@ -354,6 +389,12 @@ export type Result =
   | { type: "image"; mime: string; data: string }
   | { type: "devices"; devices: Device[]; pending: PendingDevice[] }
   | { type: "ticket"; ticket: string; expiresAt: number }
+  /**
+   * Push for this device. `publicKey`: the core's VAPID key, base64url of the uncompressed point,
+   * for `applicationServerKey`. `reason` says why push is unavailable. `endpoints`: its subscriptions.
+   */
+  | { type: "push_info"; available: boolean; reason?: string; publicKey?: string; kinds: PushKinds; endpoints: string[] }
+  | { type: "push_tested"; delivered: number; failed: number }
   | { type: "agent_options"; models: ModelOption[]; modes: Option[]; commands: Command[]; profiles: Profile[] }
   | ({ type: "core_info" } & CoreInfo);
 

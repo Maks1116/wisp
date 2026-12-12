@@ -12,6 +12,8 @@ export type LinkDeps = {
   delays?: number[];
   /** How long a check after coming back from the background may take before the channel counts as dead. */
   probeMs?: number;
+  /** Called each time the attached core is connected and its sessions are listed. */
+  connected?(core: KnownCore): void;
 };
 
 export type Link = ReturnType<typeof startLink>;
@@ -62,6 +64,8 @@ export function startLink(state: WebState, deps: LinkDeps) {
     state.sessions = sessions;
     if (state.open) await attach(c, state.open);
     deps.changed();
+    const core = state.cores.find((k) => k.name === state.core);
+    if (core) deps.connected?.(core);
     await Promise.race([Promise.all([updates, pushes, c.closed]), new Promise<void>((r) => (abandon = r))]);
     abandon = undefined;
   }
@@ -169,5 +173,7 @@ export function startLink(state: WebState, deps: LinkDeps) {
       }
     },
     connected: () => conn !== undefined,
+    /** A request to the attached core that rejects on a refusal, for callers that say it their own way. */
+    ask: (body: object): Promise<unknown> => (conn ? conn.request(body as RequestBody) : Promise.reject(new Error("not connected"))),
   };
 }

@@ -67,6 +67,10 @@ export type SessionHooks = {
   note(line: string): void;
   /** Called once per tick in which the session's `SessionInfo` changed beyond `updatedAt`. */
   changed?(session: Session): void;
+  /** Every event as it is recorded, after the subscribers had it. */
+  recorded?(session: Session, event: Event): void;
+  /** An account reached its limit during a turn of this session. */
+  limited?(session: Session): void;
   limits?(backend: string, profile: string, windows: LimitWindow[]): void;
   /**
    * Account profiles. `limited`: profiles known to be at their limit, with when they reset (null
@@ -422,7 +426,10 @@ export class Session {
       const profile = agent.profile ?? "default";
       if (out.rejected) this.hooks.profiles?.limited.set(profile, out.resetsAt ?? null);
       else this.hooks.profiles?.limited.delete(profile);
-      if (out.rejected && agent.turn) agent.limitHit = true;
+      if (out.rejected && agent.turn && !agent.limitHit) {
+        agent.limitHit = true;
+        this.hooks.limited?.(this);
+      }
       return;
     }
     if (out.type === "fresh") {
@@ -528,6 +535,7 @@ export class Session {
     this.track(event);
     this.noticeChange();
     for (const subscriber of this.subscribers) subscriber({ type: "event", session: this.id, event });
+    this.hooks.recorded?.(this, event);
     if (event.type === "turn_ended" || event.type === "agent_state")
       this.hooks.note(`${this.id} ${event.agent} ${event.type === "turn_ended" ? `turn ${event.reason}` : event.state}${event.message ? `: ${event.message}` : ""}`);
     return event;

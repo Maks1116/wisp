@@ -84,12 +84,14 @@ export async function buildWeb(out = WEB_OUT, minify = true): Promise<Record<str
   mkdirSync(out, { recursive: true });
   const built = await Bun.build({ entrypoints: [join(import.meta.dir, "main.ts")], target: "browser", minify, naming: "app.js", outdir: out });
   if (!built.success) throw new Error(built.logs.map(String).join("\n"));
+  const worker = await Bun.build({ entrypoints: [join(import.meta.dir, "sw.ts")], target: "browser", minify, naming: "sw.js", outdir: out });
+  if (!worker.success) throw new Error(worker.logs.map(String).join("\n"));
   copyFileSync(join(import.meta.dir, "index.html"), join(out, "index.html"));
   writeFileSync(join(out, "app.css"), paletteCss() + readFileSync(join(import.meta.dir, "style.css"), "utf8"));
   writeFileSync(join(out, "manifest.webmanifest"), manifest());
   writeFileSync(join(out, "icon.svg"), iconSvg());
   for (const size of [180, 192, 512]) writeFileSync(join(out, `icon-${size}.png`), iconPng(size));
-  const files = ["index.html", "app.js", "app.css", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png"];
+  const files = ["index.html", "app.js", "sw.js", "app.css", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png"];
   return Object.fromEntries(files.map((f) => [f, statSync(join(out, f)).size]));
 }
 
