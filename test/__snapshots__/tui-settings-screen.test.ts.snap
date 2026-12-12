@@ -44,7 +44,7 @@ exports[`the screen: accounts by label with plan and meters, the open profile ma
    build             0.1.0+abc123
    config file       ~/.config/wisp/config.toml
    data folder       ~/.local/share/wisp
- enter switches   r renames   escape goes back                                                   ↓ more below"
+ enter - switch   r - rename   escape - back                                                     ↓ more below"
 `;
 
 exports[`elsewhere: the core's listener has its place, and what needs the core's machine says so 1`] = `
@@ -91,5 +91,5 @@ exports[`elsewhere: the core's listener has its place, and what needs the core's
    wheelLines        3
    imageMaxRows      14
    summaryWidth      48
- enter switches   r renames   escape goes back                                                   ↓ more below"
+ enter - switch   r - rename   escape - back                                                     ↓ more below"
 `;

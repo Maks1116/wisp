@@ -24,7 +24,7 @@ exports[`let a device into my other cores: each core picked approves its key, th
 
 
  home: tablet is paired with a ticket
- space picks it, enter lets the device in"
+ space - pick   enter - let in"
 `;
 
 exports[`an introduction is shown, with each core's key and how it stands here, and nothing is kept before the person agrees 1`] = `
@@ -51,5 +51,5 @@ exports[`an introduction is shown, with each core's key and how it stands here, 
 
 
 
- y keeps the new cores and connects   n declines"
+ y - keep and connect   n - decline"
 `;

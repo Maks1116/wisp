@@ -14,7 +14,7 @@ test("a screen takes the whole pane: no prompt box and no bar, one dim line of k
   expect(bottom(s.text, 3)).toMatchSnapshot();
   expect(s.text).not.toContain("─".repeat(20));
   expect(s.text).not.toContain("sonnet     ");
-  expect(s.grid.roleOf("escape goes back")).toBe("textMute");
+  expect(s.grid.roleOf("escape - back")).toBe("textMute");
   expect(s.text.split("\n").length).toBe(24);
 });
 

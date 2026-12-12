@@ -23,7 +23,7 @@ exports[`expanded Write: the path, then the content as a code block, unescaped, 
 
 
 ──────────────────────────────────────────────────────────────────────────────────────────
- › escape cancels the running turn
+ › escape - cancel
   opus-4-5    ⠋ working   ~/x"
 `;
 
@@ -103,7 +103,7 @@ exports[`expanded Bash: the command as code, output capped with a way to see the
 
 
 ──────────────────────────────────────────────────────────────────────────────────────────
- › escape cancels the running turn
+ › escape - cancel
   opus-4-5    ⠋ working   ~/x"
 `;
 
@@ -130,7 +130,7 @@ exports[`expanded unknown tool: fields as name and value, no JSON quoting. Then 
 
 
 ──────────────────────────────────────────────────────────────────────────────────────────
- › escape cancels the running turn
+ › escape - cancel
   opus-4-5    ⠋ working   ~/x"
 `;
 

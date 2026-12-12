@@ -45,7 +45,7 @@ export function deviceRows(state: State): SettingRow[] {
   if (!view.devices.length) rows.push({ line: [{ text: "  no device is paired yet", style: { fg: "textMute" } }] });
   if (!state.local && view.devices.length) rows.push({ line: [{ text: `  Who may approve others is changed at ${nameOf(state, state.at)}'s machine.`, style: { fg: "textMute" } }] });
   for (const d of view.devices) rows.push(deviceRow(state, d));
-  rows.push({ id: "ticket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a pairing ticket`, style: { fg: "text" } }], hint: "enter makes one: it pairs one device, within 5 minutes" });
+  rows.push({ id: "ticket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a pairing ticket`, style: { fg: "text" } }], hint: "enter - new ticket, for one device within 5 minutes" });
   const pending = view.pending ?? [];
   if (pending.length) rows.push(blank(), { line: [{ text: "Waiting", style: { fg: "accent2", bold: true } }, { text: "   approve only a device that shows the same code", style: { fg: "textMute" } }] });
   for (const p of pending) rows.push(pendingRow(state, p));
@@ -66,13 +66,13 @@ function deviceRow(state: State, d: Device): SettingRow {
   const id = `device.${d.id}`;
   const head = named(state, id, d.name, "text");
   if (view.confirm === d.id) return { id, act: { kind: "keys" }, line: [...head.spans, { text: `revoke ${d.name}? it is cut off at once   y/n`, style: { fg: "warn" } }] };
-  if (head.cursor !== undefined) return { id, act: { kind: "keys" }, cursor: head.cursor, line: [...head.spans, { text: "enter keeps the name, escape drops it", style: { fg: "textMute" } }] };
+  if (head.cursor !== undefined) return { id, act: { kind: "keys" }, cursor: head.cursor, line: [...head.spans, { text: "enter - keep   escape - drop", style: { fg: "textMute" } }] };
   const facts = [`added ${ago(d.added, state.now)}`, d.connected ? "connected now" : d.lastSeen ? `seen ${ago(d.lastSeen, state.now)}` : "never seen"];
   const hints = [
-    `${keys.relabel[0] ?? ""} renames`,
-    ...(state.local ? [`${keys.toggleApprover[0] ?? ""} ${d.approver ? "stops approving" : "may approve"}`] : []),
-    ...(state.cores.size > 1 ? [`${keys.introduce[0] ?? ""} lets it into my other cores`] : []),
-    `${keys.removeProfile[0] ?? ""} revokes`,
+    `${keys.relabel[0] ?? ""} - rename`,
+    ...(state.local ? [`${keys.toggleApprover[0] ?? ""} - ${d.approver ? "stop approving" : "let approve"}`] : []),
+    ...(state.cores.size > 1 ? [`${keys.introduce[0] ?? ""} - let into my other cores`] : []),
+    `${keys.removeProfile[0] ?? ""} - revoke`,
   ];
   return {
     id,
@@ -92,11 +92,11 @@ function pendingRow(state: State, p: PendingDevice): SettingRow {
   const id = `pending.${p.pending}`;
   const head = named(state, id, p.name ?? "unnamed", "text");
   if (head.cursor !== undefined)
-    return { id, act: { kind: "keys" }, cursor: head.cursor, line: [...head.spans, { text: `code ${groupCode(p.code)}   enter approves under this name, escape drops it`, style: { fg: "textMute" } }] };
+    return { id, act: { kind: "keys" }, cursor: head.cursor, line: [...head.spans, { text: `code ${groupCode(p.code)}   enter - approve   escape - drop`, style: { fg: "textMute" } }] };
   return {
     id,
     act: { kind: "keys" },
-    hint: `enter approves   ${keys.rejectDevice[0] ?? ""} turns it away`,
+    hint: `enter - approve   ${keys.rejectDevice[0] ?? ""} - turn away`,
     line: [
       ...head.spans,
       { text: `code ${groupCode(p.code)}`, style: { fg: "warn", bold: true } },

@@ -138,7 +138,7 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       if (!state.notice || state.notice.until <= state.now) return [];
       return [[{ text: state.notice.text, style: { fg: state.notice.role } }], ...(state.notice.detail ? [[{ text: state.notice.detail, style: { fg: "textMute" } }]] : [])];
     case "help":
-      return [[{ text: `${state.settings.keys.help[0] ?? ""} keys`, style: { fg: "textMute" } }]];
+      return [[{ text: `${state.settings.keys.help[0] ?? ""} - keys`, style: { fg: "textMute" } }]];
   }
 }
 

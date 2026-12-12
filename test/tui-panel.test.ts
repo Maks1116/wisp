@@ -98,7 +98,7 @@ test("an unknown /command is sent as text; escape keeps the text and the list st
   const state = sessionState();
   const { backend } = fakeBackend(state);
   await typeText(state, backend, "/frobnicate");
-  expect(shot(state).text).toContain("no command matches   enter sends the text as it is");
+  expect(shot(state).text).toContain("no command matches   enter - send as text");
   const effects = await send(state, backend, press("enter"));
   expect(effects).toEqual([{ kind: "prompt", session: "s1", cwd: state.newCwd, text: "/frobnicate" }]);
   await typeText(state, backend, "/re");

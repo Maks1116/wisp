@@ -17,19 +17,19 @@ export const footerRows = (state: State) => 1 + (screenAlert(state).length ? 1 :
 /** The selected row's keys and how to leave, for the bottom line. */
 function hints(state: State, scrolls: boolean): string {
   const { keys } = state.settings;
-  const scroll = `${keys.up[0] ?? ""} and ${keys.down[0] ?? ""} scroll`;
-  if (state.help) return `${scroll}   any other key goes back`;
-  if (state.offers?.length) return state.offers[0]!.cores.some((c) => c.standing === "new") ? "y keeps the new cores and connects   n declines" : "any key puts it away";
-  if (state.devicesView?.introduce) return deviceRows(state).find((r) => r.id === `intro.${state.devicesView!.introduce!.rows[state.devicesView!.introduce!.selected]?.key}`)?.hint ?? (state.devicesView.introduce.result ? "enter or escape goes back" : "escape goes back");
-  const leave = "escape goes back";
-  if (state.devicesView?.ticket) return ["enter copies the ticket", scrolls && scroll, leave].filter(Boolean).join("   ");
+  const scroll = `${keys.up[0] ?? ""}/${keys.down[0] ?? ""} - scroll`;
+  if (state.help) return `${scroll}   any other key - back`;
+  if (state.offers?.length) return state.offers[0]!.cores.some((c) => c.standing === "new") ? "y - keep and connect   n - decline" : "any key - close";
+  if (state.devicesView?.introduce) return deviceRows(state).find((r) => r.id === `intro.${state.devicesView!.introduce!.rows[state.devicesView!.introduce!.selected]?.key}`)?.hint ?? (state.devicesView.introduce.result ? "enter/escape - back" : "escape - back");
+  const leave = "escape - back";
+  if (state.devicesView?.ticket) return ["enter - copy ticket", scrolls && scroll, leave].filter(Boolean).join("   ");
   const view = state.settingsView ?? state.devicesView;
   if (!view) return leave;
-  if (view.confirm) return "y confirms, any other key keeps it";
+  if (view.confirm) return "y - confirm   any other key - keep";
   const rows: SettingRow[] = state.settingsView ? settingsRows(state) : deviceRows(state);
   const row = rows.find((r) => r.id !== undefined && r.id === view.selected);
-  if (view.input) return row?.hint ?? "enter keeps it, escape drops it";
-  const what = row?.about ? "enter copies" : row?.hint ?? (row?.act ? "enter chooses" : "");
+  if (view.input) return row?.hint ?? "enter - keep   escape - drop";
+  const what = row?.about ? "enter - copy" : row?.hint ?? (row?.act ? "enter - choose" : "");
   return [what, leave].filter(Boolean).join("   ");
 }
 

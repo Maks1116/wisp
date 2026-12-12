@@ -47,7 +47,7 @@ export function introduceRows(state: State, intro: IntroduceView): SettingRow[] 
     rows.push({
       id: `intro.${row.key}`,
       act: { kind: "keys" },
-      hint: row.status === "ready" && !intro.sending && !intro.result ? "space picks it, enter lets the device in" : undefined,
+      hint: row.status === "ready" && !intro.sending && !intro.result ? "space - pick   enter - let in" : undefined,
       line: [
         { text: `  ${mark} `, style: { fg: "accent" } },
         { text: row.name.padEnd(18), style: { fg: row.status === "ready" ? "text" : "textMute" } },

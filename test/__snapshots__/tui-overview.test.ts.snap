@@ -22,7 +22,7 @@ exports[`the overview on a wide terminal: the one asking first, then the running
                            ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
                            │ ? Write tickets.md   y Allow   n Reject
                            ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                           │ Subagents                                                                               enter shows it in the transcript
+                           │ Subagents                                                                                             enter - transcript
                            │ ? Write down the ticket format  general-purpose   waiting for y…   12.3s │ asked to
                            │ ⠸ Find where pairing is handled  general-purpose   - Check the …   12.3s │   Find where pairing is handled. List the
                            │   ⠸ Check the ticket's fields  general-purpose   ⠸ Read src/wir…   12.3s │   files and say what each does.
@@ -60,7 +60,7 @@ exports[`on a narrow terminal the preview sits under the list, and it follows th
                            ├────────────────────────────────────────────────────
                            │ ? Write tickets.md   y Allow   n Reject
                            ├────────────────────────────────────────────────────
-                           │ Subagents         enter shows it in the transcript
+                           │ Subagents                       enter - transcript
                            │ ? Write down the ticket format   waiting …   12.3s
                            │ ⠸ Find where pairing is handled   Pairing…   12.3s
                            │   ⠸ Check the ticket's fields   ⠸ Read sr…   12.3s

@@ -30,13 +30,13 @@ export function accountRows(state: State): SettingRow[] {
       ],
     });
   } else if (!state.local) rows.push({ line: [{ text: `  adding an account happens ${AT_MACHINE}`, style: { fg: "textMute" } }] });
-  else rows.push({ id: "account.add", act: { kind: "add" }, line: [{ text: `  ${state.settings.glyphs.plus} add an account`, style: { fg: "text" } }], hint: "enter asks for a name" });
+  else rows.push({ id: "account.add", act: { kind: "add" }, line: [{ text: `  ${state.settings.glyphs.plus} add an account`, style: { fg: "text" } }], hint: "enter - name it" });
   if (view.offer)
     rows.push({
       id: "account.offer",
       act: { kind: "signIn", profile: view.offer.profile, dir: view.offer.dir },
       line: [{ text: `  open Claude Code in ${view.offer.dir} to sign in there`, style: { fg: "text" } }],
-      hint: "enter opens it: /login, then exit",
+      hint: "enter - open, then /login and exit",
     });
   return rows;
 }
@@ -66,10 +66,10 @@ function profileRows(state: State, p: Profile): SettingRow[] {
   const head: Line = [
     { text: current ? glyphs.current : " ", style: { fg: "success" } },
     { text: " " + name + " ".repeat(Math.max(1, LABEL - 2 - width(name))), style: { fg: input ? "text" : p.available ? "text" : "textMute" } },
-    ...(input ? [{ text: "enter keeps the label, an empty one goes back to the default", style: { fg: "textMute" } }] : parts),
+    ...(input ? [{ text: "enter - keep   empty - default label", style: { fg: "textMute" } }] : parts),
   ];
-  const hints = ["enter switches", `${keys.relabel[0] ?? ""} renames`];
-  if (state.local) hints.push(...(p.id === "default" ? [] : [`${keys.removeProfile[0] ?? ""} removes`]), ...(a ? [] : [`${keys.signIn[0] ?? ""} signs in`]));
+  const hints = ["enter - switch", `${keys.relabel[0] ?? ""} - rename`];
+  if (state.local) hints.push(...(p.id === "default" ? [] : [`${keys.removeProfile[0] ?? ""} - remove`]), ...(a ? [] : [`${keys.signIn[0] ?? ""} - sign in`]));
   const rows: SettingRow[] = [
     { line: head, id: `profile.${p.id}`, act: { kind: "profile", id: p.id }, ...(copy ? { copy } : {}), ...(input ? { cursor: 2 + width(input.editor.text.slice(0, input.editor.cursor)) } : { hint: hints.join("   ") }) },
   ];

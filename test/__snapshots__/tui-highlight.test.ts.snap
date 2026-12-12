@@ -13,7 +13,7 @@ exports[`a fenced block in a message is highlighted, wrapped lines keep their co
 
  ⠋ working
 ──────────────────────────────────────────────────────────────────────
- › escape cancels the running turn
+ › escape - cancel
   opus-4-5    ⠋ working   ~/x"
 `;
 
@@ -57,7 +57,7 @@ exports[`an expanded Edit is a diff: removed lines quiet, added lines highlighte
 
 
 ────────────────────────────────────────────────────────────────────────────────
- › escape cancels the running turn
+ › escape - cancel
   opus-4-5    ⠋ working   ~/x"
 `;
 

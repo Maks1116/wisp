@@ -22,7 +22,7 @@ export function promptBox(state: State, width: number): { lines: Line[]; cursor?
   const lead = textWidth(glyphs.prompt) + 1;
   const inner = Math.max(1, width - lead);
   if (!state.editor.text) {
-    const hint = running(view) ? `${keys.cancel[0] ?? ""} cancels the running turn` : view || state.sessions.length ? "" : `${keys.send[0] ?? ""} sends, ${keys.newline[0] ?? ""} adds a line`;
+    const hint = running(view) ? `${keys.cancel[0] ?? ""} - cancel` : view || state.sessions.length ? "" : `${keys.send[0] ?? ""} - send   ${keys.newline[0] ?? ""} - new line`;
     return {
       lines: [[{ text: glyphs.prompt + " ", style: { fg: "accent" } }, { text: truncate(hint, inner, glyphs.ellipsis), style: { fg: "textMute" } }]],
       cursor: { x: lead, y: 0 },

@@ -16,5 +16,5 @@ exports[`adding an account asks for a name in place, writes its table, then offe
    profile           Ann
    switch on limit   on
  a name takes letters, digits and dashes
- enter keeps it, escape drops it                                                                 ↓ more below"
+ enter - keep   escape - drop                                                                    ↓ more below"
 `;

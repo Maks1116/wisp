@@ -76,10 +76,10 @@ test("type, send, stream, answer, cancel, and open a second session, over the re
   await until((t) => t.includes("thinking forever"), "the hanging turn");
   await type("hello");
   await type("\r");
-  await until((t) => t.includes("↳ hello   up takes it back"), "the queued prompt");
+  await until((t) => t.includes("↳ hello   up - take back"), "the queued prompt");
   expect(state.editor.text).toBe("");
   await type("\x1b[27u");
-  await until((t) => t.includes("cancelled") && t.includes("? queue held   alt+r runs it"), "the held queue");
+  await until((t) => t.includes("cancelled") && t.includes("? queue held   alt+r - run"), "the held queue");
   await type("\x1br");
   await until((t) => !t.includes("↳") && t.split("Hello").length === 3 && !t.includes("working"), "the queue run");
 

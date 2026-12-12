@@ -48,10 +48,10 @@ export function settingsRows(state: State): SettingRow[] {
   rows.push(blank(), heading("Account"), ...accountRows(state));
   const d = info.defaults;
   rows.push(blank(), heading("Agent defaults"));
-  rows.push(row("agent.model", "model", d.model ?? "the backend's default", { kind: "picker", panel: "model" }, "enter picks"));
-  rows.push(row("agent.effort", "effort", d.effort ?? "default", { kind: "picker", panel: "model" }, "enter picks, with the model"));
-  rows.push(row("agent.mode", "mode", d.mode ?? "default", { kind: "picker", panel: "mode" }, "enter picks"));
-  rows.push(row("agent.profile", "profile", label(d.profile), { kind: "picker", panel: "profile" }, "enter picks"));
+  rows.push(row("agent.model", "model", d.model ?? "the backend's default", { kind: "picker", panel: "model" }, "enter - pick"));
+  rows.push(row("agent.effort", "effort", d.effort ?? "default", { kind: "picker", panel: "model" }, "enter - pick, with the model"));
+  rows.push(row("agent.mode", "mode", d.mode ?? "default", { kind: "picker", panel: "mode" }, "enter - pick"));
+  rows.push(row("agent.profile", "profile", label(d.profile), { kind: "picker", panel: "profile" }, "enter - pick"));
   rows.push(row("agent.switchOnLimit", "switch on limit", shown(d.switchOnLimit), { kind: "set", table: "agent", key: "switchOnLimit", values: [true, false], now: d.switchOnLimit }));
   const { moveUp, moveDown } = state.settings.keys;
   d.switchOrder.forEach((id, i) =>
@@ -72,8 +72,8 @@ export function settingsRows(state: State): SettingRow[] {
   rows.push(row("layout.account", "account pill", shown(layout.status.includes("account")), { kind: "segment" }));
   for (const key of NUMBERS) {
     const input = view.input?.id === `layout.${key}` ? view.input : undefined;
-    const r = row(`layout.${key}`, key, input ? input.editor.text : String(layout[key]), { kind: "number", key, now: layout[key] }, "left and right change it, or type a number");
-    rows.push(input ? { ...r, cursor: LABEL + width(input.editor.text.slice(0, input.editor.cursor)), hint: "enter keeps it, escape drops it" } : r);
+    const r = row(`layout.${key}`, key, input ? input.editor.text : String(layout[key]), { kind: "number", key, now: layout[key] }, "left/right - change   or type a number");
+    rows.push(input ? { ...r, cursor: LABEL + width(input.editor.text.slice(0, input.editor.cursor)), hint: "enter - keep   escape - drop" } : r);
   }
   if (view.hint) rows.push({ line: [{ text: "by hand:  ", style: { fg: "warn" } }, { text: view.hint, style: { fg: "text" } }], copy: view.hint });
   rows.push(blank(), heading("Keys"), row("keys", "keys", "/keys lists them, [keys] in the config file changes them", { kind: "keys" }));

@@ -30,7 +30,7 @@ exports[`the devices screen: paired devices with when and whether they approve, 
 
 
 
- enter approves   x turns it away   escape goes back"
+ enter - approve   x - turn away   escape - back"
 `;
 
 exports[`the ticket screen: a QR code that scans to the ticket, the ticket to copy, and its time running out 1`] = `
@@ -73,7 +73,7 @@ exports[`the ticket screen: a QR code that scans to the ticket, the ticket to co
 
 
 
- enter copies the ticket   escape goes back"
+ enter - copy ticket   escape - back"
 `;
 
 exports[`the relay ticket screen fits in 39 rows at 80 columns, and says when it scrolls 1`] = `
@@ -115,5 +115,5 @@ exports[`the relay ticket screen fits in 39 rows at 80 columns, and says when it
    AwMDAwMXd3M6Ly8xOTIuMTY4LjEuMjA6NzQyMC8Td3M6Ly8xMC4wLjAuNTo3NDIwL1p3c3M6Ly
    9yZWxheS5leGFtcGxlLm9yZy9jLzAzMDMwMzAzMDMwMzAzMDMwMzAzMDMwMzAzMDMwMzAzMDMw
    MzAzMDMwMzAzMDMwMzAzMDMwMzAzMDMwMzAzMDM
- enter copies the ticket   escape goes back"
+ enter - copy ticket   escape - back"
 `;

@@ -16,7 +16,7 @@ exports[`empty state: says what to do, and the sidebar offers the new session 1`
                            │                                 No session open.
                            │
                            │          Type a prompt and press enter to start one in ~/Projects/wisp.
-                           │          alt+down and alt+up move between sessions. f1 lists the keys.
+                           │                      alt+down/alt+up - sessions   f1 - keys
                            │
                            │
                            │
@@ -31,7 +31,7 @@ exports[`empty state: says what to do, and the sidebar offers the new session 1`
                            │
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
-                           │ › enter sends, shift+enter adds a line
+                           │ › enter - send   shift+enter - new line
                            │ ~/Projects/wisp"
 `;
 
@@ -51,7 +51,7 @@ border@27
 border@27 text@61
 border@27
 border@27 textDim@38
-border@27 textMute@38
+border@27 textMute@50
 border@27
 border@27
 border@27
@@ -101,7 +101,7 @@ exports[`mid-stream: deltas show as they come, an open fence already renders as 
                            │
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
-                           │ › escape cancels the running turn
+                           │ › escape - cancel
                            │  opus-4-5    ⠋ working   ~/Projects/wisp"
 `;
 

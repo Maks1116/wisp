@@ -38,7 +38,7 @@ test("the devices screen: paired devices with when and whether they approve, the
   state.devicesView!.selected = "device.a1b2c3";
   const laptop = shot(state).text;
   expect(laptop).toContain("laptop            added 2027-01-12   seen 5 min ago   approver\n");
-  expect(laptop.split("\n").at(-1)).toBe(" r renames   a stops approving   d revokes   escape goes back");
+  expect(laptop.split("\n").at(-1)).toBe(" r - rename   a - stop approving   d - revoke   escape - back");
 });
 
 test("approving asks for the name, rejecting is one key, renaming is in place, revoking asks first", async () => {
@@ -48,7 +48,7 @@ test("approving asks for the name, rejecting is one key, renaming is in place, r
   state.devicesView = { top: 0 };
   devicesArrived(state, devices, pending);
   expect(await send(state, backend, press("enter"))).toEqual([]);
-  expect(shot(state).text).toContain("tablet            code 4829 1357   enter approves under this name, escape drops it");
+  expect(shot(state).text).toContain("tablet            code 4829 1357   enter - approve   escape - drop");
   for (let i = 0; i < 6; i++) await send(state, backend, press("backspace"));
   await typeText(state, backend, "ipad");
   expect(await send(state, backend, press("enter"))).toEqual([{ kind: "device", request: { type: "approve_device", pending: "p1", name: "ipad" } }]);
@@ -140,7 +140,7 @@ test("the relay ticket screen fits in 39 rows at 80 columns, and says when it sc
   expect(smallest).toBe(39);
   expect(shot(relayTicket(80, 39).state).text).toMatchSnapshot();
   const { state, backend } = relayTicket(80, 30);
-  expect(shot(state).text.split("\n").at(-1)).toBe(" enter copies the ticket   up and down scroll   escape goes back   ↓ more below");
+  expect(shot(state).text.split("\n").at(-1)).toBe(" enter - copy ticket   up/down - scroll   escape - back            ↓ more below");
   await send(state, backend, press("down"));
   expect(shot(state).text.split("\n").at(-1)).toEndWith("↑↓ more");
   for (let i = 0; i < 20; i++) await send(state, backend, press("down"));

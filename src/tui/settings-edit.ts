@@ -39,7 +39,7 @@ export function choose(state: State, row: SettingRow, effects: Effect[]) {
     case "number":
       return startNumber(state, act.key, String(act.now));
     case "order":
-      return notice(state, `${state.settings.keys.moveUp[0] ?? ""} and ${state.settings.keys.moveDown[0] ?? ""} move it in the order`);
+      return notice(state, `${state.settings.keys.moveUp[0] ?? ""}/${state.settings.keys.moveDown[0] ?? ""} - move in the order`);
     case "picker":
       return openPanel(state, act.panel, effects, true);
     case "listen": {

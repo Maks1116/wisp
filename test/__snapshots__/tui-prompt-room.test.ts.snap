@@ -30,10 +30,10 @@ exports[`a picker takes the status line's place under the padded prompt, with no
 
 exports[`queued prompts sit above the padded box and the file list below it 1`] = `
 "                           │                                                                        
-                           │ ↳ second prompt   up takes it back                                     
+                           │ ↳ second prompt   up - take back                                       
                            ├────────────────────────────────────────────────────────────────────────
                            │                                                                        
-                           │ › escape cancels the running turn                                      
+                           │ › escape - cancel                                                      
                            │                                                                        
                            ├────────────────────────────────────────────────────────────────────────
                            │  opus-4-5    ⠋ working   ~/x                                           "

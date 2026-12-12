@@ -27,12 +27,12 @@ export function queueRows(state: State, width: number): { line: Line; target?: Q
   const { glyphs, keys, layout } = state.settings;
   const rows: { line: Line; target?: QueueTarget }[] = [];
   if (held(state))
-    rows.push({ line: [{ text: `${glyphs.waiting} queue held`, style: { fg: "warn" } }, { text: `   ${keys.runQueue[0] ?? ""} runs it`, style: { fg: "textMute" } }], target: { kind: "run" } });
+    rows.push({ line: [{ text: `${glyphs.waiting} queue held`, style: { fg: "warn" } }, { text: `   ${keys.runQueue[0] ?? ""} - run`, style: { fg: "textMute" } }], target: { kind: "run" } });
   const room = Math.max(1, layout.queueMaxRows - rows.length);
   const shown = queue.length > room ? queue.slice(0, room - 1) : queue;
   for (const item of shown) {
     const lead = `${glyphs.queued} `;
-    const hint = item === queue.at(-1) ? `   ${keys.up[0] ?? ""} takes it back` : "";
+    const hint = item === queue.at(-1) ? `   ${keys.up[0] ?? ""} - take back` : "";
     const text = truncate(clean(item.text).replace(/\s*\n\s*/g, " "), Math.max(1, width - textWidth(lead) - textWidth(hint)), glyphs.ellipsis);
     rows.push({ line: [{ text: lead + text, style: { fg: "textMute" } }, ...(hint ? [{ text: hint, style: { fg: "textMute" } }] : [])], target: { kind: "queued", ...item } });
   }

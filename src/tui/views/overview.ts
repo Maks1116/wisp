@@ -39,7 +39,7 @@ export function drawOverview(state: State, grid: Grid, area: Area) {
   const lay = overviewLayout(state, area.width);
   const end = area.x + area.width;
   grid.put(area.x, area.y, panel.title, { fg: "text", bold: true }, end);
-  const hint = "enter shows it in the transcript";
+  const hint = "enter - transcript";
   if (textWidth(hint) + 14 < area.width) grid.put(end - textWidth(hint), area.y, hint, { fg: "textMute" });
   panel.top = Math.max(0, Math.min(panel.top, rows.length - lay.list));
   if (at < panel.top) panel.top = at;

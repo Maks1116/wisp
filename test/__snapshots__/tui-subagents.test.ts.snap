@@ -21,7 +21,7 @@ exports[`two subagents side by side, collapsed: one says what it does now, the o
                            │
                            │
                            ├──────────────────────────────────────────────────────────────
-                           │ › escape cancels the running turn
+                           │ › escape - cancel
                            │  opus-4-5    ⠋ working   ⠋ 1 subagent   ~/Projects/wisp"
 `;
 
@@ -46,7 +46,7 @@ exports[`expanded, a subagent shows its own transcript, a nested subagent inside
                            │ ⠋ working
                            │
                            ├──────────────────────────────────────────────────────────────
-                           │ › escape cancels the running turn
+                           │ › escape - cancel
                            │  opus-4-5    ⠋ working   ⠋ 2 subagents   ~/Projects/wisp"
 `;
 

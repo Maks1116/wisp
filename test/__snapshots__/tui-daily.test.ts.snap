@@ -17,9 +17,9 @@ exports[`queued prompts sit as quiet rows over the prompt box, and up in an empt
 
 
  ↳ second prompt
- ↳ third prompt with a second line   up takes it back
+ ↳ third prompt with a second line   up - take back
 ──────────────────────────────────────────────────────────────────────────────────────────
- › escape cancels the running turn
+ › escape - cancel
   opus-4-5    ⠋ working   ~/x"
 `;
 

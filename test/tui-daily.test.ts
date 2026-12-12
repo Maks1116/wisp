@@ -32,7 +32,7 @@ test("queued prompts sit as quiet rows over the prompt box, and up in an empty b
   expect(s.text).toMatchSnapshot();
   const g = geometry(state);
   expect(s.line(g.queue!.y)).toBe(" ↳ second prompt");
-  expect(s.line(g.queue!.y + 1)).toBe(" ↳ third prompt with a second line   up takes it back");
+  expect(s.line(g.queue!.y + 1)).toBe(" ↳ third prompt with a second line   up - take back");
   expect(s.grid.roleOf("second prompt")).toBe("textMute");
   expect(k(state, "up")).toEqual([{ kind: "unqueue", session: "s1", queued: "q2" }]);
   expect(state.editor.text).toBe("third prompt\nwith a second line");
@@ -50,7 +50,7 @@ test("a held queue says so and runs by a key or a click, and a queued row's menu
   const state = busy();
   feed(state, "s1", [{ type: "turn_ended", agent: "a1", reason: "cancelled", usage }]);
   const g = geometry(state);
-  expect(shot(state).line(g.queue!.y)).toBe(" ? queue held   alt+r runs it");
+  expect(shot(state).line(g.queue!.y)).toBe(" ? queue held   alt+r - run");
   expect(shot(state).grid.roleOf("queue held")).toBe("warn");
   expect(k(state, "r", { alt: true })).toEqual([{ kind: "runQueue", session: "s1" }]);
   expect(click(state, 4, g.queue!.y)).toEqual([{ kind: "runQueue", session: "s1" }]);

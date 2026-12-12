@@ -177,7 +177,7 @@ test("elsewhere: the core's listener has its place, and what needs the core's ma
   state.settingsView!.selected = "profile.work";
   const work = shot(state).text;
   expect(work).toContain("profile work\n");
-  expect(work.split("\n").at(-1)).toStartWith(" enter switches   r renames   escape goes back");
+  expect(work.split("\n").at(-1)).toStartWith(" enter - switch   r - rename   escape - back");
   for (const name of ["d", "s"]) {
     state.notice = undefined;
     expect(await send(state, backend, press(name))).toEqual([]);
@@ -198,7 +198,7 @@ test("on the core's machine remote access turns on at an address and off, and th
   expect(await send(state, backend, press("enter"))).toEqual([]);
   const listening = shot(state).text.split("\n");
   expect(listening).toContain("   listen            0.0.0.0:7420");
-  expect(listening.at(-1)).toStartWith(" enter listens there, escape drops it");
+  expect(listening.at(-1)).toStartWith(" enter - listen   escape - drop");
   for (let i = 0; i < 4; i++) await send(state, backend, press("backspace"));
   await typeText(state, backend, "7000");
   expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "listen", value: "0.0.0.0:7000" }] }]);
