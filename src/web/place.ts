@@ -50,11 +50,11 @@ export function ticketFromHash(hash: string): string | undefined {
 
 /**
  * Where to pair by code. From a relay: the core's key, 64 hex characters, as its settings show it.
- * From this machine: `host:port` or a `ws://` address as well.
+ * From this machine: `host:port` or a `ws://` address as well. `key` is pinned when dialling.
  */
-export function codeAddress(input: string, page: Page): { url?: string; refusal?: string } {
+export function codeAddress(input: string, page: Page): { url?: string; key?: string; refusal?: string } {
   const text = input.trim();
-  if (/^[0-9a-fA-F]{64}$/.test(text)) return isLocal(page) ? { refusal: "From this machine, give the core's address, such as 192.168.1.20:7420." } : { url: `${page.protocol === "http:" ? "ws" : "wss"}://${page.host}/c/${text.toLowerCase()}` };
+  if (/^[0-9a-fA-F]{64}$/.test(text)) return isLocal(page) ? { refusal: "From this machine, give the core's address, such as 192.168.1.20:7420." } : { url: `${page.protocol === "http:" ? "ws" : "wss"}://${page.host}/c/${text.toLowerCase()}`, key: text.toLowerCase() };
   if (!isLocal(page)) return { refusal: "Through the relay, give the core's key: 64 characters, shown in the core's settings under Remote." };
   return text ? { url: wsUrl(text) } : { refusal: "Give the core's address, such as 192.168.1.20:7420." };
 }

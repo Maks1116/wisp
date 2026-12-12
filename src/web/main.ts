@@ -14,7 +14,18 @@ import { h } from "./dom.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-async function boot() {
+/**
+ * A ticket in the link is read into memory and dropped from the address before anything that can
+ * fail, so an error later cannot leave it showing.
+ */
+function takeTicket(): string | undefined {
+  if (!location.hash) return undefined;
+  const ticket = ticketFromHash(location.hash);
+  history.replaceState(null, "", location.pathname);
+  return ticket;
+}
+
+async function boot(fromLink: string | undefined) {
   const page: Page = { protocol: location.protocol, host: location.host, local: document.querySelector('meta[name="wisp-served"]')?.getAttribute("content") === "local" };
   let store: Store;
   let kept = true;
@@ -36,9 +47,7 @@ async function boot() {
   const d: Deps = { state, link, store, keyPair, page, changed };
   if (!kept) notice(state, "This browser keeps nothing for this page: pairing will not survive a reload.", "warn", 15_000);
 
-  const fromLink = ticketFromHash(location.hash);
   if (fromLink) {
-    history.replaceState(null, "", location.pathname);
     state.pairing.ticket = fromLink;
     state.screen = "pair";
   } else if (state.cores.length) {
@@ -182,4 +191,11 @@ async function boot() {
   render();
 }
 
-void boot();
+const fromLink = takeTicket();
+boot(fromLink).catch((error: unknown) => {
+  const shown = document.createElement("p");
+  shown.className = "c-error boot-failed";
+  shown.setAttribute("role", "alert");
+  shown.textContent = `wisp could not start here: ${(error as Error)?.message ?? String(error)}`;
+  document.getElementById("main")?.replaceChildren(shown);
+});

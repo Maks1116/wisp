@@ -1,6 +1,8 @@
 # A relay behind Caddy, which gets and renews the certificate by itself.
-# Caddy passes WebSocket upgrades through and sets X-Forwarded-For, so run the relay with
-# --trust-proxy and only on 127.0.0.1.
+# Caddy passes WebSocket upgrades through and sets X-Forwarded-For to the client's address
+# (it ignores one the client sent), so run the relay with --trust-proxy and only on 127.0.0.1.
 wisp.example.org {
+	# Browsers use HTTPS only for this name for a year: the page holds device keys.
+	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:7811
 }

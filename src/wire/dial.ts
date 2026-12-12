@@ -3,6 +3,7 @@ import { PROTOCOL, type Hello, type PairReveal } from "../protocol.ts";
 import { equalBytes, fromHex, toHex } from "./bytes.ts";
 import { Handshake, MAX_MESSAGE, MAX_PAYLOAD, NoiseError, type KeyPair } from "./noise.ts";
 import { NONCE, decodeTicket, pairingCode, pairingCommit } from "./pairing.ts";
+import { KEEPALIVE_MS, SILENCE_MS } from "./relay.ts";
 
 export type DialOptions = {
   /** `ws://host:port/`. Taken from the ticket when left out. */
@@ -26,6 +27,9 @@ export type DialOptions = {
    */
   pair?: boolean;
   handshakeMs?: number;
+  /** Tests only: a `ping` this often and the core given up after this much silence. 30 s and 75 s. */
+  keepaliveMs?: number;
+  silenceMs?: number;
 };
 
 /**
@@ -85,6 +89,15 @@ export function dial(options: DialOptions): Promise<Dialled> {
   let refuse!: (why: string) => false;
 
   let opened: Dialled | undefined;
+  let heard = Date.now();
+  let alive: ReturnType<typeof setInterval> | undefined;
+  /** Ends the channel for the caller at once, without waiting for a close a dead link never sends. */
+  const finish = () => {
+    clearInterval(alive);
+    ended = true;
+    wake?.();
+    onClosed(reason);
+  };
   return new Promise<Dialled>((resolve, reject) => {
     let send: ((bytes: Uint8Array) => void) | undefined;
     let receive: ((frame: Uint8Array) => Uint8Array) | undefined;
@@ -131,14 +144,23 @@ export function dial(options: DialOptions): Promise<Dialled> {
               ...(ticket ? { ticket: { id: toHex(ticket.id), secret: toHex(ticket.secret) } } : { commit: toHex(pairingCommit(nonce)) }),
             };
           opened.send(JSON.stringify(hello));
+          // A ping each keepalive, answered by `pong`. A core silent too long is given up on: a
+          // socket can look open long after the link died, as after sleep or a network change.
+          alive = setInterval(() => {
+            if (Date.now() - heard <= (options.silenceMs ?? SILENCE_MS)) return opened!.send('{"type":"ping"}');
+            fail("the core went silent");
+            finish();
+          }, options.keepaliveMs ?? KEEPALIVE_MS);
           return resolve(opened);
         }
         if (frame.length > MAX_MESSAGE) return fail("a frame over 65535 bytes");
+        heard = Date.now();
         input += decoder.decode(receive!(frame), { stream: true });
         let nl: number;
         while ((nl = input.indexOf("\n")) !== -1 && !dead) {
           const line = input.slice(0, nl);
           input = input.slice(nl + 1);
+          if (line === '{"type":"pong"}') continue;
           if (welcomed || pairing(line)) queue.push(line);
         }
         wake?.();
@@ -150,9 +172,7 @@ export function dial(options: DialOptions): Promise<Dialled> {
       clearTimeout(timer);
       if (reason === "closed" && event.reason) reason = event.reason;
       if (!opened) reject(new DialError(reason === "closed" ? "the core closed the connection" : reason));
-      ended = true;
-      wake?.();
-      onClosed(reason);
+      finish();
     };
     ws.onerror = () => fail("the connection failed");
   });

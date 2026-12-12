@@ -3,7 +3,8 @@ import { networkInterfaces } from "node:os";
 import { MAX_LINE, type CoreInfo, type Request, type Result } from "../protocol.ts";
 import { toHex } from "../wire/bytes.ts";
 import { MAX_MESSAGE, type KeyPair } from "../wire/noise.ts";
-import { relayDeviceUrl } from "../wire/relay.ts";
+import { Gate } from "../wire/gate.ts";
+import { SILENCE_MS, relayDeviceUrl } from "../wire/relay.ts";
 import { Refusals, printable } from "../wire/text.ts";
 import { channels, type Channel, type FrameSocket } from "./channel.ts";
 import { hostPort } from "./config.ts";
@@ -26,11 +27,14 @@ export type RemoteLimits = PairingLimits & {
   perMinute: number;
   /** How long a device may take none of what is queued for it. */
   stallMs: number;
-  /** Reconnecting to the relay. */
+  /** How long a remote channel may send nothing, pings included, before it is cut. */
+  silenceMs: number;
+  /** Reconnecting to the relay, and for tests its keepalive timing. */
   relayBackoff?: Backoff;
+  relayTiming?: { keepaliveMs: number; silenceMs: number; connectMs: number };
 };
 
-export const LIMITS: RemoteLimits = { ...PAIRING_LIMITS, handshakeMs: 10_000, handshakes: 16, perAddress: 20, perMinute: 120, stallMs: STALL_MS };
+export const LIMITS: RemoteLimits = { ...PAIRING_LIMITS, handshakeMs: 10_000, handshakes: 16, perAddress: 20, perMinute: 120, stallMs: STALL_MS, silenceMs: SILENCE_MS };
 
 type Socket = { address: string; channel?: Channel };
 
@@ -48,7 +52,8 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
     let server: Server<Socket> | undefined;
     let link: ReturnType<typeof relayLink> | undefined;
     let problem: string | undefined;
-    const recent: { address: string; at: number }[] = [];
+    // Per network (an IPv6 /64 is one source), with relayed devices under `relay:<address>`.
+    const gate = new Gate({ perAddressPerMinute: l.perAddress, perMinute: l.perMinute });
     const refusals = new Refusals(core.note);
     const refused = (address: string, line: string) => refusals.log(address, line);
     const chans = channels({ core, key: () => state!.key, pairing: () => state!.pairing, live, refused, limits: l });
@@ -91,11 +96,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
 
     /** Counts a new connection, false when it is one too many. */
     function admit(address: string): boolean {
-      const now = Date.now();
-      while (recent.length && recent[0]!.at < now - 60_000) recent.shift();
-      if (recent.length >= l.perMinute || recent.filter((r) => r.address === address).length >= l.perAddress) return false;
-      recent.push({ address, at: now });
-      return true;
+      return gate.admit(address);
     }
 
     let started: { listen?: string; relay?: string } = {};
@@ -115,6 +116,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
         key: state!.key,
         note: core.note,
         backoff: l.relayBackoff,
+        ...(l.relayTiming ? { timing: l.relayTiming } : {}),
         open(sock, address) {
           if (admit(address)) return chans.open(sock, address);
           refused(address, `remote: refused a connection from ${printable(address)}: too many`);
@@ -148,6 +150,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
             maxPayloadLength: MAX_MESSAGE,
             // Far above one window and one line: Bun drops a frame (send returns 0) only past it.
             backpressureLimit: 4 * MAX_LINE,
+            // No idle cut by Bun: the channel cuts a device silent for `silenceMs`, pings included.
             idleTimeout: 0,
             open(ws: ServerWebSocket<Socket>) {
               const sock: FrameSocket = {

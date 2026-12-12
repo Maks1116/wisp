@@ -18,7 +18,8 @@ export type FrameSocket = {
 /** What the frames of one channel go to, as they come in. */
 export type Channel = { frame(data: Uint8Array | string): void; closed(): void; drain(): void };
 
-export type ChannelLimits = { handshakeMs: number; handshakes: number; stallMs: number };
+/** `silenceMs`: a channel that sent nothing for this long is cut. Clients ping every 30 s. */
+export type ChannelLimits = { handshakeMs: number; handshakes: number; stallMs: number; silenceMs: number };
 
 /** Bytes a socket may hold before the peer's own queue takes over. */
 export const WINDOW = 256 * 1024;
@@ -60,6 +61,14 @@ export function channels(around: {
       if (shaking) unfinished--;
       shaking = false;
     };
+    // A device that went away without a close, as a phone that lost its network, is noticed here.
+    let heard = Date.now();
+    const silence = setInterval(() => {
+      if (Date.now() - heard <= limits.silenceMs) return;
+      around.refused(address, `remote: cut ${printable(address)}: silent for ${Math.round((Date.now() - heard) / 1000)} s`);
+      sock.terminate();
+    }, Math.max(20, limits.silenceMs / 5));
+    (silence as { unref?(): void }).unref?.();
 
     function handshake(message: Uint8Array) {
       if (hs!.read(message).length) throw new NoiseError("a handshake payload, which must be empty");
@@ -103,6 +112,7 @@ export function channels(around: {
 
     return {
       frame(data) {
+        heard = Date.now();
         if (typeof data === "string") return sock.close(1003, "binary frames only");
         try {
           if (hs) return handshake(data);
@@ -115,6 +125,7 @@ export function channels(around: {
       closed() {
         shaken();
         clearTimeout(deadline);
+        clearInterval(silence);
         if (peer && !peer.dead) peer.drop("closed the channel");
       },
       drain: () => peer?.drain(),

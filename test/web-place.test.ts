@@ -28,7 +28,7 @@ test("a ticket comes from the fragment, never from anything else in the link", (
 });
 
 test("pairing by code: the core's key through a relay, an address on this machine", () => {
-  expect(codeAddress(KEY.toUpperCase(), page)).toEqual({ url: `wss://relay.example/c/${KEY}` });
+  expect(codeAddress(KEY.toUpperCase(), page)).toEqual({ url: `wss://relay.example/c/${KEY}`, key: KEY });
   expect(codeAddress("192.168.1.20:7420", page).refusal).toContain("give the core's key");
   expect(codeAddress("192.168.1.20:7420", local)).toEqual({ url: "ws://192.168.1.20:7420/" });
   expect(codeAddress(KEY, local).refusal).toContain("give the core's address");

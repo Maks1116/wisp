@@ -180,6 +180,13 @@ export type Hello = {
  */
 export type PairReveal = { type: "pair_reveal"; nonce: string };
 
+/**
+ * Keepalive, at any time after the hello and without an id: the core answers `pong`. `dial()` sends
+ * one every 30 s and gives up on a core silent for 75 s, and the core cuts a remote channel silent
+ * that long, so a dead connection is noticed at both ends even when no TCP error ever comes.
+ */
+export type Ping = { type: "ping" };
+
 export type Request = { id: number } & RequestBody;
 
 export type RequestBody =
@@ -307,6 +314,8 @@ export type CoreMessage =
    * `dial()` checks it against the code the device worked out itself.
    */
   | { type: "pending"; code: string; expiresAt: number }
+  /** The answer to `ping`. */
+  | { type: "pong" }
   /** The devices and waiting attempts, to local connections and approver devices whenever they change. */
   | { type: "devices"; devices: Device[]; pending: PendingDevice[] }
   /** A device was just paired, to local connections and approver devices. */

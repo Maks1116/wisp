@@ -77,7 +77,7 @@ test("a device pairs by ticket through the relay and prompts, and the relay forw
   expect(fake!.notes.some((n) => n.startsWith("device ") && n.includes("connected"))).toBe(true);
 });
 
-test("a core that is not connected, and a key never seen, get the same clear refusal", async () => {
+test("a key no core ever proved gets the clear refusal, through dial", async () => {
   await setup();
   for (const key of [generateKeyPair().publicKey, new Uint8Array(32)]) {
     const e = await failing(dial({ url: relayDeviceUrl(r!.url, key), keyPair: generateKeyPair(), client: "t", coreKey: key }));

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { relayKey } from "../../src/relay/key.ts";
 import { startRelay, type RelayOptions } from "../../src/relay/server.ts";
 import { Handshake, generateKeyPair, type KeyPair } from "../../src/wire/noise.ts";
-import { CONTROL_PATH, DATA_PATH, RELAY_PROLOGUE, type RelayNotice } from "../../src/wire/relay.ts";
+import { CONTROL_PATH, DATA_PATH, RELAY_PROLOGUE, type DeviceNotice, type RelayNotice } from "../../src/wire/relay.ts";
 
 /** A relay on a free loopback port with a fresh key, its log kept, and every forwarded frame seen by `frames`. */
 export function relay(extra: Partial<RelayOptions> = {}, dir = mkdtempSync(join(tmpdir(), "wisp-relay-"))) {
@@ -15,8 +15,8 @@ export function relay(extra: Partial<RelayOptions> = {}, dir = mkdtempSync(join(
 }
 
 /** Opens a WebSocket and waits for it to open, or for its close when the server refuses it. */
-export function socket(url: string): Promise<{ ws: WebSocket; closed: Promise<{ code: number; reason: string }>; frames: Uint8Array[] }> {
-  const ws = new WebSocket(url);
+export function socket(url: string, headers?: Record<string, string>): Promise<{ ws: WebSocket; closed: Promise<{ code: number; reason: string }>; frames: Uint8Array[] }> {
+  const ws = headers ? new WebSocket(url, { headers } as unknown as string[]) : new WebSocket(url);
   ws.binaryType = "arraybuffer";
   const frames: Uint8Array[] = [];
   ws.onmessage = (e) => frames.push(new Uint8Array(e.data as ArrayBuffer));
@@ -50,8 +50,14 @@ export async function rawCore(base: string, keyPair: KeyPair = generateKeyPair()
     ws,
     closed,
     keyPair,
-    async notice(): Promise<RelayNotice> {
-      return JSON.parse(new TextDecoder().decode(receive.decrypt(new Uint8Array(0), await next())));
+    /** The next message from the relay, pings included. */
+    message: async (): Promise<RelayNotice> => JSON.parse(new TextDecoder().decode(receive.decrypt(new Uint8Array(0), await next()))),
+    /** The next device notice, pings skipped. */
+    async notice(): Promise<DeviceNotice> {
+      while (true) {
+        const m = JSON.parse(new TextDecoder().decode(receive.decrypt(new Uint8Array(0), await next()))) as RelayNotice;
+        if (m.type === "device") return m;
+      }
     },
     pickUp: (id: string) => socket(base + DATA_PATH + id),
   };

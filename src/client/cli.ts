@@ -39,6 +39,15 @@ function flags(argv: string[]): { rest: string[]; name?: string; as?: string } |
 
 /** `wisp pair`: pairs, keeps the core under a name, and says exactly why when it cannot. Returns the exit code. */
 export async function pairCommand(argv: string[], opts: Partial<Out> = {}): Promise<number> {
+  const { err } = io(opts);
+  try {
+    return await pairing(argv, opts);
+  } catch (error) {
+    return err(`wisp: could not pair: ${(error as Error)?.message ?? String(error)}`), 1;
+  }
+}
+
+async function pairing(argv: string[], opts: Partial<Out>): Promise<number> {
   const { out, err, folder, ask } = io(opts);
   const parsed = flags(argv);
   const target = parsed?.rest[0];
@@ -72,6 +81,14 @@ export async function pairCommand(argv: string[], opts: Partial<Out> = {}): Prom
 
 /** `wisp cores` and `wisp cores forget NAME`. Returns the exit code. */
 export async function coresCommand(argv: string[], opts: Partial<Out> = {}): Promise<number> {
+  try {
+    return await cores(argv, opts);
+  } catch (error) {
+    return io(opts).err(`wisp: ${(error as Error)?.message ?? String(error)}`), 1;
+  }
+}
+
+async function cores(argv: string[], opts: Partial<Out>): Promise<number> {
   const { out, err, folder } = io(opts);
   if (argv[0] === "forget" && argv[1] && argv.length === 2) {
     const core = knownCores(folder).find((c) => c.name === argv[1]);

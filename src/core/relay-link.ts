@@ -1,5 +1,5 @@
 import { NoiseError, Handshake, type CipherState, type KeyPair } from "../wire/noise.ts";
-import { CONTROL_PATH, DATA_PATH, RELAY_CLOSE, RELAY_PROLOGUE, type RelayNotice } from "../wire/relay.ts";
+import { CONNECT_MS, type DeviceNotice, CONTROL_PATH, DATA_PATH, KEEPALIVE_MS, RELAY_CLOSE, RELAY_PROLOGUE, SILENCE_MS, type RelayNotice } from "../wire/relay.ts";
 import { printable } from "../wire/text.ts";
 import { WINDOW, type Channel, type FrameSocket } from "./channel.ts";
 
@@ -19,7 +19,10 @@ export function relayLink(options: {
   note(line: string): void;
   open(sock: FrameSocket, address: string): Channel | undefined;
   backoff?: Backoff;
+  /** Tests only: shorter keepalives, silence and connect deadline than `KEEPALIVE_MS` and the rest. */
+  timing?: { keepaliveMs: number; silenceMs: number; connectMs: number };
 }) {
+  const timing = options.timing ?? { keepaliveMs: KEEPALIVE_MS, silenceMs: SILENCE_MS, connectMs: CONNECT_MS };
   const base = options.url.replace(/\/+$/, "");
   const backoff = options.backoff ?? BACKOFF;
   let wait = backoff.minMs;
@@ -37,15 +40,33 @@ export function relayLink(options: {
     control = ws;
     const hs = new Handshake("initiator", options.key, { prologue: RELAY_PROLOGUE });
     let receive: CipherState | undefined;
+    let heard = Date.now();
+    // A socket that never opens or never finishes the handshake, as after sleep or a network
+    // change, is cut: the close then schedules the next try.
+    const cut = (why: string) => {
+      problem = why;
+      ws.terminate();
+    };
+    const deadline = setTimeout(() => cut("the relay did not answer in time"), timing.connectMs);
+    // Each side pings every keepalive and gives up after the silence: a dead socket can look open.
+    let alive: ReturnType<typeof setInterval> | undefined;
     ws.onopen = () => ws.send(hs.write());
     ws.onmessage = (event) => {
       if (typeof event.data === "string") return ws.close(4000, "binary frames only");
       const frame = new Uint8Array(event.data as ArrayBuffer);
+      heard = Date.now();
       try {
         if (!receive) {
           if (hs.read(frame).length) throw new NoiseError("the relay sent a handshake payload");
           ws.send(hs.write());
-          receive = hs.split().receive;
+          const split = hs.split();
+          receive = split.receive;
+          clearTimeout(deadline);
+          const ping = new TextEncoder().encode(JSON.stringify({ type: "ping" } satisfies RelayNotice));
+          alive = setInterval(() => {
+            if (Date.now() - heard > timing.silenceMs) return cut("the relay went silent");
+            ws.send(split.send.encrypt(EMPTY, ping));
+          }, timing.keepaliveMs);
           connected = true;
           problem = undefined;
           wait = backoff.minMs;
@@ -60,9 +81,11 @@ export function relayLink(options: {
       }
     };
     ws.onclose = (event) => {
+      clearTimeout(deadline);
+      clearInterval(alive);
       if (control !== ws) return;
       control = undefined;
-      if (connected) options.note(`relay: lost ${base}: ${printable(event.reason || event.code)}`);
+      if (connected) options.note(`relay: lost ${base}: ${printable(problem ?? (event.reason || event.code))}`);
       connected = false;
       if (event.code === RELAY_CLOSE.notAllowed.code || event.code === RELAY_CLOSE.replaced.code) {
         problem = event.reason;
@@ -84,7 +107,7 @@ export function relayLink(options: {
   }
 
   /** A device waits under `id`: a data connection of its own, then the same channel as a direct one. */
-  function pickUp(notice: RelayNotice) {
+  function pickUp(notice: DeviceNotice) {
     const ws = new WebSocket(base + DATA_PATH + notice.id);
     ws.binaryType = "arraybuffer";
     data.add(ws);
@@ -101,7 +124,8 @@ export function relayLink(options: {
       terminate: () => ws.terminate(),
     };
     ws.onopen = () => {
-      channel = options.open(sock, `relay:${printable(notice.address, 45)}`);
+      // The relay's word only: anything but an IP address is taken as unknown.
+      channel = options.open(sock, `relay:${/^[0-9a-fA-F:.]{2,45}$/.test(notice.address) ? notice.address : "unknown"}`);
       // A client WebSocket has no drain event: the channel is offered more as its buffer empties.
       poll = setInterval(() => {
         if (ws.bufferedAmount < WINDOW) channel?.drain();

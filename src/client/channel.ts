@@ -93,7 +93,7 @@ export function channel(core: KnownCore, keyPair: KeyPair, client: string, stagg
     const { opened } = await firstOpen(core.addresses, open, (d) => d.close(), (e) => e instanceof KeyMismatch, stagger);
     void (async () => {
       for await (const line of opened.lines) on.line(line);
-      on.closed();
+      on.closed(await opened.closed);
     })();
     return { send: (line) => opened.send(line), close: () => opened.close(), greeted: true };
   };
@@ -142,13 +142,65 @@ export const NO_CODE = "the core at that address let this device in without show
 /** Said when the person says the codes did not match, or that they did not approve. */
 export const DIFFERED = "nothing was stored. Something answered at that address that was not your core, or the codes differed";
 
+/** Said when what answers for a key, through a relay, proves to hold another. */
+export const IMPOSTOR = "what answered there is not the core with that key, so it was refused. Nothing was stored";
+/** Said when the answerer sends a line that is not what a core sends while pairing. */
+export const STRANGE = "what answered at that address did not talk like a wisp core while pairing. Nothing was stored";
+
+type PairingLine = { type: "pending"; expiresAt: number } | { type: "error"; message: string } | { type: "welcome"; device?: { id: string; name: string } } | { type: "other" };
+
+/**
+ * A line a core sends before its welcome, checked. A message of a type this client does not know
+ * is `other`, to be let go by: a newer core may send more. Anything malformed is undefined.
+ */
+function pairingLine(line: string): PairingLine | undefined {
+  let m: Record<string, unknown>;
+  try {
+    m = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+  if (typeof m !== "object" || m === null) return undefined;
+  if (m.type === "pending" && typeof m.expiresAt === "number") return { type: "pending", expiresAt: m.expiresAt };
+  if (m.type === "error") return { type: "error", message: typeof m.message === "string" && m.message ? m.message : "the core refused" };
+  if (m.type === "pong") return { type: "other" };
+  if (m.type === "pending" || m.type === "welcome" ? false : typeof m.type === "string") return { type: "other" };
+  if (m.type !== "welcome") return undefined;
+  const d = m.device as { id?: unknown; name?: unknown } | undefined;
+  if (d !== undefined && (typeof d !== "object" || d === null || typeof d.id !== "string" || typeof d.name !== "string")) return undefined;
+  return { type: "welcome", ...(d ? { device: { id: d.id as string, name: d.name as string } } : {}) };
+}
+
+/** The key to pin: the one given, else one a relay address names after `/c/`. */
+function pinned(given: Uint8Array | undefined, url: string): { coreKey?: Uint8Array } {
+  const named = /\/c\/([0-9a-f]{64})\/?$/i.exec(url)?.[1];
+  const key = given ?? (named ? fromHex(named.toLowerCase()) : undefined);
+  return key ? { coreKey: key } : {};
+}
+
+async function refused(opened: Dialled, reason: string): Promise<Paired> {
+  opened.close();
+  return { ok: false, reason };
+}
+
 /**
  * Pairs this device: with a ticket at once, else by waiting with a code the owner compares and
  * approves. `waiting` is called with the code each time the core sends one. Once let in by code, the
  * key is only good if `confirm` hears yes: anyone at the address could have answered. `addresses`
- * narrows the ticket's to those the caller may dial.
+ * narrows the ticket's to those the caller may dial. `coreKey`, known in advance (through a relay,
+ * by its key), is pinned, and the question is still asked. Whatever happens it ends in a `Paired`.
  */
-export async function pair(opts: { keyPair: KeyPair; name: string; ticket?: string; address?: string; client: string; stagger?: number; addresses?: string[]; waiting?(code: string, expiresAt: number): void; confirm?(code: string): Promise<boolean> }): Promise<Paired> {
+export async function pair(opts: PairOptions): Promise<Paired> {
+  try {
+    return await pairing(opts);
+  } catch (error) {
+    return { ok: false, reason: `pairing stopped: ${(error as Error)?.message ?? String(error)}. Nothing was stored` };
+  }
+}
+
+export type PairOptions = { keyPair: KeyPair; name: string; ticket?: string; address?: string; client: string; stagger?: number; addresses?: string[]; coreKey?: Uint8Array; waiting?(code: string, expiresAt: number): void; confirm?(code: string): Promise<boolean> };
+
+async function pairing(opts: PairOptions): Promise<Paired> {
   const ticket = opts.ticket === undefined ? undefined : decodeTicket(opts.ticket.trim());
   if (opts.ticket !== undefined && !ticket) return { ok: false, reason: "this is not a wisp ticket: it should start with wisp1:" };
   const urls = opts.addresses ?? (ticket ? ticket.addresses : [wsUrl(opts.address ?? "")]);
@@ -157,31 +209,36 @@ export async function pair(opts: { keyPair: KeyPair; name: string; ticket?: stri
   try {
     won = await firstOpen(
       urls,
-      (url) => dial({ keyPair: opts.keyPair, client: opts.client, protocol: PROTOCOL, name: opts.name, url, ...(ticket ? { ticket: opts.ticket!.trim() } : {}) }).catch((error: Error) => Promise.reject(new Error(`${url}: ${error.message}`))),
+      (url) => dial({ keyPair: opts.keyPair, client: opts.client, protocol: PROTOCOL, name: opts.name, url, ...(ticket ? { ticket: opts.ticket!.trim() } : {}), ...pinned(opts.coreKey, url) }).catch((error: Error) => Promise.reject(new Error(`${url}: ${error.message}`))),
       (d) => d.close(),
       () => false,
       opts.stagger,
     );
   } catch (error) {
-    return { ok: false, reason: (error as Error).message };
+    const message = (error as Error).message;
+    return { ok: false, reason: message.includes("not the one pinned") ? IMPOSTOR : message };
   }
   const opened = won.opened;
   const addresses = [won.url, ...urls.filter((u) => u !== won.url)];
-  for await (const line of opened.lines) {
-    const m = JSON.parse(line) as { type: string; code?: string; expiresAt?: number; message?: string; device?: { id: string; name: string } };
-    if (m.type === "pending") opts.waiting?.(opened.code, m.expiresAt!);
-    else if (m.type === "error") {
-      opened.close();
-      return { ok: false, reason: m.message ?? "the core refused" };
-    } else if (m.type === "welcome") {
-      if (!opened.verified) {
-        const doubt = !opened.code ? NO_CODE : (await opts.confirm?.(opened.code)) ? undefined : DIFFERED;
-        if (doubt) await leave(opened);
+  try {
+    for await (const line of opened.lines) {
+      const m = pairingLine(line);
+      if (!m) return await refused(opened, STRANGE);
+      if (m.type === "other") continue;
+      if (m.type === "pending") opts.waiting?.(opened.code, m.expiresAt);
+      else if (m.type === "error") return await refused(opened, m.message);
+      else {
+        if (!ticket) {
+          const doubt = !opened.code ? NO_CODE : (await opts.confirm?.(opened.code)) ? undefined : DIFFERED;
+          if (doubt === DIFFERED) await leave(opened);
+          if (doubt) return await refused(opened, doubt);
+        }
         opened.close();
-        if (doubt) return { ok: false, reason: doubt };
-      } else opened.close();
-      return { ok: true, coreKey: toHex(opened.coreKey), addresses, device: m.device ?? { id: "", name: opts.name } };
+        return { ok: true, coreKey: toHex(opened.coreKey), addresses, device: m.device ?? { id: "", name: opts.name } };
+      }
     }
+  } catch (error) {
+    return await refused(opened, `pairing stopped: ${(error as Error)?.message ?? String(error)}. Nothing was stored`);
   }
   return { ok: false, reason: `the core closed the connection: ${await opened.closed}` };
 }

@@ -13,6 +13,7 @@ const RELAY: [string, Failure][] = [
   [RELAY_CLOSE.notPickedUp.reason, { text: "the core did not answer through the relay in time", retry: "backoff" }],
   [RELAY_CLOSE.notAllowed.reason, { text: "this relay does not serve this core", retry: "never" }],
   [RELAY_CLOSE.idle.reason, { text: "the relay closed a connection that was idle", retry: "now" }],
+  ["the core went silent", { text: "nothing came from the core for over a minute, so this connects again", retry: "now" }],
   [RELAY_CLOSE.tooFast.reason, { text: "the relay closed a connection that sent more than it holds", retry: "backoff" }],
 ];
 

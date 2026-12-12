@@ -7,8 +7,12 @@ Wants=network-online.target
 
 [Service]
 User=wisp-relay
-ExecStart=/usr/local/bin/bun /opt/wisp/src/main.ts relay --listen 127.0.0.1:7811 --trust-proxy --data /var/lib/wisp-relay --files /opt/wisp/web
+ExecStart=/usr/local/bin/bun /opt/wisp/src/main.ts relay --listen 127.0.0.1:7811 --trust-proxy --data ${STATE_DIRECTORY} --files /opt/wisp/web
+# The user has no home, and ProtectHome hides /home: Bun is given the state folder as HOME and
+# keeps no transpiler cache, so it never needs to write anywhere else.
+Environment=HOME=/var/lib/wisp-relay
 Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
+# /var/lib/wisp-relay, made by systemd and owned by the user: the relay keeps its key there.
 StateDirectory=wisp-relay
 StateDirectoryMode=0700
 Restart=on-failure

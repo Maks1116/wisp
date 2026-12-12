@@ -57,9 +57,10 @@ export class Unpaired extends Error {}
 
 /**
  * Opens a line stream to a core and calls `line` with each whole line it receives, then `closed`
- * once. The Unix socket is one. A remote transport only has to offer the same.
+ * once, with the reason when the transport knows one. The Unix socket is one. A remote transport
+ * only has to offer the same.
  */
-export type Dial = (on: { line(line: string): void; closed(): void }) => Promise<Lines>;
+export type Dial = (on: { line(line: string): void; closed(reason?: string): void }) => Promise<Lines>;
 
 export type Connection = {
   welcome: Welcome;
@@ -77,7 +78,8 @@ export type Connection = {
   /** What a prompt in a new session would run with, per backend, once the core knows. */
   agentDefaults: Record<string, AgentDefaults>;
   close(): void;
-  closed: Promise<void>;
+  /** Settles when the stream ends, with the transport's reason if it gave one. */
+  closed: Promise<string | undefined>;
 };
 
 /** Greets a core over `dial` and returns the connection once welcomed. `build` is this client's, for `Connection.build`. */
@@ -94,10 +96,21 @@ export async function connectOver(dial: Dial, client = "wisp", build = ""): Prom
   const encoder = new TextEncoder();
   let greet!: { resolve(w: Welcome): void; reject(e: Error): void };
   const greeting = new Promise<Welcome>((resolve, reject) => (greet = { resolve, reject }));
-  let onClosed!: () => void;
-  const closed = new Promise<void>((r) => (onClosed = r));
+  let onClosed!: (reason?: string) => void;
+  const closed = new Promise<string | undefined>((r) => (onClosed = r));
+
+  /** A line that is not a message object is dropped: a newer core may say things this client does not know. */
+  function parse(line: string): CoreMessage {
+    try {
+      const m = JSON.parse(line);
+      return m && typeof m === "object" && typeof m.type === "string" ? m : { type: "unknown" } as never;
+    } catch {
+      return { type: "unknown" } as never;
+    }
+  }
 
   function receive(message: CoreMessage) {
+    if ((message as { type: string }).type === "unknown" || message.type === "pong") return;
     if (message.type === "welcome") {
       welcomed = true;
       return greet.resolve(message);
@@ -120,7 +133,7 @@ export async function connectOver(dial: Dial, client = "wisp", build = ""): Prom
     else status.push(message as Status);
   }
 
-  function end() {
+  function end(reason?: string) {
     if (ended) return;
     ended = true;
     const error = new CoreError("internal", "the connection to the core closed");
@@ -129,10 +142,10 @@ export async function connectOver(dial: Dial, client = "wisp", build = ""): Prom
     pending.clear();
     updates.end();
     status.end();
-    onClosed();
+    onClosed(reason);
   }
 
-  const lines = await dial({ line: (line) => receive(JSON.parse(line)), closed: end });
+  const lines = await dial({ line: (line) => receive(parse(line)), closed: end });
   if (!lines.greeted) lines.send(JSON.stringify({ type: "hello", protocol: PROTOCOL, client }));
   const welcome = await greeting.catch((error: Error) => {
     lines.close();

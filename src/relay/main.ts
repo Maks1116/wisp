@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { relayKey } from "./key.ts";
-import { RELAY_LIMITS, type RelayLimits } from "./limits.ts";
+import { RELAY_LIMITS, limitsProblem, type RelayLimits } from "./limits.ts";
 import { startRelay } from "./server.ts";
 
 export const RELAY_USAGE = `usage: wisp relay [--listen HOST:PORT] [--data DIR] [--files DIR] [--trust-proxy]
@@ -44,6 +44,8 @@ export async function relayMain(argv: string[]): Promise<void> {
   }
   const listen = /^(\[[0-9a-fA-F:.]+\]|[^:\s[\]]+):(\d{1,5})$/.exec(flags["--listen"] ?? "127.0.0.1:7811") ?? fail("wisp relay: --listen should be host:port");
   if (Boolean(flags["--cert"]) !== Boolean(flags["--key"])) fail("wisp relay: --cert and --key go together");
+  const clash = limitsProblem({ ...RELAY_LIMITS, ...limits });
+  if (clash) fail(`wisp relay: ${clash}`);
   const data = resolve(flags["--data"] ?? join(process.env.XDG_DATA_HOME || join(homedir(), ".local/share"), "wisp-relay"));
   const note = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);
   let allow: Set<string> | undefined;

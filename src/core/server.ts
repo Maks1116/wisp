@@ -184,6 +184,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       return peer.send({ type: "error", code: "bad_request", message: "not JSON" });
     }
     if (!peer.greeted) return greet(peer, message);
+    if (message?.type === "ping") return peer.send({ type: "pong" });
     if (!peer.local && remote?.early(peer, message)) return;
     const id = typeof message?.id === "number" ? message.id : undefined;
     if (id === undefined) return peer.send({ type: "error", code: "bad_request", message: "a request needs a numeric id" });

@@ -39,8 +39,8 @@ export function unixSocket(path: string): Dial {
           if (input.length > MAX_LINE) socket.end();
         },
         drain: flush,
-        close: on.closed,
-        error: on.closed,
+        close: () => on.closed(),
+        error: (_socket, error) => on.closed(error.message),
       },
     });
     return {

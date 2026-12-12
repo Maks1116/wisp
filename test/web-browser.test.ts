@@ -8,11 +8,11 @@ import { decodeTicket, encodeTicket } from "../src/wire/pairing.ts";
 import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
 import { relay } from "./support/relay.ts";
 import { tcpProxy } from "./support/tcp-proxy.ts";
-import { browserPath, launch } from "./support/web-browser.ts";
+import { browserFor, launch } from "./support/web-browser.ts";
 
 setDefaultTimeout(90_000);
 
-const BROWSER = browserPath();
+const BROWSER = browserFor("web-browser.test.ts");
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
 const stops: (() => unknown)[] = [];

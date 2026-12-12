@@ -108,3 +108,36 @@ test("the client sends the only hello, with the caller's protocol and a commitme
   expect(hello).toMatchObject({ type: "hello", protocol: 41, client: "wisp-test", pair: { name: "phone", commit: expect.stringMatching(/^[0-9a-f]{64}$/) } });
   d.close();
 });
+
+test("the client pings a quiet core, keeps pongs to itself, and gives up on a core gone silent", async () => {
+  let silent = false;
+  let pings = 0;
+  let sendTo: ((line: unknown) => void) | undefined;
+  const url = fakeCore(
+    (ws, { send }) => (sendTo = (m) => ws.send(frameOf(send, m))),
+    undefined,
+    (line) => {
+      if (line !== '{"type":"ping"}') return;
+      pings++;
+      if (!silent) sendTo?.({ type: "pong" });
+    },
+  );
+  const keyPair = generateKeyPair();
+  const probe = await dial({ url, keyPair, client: "probe", pair: false });
+  const coreKey = probe.coreKey;
+  probe.close();
+  const d = await dial({ url, keyPair, client: "test", coreKey, keepaliveMs: 50, silenceMs: 200 });
+  const seen: string[] = [];
+  void (async () => {
+    for await (const line of d.lines) seen.push(JSON.parse(line).type);
+  })();
+  await Bun.sleep(30);
+  sendTo!({ type: "welcome", protocol: 1, core: "x", user: "u", modes: {}, profiles: [], local: false, home: "/", cwd: "/" });
+  await Bun.sleep(500);
+  expect(pings).toBeGreaterThan(5);
+  expect(seen).toEqual(["welcome"]);
+  silent = true;
+  const at = Date.now();
+  expect(await d.closed).toBe("the core went silent");
+  expect(Date.now() - at).toBeLessThan(600);
+});

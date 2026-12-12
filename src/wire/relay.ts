@@ -26,11 +26,19 @@ export const RELAY_CLOSE = {
 } as const;
 
 /**
- * Relay to core, on the control channel, one JSON line each: a device waits under `id`, which the
- * core names on a fresh data connection. `address` is the device's address as the relay saw it:
- * the relay's word only.
+ * Relay to core, on the control channel, one JSON message a frame: a device waits under `id`, which
+ * the core names on a fresh data connection. `address` is the device's address as the relay saw
+ * it: the relay's word only. Both sides also send `ping` every `KEEPALIVE_MS`.
  */
-export type RelayNotice = { type: "device"; id: string; address: string };
+export type DeviceNotice = { type: "device"; id: string; address: string };
+export type RelayNotice = DeviceNotice | { type: "ping" };
+
+/** How often each side of a control channel, or a device of its channel, shows it is there. */
+export const KEEPALIVE_MS = 30_000;
+/** Silence after which a side gives up on the other: two and a half keepalives. */
+export const SILENCE_MS = 75_000;
+/** Time a core gives the relay from opening the control socket to a finished handshake. */
+export const CONNECT_MS = 10_000;
 
 /** The address a device dials for `coreKey` through the relay at `relay` (`ws://` or `wss://`). */
 export function relayDeviceUrl(relay: string, coreKey: Uint8Array): string {

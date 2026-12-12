@@ -5,6 +5,16 @@ import { join } from "node:path";
 const CANDIDATES = ["/opt/helium-browser-bin/helium", "chromium", "chromium-browser", "google-chrome-stable", "google-chrome"];
 
 /** A Chromium on this machine, from WISP_BROWSER or the usual names. Undefined when there is none. */
+/**
+ * The browser for `file`'s tests, or undefined after saying in one line that they are skipped, so
+ * a skip never passes unseen for coverage.
+ */
+export function browserFor(file: string): string | undefined {
+  const found = browserPath();
+  if (!found) console.warn(`${file}: SKIPPED, no Chromium-family browser found (tried WISP_BROWSER, ${CANDIDATES.join(", ")})`);
+  return found;
+}
+
 export function browserPath(): string | undefined {
   for (const c of [process.env.WISP_BROWSER, ...CANDIDATES]) if (c && (c.startsWith("/") ? Bun.file(c).size > 0 : Bun.which(c))) return c.startsWith("/") ? c : Bun.which(c)!;
   return undefined;
@@ -96,6 +106,8 @@ export async function launch(path: string) {
     /** What the browser printed, for a failure that is the browser's own. */
     stderr: () => err,
     goto: (url: string) => on("Page.navigate", { url }),
+    /** Runs `source` in every page this tab loads from now on, before the page's own script. */
+    beforeLoad: (source: string) => on("Page.addScriptToEvaluateOnNewDocument", { source }),
     evaluate,
     /** Polls `expression` in the page until it is truthy. */
     async until(expression: string, ms = 10_000) {

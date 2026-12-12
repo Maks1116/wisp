@@ -1,4 +1,5 @@
 // Shared by the core and the relay: text from the network on its way into a log.
+import { addressKey } from "./gate.ts";
 /**
  * Text from the network on its way into the log: one line, printable, short. Anything a peer
  * chose, a device name included, goes through here, so no peer can forge a log line or fill the
@@ -31,6 +32,8 @@ export class Refusals {
   log(address: string, line: string) {
     const now = Date.now();
     for (const [key, entry] of this.seen) if (entry.since < now - 60_000) this.seen.delete(key);
+    // By network, as the connection limits count: an IPv6 /64 is one source.
+    address = addressKey(address);
     let entry = this.seen.get(address);
     if (!entry) {
       if (this.seen.size >= 1024) return;
