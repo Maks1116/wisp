@@ -71,3 +71,33 @@ wisp.example.org, link it into sites-enabled, then `nginx -t && systemctl reload
 another site already has the `map $http_upgrade $connection_upgrade` block, delete it from this
 file. The unit is the same: nginx sets X-Forwarded-For to the address it saw, which is what
 `--trust-proxy` reads. It listens on IPv4 and IPv6.
+
+As a user with sudo, not root, on a server that already has nginx and its certificate. Set the
+ssh target once in your shell and every command below can be pasted as is:
+  H=you@example.org
+
+Once, on the server (the Bun installer needs curl and unzip):
+  ssh -t $H 'curl -fsSL https://bun.sh/install | sudo BUN_INSTALL=/usr/local bash -s bun-v1.4.5'
+  ssh -t $H 'sudo useradd --system --no-create-home --shell /usr/sbin/nologin wisp-relay'
+  ssh -t $H 'sudo mkdir -p /opt/wisp && sudo chown $USER /opt/wisp'
+Owning /opt/wisp as yourself means an update needs no sudo for the copy.
+
+Copy wisp and the web client, from the wisp folder on your machine. Commit first, git archive
+sends the last commit:
+  bun run web:build
+  git archive HEAD | ssh $H 'tar -x -C /opt/wisp'
+  tar -C dist/web -c . | ssh $H 'rm -rf /opt/wisp/web && mkdir /opt/wisp/web && tar -x -C /opt/wisp/web'
+  ssh $H 'cd /opt/wisp && bun install --production --frozen-lockfile'
+
+The service, once:
+  scp deploy/wisp-relay.service $H:/tmp/
+  ssh -t $H 'sudo mv /tmp/wisp-relay.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now wisp-relay'
+
+Check, with your relay's name:
+  curl https://wisp.example.org/health
+
+Update: the four copy commands again, then
+  ssh -t $H 'sudo systemctl restart wisp-relay'
+Cores and devices reconnect by themselves. There is no automatic update, on purpose: this
+service hands code to phones.
+
