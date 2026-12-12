@@ -26,5 +26,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
-  }
+  },
+  // The web client runs in a browser: src/web/tsconfig.json checks it with the DOM's types.
+  "exclude": ["node_modules", "src/web"]
 }

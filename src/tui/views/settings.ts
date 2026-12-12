@@ -19,6 +19,7 @@ export type SettingAct =
   | { kind: "segment" }
   | { kind: "keys" }
   | { kind: "listen"; on: boolean }
+  | { kind: "relay" }
   | { kind: "devices" }
   | { kind: "copy"; text: string };
 

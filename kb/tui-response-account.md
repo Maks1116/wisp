@@ -1,5 +1,5 @@
 ---
-anchors: [src/tui/accounts.ts#responseNamer, src/tui/views/frame.ts#accountOf, src/client/transcript.ts#Turn]
+anchors: [src/client/accounts.ts#responseNamer, src/tui/views/frame.ts#accountOf, src/client/transcript.ts#Turn]
 date: 2026-12-11
 ---
 # Each response names its account at the end of its end line, dim

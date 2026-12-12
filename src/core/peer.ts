@@ -29,8 +29,8 @@ export type Peer = {
   greeted: boolean;
   dead: boolean;
   attached: Map<SessionId, Subscriber>;
-  /** Paced replays, run again each time the queue falls under `LOW_WATER`. */
-  pumps: Map<SessionId, () => void>;
+  /** Paced replays, run again each time the queue falls under `LOW_WATER`. End them with `stopFeed`. */
+  pumps: Map<SessionId, Pump>;
   /** Bytes queued and not yet taken by the transport. */
   backlog(): number;
   send(message: CoreMessage): void;
@@ -39,6 +39,21 @@ export type Peer = {
   /** Closes at once, for a client that broke the rules or was revoked. */
   drop(why: string): void;
 };
+
+/** A paced replay: `more` sends what the queue has room for, `cancel` ends it and settles its `attach`. */
+export type Pump = { more(): void; cancel(): void };
+
+/** Ends the paced replay of `session` on `peer`, if one runs. */
+export function stopFeed(peer: Peer, session: SessionId) {
+  peer.pumps.get(session)?.cancel();
+  peer.pumps.delete(session);
+}
+
+/** Ends every paced replay on `peer`. */
+export function stopFeeds(peer: Peer) {
+  for (const pump of peer.pumps.values()) pump.cancel();
+  peer.pumps.clear();
+}
 
 /** What a byte stream gives a peer: write as much as it can take, end politely, or cut. */
 export type Stream = {
@@ -99,7 +114,7 @@ export function streamPeer(
     if (pumping || peer.dead || closing || queued >= LOW_WATER || !peer.pumps.size) return;
     pumping = true;
     try {
-      for (const more of [...peer.pumps.values()]) more();
+      for (const pump of [...peer.pumps.values()]) pump.more();
     } finally {
       pumping = false;
     }
@@ -120,7 +135,7 @@ export function streamPeer(
     if (peer.dead) return;
     peer.dead = true;
     clearTimeout(stallTimer);
-    peer.pumps.clear();
+    stopFeeds(peer);
     events.gone(peer, why);
   }
 
@@ -155,7 +170,10 @@ export function streamPeer(
       // Pieces of the unfinished line are kept as they came and joined once, at its newline.
       let rest = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
       let nl: number;
+      const early = () => !peer.greeted || (!peer.local && !peer.device);
       while (!peer.dead && (nl = rest.indexOf(10)) !== -1) {
+        // Before its hello, and on the channel until its device is let in, a peer has nothing long to say.
+        if (held + nl > EARLY_LINE && early()) return peer.drop(`sent ${held + nl} bytes before it was let in`);
         const tooBig = skipping || held + nl > MAX_LINE;
         const line = tooBig ? "" : (held ? Buffer.concat([...pieces, rest.subarray(0, nl)]) : rest.subarray(0, nl)).toString("utf8");
         rest = rest.subarray(nl + 1);
@@ -173,8 +191,7 @@ export function streamPeer(
         pieces.push(Buffer.from(rest));
         held += rest.length;
       }
-      // Before its hello, and on the channel until its device is let in, a peer has nothing long to say.
-      if (held > EARLY_LINE && (!peer.greeted || (!peer.local && !peer.device))) return peer.drop(`sent ${held} bytes before it was let in`);
+      if (held > EARLY_LINE && early()) return peer.drop(`sent ${held} bytes before it was let in`);
       if (held > MAX_LINE) {
         tooLarge();
         skipping = true;

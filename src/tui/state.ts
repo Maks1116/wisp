@@ -29,12 +29,8 @@ export type SessionView = {
   history?: { at: number; draft: Editor };
 };
 
-/** `turn`: the seq of the turn it happened in. `at`: how many of that turn's items came before it. */
-export type Landmark = { turn: number; at: number } & (
-  | { kind: "compacted"; auto: boolean; tokensBefore: number; tokensAfter?: number }
-  | { kind: "profile"; profile: string; reason: string }
-  | { kind: "fresh"; reason: string }
-);
+export type { Landmark } from "../client/landmarks.ts";
+import { landmarkOf, type Landmark } from "../client/landmarks.ts";
 
 export type { DevicesView, SettingsView } from "./types.ts";
 import type { DevicesView, SettingsView } from "./types.ts";
@@ -198,13 +194,8 @@ export function applyUpdate(state: State, session: SessionId, update: Update) {
   }
   view.transcript.apply(update);
   if (update.type !== "event") return;
-  const e = update.event;
-  if (e.type !== "compacted" && e.type !== "agent_fresh" && !(e.type === "agent_profile" && e.reason)) return;
-  const turn = view.transcript.turns.findLast((t) => t.agent === e.agent);
-  const at = { turn: turn?.seq ?? -1, at: turn?.items.length ?? 0 };
-  if (e.type === "compacted") view.marks.push({ ...at, kind: "compacted", auto: e.auto, tokensBefore: e.tokensBefore, ...(e.tokensAfter ? { tokensAfter: e.tokensAfter } : {}) });
-  else if (e.type === "agent_fresh") view.marks.push({ ...at, kind: "fresh", reason: e.reason });
-  else if (e.type === "agent_profile") view.marks.push({ ...at, kind: "profile", profile: profileLabel(state.profiles, e.profile), reason: e.reason ?? "" });
+  const mark = landmarkOf(view.transcript, update.event);
+  if (mark) view.marks.push(mark.kind === "profile" ? { ...mark, profile: profileLabel(state.profiles, mark.profile) } : mark);
 }
 
 /** A `session` push: the listing of one session, new or changed. */

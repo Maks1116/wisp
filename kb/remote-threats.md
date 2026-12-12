@@ -1,5 +1,5 @@
 ---
-anchors: [src/core/remote.ts#LIMITS, src/core/pairing.ts#PAIRING_LIMITS, src/core/log-text.ts#printable, src/core/handler.ts#profilesFor]
+anchors: [src/core/remote.ts#LIMITS, src/core/pairing.ts#PAIRING_LIMITS, src/wire/text.ts#printable, src/core/handler.ts#profilesFor]
 date: 2026-12-12
 ---
 # Threat model of the remote listener

@@ -50,7 +50,7 @@ async function until(check: () => boolean, ms = 3000) {
   }
 }
 
-test("a party in the middle cannot make the codes agree: the core's nonce comes after its commitment", async () => {
+test("a reveal that does not match its commitment is refused, and an honest one gives the code the owner sees", async () => {
   const owner = await setup();
   // The device's side, as the middle faces it: the device commits, the middle answers, the device reveals.
   const device = new Handshake("initiator", generateKeyPair());
@@ -89,6 +89,27 @@ test("a party in the middle cannot make the codes agree: the core's nonce comes 
   expect(pending).toMatchObject({ type: "pending", code: pairingCode(line.hash, committed, fresh) });
   expect(pending.code).toHaveLength(8);
   expect((await ask(owner, { type: "list_devices" })).pending[0].code).toBe(pending.code);
+});
+
+test("with a code small enough to search, the middle party finds a nonce that would match, and the commitment stops it", async () => {
+  // Two digits, through a limit only tests set: a match is found within a few hundred tries.
+  const owner = await setup({ codeDigits: 2 });
+  const shownOnDevice = "42";
+  const middle = await rawChannel(url);
+  const chan = middle.lines(await middle.handshake());
+  const committed = nonce();
+  chan.send({ type: "hello", protocol: PROTOCOL, client: "middle", pair: { name: "phone", commit: toHex(pairingCommit(committed)) } });
+  const coreNonce = fromHex((await chan.next()).nonce)!;
+  let forged: Uint8Array | undefined;
+  for (let i = 0; i < 100_000 && !forged; i++) {
+    const candidate = nonce();
+    if (pairingCode(chan.hash, candidate, coreNonce, 2) === shownOnDevice) forged = candidate;
+  }
+  expect(forged).toBeDefined();
+  chan.send({ type: "pair_reveal", nonce: toHex(forged!) });
+  expect(await chan.next()).toMatchObject({ type: "error", code: "forbidden", message: "the pairing nonce does not match its commitment" });
+  await middle.done;
+  expect((await ask(owner, { type: "list_devices" })).pending).toEqual([]);
 });
 
 test("a handshake payload is refused both ways, and a hello without ticket or commitment is turned away", async () => {
@@ -196,4 +217,26 @@ test("reject_device turns a waiting device away, and a fifth ticket cancels the 
   await expect(oldest.next((m) => m.type === "error")).resolves.toMatchObject({ code: "forbidden" });
   const second = keep(await device({ ticket: tickets[1]!, name: "b" }));
   await second.next((m) => m.type === "welcome");
+});
+
+test("approving a known key again renames its live connections, and a reveal no longer owed passes quietly", async () => {
+  const owner = await setup();
+  const phone = await byTicket(owner, "phone");
+  await ask(owner, { type: "approve_device", key: toHex(phone.keyPair.publicKey), name: "renamed" });
+  const { session } = await ask(phone, { type: "create_session", cwd: dir.path });
+  await ask(phone, { type: "attach", session: session.id, from: 0 });
+  expect(phone.events().find((e) => e.type === "session_created")!.by).toMatchObject({ device: { name: "renamed" } });
+  const keyPair = generateKeyPair();
+  const raw = await rawChannel(url, keyPair);
+  const chan = raw.lines(await raw.handshake());
+  const committed = nonce();
+  chan.send({ type: "hello", protocol: PROTOCOL, client: "raw", pair: { name: "tab", commit: toHex(pairingCommit(committed)) } });
+  expect((await chan.next()).type).toBe("pair_nonce");
+  await ask(owner, { type: "approve_device", key: toHex(keyPair.publicKey), name: "tab" });
+  expect((await chan.next()).type).toBe("welcome");
+  chan.send({ type: "pair_reveal", nonce: toHex(committed) });
+  chan.send({ type: "list_sessions", id: 7 });
+  let reply = await chan.next();
+  while (reply.type !== "reply" && reply.type !== "error") reply = await chan.next();
+  expect(reply).toMatchObject({ type: "reply", id: 7 });
 });

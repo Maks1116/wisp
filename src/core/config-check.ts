@@ -39,7 +39,7 @@ export function editProblem(edit: ConfigEdit, rights: EditRights): { code: "bad_
     return bad(`unknown key agent.${edit.key}`);
   }
   if (edit.table === "remote") {
-    const problem = unset ? (edit.key === "listen" || edit.key === "showEmail" ? undefined : `unknown key remote.${edit.key}`) : remoteProblem(edit.key, value);
+    const problem = unset ? (["listen", "relay", "showEmail"].includes(edit.key) ? undefined : `unknown key remote.${edit.key}`) : remoteProblem(edit.key, value);
     return problem ? bad(problem) : local("only a client on the core's machine may change [remote]");
   }
   const name = profileName(edit.table);

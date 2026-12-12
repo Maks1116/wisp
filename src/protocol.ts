@@ -372,7 +372,16 @@ export type CoreInfo = {
    * public key a device pins, once the listener first started. `problem` says why it does not
    * listen, a bad key or device file included.
    */
-  remote?: { listen?: string; listening: boolean; address?: string; key?: string; problem?: string; showEmail: boolean };
+  remote?: {
+    listen?: string;
+    listening: boolean;
+    address?: string;
+    key?: string;
+    problem?: string;
+    showEmail: boolean;
+    /** `[remote] relay`, whether the core holds its control connection now, and why not. */
+    relay?: { url: string; connected: boolean; problem?: string };
+  };
 };
 
 /** A slash command the backend takes as a prompt, `name` without the slash. `argumentHint` such as `<file>`. */
@@ -456,6 +465,8 @@ export type ErrorCode =
   | "too_large"
   /** Only a client on the core's own machine may do this. */
   | "local_only"
+  /** An `attach` whose replay a later attach, a detach or the session's end cut short. */
+  | "cancelled"
   /** This connection may not do this: a device not yet approved, or one that is not an approver. */
   | "forbidden"
   | "internal";

@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fromHex, toHex } from "../wire/bytes.ts";
 import { generateKeyPair, keyPairFrom, type KeyPair } from "../wire/noise.ts";
 import { deviceId } from "../wire/pairing.ts";
-import { cleanName } from "./log-text.ts";
+import { cleanName } from "../wire/text.ts";
 
 /** An approved device as the core stores it. `approver`: it may approve, reject and revoke others and make tickets. */
 export type StoredDevice = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean };

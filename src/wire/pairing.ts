@@ -24,11 +24,11 @@ export function pairingCommit(deviceNonce: Uint8Array): Uint8Array {
  * the real core's fresh nonce arrives. Either way one guess in 10^8. Without the commitment the
  * middle chooses the last handshake message and can try them until the codes agree.
  */
-export function pairingCode(handshakeHash: Uint8Array, deviceNonce: Uint8Array, coreNonce: Uint8Array): string {
+export function pairingCode(handshakeHash: Uint8Array, deviceNonce: Uint8Array, coreNonce: Uint8Array, digits = 8): string {
   const bytes = sha256(concat(label("wisp pairing code"), handshakeHash, deviceNonce, coreNonce));
   let n = 0;
   for (let i = 0; i < 6; i++) n = n * 256 + bytes[i]!;
-  return String(n % 100_000_000).padStart(8, "0");
+  return String(n % 10 ** digits).padStart(digits, "0");
 }
 
 function label(text: string): Uint8Array {

@@ -29,6 +29,17 @@ export function remoteRows(state: State): SettingRow[] {
   const input = state.settingsView?.input?.id === "remote.listen" ? state.settingsView.input : undefined;
   if (input)
     rows.push({ id: "remote.listen", act: { kind: "listen", on: false }, cursor: LABEL + input.editor.cursor, hint: "enter listens there, escape drops it", line: line("listen", input.editor.text) });
+  const relay = remote.relay;
+  const relayText = !relay ? "none" : relay.connected ? `${relay.url}, connected` : `${relay.url}, not connected${relay.problem ? `: ${relay.problem}` : ""}`;
+  rows.push({
+    id: "remote.relay",
+    ...(local ? { act: { kind: "relay" } as const, hint: "enter sets the relay's wss:// address, empty removes it" } : { hint: AT_MACHINE }),
+    copy: relay?.url,
+    line: line("relay", relayText, !relay ? "textDim" : relay.connected ? "success" : "warn"),
+  });
+  const relayInput = state.settingsView?.input?.id === "remote.relayUrl" ? state.settingsView.input : undefined;
+  if (relayInput)
+    rows.push({ id: "remote.relayUrl", act: { kind: "relay" }, cursor: LABEL + relayInput.editor.cursor, hint: "enter keeps it, escape drops it", line: line("relay", relayInput.editor.text) });
   if (remote.problem) rows.push({ id: "remote.problem", copy: remote.problem, line: line("", remote.problem, "warn") });
   if (remote.key) rows.push({ id: "remote.key", about: true, act: { kind: "copy", text: remote.key }, copy: remote.key, line: line("core key", remote.key, "textDim") });
   else rows.push({ line: line("core key", "made when remote access first starts", "textMute") });

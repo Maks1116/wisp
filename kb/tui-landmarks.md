@@ -1,5 +1,5 @@
 ---
-anchors: [src/tui/state.ts#Landmark, src/tui/views/transcript.ts#markLine]
+anchors: [src/client/landmarks.ts#landmarkOf, src/tui/views/transcript.ts#markLine]
 date: 2026-12-11
 ---
 # A switch the core made and a fresh start are rules where they happened

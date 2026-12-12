@@ -1,0 +1,15 @@
+Running a relay
+
+The relay listens on 127.0.0.1:7811 in plain HTTP. Caddy in front of it gives HTTPS and
+forwards WebSockets (Caddyfile). The unit runs it as its own user, keeps its key in
+/var/lib/wisp-relay and serves the web client's build from /opt/wisp/web.
+
+1. Put a copy of wisp in /opt/wisp and the web client's build in /opt/wisp/web.
+2. useradd --system --no-create-home wisp-relay
+3. Copy wisp-relay.service to /etc/systemd/system and run systemctl enable --now wisp-relay.
+4. Copy the Caddyfile into Caddy's config and reload Caddy.
+5. curl https://wisp.example.org/health answers "ok".
+
+Then each core sets [remote] relay = "wss://wisp.example.org" in its config.
+Without a proxy, give the relay --cert and --key and a public --listen address instead.
+To serve only your own cores, list their keys in a file and pass --allow FILE.

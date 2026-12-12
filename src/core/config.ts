@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { relayUrlProblem } from "../wire/relay.ts";
 import type { AgentChoice } from "./driver.ts";
 import { readProfiles, type ProfileSpec } from "./profiles.ts";
 
@@ -48,8 +49,11 @@ export type CoreConfig = {
   problems: string[];
 };
 
-/** `listen` is `host:port`. `showEmail` lets remote devices see account emails. */
-export type RemoteConfig = { listen?: string; showEmail?: boolean };
+/**
+ * `listen` is `host:port`. `relay` is a relay's `wss://` address the core keeps a connection to.
+ * `showEmail` lets remote devices see account emails.
+ */
+export type RemoteConfig = { listen?: string; relay?: string; showEmail?: boolean };
 
 /**
  * Reads `[agent]` and `[profiles]`. A file that does not parse, as one half written, is not a
@@ -89,6 +93,7 @@ function readRemote(path: string, problems: string[]): RemoteConfig {
     const problem = remoteProblem(key, value);
     if (problem) problems.push(problem);
     else if (key === "listen") remote.listen = value as string;
+    else if (key === "relay") remote.relay = value as string;
     else remote.showEmail = value as boolean;
   }
   return remote;
@@ -97,6 +102,7 @@ function readRemote(path: string, problems: string[]): RemoteConfig {
 /** Why a `[remote]` value cannot be used, or undefined. */
 export function remoteProblem(key: string, value: unknown): string | undefined {
   if (key === "listen") return typeof value === "string" && hostPort(value) ? undefined : "remote.listen should be host:port";
+  if (key === "relay") return relayUrlProblem(value);
   if (key === "showEmail") return typeof value === "boolean" ? undefined : "remote.showEmail should be true or false";
   return `unknown key remote.${key}`;
 }

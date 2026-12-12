@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { channel, firstOpen, KeyMismatch } from "../src/client/channel.ts";
+import { channel, DIFFERED, firstOpen, KeyMismatch } from "../src/client/channel.ts";
 import { coresCommand, pairCommand } from "../src/client/cli.ts";
 import { connect, Unpaired } from "../src/client/connection.ts";
 import { knownCores, rememberCore } from "../src/client/cores.ts";
@@ -45,7 +45,12 @@ async function setup() {
   return { owner, address: info.remote!.address!, folder, lines: [] as string[] };
 }
 
-const quiet = (lines: string[], folder: string) => ({ out: (l: string) => lines.push(l), err: (l: string) => lines.push(`err: ${l}`), folder });
+const quiet = (lines: string[], folder: string, answer = "y") => ({
+  out: (l: string) => lines.push(l),
+  err: (l: string) => lines.push(`err: ${l}`),
+  folder,
+  ask: async (q: string) => (lines.push(`ask: ${q}`), answer),
+});
 
 async function ticketPaired(owner: Watched, folder: string, name = "laptop", approver?: boolean) {
   const { ticket } = (await owner.request({ type: "create_ticket", ...(approver === undefined ? {} : { approver }) } as never)) as unknown as { ticket: string };
@@ -94,6 +99,7 @@ test("without a ticket the device shows the core's code and waits, and the owner
   expect(lines[1]).toBe(`code ${waiting!.code.slice(0, 4)} ${waiting!.code.slice(4)}`);
   await owner.request({ type: "approve_device", pending: waiting!.pending, name: "phone" } as never);
   expect(await pairing).toBe(0);
+  expect(lines.at(-2)).toBe(`ask: Did home show ${waiting!.code.slice(0, 4)} ${waiting!.code.slice(4)}, and did you approve it there? [y/n]`);
   expect(lines.at(-1)).toBe('paired as "phone" with home. Open it with wisp ui --core home');
   await until(() => owner.statuses.some((s) => s.type === "device_paired" && s.device.name === "phone"));
 });
@@ -212,4 +218,30 @@ test("a dead first address costs a stagger, not a handshake timeout, and a late 
   expect(won).toEqual({ url: "3", opened: 3 });
   await Bun.sleep(80);
   expect(closed.sort()).toEqual([1, 2]);
+});
+
+test("pairing by code stores nothing when the person says the codes differed, or when no code was shown", async () => {
+  const { owner, address, folder, lines } = await setup();
+  const pairing = pairCommand([address, "--name", "phone", "--as", "home"], quiet(lines, folder, "n"));
+  let waiting: PendingDevice | undefined;
+  await until(() => !!(waiting = owner.statuses.flatMap((s) => (s.type === "devices" ? s.pending : [])).at(-1)));
+  await owner.request({ type: "approve_device", pending: waiting!.pending, name: "phone" } as never);
+  expect(await pairing).toBe(1);
+  expect(lines.at(-1)).toBe(`err: wisp: could not pair: ${DIFFERED}`);
+  expect(knownCores(folder)).toEqual([]);
+
+  const again: string[] = [];
+  expect(await pairCommand([address, "--name", "phone", "--as", "home"], quiet(again, folder))).toBe(1);
+  expect(again.at(-1)).toStartWith("err: wisp: could not pair: ");
+  expect(again.some((l) => l.startsWith("ask:"))).toBe(false);
+  expect(knownCores(folder)).toEqual([]);
+});
+
+test("the bar says why a core elsewhere is out of reach when the relay said so", () => {
+  dir = tempDir();
+  const state = initialState(testSettings(), { width: 120, height: 30 }, "/elsewhere", "/elsewhere");
+  state.core = "home";
+  state.now = 1000;
+  state.connection = { state: "lost", retryAt: 4000, reason: "the core is offline or not connected to this relay" };
+  expect(frame(state).grid.rows().at(-1)!.trimEnd()).toEndWith("home lost: the core is offline or not connected to this relay, retrying in 3s");
 });

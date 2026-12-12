@@ -109,7 +109,7 @@ export type SettingsView = {
   /** A change that could not be written, or a command to run, said by hand. */
   hint?: string;
   /** A value being typed in place: an account's name, a label or a number. */
-  input?: { id: string; kind: "name" | "label" | "number" | "listen"; editor: Editor };
+  input?: { id: string; kind: "name" | "label" | "number" | "listen" | "relay"; editor: Editor };
   /** The profile whose removal waits for y or n. */
   confirm?: string;
   /** A profile just added, offered to sign in. */

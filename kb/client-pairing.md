@@ -7,7 +7,7 @@ date: 2026-12-12
 `device.key` in `$XDG_CONFIG_HOME/wisp` holds the private key in hex, made on first use with mode
 0600, refused when others can read it, and never printed. `cores.json` (0600) keeps each core's
 name, pinned key and addresses. `wisp pair <ticket>` pairs at once. Its addresses are dialled
-250 ms apart and the first handshake wins. `wisp pair host:port` shows the code and waits. `--name`
+250 ms apart and the first handshake wins. `wisp pair host:port` shows the code, waits, then asks. `--name`
 names this device (the hostname by default), `--as` the core (its host by default).
 `wisp cores` lists them and `wisp cores forget NAME` drops one. The code is the one `dial()`
 worked out, never `pending.code`, printed in groups of four (eight digits as `4829 1357`).

@@ -1,8 +1,9 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fromHex, toHex } from "../wire/bytes.ts";
 import { deviceId } from "../wire/pairing.ts";
+import { createFile } from "./durable.ts";
 import { generateKeyPair, keyPairFrom, type KeyPair } from "../wire/noise.ts";
 
 /** Where this client keeps what it owns: `$XDG_CONFIG_HOME/wisp`, as the UI's config file. */
@@ -23,9 +24,7 @@ export function deviceKey(folder: string): KeyPair {
     return keyPairFrom(key);
   }
   const pair = generateKeyPair();
-  mkdirSync(folder, { recursive: true, mode: 0o700 });
-  writeFileSync(path, toHex(pair.privateKey) + "\n", { mode: 0o600, flag: "wx" });
-  chmodSync(path, 0o600);
+  createFile(path, toHex(pair.privateKey) + "\n");
   return pair;
 }
 

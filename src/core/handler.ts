@@ -7,7 +7,7 @@ import { editsProblem } from "./config-check.ts";
 import type { AgentChoice } from "./driver.ts";
 import { feed } from "./feed.ts";
 import { listFiles } from "./files.ts";
-import type { Peer } from "./peer.ts";
+import { stopFeed, type Peer } from "./peer.ts";
 import { Session, WispError, logPath, removeSessionFiles, titleFrom, type SessionHooks } from "./session.ts";
 import type { Settings } from "./settings.ts";
 
@@ -65,7 +65,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       const session = find(ctx, r.session);
       const previous = peer.attached.get(r.session);
       if (previous) session.detach(previous);
-      peer.pumps.delete(r.session);
+      stopFeed(peer, r.session);
       session.checkFrom(r.from);
       const { subscriber, replayed } = feed(peer, session, r.from);
       session.subscribe(subscriber);
@@ -77,7 +77,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       const subscriber = peer.attached.get(r.session);
       if (subscriber) session.detach(subscriber);
       peer.attached.delete(r.session);
-      peer.pumps.delete(r.session);
+      stopFeed(peer, r.session);
       return done;
     }
     case "set_title":
@@ -118,7 +118,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       sessions.delete(r.session);
       for (const p of ctx.peers()) {
         p.attached.delete(r.session);
-        p.pumps.delete(r.session);
+        stopFeed(p, r.session);
       }
       return session.close().then(() => {
         removeSessionFiles(ctx.data, r.session);

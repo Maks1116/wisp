@@ -101,6 +101,8 @@ export async function rawChannel(url: string, keyPair = generateKeyPair()) {
       const decoder = new TextDecoder();
       return {
         hash: last!.hash,
+        /** A frame holding `text` as it is, for lines a real client would never send. */
+        sendRaw: (text: string) => split.send.encrypt(new Uint8Array(0), new TextEncoder().encode(text)),
         send(message: unknown) {
           ws.send(split.send.encrypt(new Uint8Array(0), new TextEncoder().encode(JSON.stringify(message) + "\n")));
         },

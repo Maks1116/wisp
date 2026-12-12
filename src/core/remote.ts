@@ -2,13 +2,16 @@ import type { Server, ServerWebSocket } from "bun";
 import { networkInterfaces } from "node:os";
 import { MAX_LINE, type CoreInfo, type Request, type Result } from "../protocol.ts";
 import { toHex } from "../wire/bytes.ts";
-import { Handshake, MAX_MESSAGE, MAX_PAYLOAD, NoiseError, type CipherState, type KeyPair } from "../wire/noise.ts";
+import { MAX_MESSAGE, type KeyPair } from "../wire/noise.ts";
+import { relayDeviceUrl } from "../wire/relay.ts";
+import { Refusals, printable } from "../wire/text.ts";
+import { channels, type Channel, type FrameSocket } from "./channel.ts";
 import { hostPort } from "./config.ts";
 import { deviceRequest, isDeviceRequest } from "./device-admin.ts";
 import { DeviceStore, StoreProblem, coreKeyPair } from "./devices.ts";
-import { Refusals, printable } from "./log-text.ts";
 import { PAIRING_LIMITS, Pairing, type ChannelPeer, type PairingLimits } from "./pairing.ts";
-import { STALL_MS, streamPeer, type Peer, type StreamPeer } from "./peer.ts";
+import { STALL_MS, type Peer, type StreamPeer } from "./peer.ts";
+import { relayLink, type Backoff } from "./relay-link.ts";
 import type { CoreInside, RemoteLayer } from "./server.ts";
 import { WispError } from "./session.ts";
 
@@ -18,36 +21,24 @@ export type RemoteLimits = PairingLimits & {
   handshakeMs: number;
   /** Handshakes under way at once. */
   handshakes: number;
-  /** New connections per minute, from one address and in all. */
+  /** New connections per minute, from one address and in all. A relayed device counts as `relay:<its address>`. */
   perAddress: number;
   perMinute: number;
   /** How long a device may take none of what is queued for it. */
   stallMs: number;
+  /** Reconnecting to the relay. */
+  relayBackoff?: Backoff;
 };
-
-/** Bytes the socket may hold before the peer's own queue takes over. */
-const WINDOW = 256 * 1024;
 
 export const LIMITS: RemoteLimits = { ...PAIRING_LIMITS, handshakeMs: 10_000, handshakes: 16, perAddress: 20, perMinute: 120, stallMs: STALL_MS };
 
-type Socket = {
-  address: string;
-  hs?: Handshake;
-  /** Until the handshake is done: it counts against `handshakes`. */
-  shaking?: boolean;
-  deadline?: ReturnType<typeof setTimeout>;
-  send?: CipherState;
-  receive?: CipherState;
-  peer?: ChannelPeer & StreamPeer;
-};
-
-const EMPTY = new Uint8Array(0);
+type Socket = { address: string; channel?: Channel };
 
 /**
- * The encrypted listener: a WebSocket where every byte after the upgrade is Noise XX, then the
- * same JSON lines as the Unix socket. Off until `[remote] listen` names an address. The core's
- * key and the device list are read when it first starts: a bad file leaves it off with a
- * `problem` and the core running.
+ * The encrypted listener, a WebSocket where every byte after the upgrade is Noise XX, then the
+ * same JSON lines as the Unix socket, and the link to a relay that carries the same channel. Each
+ * is off until `[remote] listen` or `relay` names an address. The core's key and the device list
+ * are read when one first starts: a bad file leaves both off with a `problem` and the core running.
  */
 export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInside) => RemoteLayer {
   const l = { ...LIMITS, ...limits };
@@ -55,11 +46,12 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
     const live = new Set<ChannelPeer & StreamPeer>();
     let state: { key: KeyPair; pairing: Pairing } | undefined;
     let server: Server<Socket> | undefined;
+    let link: ReturnType<typeof relayLink> | undefined;
     let problem: string | undefined;
-    let unfinished = 0;
     const recent: { address: string; at: number }[] = [];
     const refusals = new Refusals(core.note);
     const refused = (address: string, line: string) => refusals.log(address, line);
+    const chans = channels({ core, key: () => state!.key, pairing: () => state!.pairing, live, refused, limits: l });
 
     /** The key and the devices, read once. Undefined, with `problem` set, when a file is bad. */
     function load(): typeof state {
@@ -72,23 +64,29 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
       } catch (error) {
         if (!(error instanceof StoreProblem)) throw error;
         problem = error.message;
-        core.note(`remote: ${problem}. The listener stays off`);
+        core.note(`remote: ${problem}. The listener and the relay stay off`);
       }
       return state;
     }
 
+    /** Where a ticket says to dial: the direct addresses, then the relay's. */
     function addresses(): string[] {
-      if (!server) return [];
-      const host = hostPort(core.remote().listen ?? "")?.host ?? "127.0.0.1";
-      const wild = host === "0.0.0.0" || host === "::";
-      // Link-local IPv6 needs a zone, which a URL cannot carry well: those are left out.
-      const hosts = wild
-        ? Object.values(networkInterfaces()).flatMap((list) =>
-            (list ?? []).filter((i) => !i.internal && (host === "::" || i.family === "IPv4") && !/^fe[89ab]/i.test(i.address)).map((i) => i.address),
-          )
-        : [host];
-      if (!hosts.length) hosts.push(host === "::" ? "::1" : "127.0.0.1");
-      return hosts.map((h) => `ws://${h.includes(":") ? `[${h}]` : h}:${server!.port}/`);
+      const out: string[] = [];
+      if (server) {
+        const host = hostPort(core.remote().listen ?? "")?.host ?? "127.0.0.1";
+        const wild = host === "0.0.0.0" || host === "::";
+        // Link-local IPv6 needs a zone, which a URL cannot carry well: those are left out.
+        const hosts = wild
+          ? Object.values(networkInterfaces()).flatMap((list) =>
+              (list ?? []).filter((i) => !i.internal && (host === "::" || i.family === "IPv4") && !/^fe[89ab]/i.test(i.address)).map((i) => i.address),
+            )
+          : [host];
+        if (!hosts.length) hosts.push(host === "::" ? "::1" : "127.0.0.1");
+        out.push(...hosts.map((h) => `ws://${h.includes(":") ? `[${h}]` : h}:${server!.port}/`));
+      }
+      const relay = core.remote().relay;
+      if (link && relay && state) out.push(relayDeviceUrl(relay, state.key.publicKey));
+      return out;
     }
 
     /** Counts a new connection, false when it is one too many. */
@@ -100,18 +98,38 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
       return true;
     }
 
-    let started: string | undefined;
+    let started: { listen?: string; relay?: string } = {};
     function start() {
       problem = undefined;
-      const listen = core.remote().listen;
-      started = listen;
-      if (!listen) return;
+      const { listen, relay } = core.remote();
+      started = { listen, relay };
+      if (!listen && !relay) return;
+      if (!load()) return;
+      if (relay) startRelay(relay);
+      if (listen) listenOn(listen);
+    }
+
+    function startRelay(url: string) {
+      link = relayLink({
+        url,
+        key: state!.key,
+        note: core.note,
+        backoff: l.relayBackoff,
+        open(sock, address) {
+          if (admit(address)) return chans.open(sock, address);
+          refused(address, `remote: refused a connection from ${printable(address)}: too many`);
+          sock.close(4429, "too many connections, wait a minute");
+          return undefined;
+        },
+      });
+    }
+
+    function listenOn(listen: string) {
       const where = hostPort(listen);
       if (!where) {
         problem = `remote.listen ${listen} is not host:port`;
         return;
       }
-      if (!load()) return;
       try {
         server = Bun.serve<Socket>({
           hostname: where.host,
@@ -128,12 +146,21 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
           },
           websocket: {
             maxPayloadLength: MAX_MESSAGE,
+            // Far above one window and one line: Bun drops a frame (send returns 0) only past it.
             backpressureLimit: 4 * MAX_LINE,
             idleTimeout: 0,
-            open: opened,
-            message: received,
-            drain: (ws) => ws.data.peer?.drain(),
-            close: closed,
+            open(ws: ServerWebSocket<Socket>) {
+              const sock: FrameSocket = {
+                send: (frame) => ws.send(frame) !== 0,
+                buffered: () => ws.getBufferedAmount(),
+                close: (code, reason) => ws.close(code, reason),
+                terminate: () => ws.terminate(),
+              };
+              ws.data.channel = chans.open(sock, ws.data.address);
+            },
+            message: (ws, message) => ws.data.channel?.frame(typeof message === "string" ? message : new Uint8Array(message)),
+            drain: (ws) => ws.data.channel?.drain(),
+            close: (ws) => ws.data.channel?.closed(),
           },
         });
         core.note(`remote: listening on ${where.host}:${server.port}`);
@@ -144,88 +171,11 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
       }
     }
 
-    function opened(ws: ServerWebSocket<Socket>) {
-      if (unfinished >= l.handshakes) {
-        refused(ws.data.address, `remote: refused ${printable(ws.data.address)}: too many handshakes under way`);
-        return ws.close(1013, "too many handshakes under way");
-      }
-      unfinished++;
-      ws.data.shaking = true;
-      ws.data.hs = new Handshake("responder", state!.key);
-      // One deadline from open until the hello is settled: a channel that never says hello is not kept.
-      ws.data.deadline = setTimeout(() => ws.close(1008, "too slow to say hello"), l.handshakeMs);
-    }
-
-    function received(ws: ServerWebSocket<Socket>, message: string | Buffer) {
-      const s = ws.data;
-      if (typeof message === "string") return ws.close(1003, "binary frames only");
-      try {
-        if (s.hs) return handshake(ws, message);
-        s.peer!.receive(s.receive!.decrypt(EMPTY, message));
-      } catch (error) {
-        refused(s.address, `remote: closed ${printable(s.address)}: ${error instanceof NoiseError ? error.message : "a bad message"}`);
-        ws.terminate();
-      }
-    }
-
-    function handshake(ws: ServerWebSocket<Socket>, message: Uint8Array) {
-      const s = ws.data;
-      const hs = s.hs!;
-      if (hs.read(message).length) throw new NoiseError("a handshake payload, which must be empty");
-      if (hs.writes) ws.send(hs.write());
-      if (!hs.done) return;
-      shaken(s);
-      const { send, receive } = hs.split();
-      Object.assign(s, { send, receive });
-      const peer = streamPeer(
-        {
-          write(bytes) {
-            // Takes nothing while the socket holds a window's worth: the peer queues and paces
-            // replays, and `drain` resumes. Bun drops a frame (send returns 0) only past
-            // `backpressureLimit`, far above one window and one line. A lost frame would break the
-            // nonce sequence, so it ends the channel.
-            if (ws.getBufferedAmount() > WINDOW) return 0;
-            for (let at = 0; at < bytes.length && !peer.dead; at += MAX_PAYLOAD)
-              if (ws.send(send.encrypt(EMPTY, bytes.subarray(at, at + MAX_PAYLOAD))) === 0) peer.drop("could not be sent a frame");
-            return bytes.length;
-          },
-          end: () => ws.close(1000),
-          terminate: () => ws.terminate(),
-        },
-        { local: false, by: { kind: "user", name: core.user } },
-        {
-          line: core.line,
-          gone(p, why) {
-            live.delete(peer);
-            state!.pairing.gone(p);
-            core.gone(p, why);
-            if (p.device) state!.pairing.push();
-          },
-        },
-        l.stallMs,
-      ) as ChannelPeer & StreamPeer;
-      Object.assign(peer, { key: hs.remoteStatic!, hash: hs.hash, address: s.address, settle: () => clearTimeout(s.deadline) });
-      s.hs = undefined;
-      s.peer = peer;
-      live.add(peer);
-    }
-
-    function shaken(s: Socket) {
-      if (!s.shaking) return;
-      s.shaking = false;
-      unfinished--;
-    }
-
-    function closed(ws: ServerWebSocket<Socket>) {
-      shaken(ws.data);
-      clearTimeout(ws.data.deadline);
-      const peer = ws.data.peer;
-      if (peer && !peer.dead) peer.drop("closed the channel");
-    }
-
-    function stopListening() {
+    function stopAll() {
       server?.stop(true);
       server = undefined;
+      link?.stop();
+      link = undefined;
       for (const peer of live) peer.drop("the remote listener stopped");
     }
 
@@ -234,7 +184,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
       devices(peer: Peer, r: Request): Result | undefined {
         if (!state) {
           if (r.type === "list_devices" && (peer.local || peer.device)) return { type: "devices", devices: [], pending: [] };
-          if (isDeviceRequest(r)) throw new WispError("unsupported", problem ?? "the remote listener has not run yet: set [remote] listen first");
+          if (isDeviceRequest(r)) throw new WispError("unsupported", problem ?? "remote access has not run yet: set [remote] listen or relay first");
           return undefined;
         }
         return deviceRequest(state.pairing, peer, r);
@@ -246,13 +196,15 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
       },
       refused: (peer, line) => refused((peer as Partial<ChannelPeer>).address ?? "unknown", line),
       early(peer, message) {
-        if (peer.local || !state?.pairing.revealing(peer)) return false;
-        if (message?.type === "pair_reveal") state.pairing.reveal(peer as ChannelPeer, message.nonce);
-        else peer.drop("sent a request before revealing its pairing nonce");
-        return true;
+        const owed = state?.pairing.revealing(peer) === true;
+        // A reveal no longer owed, as for a device approved by its key meanwhile, is let pass quietly.
+        if (message?.type === "pair_reveal") return owed ? (state!.pairing.reveal(peer as ChannelPeer, message.nonce), true) : true;
+        if (owed) peer.drop("sent a request before revealing its pairing nonce");
+        return owed;
       },
       info(): NonNullable<CoreInfo["remote"]> {
-        const listen = core.remote().listen;
+        const { listen, relay } = core.remote();
+        const relayProblem = link?.problem();
         return {
           ...(listen ? { listen } : {}),
           listening: server !== undefined,
@@ -260,16 +212,18 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
           ...(state ? { key: toHex(state.key.publicKey) } : {}),
           ...(problem ? { problem } : {}),
           showEmail: core.remote().showEmail === true,
+          ...(relay ? { relay: { url: relay, connected: link?.connected() === true, ...(relayProblem ? { problem: relayProblem } : {}) } } : {}),
         };
       },
       reconfigure() {
-        if (core.remote().listen === started) return;
-        stopListening();
+        const { listen, relay } = core.remote();
+        if (listen === started.listen && relay === started.relay) return;
+        stopAll();
         start();
       },
       async stop() {
         state?.pairing.stop();
-        stopListening();
+        stopAll();
       },
     };
   };

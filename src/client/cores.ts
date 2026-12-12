@@ -1,5 +1,6 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { replaceFile } from "./durable.ts";
 
 /** A core this device paired with: the key it pinned then, and where to reach it. */
 export type KnownCore = { name: string; key: string; addresses: string[]; added: number };
@@ -14,11 +15,7 @@ export function knownCores(folder: string): KnownCore[] {
 }
 
 function save(folder: string, cores: KnownCore[]) {
-  mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const temp = `${file(folder)}.${process.pid}`;
-  writeFileSync(temp, JSON.stringify({ cores }, null, 2) + "\n", { mode: 0o600 });
-  chmodSync(temp, 0o600);
-  renameSync(temp, file(folder));
+  replaceFile(file(folder), JSON.stringify({ cores }, null, 2) + "\n");
 }
 
 /** Keeps a core under its name, replacing one of the same name or the same key. */

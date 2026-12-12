@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 function fakeCore(
-  after: (ws: { send(data: string | Uint8Array): void }, split: ReturnType<Handshake["split"]>) => void,
+  after: (ws: { send(data: string | Uint8Array): void; close(): void }, split: ReturnType<Handshake["split"]>) => void,
   payload?: Uint8Array,
   onLine?: (line: string) => void,
 ) {
@@ -34,18 +34,58 @@ function fakeCore(
   return `ws://127.0.0.1:${server.port}/`;
 }
 
-test("the client closes the channel on a frame that fails its authentication, and reads nothing after it", async () => {
+const frameOf = (send: ReturnType<Handshake["split"]>["send"], message: unknown) => send.encrypt(new Uint8Array(0), new TextEncoder().encode(JSON.stringify(message) + "\n"));
+
+/** Dials a fake core that sends `messages` once the handshake is done, and gives what got through and why it closed. */
+async function through(messages: (send: ReturnType<Handshake["split"]>["send"]) => Uint8Array[], options: { coreKey?: boolean; end?: boolean } = {}) {
+  let key: Uint8Array | undefined;
   const url = fakeCore((ws, { send }) => {
-    const bad = send.encrypt(new Uint8Array(0), new TextEncoder().encode('{"type":"a"}\n'));
-    bad[0]! ^= 1;
-    ws.send(bad);
-    ws.send(send.encrypt(new Uint8Array(0), new TextEncoder().encode('{"type":"b"}\n')));
+    for (const frame of messages(send)) ws.send(frame);
+    if (options.end) setTimeout(() => ws.close(), 50);
   });
-  const d = await dial({ url, keyPair: generateKeyPair(), client: "test" });
-  expect(await d.closed).toBe("a message failed its authentication");
+  const keyPair = generateKeyPair();
+  const probe = await dial({ url, keyPair, client: "probe", pair: false });
+  key = probe.coreKey;
+  probe.close();
+  const d = await dial({ url, keyPair, client: "test", ...(options.coreKey ? { coreKey: key } : {}) });
   const seen: string[] = [];
-  for await (const line of d.lines) seen.push(line);
-  expect(seen).toEqual([]);
+  const reading = (async () => {
+    for await (const line of d.lines) seen.push(JSON.parse(line).type);
+  })();
+  const why = await d.closed;
+  await reading;
+  return { why, seen, d };
+}
+
+test("after a refusal the client decodes nothing more, a valid line included", async () => {
+  const bad = await through((send) => {
+    const broken = frameOf(send, { type: "a" });
+    broken[0]! ^= 1;
+    return [broken, frameOf(send, { type: "after" })];
+  });
+  expect(bad.why).toBe("a message failed its authentication");
+  expect(bad.seen).toEqual([]);
+  const mismatch = await through((send) => [frameOf(send, { type: "pending", code: "12345678", expiresAt: 1 }), frameOf(send, { type: "after" })]);
+  expect(mismatch.why).toBe("the core shows another code than this device worked out");
+  expect(mismatch.seen).toEqual([]);
+});
+
+test("the client refuses a second pairing nonce, and a pending with a code it never worked out", async () => {
+  const n = "11".repeat(32);
+  const twice = await through((send) => [frameOf(send, { type: "pair_nonce", nonce: n }), frameOf(send, { type: "pair_nonce", nonce: n })]);
+  expect(twice.why).toBe("the core sent a bad pairing nonce");
+  const early = await through((send) => [frameOf(send, { type: "pending", code: "", expiresAt: 1 })]);
+  expect(early.why).toBe("the core shows another code than this device worked out");
+});
+
+test("without a pinned key or a ticket, a welcome before a matching pending is refused, and a pinned one is verified", async () => {
+  const welcome = { type: "welcome", protocol: 1, core: "x", user: "u", modes: {}, profiles: [], local: false, home: "/", cwd: "/" };
+  const bare = await through((send) => [frameOf(send, welcome)]);
+  expect(bare.why).toBe("the core welcomed this device without pairing it");
+  expect(bare.d.verified).toBe(false);
+  const pinned = await through((send) => [frameOf(send, welcome), frameOf(send, { type: "bye" })], { coreKey: true, end: true });
+  expect(pinned.seen).toEqual(["welcome", "bye"]);
+  expect(pinned.d.verified).toBe(true);
 });
 
 test("the client closes the channel on a text frame", async () => {

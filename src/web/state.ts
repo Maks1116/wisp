@@ -1,0 +1,124 @@
+import type { KnownCore } from "../client/cores.ts";
+import { landmarkOf, type Landmark } from "../client/landmarks.ts";
+import type { Update } from "../client/lines.ts";
+import { Transcript } from "../client/transcript.ts";
+import type { CoreMessage, ModelOption, Option, Profile, SessionId, SessionInfo } from "../protocol.ts";
+
+export type Welcome = Extract<CoreMessage, { type: "welcome" }>;
+
+/** The connection to the attached core, always on screen. */
+export type Conn =
+  | { state: "off" }
+  | { state: "connecting" }
+  | { state: "connected" }
+  | { state: "lost"; reason: string; retryAt: number }
+  | { state: "refused"; reason: string };
+
+export type SessionView = { transcript: Transcript; lastSeq: number; marks: Landmark[] };
+
+/** A list to pick from, as a sheet over the bottom of the screen. */
+export type Sheet = { title: string; kind: "model" | "effort" | "mode" | "account"; options: { id: string; label: string; detail?: string; current?: boolean; disabled?: boolean }[]; model?: string };
+
+export type Pairing = {
+  busy?: boolean;
+  code?: string;
+  expiresAt?: number;
+  error?: string;
+  ticket?: string;
+  name: string;
+  address: string;
+  scanning?: boolean;
+  /** Let in by code: the code to confirm, and whom to ask about. The key is kept only on yes. */
+  confirm?: string;
+  coreLabel?: string;
+};
+
+export type AgentOptions = { models: ModelOption[]; modes: Option[]; profiles: Profile[] };
+
+export type Screen = "cores" | "pair" | "sessions" | "session";
+
+export type WebState = {
+  screen: Screen;
+  cores: KnownCore[];
+  /** The core attached, by name. One at a time. */
+  core?: string;
+  conn: Conn;
+  welcome?: Welcome;
+  sessions: SessionInfo[];
+  open?: SessionId;
+  views: Map<SessionId, SessionView>;
+  profiles: Profile[];
+  /** Tool calls and thinking blocks unfolded, by id. */
+  unfolded: Set<string>;
+  notice?: { text: string; level: "info" | "warn" | "error"; until: number };
+  pairing: Pairing;
+  sheet?: Sheet;
+  options?: AgentOptions;
+  draft: string;
+  /** Where the page came from, said once at pairing. */
+  origin: string;
+  now: number;
+};
+
+export function initialState(origin: string, cores: KnownCore[] = []): WebState {
+  return {
+    screen: cores.length ? "cores" : "pair",
+    cores,
+    conn: { state: "off" },
+    sessions: [],
+    views: new Map(),
+    profiles: [],
+    unfolded: new Set(),
+    pairing: { name: "phone", address: "" },
+    draft: "",
+    origin,
+    now: Date.now(),
+  };
+}
+
+export function viewOf(state: WebState, session: SessionId): SessionView {
+  let view = state.views.get(session);
+  if (!view) state.views.set(session, (view = { transcript: new Transcript(), lastSeq: 0, marks: [] }));
+  return view;
+}
+
+/** An event or delta: an event already seen, as replay after a reconnect can resend, is skipped. */
+export function applyUpdate(state: WebState, update: Update) {
+  const view = viewOf(state, update.session);
+  if (update.type === "event") {
+    if (update.event.seq <= view.lastSeq) return;
+    view.lastSeq = update.event.seq;
+  }
+  view.transcript.apply(update);
+  if (update.type !== "event") return;
+  const mark = landmarkOf(view.transcript, update.event);
+  if (mark) view.marks.push(mark);
+}
+
+export function applySession(state: WebState, info: SessionInfo) {
+  const at = state.sessions.findIndex((s) => s.id === info.id);
+  if (at === -1) state.sessions.push(info);
+  else state.sessions[at] = info;
+}
+
+export function notice(state: WebState, text: string, level: "info" | "warn" | "error" = "info", ms = 6000) {
+  state.notice = { text, level, until: Date.now() + ms };
+}
+
+/** What the connection line says. */
+export function connText(state: WebState): string {
+  const name = state.core ?? "no core";
+  const c = state.conn;
+  if (c.state === "off") return state.cores.length ? "no core attached" : "not paired yet";
+  if (c.state === "connecting") return `connecting to ${name}`;
+  if (c.state === "connected") return `on ${name}`;
+  if (c.state === "refused") return `${name} refused this device`;
+  const s = Math.max(0, Math.ceil((c.retryAt - state.now) / 1000));
+  return `${name}: ${c.reason}, retrying ${s ? `in ${s}s` : "now"}`;
+}
+
+/** The session's working agent, if a turn runs. */
+export function running(state: WebState): boolean {
+  const view = state.open ? state.views.get(state.open) : undefined;
+  return !!view && Object.values(view.transcript.agents).some((a) => a.state === "working");
+}

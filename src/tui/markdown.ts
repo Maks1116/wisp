@@ -5,7 +5,7 @@ import { clean, pad, width } from "./text.ts";
 
 export type MarkdownGlyphs = { codeRule: string; quoteRule: string; bullet: string; rule: string };
 
-type Block =
+export type Block =
   | { kind: "para"; text: string }
   | { kind: "heading"; level: number; text: string }
   | { kind: "code"; lang: string; lines: string[] }
@@ -52,7 +52,7 @@ function isRule(line: string): boolean {
   return marks >= 3;
 }
 
-function parse(lines: string[]): Block[] {
+export function parse(lines: string[]): Block[] {
   const blocks: Block[] = [];
   let i = 0;
   while (i < lines.length) {

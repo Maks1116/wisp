@@ -1,7 +1,7 @@
 import type { Request, Result } from "../protocol.ts";
 import { fromHex } from "../wire/bytes.ts";
 import { encodeTicket } from "../wire/pairing.ts";
-import { cleanName, printable } from "./log-text.ts";
+import { cleanName, printable } from "../wire/text.ts";
 import type { Pairing, Ticket } from "./pairing.ts";
 import type { Peer } from "./peer.ts";
 import { WispError } from "./session.ts";
@@ -50,6 +50,7 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
       const key = typeof r.key === "string" ? fromHex(r.key) : undefined;
       if (!key || key.length !== 32) throw new WispError("bad_request", "approve_device needs pending, or key as 64 hex characters");
       const device = store.add(key, name, approverFlag(r.approver));
+      renameLive(pairing, device.id, device.name);
       // A connection already waiting under this key is let in now, and no longer listed as waiting.
       const waiting = [...pairing.waiting.values()].filter((w) => w.key === device.key);
       for (const w of waiting) pairing.forget(w.pending);
@@ -80,13 +81,17 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
         change.approver = r.approver;
       }
       if (!store.update(r.device, change)) throw new WispError("bad_request", `no device ${printable(r.device)}`);
-      // Live connections act under the new name from now on. `by.device` is the same object.
-      if (change.name) for (const p of around.live()) if (p.device?.id === r.device) p.device.name = change.name;
+      if (change.name) renameLive(pairing, r.device, change.name);
       pairing.push();
       return done;
     }
   }
   return undefined;
+}
+
+/** Live connections of a device act under its new name from now on. `by.device` is the same object. */
+function renameLive(pairing: Pairing, id: string, name: string) {
+  for (const p of pairing.around.live()) if (p.device?.id === id) p.device.name = name;
 }
 
 function who(peer: Peer): string {

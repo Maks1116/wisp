@@ -1,3 +1,4 @@
+// Shared by the core and the relay: text from the network on its way into a log.
 /**
  * Text from the network on its way into the log: one line, printable, short. Anything a peer
  * chose, a device name included, goes through here, so no peer can forge a log line or fill the

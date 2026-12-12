@@ -9,9 +9,9 @@ import type { CoreConfig } from "./config.ts";
 import type { AgentChoice, Baseline, DriverFactory } from "./driver.ts";
 import { handle, profilesFor, type HandlerContext } from "./handler.ts";
 import { lockFile } from "./lock.ts";
-import { printable } from "./log-text.ts";
+import { printable } from "../wire/text.ts";
 import { ensureDir } from "./log.ts";
-import { streamPeer, type Peer, type StreamPeer } from "./peer.ts";
+import { stopFeeds, streamPeer, type Peer, type StreamPeer } from "./peer.ts";
 import type { RemoteLayer } from "./remote-layer.ts";
 import type { ProfileSpec } from "./profiles.ts";
 import { Session, WispError, type SessionHooks } from "./session.ts";
@@ -184,7 +184,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       return peer.send({ type: "error", code: "bad_request", message: "not JSON" });
     }
     if (!peer.greeted) return greet(peer, message);
-    if (!peers.has(peer) && remote?.early(peer, message)) return;
+    if (!peer.local && remote?.early(peer, message)) return;
     const id = typeof message?.id === "number" ? message.id : undefined;
     if (id === undefined) return peer.send({ type: "error", code: "bad_request", message: "a request needs a numeric id" });
     if (!peers.has(peer)) return peer.send({ type: "error", id, code: "forbidden", message: "this device waits for the owner's approval" });
@@ -255,13 +255,15 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   }
 
   function gone(peer: StreamPeer, why?: string) {
-    if (why) note(`client dropped: it ${why}`);
+    // A stranger's drop goes through the remote layer's per-address log limit.
+    if (why && (peer.local || peer.device || !remote)) note(`client dropped: it ${why}`);
+    else if (why) remote!.refused(peer, `client dropped: it ${why}`);
     peer.dead = true;
     peers.delete(peer);
     opened.delete(peer);
     for (const [id, subscriber] of peer.attached) sessions.get(id)?.detach(subscriber);
     peer.attached.clear();
-    peer.pumps.clear();
+    stopFeeds(peer);
   }
 
   function stop(): Promise<void> {

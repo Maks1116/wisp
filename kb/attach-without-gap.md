@@ -9,6 +9,7 @@ connection's queue is under `LOW_WATER` (1 MiB) and resumes as it drains. A live
 the cursor on, so replayed and live events keep their order however far behind the client is.
 Deltas go out only once the cursor has caught up. The finished message replaces those missed.
 The reply to `attach` is sent once the events stored at attach time are queued, so a client that
-awaits it already holds them. `Session.attach` keeps the unpaced replay for in-process callers.
+awaits it already holds them. A replay cut short by a later attach, a detach or the session's
+end answers `cancelled`. `Session.attach` keeps the unpaced replay for in-process callers.
 **Why:** a log larger than the queue cap must still attach, and a slow link must not reorder.
 **Rules out:** replaying the whole log in one tick into the queue.

@@ -1,5 +1,5 @@
 import type { Actor, AgentId, AgentState, AskId, CallId, Choice, EndReason, Event, FileChange, Image, QueuedId, Usage } from "../protocol.ts";
-import type { Update } from "./connection.ts";
+import type { Update } from "./lines.ts";
 
 export type Item =
   | { kind: "thinking" | "message"; id: string; text: string; done: boolean }

@@ -1,5 +1,6 @@
 import { KeyMismatch } from "../client/channel.ts";
-import { Unpaired, type Connection } from "../client/connection.ts";
+import { CoreError, Unpaired, type Connection } from "../client/connection.ts";
+import { dialFailure, retryAfter, type Failure } from "../client/failures.ts";
 import type { SessionId } from "../protocol.ts";
 import { ownBuild } from "./build.ts";
 import { connectionBackend, type Backend } from "./backend.ts";
@@ -47,6 +48,7 @@ export function startLink(state: State, opts: LinkOptions) {
     } catch (error) {
       if (c !== conn) return;
       attached.delete(session);
+      if (error instanceof CoreError && error.code === "cancelled") return opts.changed();
       notice(state, `could not open the session: ${(error as Error).message}`, "error");
       failure = state.notice;
     }
@@ -123,6 +125,7 @@ export function startLink(state: State, opts: LinkOptions) {
 
   async function loop() {
     for (let attempt = 0; !stopped; attempt++) {
+      let failed: Failure | undefined;
       try {
         const c = await opts.connect();
         attempt = 0;
@@ -136,12 +139,14 @@ export function startLink(state: State, opts: LinkOptions) {
           opts.changed();
           return opts.fatal?.(why);
         }
+        failed = dialFailure((error as Error).message);
       }
       conn = undefined;
       ready = Promise.withResolvers<void>();
       if (stopped) return;
-      const wait = Math.min(5000, 250 * 2 ** Math.min(attempt, 5));
-      state.connection = { state: "lost", retryAt: Date.now() + wait };
+      const backoff = Math.min(5000, 250 * 2 ** Math.min(attempt, 5));
+      const wait = failed ? retryAfter(failed, backoff) : backoff;
+      state.connection = { state: "lost", retryAt: Date.now() + wait, ...(failed && opts.core ? { reason: failed.text } : {}) };
       opts.changed();
       await Bun.sleep(wait);
     }
@@ -287,5 +292,6 @@ function refusal(error: unknown, core = "the core"): string | undefined {
   if (error instanceof KeyMismatch) return error.message;
   if (error instanceof Unpaired)
     return `${core} no longer knows this device: it was revoked there, or its devices were reset. Pair again with wisp pair, using a ticket from the core's devices screen.`;
-  return undefined;
+  const failed = dialFailure((error as Error)?.message ?? "");
+  return failed.retry === "never" ? `${core}: ${failed.text}` : undefined;
 }

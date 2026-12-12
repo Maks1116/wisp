@@ -2,7 +2,7 @@ import type { CoreMessage, Device, Hello, PendingDevice } from "../protocol.ts";
 import { equalBytes, fromHex, toHex } from "../wire/bytes.ts";
 import { NONCE, deviceId, pairingCode, pairingCommit } from "../wire/pairing.ts";
 import type { DeviceStore, StoredDevice } from "./devices.ts";
-import { cleanName, printable } from "./log-text.ts";
+import { cleanName, printable } from "../wire/text.ts";
 import type { Peer } from "./peer.ts";
 
 /**
@@ -10,7 +10,14 @@ import type { Peer } from "./peer.ts";
  * this cancels the oldest. `pending` and `pendingPerAddress`: devices waiting at once, in all and
  * from one address.
  */
-export type PairingLimits = { pairingMs: number; tickets: number; pending: number; pendingPerAddress: number };
+export type PairingLimits = {
+  pairingMs: number;
+  tickets: number;
+  pending: number;
+  pendingPerAddress: number;
+  /** Digits of the code. Tests only, to make a match findable: the core itself never sets it. */
+  codeDigits?: number;
+};
 export const PAIRING_LIMITS: PairingLimits = { pairingMs: 5 * 60_000, tickets: 4, pending: 8, pendingPerAddress: 2 };
 
 /** A connection that finished the handshake: what the core knows of the other side. `settle` ends its deadline. */
@@ -70,6 +77,7 @@ export class Pairing {
       this.admit(peer, redeemed);
       return this.paired(redeemed, "ticket");
     }
+    if (!hello.pair) return this.refuse(peer, "this device is not paired", "an unknown device that does not offer to pair");
     const commit = typeof hello.pair?.commit === "string" ? fromHex(hello.pair.commit) : undefined;
     if (!commit || commit.length !== 32) return this.refuse(peer, "this device is not paired: use a ticket, or pair by code", "an unknown device without a commitment");
     const fromHere = [...this.waiting.values()].filter((w) => w.address === peer.address).length;
@@ -93,9 +101,9 @@ export class Pairing {
       if (w) this.forget(w.pending);
       return this.refuse(peer, "the pairing nonce does not match its commitment", "a reveal that does not match");
     }
-    w.code = pairingCode(peer.hash, theirs, w.nonce);
+    w.code = pairingCode(peer.hash, theirs, w.nonce, this.limits.codeDigits);
     peer.settle?.();
-    this.around.note(`device ${w.device} from ${printable(peer.address)} waits for approval`);
+    this.around.refused(peer.address, `device ${w.device} from ${printable(peer.address)} waits for approval`);
     peer.send({ type: "pending", code: w.code, expiresAt: w.expiresAt });
     this.push();
   }

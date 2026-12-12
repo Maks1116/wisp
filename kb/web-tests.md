@@ -1,0 +1,13 @@
+---
+anchors: [test/support/web-browser.ts#launch, test/web-browser.test.ts]
+date: 2026-12-12
+---
+# The page is tested in a headless Chromium over the DevTools protocol, with no library
+
+`launch` starts the machine's Chromium (`WISP_BROWSER`, else Helium or the usual names) headless
+on a temp profile, at 390 by 844, and collects console, exceptions and CSP reports. The tests are
+skipped where there is none. Helium ships uBlock Origin built in, which holds connections and
+reloads every tab loaded before it finished starting: `settled` waits for it first. A page's
+connection state is recorded by a `MutationObserver`, since a reconnect is faster than a poll.
+**Why:** the page's own policy and timing only show in a real browser. **Rules out:** a DOM shim
+standing in for the end to end test, and Playwright as a dependency.

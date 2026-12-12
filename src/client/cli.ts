@@ -9,13 +9,21 @@ export const PAIR_USAGE = `usage:
   wisp cores                                        list the cores this device paired with
   wisp cores forget <CORE>                          forget one: pairing again is the way back`;
 
-type Out = { out(line: string): void; err(line: string): void; folder?: string };
+type Out = { out(line: string): void; err(line: string): void; folder?: string; ask?(question: string): Promise<string> };
 
-const io = (o: Partial<Out> = {}): Out & { folder: string } => ({
+const io = (o: Partial<Out> = {}): Required<Out> => ({
   out: o.out ?? ((l) => process.stdout.write(l + "\n")),
   err: o.err ?? ((l) => process.stderr.write(l + "\n")),
   folder: o.folder ?? clientFolder(),
+  ask: o.ask ?? askLine,
 });
+
+/** A question on the terminal, answered with a line on standard input. */
+async function askLine(question: string): Promise<string> {
+  process.stdout.write(`${question} `);
+  for await (const line of console) return line;
+  return "";
+}
 
 function flags(argv: string[]): { rest: string[]; name?: string; as?: string } | undefined {
   const rest: string[] = [];
@@ -31,7 +39,7 @@ function flags(argv: string[]): { rest: string[]; name?: string; as?: string } |
 
 /** `wisp pair`: pairs, keeps the core under a name, and says exactly why when it cannot. Returns the exit code. */
 export async function pairCommand(argv: string[], opts: Partial<Out> = {}): Promise<number> {
-  const { out, err, folder } = io(opts);
+  const { out, err, folder, ask } = io(opts);
   const parsed = flags(argv);
   const target = parsed?.rest[0];
   if (!parsed || !target || parsed.rest.length > 1) return err(PAIR_USAGE), 2;
@@ -48,6 +56,10 @@ export async function pairCommand(argv: string[], opts: Partial<Out> = {}): Prom
       const minutes = Math.max(1, Math.round((expiresAt - Date.now()) / 60_000));
       out(`code ${groupCode(code)}`);
       out(`approve it on the core's devices screen if it shows the same code. Waiting up to ${minutes} min.`);
+    },
+    async confirm(code) {
+      const answer = await ask(`Did ${parsed.as ?? target} show ${groupCode(code)}, and did you approve it there? [y/n]`);
+      return /^\s*y(es)?\s*$/i.test(answer);
     },
   });
   if (!paired.ok) return err(`wisp: could not pair: ${paired.reason}`), 1;

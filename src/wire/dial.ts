@@ -20,6 +20,11 @@ export type DialOptions = {
   client: string;
   protocol?: number;
   name?: string;
+  /**
+   * False to connect as a known device only: the hello offers no pairing, so a key the core does
+   * not know (a revoked device, say) is refused at once and never waits for approval.
+   */
+  pair?: boolean;
   handshakeMs?: number;
 };
 
@@ -30,6 +35,13 @@ export type DialOptions = {
  */
 export type Dialled = {
   coreKey: Uint8Array;
+  /**
+   * True when `coreKey` was checked against a pinned key or a ticket. False when pairing by code:
+   * a party in the middle could have sent the welcome itself, since the code protects only the
+   * core's side. Store the key only after the person confirms the core showed the same code and
+   * that they approved this device there.
+   */
+  verified: boolean;
   code: string;
   send(line: string): void;
   lines: AsyncIterable<string>;
@@ -68,6 +80,7 @@ export function dial(options: DialOptions): Promise<Dialled> {
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE));
   let hash: Uint8Array | undefined;
   let welcomed = false;
+  let matched = false;
   let dead = false;
   let refuse!: (why: string) => false;
 
@@ -76,6 +89,7 @@ export function dial(options: DialOptions): Promise<Dialled> {
     let send: ((bytes: Uint8Array) => void) | undefined;
     let receive: ((frame: Uint8Array) => Uint8Array) | undefined;
     const fail = (why: string) => {
+      if (dead) return;
       dead = true;
       reason = why;
       if (!opened) reject(new DialError(why));
@@ -103,6 +117,7 @@ export function dial(options: DialOptions): Promise<Dialled> {
           hash = hs.hash;
           opened = {
             coreKey: hs.remoteStatic!,
+            verified: pinned !== undefined,
             code: "",
             send: (line) => send!(encoder.encode(line.endsWith("\n") ? line : line + "\n")),
             lines: lines(),
@@ -110,10 +125,11 @@ export function dial(options: DialOptions): Promise<Dialled> {
             closed,
           };
           const hello: Hello = { type: "hello", protocol: options.protocol ?? PROTOCOL, client: options.client };
-          hello.pair = {
-            name: options.name ?? "",
-            ...(ticket ? { ticket: { id: toHex(ticket.id), secret: toHex(ticket.secret) } } : { commit: toHex(pairingCommit(nonce)) }),
-          };
+          if (options.pair !== false)
+            hello.pair = {
+              name: options.name ?? "",
+              ...(ticket ? { ticket: { id: toHex(ticket.id), secret: toHex(ticket.secret) } } : { commit: toHex(pairingCommit(nonce)) }),
+            };
           opened.send(JSON.stringify(hello));
           return resolve(opened);
         }
@@ -152,7 +168,11 @@ export function dial(options: DialOptions): Promise<Dialled> {
     } catch {
       return true;
     }
-    if (m.type === "welcome") welcomed = true;
+    if (m.type === "welcome") {
+      // Without a pinned key or a ticket, a welcome counts only after a pending with our own code.
+      if (!pinned && !matched) return refuse("the core welcomed this device without pairing it");
+      welcomed = true;
+    }
     if (m.type === "pair_nonce") {
       const theirs = typeof m.nonce === "string" ? fromHex(m.nonce) : undefined;
       if (opened!.code || !theirs || theirs.length !== NONCE) return refuse("the core sent a bad pairing nonce");
@@ -160,7 +180,10 @@ export function dial(options: DialOptions): Promise<Dialled> {
       opened!.send(JSON.stringify({ type: "pair_reveal", nonce: toHex(nonce) } satisfies PairReveal));
       return false;
     }
-    if (m.type === "pending" && m.code !== opened!.code) return refuse("the core shows another code than this device worked out");
+    if (m.type === "pending") {
+      if (!opened!.code || m.code !== opened!.code) return refuse("the core shows another code than this device worked out");
+      matched = true;
+    }
     return true;
   }
 

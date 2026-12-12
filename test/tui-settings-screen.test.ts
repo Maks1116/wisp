@@ -199,3 +199,31 @@ test("on the core's machine remote access turns on at an address and off, and th
   expect(await send(state, backend, press("enter"))).toEqual([{ kind: "device", request: { type: "list_devices" } }]);
   expect(state.devicesView).toBeDefined();
 });
+
+test("the relay: its link is shown, and on the core's machine its address is set, checked and removed", async () => {
+  const { state, backend } = await opened(110, 44);
+  infoArrived(state, { ...structuredClone(INFO), remote: { listening: false, key: "k3y-made-up", showEmail: false } });
+  expect(shot(state).text).toContain("relay             none");
+  state.settingsView!.selected = "remote.relay";
+  expect(await send(state, backend, press("enter"))).toEqual([]);
+  await typeText(state, backend, "relay.example/path");
+  expect(await send(state, backend, press("enter"))).toEqual([]);
+  expect((state as { notice?: { text: string } }).notice?.text).toBe("remote.relay should be only wss:// and a host");
+  await send(state, backend, press("enter"));
+  await typeText(state, backend, "relay.example");
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "relay", value: "wss://relay.example" }] }]);
+  const relay = { url: "wss://relay.example", connected: false, problem: "the relay refused this core" };
+  infoArrived(state, { ...structuredClone(INFO), remote: { listening: false, key: "k3y-made-up", showEmail: false, relay } });
+  expect(shot(state).text).toContain("relay             wss://relay.example, not connected: the relay refused this core");
+  state.settingsView!.selected = "remote.devices";
+  expect(shot(state).grid.roleOf("wss://relay.example, not connected")).toBe("warn");
+  state.settingsView!.selected = "remote.relay";
+  await send(state, backend, press("enter"));
+  for (let i = 0; i < 19; i++) await send(state, backend, press("backspace"));
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "relay", unset: true }] }]);
+  state.local = false;
+  infoArrived(state, { ...structuredClone(INFO), remote: { listening: false, key: "k3y-made-up", showEmail: false, relay: { ...relay, connected: true } } });
+  expect(shot(state).text).toContain("relay             wss://relay.example, connected");
+  state.settingsView!.selected = "remote.relay";
+  expect(await send(state, backend, press("enter"))).toEqual([]);
+});

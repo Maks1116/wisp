@@ -9,7 +9,7 @@ export async function throttle(target: { hostname: string; port: number }, bytes
   let perTick = bytesPerTick;
   const timers = new Set<ReturnType<typeof setInterval>>();
   const pairs = new Set<{ client: Socket<unknown>; upstream?: Socket<unknown> }>();
-  const listener = Bun.listen<{ upstream?: Socket<unknown>; held: Uint8Array[]; early: Uint8Array[] }>({
+  const listener = Bun.listen<{ upstream?: Socket<unknown>; held: Uint8Array[]; early: Uint8Array[]; flushUp?: () => void }>({
     hostname: "127.0.0.1",
     port: 0,
     socket: {
@@ -25,13 +25,28 @@ export async function throttle(target: { hostname: string; port: number }, bytes
               client.data.held.push(new Uint8Array(chunk));
               if (held() > 4 * perTick + 65536) up.pause();
             },
+            drain: () => flushUp(),
             close: () => void client.end(),
             error: () => void client.end(),
           },
         });
         pair.upstream = upstream as Socket<unknown>;
         client.data.upstream = upstream as Socket<unknown>;
-        for (const bytes of client.data.early.splice(0)) upstream.write(bytes);
+        // Client to server goes at full speed, but whole: what the server cannot take yet waits.
+        const flushUp = () => {
+          const up = client.data.early;
+          while (up.length) {
+            const written = Math.max(upstream.write(up[0]!), 0);
+            if (written < up[0]!.length) {
+              up[0] = up[0]!.subarray(written);
+              return client.pause();
+            }
+            up.shift();
+          }
+          client.resume();
+        };
+        client.data.flushUp = flushUp;
+        flushUp();
         const held = () => client.data.held.reduce((n, b) => n + b.length, 0);
         const timer = setInterval(() => {
           let budget = perTick;
@@ -50,8 +65,8 @@ export async function throttle(target: { hostname: string; port: number }, bytes
         timers.add(timer);
       },
       data(client, chunk) {
-        if (client.data.upstream) client.data.upstream.write(chunk);
-        else client.data.early.push(new Uint8Array(chunk));
+        client.data.early.push(new Uint8Array(chunk));
+        if (client.data.early.length === 1) client.data.flushUp?.();
       },
       close(client) {
         client.data.upstream?.end();

@@ -3,20 +3,20 @@ import { fromHex, toHex } from "../wire/bytes.ts";
 import { dial, DialError, type Dialled } from "../wire/dial.ts";
 import { decodeTicket } from "../wire/pairing.ts";
 import type { KeyPair } from "../wire/noise.ts";
-import type { Dial } from "./connection.ts";
+import type { Dial } from "./lines.ts";
 import type { KnownCore } from "./cores.ts";
 
 /** A core answered with another key than the one pinned. Never retried and never bypassed. */
 export class KeyMismatch extends Error {}
 
 /** What to say when a paired core's key changed: the two causes, and the only way forward. */
-export function mismatchText(core: KnownCore, url: string, got: string): string {
+export function mismatchText(core: KnownCore, url: string, got: string, forget = `run wisp cores forget ${core.name}`): string {
   return [
     `The core "${core.name}" at ${url} answered with a different key than the one this device pinned when it paired.`,
     `pinned   ${core.key}`,
     `answered ${got}`,
     "Either the core was reinstalled and made a new key, or someone between here and there is posing as it.",
-    `wisp will not connect. If you reinstalled the core yourself, run wisp cores forget ${core.name}, then pair again.`,
+    `wisp will not connect. If you reinstalled the core yourself, ${forget}, then pair again.`,
   ].join("\n");
 }
 
@@ -50,7 +50,7 @@ export function firstOpen<T>(urls: string[], open: (url: string) => Promise<T>, 
       clearTimeout(timer);
       if (done || started >= urls.length) return;
       const url = urls[started++]!;
-      open(url).then(
+      Promise.resolve(url).then(open).then(
         (opened) => {
           if (done) return close(opened);
           done = true;
@@ -79,16 +79,16 @@ export function firstOpen<T>(urls: string[], open: (url: string) => Promise<T>, 
  * Dials a stored core over the encrypted channel, all its addresses in a short stagger, with its
  * key pinned. The channel sends the hello itself, so the connection does not.
  */
-export function channel(core: KnownCore, keyPair: KeyPair, client: string, stagger = STAGGER_MS): Dial {
+export function channel(core: KnownCore, keyPair: KeyPair, client: string, stagger = STAGGER_MS, forget?: string): Dial {
   const coreKey = fromHex(core.key);
   if (!coreKey || coreKey.length !== 32) throw new Error(`the stored key of ${core.name} is not a key`);
   const mismatch = (error: unknown) => error instanceof DialError && /^the core's key is not the one pinned: ([0-9a-f]+)/.exec(error.message);
   return async (on) => {
     if (core.addresses.length === 0) throw new Error(`${core.name} has no address`);
     const open = (url: string) =>
-      dial({ url, keyPair, coreKey, client, protocol: PROTOCOL }).catch((error) => {
+      dial({ url, keyPair, coreKey, client, protocol: PROTOCOL, pair: false }).catch((error) => {
         const pinned = mismatch(error);
-        throw pinned ? new KeyMismatch(mismatchText(core, url, pinned[1]!)) : error;
+        throw pinned ? new KeyMismatch(mismatchText(core, url, pinned[1]!, forget)) : error;
       });
     const { opened } = await firstOpen(core.addresses, open, (d) => d.close(), (e) => e instanceof KeyMismatch, stagger);
     void (async () => {
@@ -102,14 +102,21 @@ export function channel(core: KnownCore, keyPair: KeyPair, client: string, stagg
 /** How a pairing ended for the `wisp pair` command: the core to keep, or why not. */
 export type Paired = { ok: true; coreKey: string; addresses: string[]; device: { id: string; name: string } } | { ok: false; reason: string };
 
+/** Said when pairing by code lets the device in without a code it worked out. */
+export const NO_CODE = "the core at that address let this device in without showing a code, so there was nothing to check. Nothing was stored. Pair with a ticket instead";
+/** Said when the person says the codes did not match, or that they did not approve. */
+export const DIFFERED = "nothing was stored. Something answered at that address that was not your core, or the codes differed";
+
 /**
  * Pairs this device: with a ticket at once, else by waiting with a code the owner compares and
- * approves. `waiting` is called with the code each time the core sends one.
+ * approves. `waiting` is called with the code each time the core sends one. Once let in by code, the
+ * key is only good if `confirm` hears yes: anyone at the address could have answered. `addresses`
+ * narrows the ticket's to those the caller may dial.
  */
-export async function pair(opts: { keyPair: KeyPair; name: string; ticket?: string; address?: string; client: string; stagger?: number; waiting?(code: string, expiresAt: number): void }): Promise<Paired> {
+export async function pair(opts: { keyPair: KeyPair; name: string; ticket?: string; address?: string; client: string; stagger?: number; addresses?: string[]; waiting?(code: string, expiresAt: number): void; confirm?(code: string): Promise<boolean> }): Promise<Paired> {
   const ticket = opts.ticket === undefined ? undefined : decodeTicket(opts.ticket.trim());
   if (opts.ticket !== undefined && !ticket) return { ok: false, reason: "this is not a wisp ticket: it should start with wisp1:" };
-  const urls = ticket ? ticket.addresses : [wsUrl(opts.address ?? "")];
+  const urls = opts.addresses ?? (ticket ? ticket.addresses : [wsUrl(opts.address ?? "")]);
   if (urls.length === 0) return { ok: false, reason: "the ticket names no address" };
   let won: { url: string; opened: Dialled };
   try {
@@ -132,7 +139,11 @@ export async function pair(opts: { keyPair: KeyPair; name: string; ticket?: stri
       opened.close();
       return { ok: false, reason: m.message ?? "the core refused" };
     } else if (m.type === "welcome") {
-      opened.close();
+      if (!opened.verified) {
+        const doubt = !opened.code ? NO_CODE : (await opts.confirm?.(opened.code)) ? undefined : DIFFERED;
+        opened.close();
+        if (doubt) return { ok: false, reason: doubt };
+      } else opened.close();
       return { ok: true, coreKey: toHex(opened.coreKey), addresses, device: m.device ?? { id: "", name: opts.name } };
     }
   }

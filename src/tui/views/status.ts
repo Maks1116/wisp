@@ -115,7 +115,8 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       const core = state.core ?? "core";
       if (state.connection.state === "lost") {
         const wait = Math.max(0, Math.ceil(((state.connection.retryAt ?? state.now) - state.now) / 1000));
-        return [[{ text: `${core} lost, retrying${wait ? ` in ${wait}s` : ""}`, style: { fg: "error", bold: true } }]];
+        const why = state.connection.reason ? `: ${state.connection.reason}` : "";
+        return [[{ text: `${core} lost${why}, retrying${wait ? ` in ${wait}s` : ""}`, style: { fg: "error", bold: true } }]];
       }
       if (state.connection.state === "refused") return [[{ text: `${core} refused this device`, style: { fg: "error", bold: true } }]];
       if (state.connection.state === "connecting") return [[{ text: state.core ? `connecting to ${core}` : "connecting", style: { fg: "textMute" } }]];

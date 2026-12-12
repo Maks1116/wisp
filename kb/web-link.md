@@ -1,0 +1,14 @@
+---
+anchors: [src/web/link.ts#startLink, src/client/failures.ts#dialFailure, src/client/failures.ts#retryAfter]
+date: 2026-12-12
+---
+# The page keeps one core attached and resumes after the last event seen
+
+Each connect is `pair: false` with the pinned key. After a drop it dials again with backoff and
+attaches the open session `from: lastSeq + 1`, and events already seen are skipped. Coming back
+from the background, coming online or a page restored from cache calls `wake`: a wait is cut
+short, or a `core_info` that does not answer in 4 s marks the channel dead and replaces it. The
+relay's close reasons read as sentences, shared with the terminal client. Too many waits 30 s,
+idle retries at once, a relay that does not serve the core stops. An `attach` answered
+`cancelled` is expected, not shown. A core that no longer knows the device stops with what to do.
+**Why:** on a phone the connection drops all the time. **Rules out:** a reload to recover.

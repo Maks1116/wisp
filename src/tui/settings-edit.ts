@@ -1,3 +1,4 @@
+import { relayUrlProblem } from "../wire/relay.ts";
 import { profileLabel } from "./accounts.ts";
 import { writeEdits, type ConfigEdit } from "../config-edit.ts";
 import { configWrites } from "./config-owner.ts";
@@ -46,6 +47,12 @@ export function choose(state: State, row: SettingRow, effects: Effect[]) {
       const text = view.info?.remote?.listen ?? LISTEN_DEFAULT;
       view.input = { id: "remote.listen", kind: "listen", editor: { text, cursor: text.length } };
       view.selected = "remote.listen";
+      return;
+    }
+    case "relay": {
+      const text = view.info?.remote?.relay?.url ?? "wss://";
+      view.input = { id: "remote.relayUrl", kind: "relay", editor: { text, cursor: text.length } };
+      view.selected = "remote.relayUrl";
       return;
     }
     case "devices":
@@ -107,6 +114,14 @@ export function inputKey(state: State, key: Key, actions: Action[], effects: Eff
     view.selected = "remote.access";
     if (!/^(\[[0-9a-fA-F:.]+\]|[^:\s[\]]+):\d{1,5}$/.test(text)) return notice(state, "an address is host:port, as 0.0.0.0:7420", "warn");
     return void effects.push({ kind: "setConfig", edits: [{ table: "remote", key: "listen", value: text }] });
+  }
+  if (input.kind === "relay") {
+    view.input = undefined;
+    view.selected = "remote.relay";
+    if (!text || text === "wss://") return void effects.push({ kind: "setConfig", edits: [{ table: "remote", key: "relay", unset: true }] });
+    const problem = relayUrlProblem(text);
+    if (problem) return notice(state, problem, "warn");
+    return void effects.push({ kind: "setConfig", edits: [{ table: "remote", key: "relay", value: text }] });
   }
   if (input.kind === "label") {
     view.input = undefined;

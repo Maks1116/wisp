@@ -127,13 +127,20 @@ test("a revoked device is cut off at once and must ask again", async () => {
   await expect(back.next((m) => m.type === "pending")).resolves.toBeDefined();
   expect(back.seen.some((m) => m.type === "welcome")).toBe(false);
   expect(await failing(ask(back, { type: "list_sessions" }))).toMatchObject({ code: "forbidden" });
+  back.close();
+  // Connecting as a known device only, it is refused at once and never waits.
+  const plain = keep(await device({ url, pair: false, coreKey: phone.coreKey }, phone.keyPair));
+  expect(await plain.next((m) => m.type === "error")).toMatchObject({ code: "forbidden", message: "this device is not paired" });
+  expect(plain.code).toBe("");
+  expect(plain.seen.some((m) => m.type === "pending")).toBe(false);
 });
 
 test("a key approved before it ever connected is simply known", async () => {
   const owner = await setup();
   const keyPair = generateKeyPair();
   await ask(owner, { type: "approve_device", key: toHex(keyPair.publicKey), name: "tablet", approver: false });
-  const tablet = keep(await device({ url }, keyPair));
+  const coreKey = Buffer.from((await ask(owner, { type: "core_info" })).remote.key, "hex");
+  const tablet = keep(await device({ url, coreKey }, keyPair));
   await tablet.next((m) => m.type === "welcome");
   expect(tablet.seen.some((m) => m.type === "pending")).toBe(false);
 });

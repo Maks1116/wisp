@@ -61,7 +61,7 @@ test("a frame over 65535 bytes, a changed byte, or text where binary belongs clo
 test("a handshake left unfinished is closed, and too many connections from one address are turned away", async () => {
   await setup({ perAddress: 3 });
   const idle = await rawChannel(url);
-  expect((await idle.done).code).toBe(1008);
+  expect((await idle.done).code).toBe(1006);
   await rawChannel(url).then((c) => c.ws.close());
   await rawChannel(url).then((c) => c.ws.close());
   await expect(rawChannel(url)).rejects.toThrow();

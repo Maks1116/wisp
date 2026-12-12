@@ -1,0 +1,176 @@
+import { channel, STAGGER_MS } from "../client/channel.ts";
+import { confirmed, openSheet, picked, send, startPairing, type Deps } from "./actions.ts";
+import { region } from "./dom.ts";
+import { indexedStore } from "./idb.ts";
+import { deviceKeyPair, dropCore, storedCores } from "./identity.ts";
+import { startLink } from "./link.ts";
+import { isLocal, ticketFromHash, type Page } from "./place.ts";
+import { canScan, scanTicket } from "./scan.ts";
+import { coresScreen, header, pairScreen, sessionsScreen } from "./screens.ts";
+import { chips, drawTurns, queueEls, sheetEl } from "./session.ts";
+import { initialState, notice, running, type Sheet } from "./state.ts";
+import { memoryStore, type Store } from "./store.ts";
+import { h } from "./dom.ts";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+async function boot() {
+  const page: Page = { protocol: location.protocol, host: location.host, local: document.querySelector('meta[name="wisp-served"]')?.getAttribute("content") === "local" };
+  let store: Store;
+  let kept = true;
+  try {
+    store = await indexedStore();
+  } catch {
+    store = memoryStore();
+    kept = false;
+  }
+  const keyPair = await deviceKeyPair(store);
+  const state = initialState(location.origin, await storedCores(store));
+  let queued = false;
+  const changed = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => ((queued = false), render()));
+  };
+  const link = startLink(state, { dial: (core) => channel(core, keyPair, "wisp web", STAGGER_MS, "forget it in the list of cores"), changed });
+  const d: Deps = { state, link, store, keyPair, page, changed };
+  if (!kept) notice(state, "This browser keeps nothing for this page: pairing will not survive a reload.", "warn", 15_000);
+
+  const fromLink = ticketFromHash(location.hash);
+  if (fromLink) {
+    history.replaceState(null, "", location.pathname);
+    state.pairing.ticket = fromLink;
+    state.screen = "pair";
+  } else if (state.cores.length) {
+    const last = await store.get<string>("last");
+    link.attachCore(state.cores.find((c) => c.name === last)?.name ?? state.cores[0]!.name);
+    state.screen = "sessions";
+  }
+
+  const turns = $("turns");
+  const prompt = $<HTMLTextAreaElement>("prompt");
+  let stopScan: (() => void) | undefined;
+  let wasOpen: string | undefined;
+
+  function render() {
+    state.now = Date.now();
+    if (state.notice && state.notice.until < state.now) state.notice = undefined;
+    region($("top"), `${state.conn.state}|${JSON.stringify(state.conn)}|${state.core}|${Math.floor(state.now / 1000)}`, () => header(state));
+    region($("notice"), JSON.stringify(state.notice ?? null), () => (state.notice ? [h("p", { class: `notice ${state.notice.level}`, text: state.notice.text })] : []));
+    const inSession = state.screen === "session" && !!state.open;
+    $("session").hidden = !inSession;
+    $("main").hidden = inSession;
+    if (inSession) {
+      const view = state.views.get(state.open!);
+      const info = state.sessions.find((s) => s.id === state.open);
+      region($("session-head"), JSON.stringify([info?.title, view?.transcript.title, view && Object.values(view.transcript.agents), state.profiles.length]), () => [
+        h("div", { class: "head-row" }, h("button", { class: "quiet back", "data-go": "sessions", text: "Sessions" }), h("span", { class: "title", text: view?.transcript.title || info?.title || "untitled" })),
+        h("div", { class: "chips" }, chips(state)),
+      ]);
+      const near = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 120 || wasOpen !== state.open;
+      if (view) drawTurns(turns, view, { unfolded: state.unfolded, profiles: state.profiles, marks: view.marks, me: state.welcome?.user });
+      if (near) turns.scrollTop = turns.scrollHeight;
+      wasOpen = state.open;
+      region($("queue"), JSON.stringify(view && Object.values(view.transcript.agents).map((a) => a.queue)), () => queueEls(state));
+      region($("prompt-actions"), String(running(state)), () => [running(state) && h("button", { class: "danger", "data-cancel": "1", text: "Cancel" }), h("button", { class: "primary", "data-send": "1", text: running(state) ? "Queue" : "Send" })]);
+    } else if (state.screen === "pair") {
+      const { name: _n, address: _a, ticket: _t, ...shown } = state.pairing;
+      region($("main"), `pair|${JSON.stringify(shown)}`, () => pairScreen(state, { local: isLocal(page), host: page.host, scan: canScan() }));
+      const ticket = document.getElementById("pair-ticket") as HTMLTextAreaElement | null;
+      if (ticket && ticket.value !== (state.pairing.ticket ?? "") && document.activeElement !== ticket) ticket.value = state.pairing.ticket ?? "";
+    } else if (state.screen === "cores") region($("main"), `cores|${JSON.stringify(state.cores.map((c) => c.name))}|${state.core}`, () => coresScreen(state));
+    else region($("main"), `sessions|${JSON.stringify(state.sessions)}|${state.welcome?.cwd}|${Math.floor(state.now / 60_000)}|${state.conn.state}`, () => sessionsScreen(state));
+    region($("sheet"), JSON.stringify(state.sheet ?? null), () => (state.sheet ? [sheetEl(state.sheet)] : []));
+  }
+
+  const actions: Record<string, (el: HTMLElement) => unknown> = {
+    go: (el) => ((state.screen = el.dataset.go as typeof state.screen), changed()),
+    attach: (el) => (link.attachCore(el.dataset.attach!), void store.set("last", el.dataset.attach), (state.screen = "sessions"), changed()),
+    forget: async (el) => {
+      const name = el.dataset.forget!;
+      if (!confirm(`Forget ${name}? Pairing again is the way back. Revoke this device on the core too.`)) return;
+      if (state.core === name) link.detachCore();
+      state.cores = await dropCore(store, name);
+      changed();
+    },
+    pair: (el) => startPairing(d, el.dataset.pair as "ticket" | "code"),
+    confirm: (el) => confirmed(d, el.dataset.confirm === "yes"),
+    scan: async () => {
+      stopScan?.();
+      state.pairing.scanning = true;
+      changed();
+      await new Promise((r) => requestAnimationFrame(r));
+      try {
+        stopScan = await scanTicket(document.querySelector<HTMLVideoElement>("video.scan")!, (text) => {
+          const ticket = text.startsWith("wisp1:") ? text : ticketFromHash(text.includes("#") ? text.slice(text.indexOf("#")) : "");
+          if (!ticket) return false;
+          state.pairing.ticket = ticket;
+          state.pairing.scanning = false;
+          void startPairing(d, "ticket");
+          return true;
+        });
+      } catch (error) {
+        state.pairing.scanning = false;
+        state.pairing.error = `The camera is not available: ${(error as Error).message}`;
+        changed();
+      }
+    },
+    open: (el) => link.open(el.dataset.open!),
+    folder: (el) => ($<HTMLInputElement>("new-cwd").value = el.dataset.folder!),
+    sheet: (el) => openSheet(d, el.dataset.sheet as Sheet["kind"]),
+    pick: (el) => picked(d, el.dataset.pick!),
+    close: () => ((state.sheet = undefined), changed()),
+    ask: (el) => link.request({ type: "answer", session: state.open!, ask: el.dataset.ask!, choice: el.dataset.choice! }),
+    unqueue: (el) => link.request({ type: "unqueue", session: state.open!, queued: el.dataset.unqueue! }),
+    cancel: () => link.request({ type: "cancel", session: state.open! }),
+    send: async () => {
+      const text = prompt.value;
+      if (await send(d, text)) {
+        if (prompt.value === text) prompt.value = "";
+        state.draft = "";
+      }
+    },
+  };
+
+  document.addEventListener("click", (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go],[data-attach],[data-forget],[data-pair],[data-confirm],[data-scan],[data-open],[data-folder],[data-sheet],[data-pick],[data-close],[data-ask],[data-unqueue],[data-cancel],[data-send]");
+    if (!el) return;
+    const name = Object.keys(actions).find((k) => k in el.dataset);
+    if (name) void actions[name]!(el);
+  });
+  document.addEventListener("input", (e) => {
+    const el = e.target as HTMLInputElement;
+    const field = el.dataset.field as "name" | "address" | "ticket" | undefined;
+    if (field) state.pairing[field] = el.value;
+    if (el === (prompt as unknown)) state.draft = el.value;
+  });
+  document.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const cwd = new FormData(e.target as HTMLFormElement).get("cwd")?.toString().trim();
+    if (!cwd) return;
+    const made = await link.request({ type: "create_session", cwd });
+    if (made) await link.open(made.session.id);
+  });
+  document.addEventListener("toggle", (e) => {
+    const id = (e.target as HTMLElement).dataset?.fold;
+    if (!id) return;
+    const open = (e.target as HTMLDetailsElement).open;
+    if (open === state.unfolded.has(id)) return;
+    if (open) state.unfolded.add(id);
+    else state.unfolded.delete(id);
+    changed();
+  }, true);
+  prompt.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      void actions.send!(prompt);
+    }
+  });
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && void link.wake());
+  addEventListener("online", () => void link.wake());
+  addEventListener("pageshow", (e) => (e as PageTransitionEvent).persisted && void link.wake());
+  setInterval(() => (state.conn.state === "lost" || state.screen === "sessions" || state.notice) && changed(), 1000);
+  render();
+}
+
+void boot();

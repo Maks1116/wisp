@@ -1,5 +1,5 @@
 ---
-anchors: [src/tui/accounts.ts#profileLabel, src/tui/pickers.ts#profileRows, src/tui/panel.ts#choose, src/tui/views/status.ts#limitWindows]
+anchors: [src/client/accounts.ts#profileLabel, src/tui/pickers.ts#profileRows, src/tui/panel.ts#choose, src/tui/views/status.ts#limitWindows]
 date: 2026-12-11
 ---
 # Profiles: named by label, a picker that only names them, limits per profile
