@@ -82,7 +82,8 @@ export function startLink(state: State, opts: LinkOptions) {
     pictures.forget();
     state.modes = c.welcome.modes ?? {};
     const mine = ownBuild();
-    state.staleCore = mine !== undefined && c.welcome.core !== mine;
+    // Only on this computer: a program installed elsewhere rarely has the same build, and nobody there can restart this side.
+    state.staleCore = state.local && mine !== undefined && c.welcome.core !== mine;
     state.limits = { ...c.limits };
     state.profileLimits = { ...c.profileLimits };
     state.agentDefaults = { ...c.agentDefaults };
