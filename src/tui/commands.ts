@@ -1,3 +1,4 @@
+import { openJoin } from "./join-effects.ts";
 import { invite } from "./invite.ts";
 import { openOverview, toggleSubagents } from "./overview.ts";
 import type { Action } from "./defaults.ts";
@@ -13,6 +14,9 @@ export function actMore(state: State, action: Action, target: Target, effects: E
   switch (action) {
     case "subagentOverview":
       openOverview(state);
+      return true;
+    case "join":
+      openJoin(state);
       return true;
     case "invite":
       invite(state, effects);

@@ -12,12 +12,13 @@ export function endSignals(platform: string = process.platform): Record<string, 
 export const canSuspend = (platform: string = process.platform) => platform !== "win32";
 
 /**
- * Which core `wisp ui` without `--core` opens. Elsewhere the local one, through its socket. On
- * Windows there is no local core: the one paired core, or a sentence saying what to do.
+ * What `wisp ui` without `--core` opens. Where a core may run, the local one, unless `fresh` (bare
+ * `wisp` on a machine that never ran one) and nothing is paired: then the first-run screen, which
+ * offers to start one. On Windows no core runs: the paired cores, the first shown, or that screen.
  */
-export function uiTarget(names: string[], platform: string = process.platform): { local: true } | { core: string } | { problem: string } {
-  if (platform !== "win32") return { local: true };
-  if (names.length === 1) return { core: names[0]! };
-  if (names.length) return { problem: `wisp runs no core on Windows. Pick a paired one: wisp ui --core NAME, one of ${names.join(", ")}` };
-  return { problem: "wisp runs no core on Windows. Pair with one first: wisp pair TICKET --as NAME, then wisp ui --core NAME" };
+export function uiTarget(names: string[], platform: string = process.platform, fresh = false): { local: true } | { core: string; others: string[] } | { firstRun: true; local: boolean } {
+  const local = platform !== "win32";
+  if (local && !(fresh && !names.length)) return { local: true };
+  if (!local && names.length) return { core: names[0]!, others: names.slice(1) };
+  return { firstRun: true, local };
 }

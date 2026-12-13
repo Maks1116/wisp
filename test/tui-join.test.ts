@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { connect } from "../src/client/connection.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import { deviceRequest } from "../src/tui/device-link.ts";
-import { firstRun } from "../src/tui/first-run.ts";
 import { handle } from "../src/tui/input.ts";
+import { elsewhere } from "../src/tui/refusal.ts";
 import { startLinks } from "../src/tui/links.ts";
 import { initialState, type State } from "../src/tui/state.ts";
 import { workerPushed, workersArrived } from "../src/tui/workers.ts";
@@ -91,16 +91,15 @@ test("under wisp join the UI's new session goes to its own worker once the core 
   expect(state.newWorker).toBeUndefined();
 });
 
-test("bare wisp on a new machine says the ways to start instead of the usage, and Windows has no local one", () => {
-  expect(firstRun(true, 0)).toBeUndefined();
-  expect(firstRun(false, 1)).toBeUndefined();
-  expect(firstRun(false, 0, "linux")).toEqual([
-    "wisp runs coding agents, here or for someone else.",
-    "If someone sent you a ticket to lend them a folder: in that folder run wisp join <ticket>",
-    "To use Claude on this machine: wisp ui",
-    "wisp help lists everything.",
-  ]);
-  expect(firstRun(false, 0, "win32")?.join("\n")).not.toContain("wisp ui");
+test("the lent folder stays the new session's place when the core's welcome is handled after its worker list", () => {
+  const state = testState(110, 20);
+  state.local = false;
+  state.cwd = state.newCwd = "C:\\proj";
+  state.device = { id: "me1", name: "anns-laptop" };
+  state.lending = { root: "C:\\proj" };
+  workersArrived(state, { profiles: [], workers: [{ name: "anns-laptop", os: "win32", root: "C:\\proj", device: "me1" }] } as never);
+  elsewhere(state, { cwd: "/home/bob", home: "/home/bob" } as never);
+  expect([state.newWorker, state.newCwd, state.cwd]).toEqual(["anns-laptop", "C:\\proj", "/home/bob"]);
 });
 
 let dir: ReturnType<typeof tempDir> | undefined;

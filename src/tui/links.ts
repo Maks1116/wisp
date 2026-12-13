@@ -18,7 +18,8 @@ export type OtherCore = { name: string; connect(): Promise<Connection>; card: In
  * `card`: the first core's, when it is a paired core rather than the local one. `remember`: keeps
  * an introduced core this client agreed to, pinned, and says how to dial it.
  */
-export type Extra = { card?: IntroducedCore; remember?(core: IntroducedCore): OtherCore; stored?(): KnownCore[]; askMs?: number };
+/** `dial`: a stored core by name, to add one just paired. */
+export type Extra = { card?: IntroducedCore; remember?(core: IntroducedCore): OtherCore; stored?(): KnownCore[]; askMs?: number; dial?(name: string): OtherCore | undefined };
 
 type Link = ReturnType<typeof startLink>;
 
@@ -145,11 +146,20 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
     changed();
   }
 
+  function addDialled(name: string) {
+    const other = extra.dial?.(name);
+    if (!other || state.cores.has(name)) return changed();
+    addCore(state, name);
+    add(name, { connect: other.connect, changed, core: name }, other.card);
+    changed();
+  }
+
   return {
     run(effect: Effect) {
       if (effect.kind === "probeCores") return probe(state.at);
       if (effect.kind === "introduce") return introduce(state.at);
       if (effect.kind === "acceptOffer") return accept();
+      if (effect.kind === "addCore") return addDialled(effect.name);
       return links.get(state.at)!.run(effect);
     },
     stop: () => links.forEach((l) => l.stop()),

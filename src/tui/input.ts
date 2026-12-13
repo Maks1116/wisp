@@ -1,3 +1,4 @@
+import { joinEffects } from "./join-effects.ts";
 import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
 import { offerKey } from "./offer.ts";
@@ -24,6 +25,7 @@ import { edit, lastParent, lastTool, onLastLine, open, scroll, scrollHelp, toggl
 
 /** Applies a key, paste or click to the state and says what the runtime must do. */
 export function handle(state: State, input: Input): Effect[] {
+  if (state.joinView && !state.settingsView && !state.devicesView && (input.type === "key" || input.type === "paste")) return joinEffects(state, input);
   if (input.type === "key") return onKey(state, input.key);
   if (input.type === "paste") {
     if (state.menu || onScreen(state)) return [];
@@ -199,6 +201,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "pasteImage":
     case "pickWorker":
     case "invite":
+    case "join":
     case "subagentOverview":
     case "expandSubagent":
     case "subagents":

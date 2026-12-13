@@ -14,6 +14,7 @@ import { drawPanel } from "./panel.ts";
 import { joinRules } from "./rules.ts";
 import { statusLine } from "./status.ts";
 import { drawDevices } from "./devices.ts";
+import { drawJoin } from "../join-view.ts";
 import { drawSettings } from "./settings.ts";
 import { drawFooter, footerRows, onScreen } from "./screen.ts";
 import { offerRows } from "../offer.ts";
@@ -136,11 +137,13 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
     if (state.offers?.length) drawRows(state, grid, pane, offerRows(state), 0, undefined);
     else if (state.settingsView) drawSettings(state, grid, pane);
     else if (state.devicesView) drawDevices(state, grid, pane);
+    else if (state.joinView) drawJoin(state.joinView, grid, { ...pane, height: pane.height + 1 });
     else help(state, grid, pane);
-    if (g.panel) {
+    const joining = !!state.joinView && !state.offers?.length && !state.settingsView && !state.devicesView;
+    if (g.panel && !joining) {
       rule(g.panel.x - 1, g.panel.y, g.panel.width + 2, glyphs.rule);
       drawPanel(state, grid, { ...g.panel, y: g.panel.y + 1, height: g.panel.height - 1 });
-    } else drawFooter(state, grid, pane);
+    } else if (!joining) drawFooter(state, grid, pane);
     joinRules(grid, glyphs, rules);
     drawMenu(state, grid);
     if (state.menu) grid.cursor = null;

@@ -8,7 +8,7 @@ import type { State } from "./state.ts";
  * stands in for the one wisp started in, and paths are shortened by the core machine's home.
  */
 export function elsewhere(state: State, welcome: Connection["welcome"]) {
-  if (state.newCwd === state.cwd) state.newCwd = welcome.cwd;
+  if (state.newCwd === state.cwd && !state.lending?.placed) state.newCwd = welcome.cwd;
   state.cwd = welcome.cwd;
   state.home = welcome.home;
 }

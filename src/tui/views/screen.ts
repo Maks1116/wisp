@@ -9,7 +9,7 @@ import { offerRows } from "../offer.ts";
 type Pane = { x: number; y: number; width: number; height: number };
 
 /** A screen that takes the transcript's place: settings, devices and the ticket, or the keys. */
-export const onScreen = (state: State) => !!(state.offers?.length || state.settingsView || state.devicesView || state.help);
+export const onScreen = (state: State) => !!(state.offers?.length || state.settingsView || state.devicesView || state.joinView || state.help);
 
 /** Rows the footer takes: the key hints, and a notice or an unhealthy connection above them. */
 export const footerRows = (state: State) => 1 + (screenAlert(state).length ? 1 : 0);

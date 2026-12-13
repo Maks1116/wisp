@@ -87,7 +87,7 @@ export function startLink(state: State, opts: LinkOptions) {
       first = false;
       if (!state.local) elsewhere(state, c.welcome);
       const here = sessions.filter((s) => s.cwd === state.cwd).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-      state.open = opts.session ?? here?.id;
+      state.open = opts.session ?? (state.lending?.placed ? undefined : here?.id);
     }
     state.sessions = sessions;
     const wanted = new Set([...state.views.keys(), ...(state.open ? [state.open] : [])]);

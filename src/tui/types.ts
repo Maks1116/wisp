@@ -82,6 +82,9 @@ export type Effect =
   | { kind: "signIn"; profile: string; dir?: string }
   | { kind: "refreshProfile"; profile: string }
   | { kind: "suspend" }
+  | { kind: "pairInvite"; ticket: string }
+  | { kind: "joined"; lend: boolean }
+  | { kind: "addCore"; name: string }
   /** A request of the devices screen: listing, approving, rejecting, revoking, changing, or a ticket. */
   | { kind: "device"; request: DeviceRequest }
   /** Asks each other core whether this client may approve there, for the introduce list. */

@@ -1,3 +1,4 @@
+import { runJoinEffect } from "./join-app.ts";
 import { canSuspend } from "./platform.ts";
 import { writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -146,6 +147,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
       else if (effect.kind === "writeConfig") runWrite(state, effect, opts.configPath);
       else if (effect.kind === "signIn") void signIn(effect);
       else if (effect.kind === "suspend") canSuspend() ? suspend() : notice(state, "a Windows console cannot set wisp aside: quit, or open another tab", "warn", 6000);
+      else if (effect.kind === "pairInvite" || effect.kind === "joined") void runJoinEffect(state, effect, changed, (name) => link.run({ kind: "addCore", name }));
       else if (effect.kind === "openFile") openHere(state, effect.path);
       else if (effect.kind === "attachPath" || effect.kind === "pasteImage") void runAttach(state, effect, changed);
       else void link.run(effect);

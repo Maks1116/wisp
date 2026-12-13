@@ -22,6 +22,7 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/profile", description: "pick the account profile", action: "profilePicker" },
   { name: "/rename", description: "rename this session", action: "rename" },
   { name: "/new", description: "start a new session in this folder", action: "newSession" },
+  { name: "/join", description: "join another computer with an invite", action: "join" },
   { name: "/invite", description: "a ticket for another machine to lend a folder", action: "invite" },
   { name: "/worker", description: "pick this machine or a worker for the next new session", action: "pickWorker" },
   { name: "/clear", description: "start a fresh session here with the same model and mode", action: "clearSession" },

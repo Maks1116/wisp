@@ -17,11 +17,13 @@ test("on Windows the UI's settings file sits with the device key in %APPDATA%\\w
   expect(configPath({ XDG_CONFIG_HOME: "/cfg" }, "linux")).toBe("/cfg/wisp/config.toml");
 });
 
-test("wisp ui on Windows opens the one paired core, or says what to do, and never a local socket", () => {
+test("wisp opens the paired cores on Windows, the local core elsewhere, and the first-run screen when there is nothing", () => {
   expect(uiTarget([], "linux")).toEqual({ local: true });
-  expect(uiTarget(["bob"], "win32")).toEqual({ core: "bob" });
-  expect(uiTarget(["bob", "work"], "win32")).toEqual({ problem: "wisp runs no core on Windows. Pick a paired one: wisp ui --core NAME, one of bob, work" });
-  expect(uiTarget([], "win32")).toEqual({ problem: "wisp runs no core on Windows. Pair with one first: wisp pair TICKET --as NAME, then wisp ui --core NAME" });
+  expect(uiTarget([], "linux", true)).toEqual({ firstRun: true, local: true });
+  expect(uiTarget(["bob"], "linux", true)).toEqual({ local: true });
+  expect(uiTarget(["bob"], "win32")).toEqual({ core: "bob", others: [] });
+  expect(uiTarget(["bob", "work"], "win32")).toEqual({ core: "bob", others: ["work"] });
+  expect(uiTarget([], "win32")).toEqual({ firstRun: true, local: false });
 });
 
 test("a Windows console ends the UI on ctrl+c, ctrl+break or closing, and has no ctrl+z", () => {

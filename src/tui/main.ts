@@ -51,7 +51,8 @@ export function uiFlags(argv: string[]): {
   return { frame: size, ansi, printDefaults, settings, ...(core ? { core } : {}), local, rest };
 }
 
-export type UiArgs = ReturnType<typeof uiFlags> & { socket: string; data: string; session?: string; coreCommand: string[] };
+/** `fresh`: bare `wisp` on a machine with no core data and no socket yet. */
+export type UiArgs = ReturnType<typeof uiFlags> & { socket: string; data: string; session?: string; coreCommand: string[]; fresh?: boolean };
 
 export async function ui(args: UiArgs): Promise<void> {
   if (args.printDefaults) return void process.stdout.write(defaultsToml());
@@ -59,15 +60,15 @@ export async function ui(args: UiArgs): Promise<void> {
   if (args.core && args.frame) throw new Error("--frame prints the local core only");
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("wisp ui needs a terminal. Use --frame WxH to print one frame.");
   if (args.core) return remoteUi(args.core, args.session);
-  const target = uiTarget(knownCores(clientFolder()).map((c) => c.name));
-  if ("problem" in target) throw new Error(target.problem);
-  if ("core" in target) return remoteUi(target.core, args.session);
+  const target = uiTarget(knownCores(clientFolder()).map((c) => c.name), process.platform, args.fresh);
+  if ("core" in target) return remoteUi(target.core, args.session, undefined, target.others);
+  if ("firstRun" in target && (await (await import("./join.ts")).firstRun(target.local)) !== "local") return;
   let first = true;
   await runApp({
     session: args.session,
     configPath: configPath(),
     others: args.local || !load(configPath()).settings.layout.allCores ? [] : otherCores(),
-    extra: { remember: remember(clientFolder()), stored: () => knownCores(clientFolder()) },
+    extra: { remember: remember(clientFolder()), stored: () => knownCores(clientFolder()), dial: dialStored },
     notices: storedCores(clientFolder()).skipped,
     connect: () => {
       if (!first) return connect(args.socket, "wisp ui");
@@ -75,6 +76,13 @@ export async function ui(args: UiArgs): Promise<void> {
       return connectOrStart(args.socket, args.data, args.coreCommand, "wisp ui");
     },
   });
+}
+
+/** A stored core by name, dialled, for one paired from inside the client. */
+function dialStored(name: string): OtherCore | undefined {
+  const folder = clientFolder();
+  const core = knownCores(folder).find((c) => c.name === name);
+  return core && dialled(core, deviceKey(folder));
 }
 
 /** Every paired core, each dialled on its own when its link starts. */
@@ -109,7 +117,7 @@ export function remember(folder: string): (core: IntroducedCore) => OtherCore {
  * The UI on a paired core elsewhere. The first dial happens before the screen is taken, so a
  * changed key or a revoked device is said plainly in the terminal.
  */
-export async function remoteUi(name: string, session?: string, started?: AppOptions["started"]) {
+export async function remoteUi(name: string, session?: string, started?: AppOptions["started"], others: string[] = []) {
   const folder = clientFolder();
   const core = knownCores(folder).find((c) => c.name === name);
   if (!core) throw new Error(`no core named ${name}: wisp cores lists them, wisp pair adds one`);
@@ -123,7 +131,8 @@ export async function remoteUi(name: string, session?: string, started?: AppOpti
     session,
     configPath: configPath(),
     core: name,
-    extra: { card: cardOf(core), remember: remember(folder), stored: () => knownCores(folder) },
+    others: otherCores().filter((o) => others.includes(o.name)),
+    extra: { card: cardOf(core), remember: remember(folder), stored: () => knownCores(folder), dial: dialStored },
     ...(started ? { started } : {}),
     connect: () => {
       const c = first ?? connect(dial, "wisp ui");

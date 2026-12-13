@@ -1,3 +1,4 @@
+import { openJoin } from "./join-effects.ts";
 import type { CoreInfo, CoreMessage, Device, PendingDevice } from "../protocol.ts";
 import { chord, type Input, type Key } from "./keys.ts";
 import { copy } from "./menu.ts";
@@ -96,6 +97,7 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
   const waiting = view.pending?.find((p) => `pending.${p.pending}` === selected);
   if (actions.includes("newTicket") || (selected === "ticket" && key.name === "enter")) send({ type: "create_ticket" });
   else if (selected === "workerTicket" && key.name === "enter") send({ type: "create_ticket", worker: true });
+  else if (selected === "join" && key.name === "enter") openJoin(state);
   else if (waiting && key.name === "enter") view.input = { id: selected, editor: { text: waiting.name ?? "", cursor: (waiting.name ?? "").length } };
   else if (waiting && actions.includes("rejectDevice")) send({ type: "reject_device", pending: waiting.pending });
   else if (device && actions.includes("relabel")) view.input = { id: selected, editor: { text: device.name, cursor: device.name.length } };

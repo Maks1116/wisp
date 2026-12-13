@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { selfCommand } from "./tray/terminal.ts";
 import { sniffMime } from "./client/picture.ts";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -267,7 +268,7 @@ async function restart(args: ReturnType<typeof parse>) {
 
 function coreCommand(args: ReturnType<typeof parse>): string[] {
   const passed = ["--keep-api-key", "--allow-bypass"].filter((flag) => args.flags[flag] === true);
-  return [process.execPath, import.meta.path, "core", "--data", args.data, "--socket", args.socket, ...passed];
+  return [...selfCommand(), "core", "--data", args.data, "--socket", args.socket, ...passed];
 }
 
 async function ui(argv: string[], bare = false) {
@@ -275,10 +276,9 @@ async function ui(argv: string[], bare = false) {
   try {
     const flags = tui.uiFlags(argv);
     const args = parse(flags.rest);
-    if (bare && (await import("./tui/first-run.ts")).saidFirstRun(args.data, args.socket)) return;
-    const coreCommand = [process.execPath, import.meta.path, "core", "--data", args.data, "--socket", args.socket];
-    await tui.ui({ ...flags, socket: args.socket, data: args.data, session: args.flags["--session"] as string | undefined, coreCommand });
+    await tui.ui({ ...flags, socket: args.socket, data: args.data, session: args.flags["--session"] as string | undefined, coreCommand: coreCommand(args), fresh: bare && !existsSync(args.data) && !existsSync(args.socket) });
   } catch (error) {
+    if (bare && process.platform === "win32") await (await import("./tui/first-run-plain.ts")).holdOpen(`wisp: ${(error as Error).message}`);
     fail(`wisp: ${(error as Error).message}`, 1);
   }
 }

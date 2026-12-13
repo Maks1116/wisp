@@ -48,6 +48,7 @@ export function deviceRows(state: State): SettingRow[] {
   for (const d of view.devices) rows.push(deviceRow(state, d));
   rows.push({ id: "ticket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a pairing ticket`, style: { fg: "text" } }], hint: "enter - new ticket, for one device within 5 minutes" });
   if (state.local) rows.push({ id: "workerTicket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a worker invite`, style: { fg: "text" } }], hint: "enter - new invite, for wisp join on one machine within 5 minutes" });
+  rows.push({ id: "join", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} join another computer with an invite`, style: { fg: "text" } }], hint: "enter - paste an invite someone sent you" });
   const pending = view.pending ?? [];
   if (pending.length) rows.push(blank(), { line: [{ text: "Waiting", style: { fg: "accent2", bold: true } }, { text: "   approve only a device that shows the same code", style: { fg: "textMute" } }] });
   for (const p of pending) rows.push(pendingRow(state, p));

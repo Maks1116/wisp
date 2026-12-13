@@ -5,6 +5,7 @@ import type { CoreInfo, Device, LimitWindow, Option, PendingDevice, Profile, Ses
 import { emptyEditor, type Editor } from "./editor.ts";
 import type { Attachment } from "./attach.ts";
 import type { ImageFile } from "./kitty.ts";
+import type { JoinView } from "./join-view.ts";
 import type { Settings } from "./settings.ts";
 import type { Choices } from "./backend.ts";
 import type { Effect, Menu, Offer, Panel } from "./types.ts";
@@ -87,7 +88,7 @@ export type State = {
   help: boolean;
   connection: Connection;
   /** `act`: a worker that joined, whose new session enter with an empty prompt starts. `toCopy`: text for the clipboard at the next frame. */
-  notice?: { text: string; role: string; until: number; detail?: string; act?: { core: string; worker: string; root: string } }; toCopy?: string; lending?: { root: string; placed?: boolean };
+  notice?: { text: string; role: string; until: number; detail?: string; act?: { core: string; worker: string; root: string } }; toCopy?: string; lending?: { root: string; placed?: boolean }; joinView?: JoinView;
   quitArmed?: number;
   now: number;
   graphics: Graphics;

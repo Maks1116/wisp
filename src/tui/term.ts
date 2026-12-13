@@ -1,3 +1,4 @@
+import { vtInput } from "./console-win.ts";
 import { endSignals } from "./platform.ts";
 import { writeSync } from "node:fs";
 import { QUERY } from "./kitty.ts";
@@ -57,7 +58,7 @@ export function enterTerminal(): Terminal {
   let pushed = false;
   let extra = () => "";
   const stdin = process.stdin;
-  if (stdin.isTTY) stdin.setRawMode(true);
+  if (stdin.isTTY) stdin.setRawMode(true), void vtInput();
   write(ENTER);
 
   let away = false;
@@ -107,7 +108,7 @@ export function enterTerminal(): Terminal {
     resume() {
       if (!away || left) return;
       away = false;
-      if (stdin.isTTY) stdin.setRawMode(true);
+      if (stdin.isTTY) stdin.setRawMode(true), void vtInput();
       stdin.resume();
       write(resumeBytes(pushed));
     },

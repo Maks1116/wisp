@@ -1,11 +1,11 @@
 ---
-anchors: [src/tui/platform.ts#uiTarget, src/tui/platform.ts#endSignals, src/tui/platform.ts#canSuspend, src/tui/settings.ts#configPath, src/tui/clipboard.ts#windowsPicture]
+anchors: [src/tui/platform.ts#endSignals, src/tui/platform.ts#canSuspend, src/tui/settings.ts#configPath, src/tui/clipboard.ts#windowsPicture]
 date: 2026-12-13
 ---
 # wisp ui on Windows dials a paired core and keeps to what a console has
 
-No core runs on Windows, so `wisp ui` without `--core` opens the one paired core, or says how to
-pick or pair one, and never tries a Unix socket. The settings file is `config.toml` in the
+No core runs on Windows, so `wisp ui` without `--core` opens the paired cores, or the first-run
+screen (see tui-first-run), and never tries a Unix socket. The settings file is `config.toml` in the
 client folder, `%APPDATA%\wisp`. The UI ends on SIGINT, SIGBREAK and SIGHUP, and ctrl+z says it
 cannot set wisp aside. Resize comes from the stdout `resize` event everywhere. A picture paste
 runs Windows PowerShell, `Get-Clipboard -Format Image` saved to a temporary PNG then deleted,
