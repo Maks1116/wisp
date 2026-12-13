@@ -21,8 +21,8 @@ export const WISP_TOOLS = Object.keys(BUILT_IN).map((t) => PREFIX + t);
  */
 export const KEEP = ["Agent", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "SendMessage", "SubagentHandback"];
 
-/** Every other built-in this SDK names, switched off by name as well (the Task alias of Agent too). */
-export const OFF = [...BUILTIN_TOOL_NAMES.filter((t) => !KEEP.includes(t)), "Task", "BashOutput", "KillShell", "MultiEdit", "LS"];
+/** Every other built-in this SDK names, switched off by name as well. Not `Task`: it is an alias of Agent, and naming it here takes Agent away (seen with a real model). */
+export const OFF = [...BUILTIN_TOOL_NAMES.filter((t) => !KEEP.includes(t)), "BashOutput", "KillShell", "MultiEdit", "LS"];
 
 const allowed = (name: string) => name.startsWith(PREFIX) || KEEP.includes(name);
 

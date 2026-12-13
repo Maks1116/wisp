@@ -53,7 +53,7 @@ test("a worker session starts Claude Code with no local file or shell tool, for 
   expect(o.disallowedTools).toEqual(OFF);
   // Every built-in this SDK knows is either kept on purpose or switched off by name.
   for (const name of BUILTIN_TOOL_NAMES) expect(KEEP.includes(name) !== OFF.includes(name)).toBe(true);
-  for (const name of ["Task", "Bash", "PowerShell", "Read", "Write", "Edit", "NotebookEdit", "Glob", "Grep", "LSP", "Monitor", "WebFetch", "WebSearch", "Skill", "Workflow"]) expect(o.disallowedTools).toContain(name);
+  for (const name of ["Bash", "PowerShell", "Read", "Write", "Edit", "NotebookEdit", "Glob", "Grep", "LSP", "Monitor", "WebFetch", "WebSearch", "Skill", "Workflow"]) expect(o.disallowedTools).toContain(name);
   // Subagents: the built-in types under their own names, each held to wisp tools, none of them local.
   expect(Object.keys(o.agents).sort()).toEqual(["Explore", "Plan", "general-purpose"]);
   expect(o.agents["general-purpose"].tools).toEqual(WISP_TOOLS);
