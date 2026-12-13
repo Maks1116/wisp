@@ -630,7 +630,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       const q = run.q;
       return { models: await q.supportedModels(), commands: await q.supportedCommands() };
     }
-    return probeLists(profile(), ctx.cwd, options.keepApiKey);
+    // A session on another computer has that computer's path, which is no folder here: ask from the home folder.
+    return probeLists(profile(), ctx.worker ? homedir() : ctx.cwd, options.keepApiKey);
   }
 
   async function configure(change: AgentChoice): Promise<AgentChoice> {
