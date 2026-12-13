@@ -7,7 +7,7 @@
 <p align="center">Run coding agents across several accounts and computers, and share them with friends.</p>
 
 <p align="center">
-  <img src="docs/images/wisp.png" width="820" alt="The wisp terminal client with a session open">
+  <img src="docs/images/wisp.png" width="820" alt="The wisp terminal client: a session with a subagent and a tool call, and two computers in the sidebar">
 </p>
 
 ## What it is
