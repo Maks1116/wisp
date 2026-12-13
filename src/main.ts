@@ -25,6 +25,7 @@ const USAGE = `usage:
   wisp sessions [--socket PATH]                             list sessions
   wisp limits [--socket PATH] [--json] [--refresh]          each account's usage limits
   wisp ticket [--socket PATH] [--worker] [--approver]       a one-use pairing ticket from this machine's core
+  wisp join [TICKET] [--dir PATH] [--name NAME] [--core CORE]   lend this folder to a core: pairs with a ticket, then stays as its worker
   wisp worker --core NAME --dir PATH [--name LABEL]          let a paired core's worker sessions run their tools in PATH
   wisp stop [--socket PATH]                                 stop the core
   wisp restart [--socket PATH] [--data DIR] [--force]       stop the core and start it again
@@ -282,6 +283,7 @@ if (command === "relay") {
   process.exit(0);
 }
 if (command === "web") process.exit(await (await import("./web/serve.ts")).webCommand(argv));
+if (command === "join") process.exit(await (await import("./worker/join-main.ts")).joinMain(argv));
 if (command === "worker") process.exit(await (await import("./worker/cli.ts")).workerCommand(argv));
 if (command === "pair" || command === "cores") {
   const cli = await import("./client/cli.ts");

@@ -45,6 +45,8 @@ export type CoreOptions = {
   stallMs?: number;
   /** How long a worker's call may take, in ms, when it names no timeout of its own. */
   workMs?: number;
+  /** How long a worker's link may be gone before `worker_left` is said, in ms. Ten seconds by default. */
+  workerGraceMs?: number;
   /** How often the config file is looked at, in ms. */
   watchMs?: number;
   /** Starts the remote side once the core runs: pairing, devices and the encrypted listener. */

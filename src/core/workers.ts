@@ -1,4 +1,4 @@
-import type { Request, Result, WorkChange, WorkerInfo, WorkTool } from "../protocol.ts";
+import type { CoreMessage, Request, Result, WorkChange, WorkerInfo, WorkTool } from "../protocol.ts";
 import { cleanName, printable } from "../wire/text.ts";
 import type { Peer } from "./peer.ts";
 import { WispError } from "./session.ts";
@@ -41,9 +41,21 @@ export type WorkersAround = {
   /** The list of workers changed. */
   changed(): void;
   note(line: string): void;
+  /** Sends a worker notice to local connections, approver devices and the worker's own device. */
+  tell?(message: Extract<CoreMessage, { type: "worker_joined" | "worker_left" }>, device: string): void;
+  /** True the first time this device offers since it was paired. */
+  firstOffer?(peer: Peer): boolean;
   /** The deadline of a call with no timeout of its own, in ms. Tests shorten it. */
   workMs?: number;
+  /** How long a worker's link may be gone before `worker_left`, in ms. */
+  graceMs?: number;
 };
+
+/** How long a worker may be away before it is said to have left: a reconnect blip says nothing. */
+export const LEFT_GRACE_MS = 10_000;
+
+/** What the older worker of a device is told when the same device offers from another connection. */
+export const REPLACED = "this device offered a worker again from another place, which takes over: this one stops";
 
 /**
  * The workers connected now, one per device, by device id. A worker lasts as long as the
@@ -51,6 +63,8 @@ export type WorkersAround = {
  */
 export class Workers {
   private readonly live = new Map<string, Live>();
+  /** Workers whose link went, by device, until the grace runs out or they come back. */
+  private readonly away = new Map<string, { info: WorkerInfo; timer: ReturnType<typeof setTimeout> }>();
 
   constructor(private readonly around: WorkersAround) {}
 
@@ -79,13 +93,25 @@ export class Workers {
     if (r.shell !== undefined && (typeof r.shell !== "string" || r.shell.length > 40 || printable(r.shell, 40) !== r.shell)) throw new WispError("bad_request", "shell is a short name");
     if (typeof r.root !== "string" || r.root === "" || r.root.length > 4096 || printable(r.root, 4096) !== r.root) throw new WispError("bad_request", "root must be a path");
     // The same device again: a worker that redialled before its old link was seen to drop. The new link wins.
+    // A second process of the same device is told and stops: one worker per device, the newest.
     const before = this.live.get(device.id);
-    if (before && before.peer !== peer) this.gone(before.peer);
-    else if (before) throw new WispError("bad_request", "this connection already offers a worker");
+    if (before?.peer === peer) throw new WispError("bad_request", "this connection already offers a worker");
     const taken = this.byName(name);
-    if (taken) throw new WispError("bad_request", `a worker named ${name} is already connected`);
-    this.live.set(device.id, { peer, info: { name, os: r.os, root: r.root, device: device.id, ...(r.shell ? { shell: r.shell } : {}) }, calls: new Map() });
+    if (taken && taken.device !== device.id) throw new WispError("bad_request", `a worker named ${name} is already connected`);
+    if (before) {
+      before.peer.send({ type: "worker_replaced", message: REPLACED });
+      this.gone(before.peer, true);
+    }
+    const info: WorkerInfo = { name, os: r.os, root: r.root, device: device.id, ...(r.shell ? { shell: r.shell } : {}) };
+    const back = this.away.get(device.id);
+    if (back) clearTimeout(back.timer);
+    this.away.delete(device.id);
+    this.live.set(device.id, { peer, info, calls: new Map() });
     this.around.note(`worker ${name} offered by device ${printable(device.name)}`);
+    const first = this.around.firstOffer?.(peer) ?? false;
+    // The same worker again after a blip, or a link it replaced, is no news.
+    const same = (b?: WorkerInfo) => b !== undefined && b.name === name && b.root === r.root;
+    if (first || !(same(back?.info) || same(before?.info))) this.around.tell?.({ type: "worker_joined", name, os: r.os, root: r.root, device: device.id, first }, device.id);
     this.around.changed();
     return { type: "done" };
   }
@@ -100,15 +126,31 @@ export class Workers {
     return { type: "done" };
   }
 
-  /** A connection closed: the worker it offered goes, and its calls fail. */
-  gone(peer: Peer): void {
+  /**
+   * A connection closed: the worker it offered goes, and its calls fail. It is said to have left
+   * once the grace runs out without it back, unless a newer offer took its place (`replaced`).
+   */
+  gone(peer: Peer, replaced = false): void {
     for (const [id, w] of this.live) {
       if (w.peer !== peer) continue;
       this.live.delete(id);
       for (const settle of w.calls.values()) settle({ ok: false, text: `The worker ${w.info.name} disconnected before it answered. Whether the call ran there is unknown.` });
       this.around.note(`worker ${w.info.name} gone`);
+      if (!replaced) {
+        const timer = setTimeout(() => {
+          this.away.delete(id);
+          this.around.tell?.({ type: "worker_left", name: w.info.name, device: id }, id);
+        }, this.around.graceMs ?? LEFT_GRACE_MS);
+        this.away.set(id, { info: w.info, timer });
+      }
       this.around.changed();
     }
+  }
+
+  /** The core stops: no notice is said after. */
+  stop(): void {
+    for (const a of this.away.values()) clearTimeout(a.timer);
+    this.away.clear();
   }
 
   /**

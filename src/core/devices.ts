@@ -9,7 +9,7 @@ import type { PushKinds } from "../protocol.ts";
 
 /** An approved device as the core stores it. `approver`: it may approve, reject and revoke others and make tickets. */
 /** `worker`: it may run tools for worker sessions, stored only when true. */
-export type StoredDevice = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean; worker?: true };
+export type StoredDevice = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean; worker?: true; offered?: true };
 
 /** A Web Push subscription of a device: where to post, and the keys its pushes are sealed to. */
 export type PushSub = { endpoint: string; p256dh: string; auth: string; added: number };
@@ -75,10 +75,11 @@ function readDevices(path: string): Stored[] {
       typeof d.added === "number" &&
       (d.lastSeen === undefined || typeof d.lastSeen === "number") &&
       typeof d.approver === "boolean" &&
-      (d.worker === undefined || d.worker === true);
+      (d.worker === undefined || d.worker === true) &&
+      (d.offered === undefined || d.offered === true);
     if (!ok) throw new StoreProblem(`${path}: device ${i + 1} is not valid: fix it or remove it`);
     const push = readPush(d.push);
-    return { id: d.id, key: d.key, name: d.name, added: d.added, ...(d.lastSeen !== undefined ? { lastSeen: d.lastSeen } : {}), approver: d.approver, ...(d.worker ? { worker: true } : {}), ...(push ? { push } : {}) } as Stored;
+    return { id: d.id, key: d.key, name: d.name, added: d.added, ...(d.lastSeen !== undefined ? { lastSeen: d.lastSeen } : {}), approver: d.approver, ...(d.worker ? { worker: true } : {}), ...(d.offered ? { offered: true } : {}), ...(push ? { push } : {}) } as Stored;
   });
 }
 
@@ -145,7 +146,7 @@ export class DeviceStore {
     return { ...device };
   }
 
-  update(id: string, change: { name?: string; approver?: boolean; worker?: boolean; lastSeen?: number }): StoredDevice | undefined {
+  update(id: string, change: { name?: string; approver?: boolean; worker?: boolean; offered?: true; lastSeen?: number }): StoredDevice | undefined {
     const device = this.devices.find((d) => d.id === id);
     if (!device) return undefined;
     const { worker, ...rest } = change;

@@ -1,6 +1,6 @@
 import type { UnixSocketListener } from "bun";
 import { chmodSync, existsSync, readdirSync, unlinkSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { answers, claimSocket } from "./socket.ts";
 import { buildId } from "../build.ts";
@@ -56,7 +56,12 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     mayWork: (peer) => remote?.mayWork(peer) ?? false,
     changed: () => settings.pushInfo(),
     note,
+    tell(message, device) {
+      for (const peer of peers) if (peer.local || manages(peer) || peer.device?.id === device) peer.send(message);
+    },
+    firstOffer: (peer) => remote?.firstOffer(peer) ?? false,
     ...(options.workMs ? { workMs: options.workMs } : {}),
+    ...(options.workerGraceMs !== undefined ? { graceMs: options.workerGraceMs } : {}),
   });
   const limits = coreLimits({
     data,
@@ -219,7 +224,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       profiles,
       local: peer.local,
       ...(peer.device ? { device: peer.device } : {}),
-      home: homedir(), cwd: process.cwd(),
+      name: hostname(), home: homedir(), cwd: process.cwd(),
     });
     for (const message of limits.messages()) peer.send(message);
     const known = settings.agentDefaults();
@@ -264,6 +269,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     stopping ??= (async () => {
       note("core shutting down");
       limits.stop();
+      workers.stop();
       await remote?.stop();
       await Promise.all([...sessions.values()].map((s) => s.close()));
       for (const peer of new Set<Peer>([...peers, ...opened])) peer.close();

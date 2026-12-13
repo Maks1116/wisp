@@ -60,6 +60,14 @@ export class Pairing {
     return peer.device !== undefined && this.store.byId(peer.device.id)?.worker === true;
   }
 
+  /** True once per pairing: the first worker this device offers. Stored, so a restart does not repeat it. */
+  firstOffer(peer: Peer): boolean {
+    const d = peer.device && this.store.byId(peer.device.id);
+    if (!d || d.offered) return false;
+    this.store.update(d.id, { offered: true });
+    return true;
+  }
+
   /** Whether `peer` may manage devices: always on the core's machine, else by its stored flag. */
   mayApprove(peer: Peer): boolean {
     return peer.local || (peer.device !== undefined && this.store.byId(peer.device.id)?.approver === true);

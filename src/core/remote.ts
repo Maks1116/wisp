@@ -262,6 +262,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
       },
       manages: (peer) => state?.pairing.mayApprove(peer) ?? peer.local,
       mayWork: (peer) => state?.pairing.mayWork(peer) ?? false,
+      firstOffer: (peer) => state?.pairing.firstOffer(peer) ?? false,
       sessionEvent: push.event,
       limit: push.limit,
       async stop() {

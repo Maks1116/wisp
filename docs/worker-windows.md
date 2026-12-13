@@ -18,31 +18,31 @@ So use a throwaway copy of a project, or better a virtual machine, not your ever
 
 ## Setting it up
 
-1. Download `wisp.exe` from the link the core's owner gives you and put it in a folder of its own.
-2. The owner makes a ticket on their machine with `wisp ticket --worker` and sends it to you. It
-   works once, for five minutes.
-3. In PowerShell, in the folder with `wisp.exe`:
+1. Download `wisp.exe` from the link the core's owner gives you and put it somewhere you keep
+   programs, for example `C:\Tools`.
+2. The owner sends you a ticket, a line starting with `wisp1:`. It works once, for five minutes.
+3. In PowerShell, go to the project folder you want to lend and run:
 
    ```
-   .\wisp.exe pair <ticket> --name NAME --as CORE
+   cd C:\path\to\project
+   C:\Tools\wisp.exe join <ticket>
    ```
 
-   NAME is how your machine shows up for them, for example `anns-laptop`. CORE is the name you
-   give their core here, for example `bob`.
-4. Start lending the folder:
+   That pairs your machine with their core and starts lending the folder. Your machine shows up
+   under its computer name. Add `--name NAME` to choose another, for example `anns-laptop`.
 
-   ```
-   .\wisp.exe worker --core CORE --dir C:\path\to\project
-   ```
+It prints a line when it connects, one line for each command or file it handles, and a line when
+the connection drops. It connects again by itself.
 
-   It prints a line when it connects, one line for each command or file it handles, and a line
-   when the connection drops. It connects again by itself.
+Next time, no ticket is needed. Run `wisp.exe join` in any project folder, or give one with
+`--dir C:\path\to\other`. Only one folder is lent at a time: starting a second `join` stops the
+first, which says so.
 
-`.\wisp.exe cores` lists the cores you paired with. What wisp keeps is in `%APPDATA%\wisp`. The
+`wisp.exe cores` lists the cores you paired with. What wisp keeps is in `%APPDATA%\wisp`. The
 key file there is protected only by your Windows user account.
 
 ## Stopping it
 
 - Press ctrl+c in its window, or close the window. Nothing reaches your machine after that.
 - To stop for good, run `.\wisp.exe cores forget CORE`, and ask the owner to remove your device.
-  If the owner removes it first, `wisp.exe worker` stops by itself.
+  If the owner removes it first, `wisp.exe join` stops by itself.

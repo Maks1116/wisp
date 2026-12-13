@@ -404,6 +404,8 @@ export type CoreMessage =
       profiles: Profile[];
       local: boolean;
       device?: { id: string; name: string };
+      /** The core machine's own name (its host name), for a device to keep the core under. */
+      name?: string;
       home: string;
       cwd: string;
     }
@@ -437,6 +439,16 @@ export type CoreMessage =
   | { type: "pending"; code: string; expiresAt: number }
   /** The answer to `ping`. */
   | { type: "pong" }
+  /**
+   * A worker was offered: to local connections and approver devices, and to the worker's own device.
+   * `first`: the device offers for the first time since it was paired. Not sent when the same
+   * worker comes back within the grace after a drop.
+   */
+  | { type: "worker_joined"; name: string; os: string; root: string; device: string; first: boolean }
+  /** A worker's link has been gone longer than the grace (ten seconds), to the same peers. */
+  | { type: "worker_left"; name: string; device: string }
+  /** To a worker whose device offered again from another connection: this one no longer takes work. */
+  | { type: "worker_replaced"; message: string }
   /** To a worker: run `tool` in `cwd`, a path under its root, and answer with `work_done` for `call`. */
   | { type: "work"; call: string; cwd: string; tool: WorkTool; input: Record<string, unknown> }
   /** The devices and waiting attempts, to local connections and approver devices whenever they change. */
