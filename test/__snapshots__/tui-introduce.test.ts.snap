@@ -1,8 +1,8 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`let a device into my other cores: each core picked approves its key, then the core of the screen tells it 1`] = `
-" Let tablet into my other cores
-   Each core picked approves tablet's key, then home tells tablet of them.
+" Let tablet into my other computers
+   Each computer picked approves tablet's key, then home tells tablet of them.
 
      this machine
      lab               not available: this device may not approve others there
@@ -29,14 +29,14 @@ exports[`let a device into my other cores: each core picked approves its key, th
 
 exports[`an introduction is shown, with each core's key and how it stands here, and nothing is kept before the person agrees 1`] = `
 " An introduction
-   this machine offers these cores to this device, through home.
-   Keep only cores you expect: each key is trusted as a ticket's would be.
+   this machine lets this device into these computers, through home.
+   Keep only computers you expect: each key is trusted as an invite's would be.
 
    lab                 key lab's key here   new here
-   home                key cdcd cdcd cdcd cdcd   conflict: clashes with a kept core
-   old home            key home's key   conflict: clashes with a kept core
+   home                key cdcd cdcd cdcd cdcd   conflict: clashes with a kept computer
+   old home            key home's key   conflict: clashes with a kept computer
 
-   A conflict is never kept: the core known by that name stays as it is.
+   A conflict is never kept: the computer known by that name stays as it is.
 
 
 

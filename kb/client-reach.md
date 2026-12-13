@@ -1,15 +1,14 @@
 ---
-anchors: [src/tui/reach.ts#placeOwn, src/tui/reach.ts#ownRefuses, src/tui/join-effects.ts#offerLend, src/client/reach.ts#replyText, src/web/screens.ts#sessionsScreen]
+anchors: [src/tui/reach.ts#placeOwn, src/tui/reach.ts#ownRefuses, src/client/reach.ts#replyText, src/web/where-to.ts#pickedFolder]
 date: 2026-12-13
 ---
-# A device of own reach is shaped for lending a folder
+# A guest is shaped for working on its own computer
 
-The welcome's `reach` is kept per core. When the core lists this device's own worker, `placeOwn`
-sends new sessions there: always for `own`, as the default for `all`, where `/worker` still picks.
-An own device with no worker is asked `y - lend this folder` over the pane, and a prompt asks
-again with its text kept. y runs the worker in this process. It is not offered /devices,
-/invite, /profile or the core's settings, and `/worker` says there is only this machine. The bar
-and sidebar show the folder, not its own name. A `forbidden` reply is `OWN_FORBIDDEN`. The web page
-cannot lend, so it says a folder is lent with wisp join on that computer.
-**Why:** a friend lending a folder can do nothing else, so the client offers nothing else.
+The welcome's `reach` is kept per core, `own` being a guest. When the core lists this device's
+own computer, `placeOwn` sends new sessions there: always for a guest, as the default for the
+owner's own computers, which may still pick another folder in the list. A guest is not offered
+/devices, /invite, /profile or the core's settings. A `forbidden` reply is `OWN_FORBIDDEN`, one
+sentence. A guest's page cannot share a folder, so with no folder of its own it says to open
+wisp in a folder on that computer.
+**Why:** a guest can do nothing else, so the client offers nothing else.
 **Rules out:** a client that shows the owner's settings and fails on each.

@@ -105,7 +105,7 @@ function promptRows(turn: Turn, width: number, glyphs: Settings["glyphs"]): Row[
   const menu = { kind: "prompt" as const, seq: turn.seq };
   if (turn.by.kind === "agent") return wrap([{ text: clean(turn.prompt), style: { fg: "textMute" } }], width).map((line) => ({ line, menu }));
   const device = turn.by.kind === "user" ? turn.by.device : undefined;
-  const head = [...pill(turn.by.kind === "user" ? turn.by.name : "core", "accent2", glyphs), ...(device ? [{ text: ` from ${device.name}`, style: { fg: "textMute" } }] : [])];
+  const head = [...pill(turn.by.kind === "user" ? turn.by.name : "wisp", "accent2", glyphs), ...(device ? [{ text: ` from ${device.name}`, style: { fg: "textMute" } }] : [])];
   const indent = textWidth(head.map((s) => s.text).join("")) + 1;
   return wrap([{ text: clean(turn.prompt) }], width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]).map((line) => ({ line, menu }));
 }

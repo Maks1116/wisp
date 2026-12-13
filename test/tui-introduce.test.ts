@@ -76,8 +76,8 @@ test("on a core elsewhere the approver flag is read-only, and its key says where
   const me = state.devicesView!.devices![0]!;
   state.devicesView!.selected = `device.${me.id}`;
   expect(k(state, "a")).toEqual([]);
-  expect(state.notice?.text).toBe("what a device may do is changed at home's machine");
-  expect(shot(state).text).toContain("What a device may do is changed at home's machine.");
+  expect(state.notice?.text).toBe("what a device may do is changed on home, the computer that runs Claude");
+  expect(shot(state).text).toContain("What a device may do is changed on home, the computer that runs Claude.");
   expect(shot(state).text).not.toContain("may approve   ");
   expect((await ask(cores.home!.owner, { type: "list_devices" })).devices[0].approver).toBe(true);
 });

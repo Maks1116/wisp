@@ -51,10 +51,10 @@ exports[`@ opens the file list at any word start, drops stale replies, and tab g
 `;
 
 exports[`a click on the changes pill lists files, newest change first, and enter shows that call 1`] = `
-" tui                       │
- ▌ x                       │ line 23
-                           │
-                           │ line 24
+" this machine  (here)      │
+   ~/Projects/wisp         │ line 23
+   ~/Projects/wisp/src/tui │
+     ▌ x                   │ line 24
                            │
                            │ line 25
                            │

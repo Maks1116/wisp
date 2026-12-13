@@ -9,7 +9,6 @@ import { dismissMention, insertMention } from "./mentions.ts";
 import { profileRows } from "./pickers.ts";
 import type { ConfigEdit } from "../config-edit.ts";
 import { configWrites } from "./config-owner.ts";
-import { pickWorker, workerRows } from "./workers.ts";
 import { openOverview, overviewKey, overviewRows, showSubagent } from "./overview.ts";
 import { overviewLayout } from "./views/overview.ts";
 import { notice, openView, pickerAgent, type Effect, type PanelKind, type PanelRow, type State } from "./state.ts";
@@ -25,29 +24,28 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/rename", description: "rename this session", action: "rename" },
   { name: "/new", description: "start a new session in this folder", action: "newSession" },
   { name: "/join", description: "join another computer with an invite", action: "join" },
-  { name: "/invite", description: "a ticket for another machine to lend a folder", action: "invite" },
-  { name: "/worker", description: "pick this machine or a worker for the next new session", action: "pickWorker" },
+  { name: "/invite", description: "invite another computer, a guest or your own", action: "invite" },
   { name: "/clear", description: "start a fresh session here with the same model and mode", action: "clearSession" },
   { name: "/keys", description: "show the key bindings", action: "help" },
   { name: "/settings", description: "accounts, defaults and the interface", action: "settings" },
   { name: "/devices", description: "paired devices, and pairing a new one", action: "devices" },
   { name: "/sidebar", description: "show or hide the sidebar", action: "toggleSidebar" },
-  { name: "/quit", description: "leave wisp while the core keeps running", action: "quitIfEmpty" },
-  { name: "/exit", description: "leave wisp while the core keeps running", action: "quitIfEmpty" },
+  { name: "/quit", description: "leave wisp while Claude keeps running", action: "quitIfEmpty" },
+  { name: "/exit", description: "leave wisp while Claude keeps running", action: "quitIfEmpty" },
   { name: "/changes", description: "list the files this session changed", action: "changes" },
   { name: "/archive", description: "archive this session, hidden from the list", action: "archive" },
   { name: "/archived", description: "show or hide archived sessions", action: "toggleArchived" },
   { name: "/delete", description: "delete this session, after asking", action: "deleteSession" },
 ];
 
-const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", profile: "Profile", slash: "Commands", files: "Files", changes: "Changes", subagents: "Subagents", worker: "Where the next session runs", invite: "Who the invite is for" };
+const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", profile: "Profile", slash: "Commands", files: "Files", changes: "Changes", subagents: "Subagents", invite: "Who the invite is for" };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
 export function openPanel(state: State, kind: PanelKind, effects: Effect[], defaults = false) {
   if (kind === "subagents") return void openOverview(state);
   const saved = kind === "slash" ? undefined : state.editor;
   if (kind !== "slash") state.editor = ed.emptyEditor();
-  const rows = kind === "slash" ? slashRows(state) : kind === "changes" ? changesRows(state) : kind === "profile" ? profileRows(state) : kind === "worker" ? workerRows(state) : kind === "invite" ? INVITE_ROWS : undefined;
+  const rows = kind === "slash" ? slashRows(state) : kind === "changes" ? changesRows(state) : kind === "profile" ? profileRows(state) : kind === "invite" ? INVITE_ROWS : undefined;
   state.panel = { kind, title: defaults ? `Default ${TITLES[kind].toLowerCase()}` : TITLES[kind], rows, selected: 0, top: 0, saved, ...(defaults ? { defaults } : {}) };
   if (kind === "profile") state.panel.rows = profileRows(state);
   if (kind === "model" || kind === "mode" || kind === "profile" || kind === "slash") effects.push({ kind: "load", panel: kind });
@@ -163,7 +161,6 @@ export function choose(state: State, index: number, run: (action: Action, effect
     return;
   }
   if (panel.kind === "subagents") return;
-  if (panel.kind === "worker") return pickWorker(state, row.id);
   if (panel.kind === "invite") return makeInvite(state, row.id === "all" ? "all" : "own", effects);
   const change: Change = {};
   const said: string[] = [];

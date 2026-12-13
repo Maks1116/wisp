@@ -1,11 +1,10 @@
 import { knownCores } from "../client/cores.ts";
 import { clientFolder } from "../client/identity.ts";
 import { deadline } from "../client/kept.ts";
-import { joinTarget, startWorker, type JoinIO, type JoinTarget } from "../worker/join.ts";
+import { joinTarget, type JoinIO, type JoinTarget } from "../worker/join.ts";
 import { firstRunScreen } from "./first-run-screen.ts";
 import { remoteUi } from "./main.ts";
-import { notice, type State } from "./state.ts";
-import { lentOffered } from "./workers.ts";
+import { lendHere } from "./lend.ts";
 
 /** As long as pairing may take before the screen says so: the welcome's own deadline. */
 export const PAIR_MS = 15_000;
@@ -23,42 +22,18 @@ export async function pairInvite(ticket: string, cwd: string, folder?: string): 
 }
 
 /**
- * The client on the core just joined. With `lend`, the worker runs in this process beside it and
- * the new session's place is this folder: its lines become quiet notices, never text over the
- * screen, and leaving the client stops it. Without, the first connection is put away.
+ * The client on the computer just joined, this folder made available to it while the client is
+ * open (lend.ts). The pairing's connection serves the folder first.
  */
-export async function runJoined(target: JoinTarget, lend: boolean): Promise<void> {
-  if (!lend) {
-    target.first?.close();
-    return remoteUi(target.core.name);
-  }
-  const stop = new AbortController();
-  const early: [string, string][] = [];
-  let say = (line: string, role = "textMute") => void early.push([line, role]);
-  let offered = (name: string) => void (named = name);
-  let named: string | undefined;
-  void startWorker({ ...target, client: "wisp join", note: (line) => say(line), offered: (name) => offered(name), signal: stop.signal }).then((why) => {
-    if (!stop.signal.aborted) say(`this folder is no longer lent: ${why}`, "warn");
-  });
-  const started = (state: State, changed: () => void) => {
-    state.lending = { root: target.root };
-    say = (line, role = "textMute") => void (notice(state, line, role, role === "warn" ? 20_000 : 4000), changed());
-    offered = (name) => void (lentOffered(state, name), changed());
-    for (const [line, role] of early.splice(0)) say(line, role);
-    if (named) offered(named);
-  };
-  try {
-    await remoteUi(target.core.name, undefined, started);
-  } finally {
-    stop.abort();
-  }
+export async function runJoined(target: JoinTarget): Promise<void> {
+  await remoteUi(target.core.name, undefined, (state, changed) => void lendHere(state, changed, state.at, target.core.name, undefined, target));
 }
 
 /** `wisp join` on a terminal: pairs or finds the core, then the client beside the worker. */
 export async function joinUi(argv: string[], io: JoinIO): Promise<number> {
   const target = await joinTarget(argv, io);
   if (typeof target === "number") return target;
-  await runJoined(target, true);
+  await runJoined(target);
   return 0;
 }
 
@@ -76,6 +51,6 @@ export async function joinEntry(argv: string[]): Promise<number> {
 export async function firstRun(local: boolean): Promise<"local" | "done"> {
   const chosen = await firstRunScreen({ local, cwd: process.cwd(), pair: (ticket, cwd) => pairInvite(ticket, cwd) });
   if (chosen.kind === "local") return "local";
-  if (chosen.kind === "joined") await runJoined(chosen.target, chosen.lend);
+  if (chosen.kind === "joined") await runJoined(chosen.target);
   return "done";
 }

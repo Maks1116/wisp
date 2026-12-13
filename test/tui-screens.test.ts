@@ -24,7 +24,7 @@ test("a notice and a connection in trouble still show on a screen, just above it
   notice(state, "tablet is paired with a ticket");
   expect(bottom(shot(state).text, 2)).toMatchSnapshot();
   state.core = "home";
-  state.connection = { state: "lost", retryAt: state.now + 3000, reason: "the core cannot be reached" };
+  state.connection = { state: "lost", retryAt: state.now + 3000, reason: "it cannot be reached" };
   state.notice = undefined;
   expect(bottom(shot(state).text, 2)).toMatchSnapshot();
   state.connection = { state: "connected" };

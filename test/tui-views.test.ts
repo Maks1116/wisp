@@ -7,12 +7,12 @@ import { HOME, feed, opened, session, shot, testState } from "./support/tui.ts";
 
 const USAGE = { input: 1200, output: 340, cacheRead: 5000, cacheWrite: 0, costUsd: 0.0123, durationMs: 4200 };
 
-test("empty state: says what to do, and the sidebar offers the new session", () => {
+test("empty state: says what to do, and the sidebar marks the folder the new session starts in", () => {
   const s = shot(testState());
   expect(s.text).toMatchSnapshot();
   expect(s.roles).toMatchSnapshot();
   expect(s.text).toContain("Type a prompt and press enter to start one in ~/Projects/wisp.");
-  expect(s.grid.roleOf("new session")).toBe("accent");
+  expect(s.grid.roleOf("~/Projects/wisp")).toBe("accent");
 });
 
 test("mid-stream: deltas show as they come, an open fence already renders as code", () => {
@@ -135,7 +135,7 @@ test("the sidebar: three sessions in two folders, one working, one waiting, the 
   expect(s.text).toMatchSnapshot();
   expect(s.roles).toMatchSnapshot();
   const side = s.grid.rows().map((r) => r.slice(0, 27).trimEnd());
-  expect(side.slice(0, 7)).toEqual([" wisp", " ▌ renderer", " ⠋ kitty images", "", " dotfiles", " ? theme tweak", ""]);
+  expect(side.slice(0, 7)).toEqual([" this machine  (here)", "   ~/Projects/wisp", "     ▌ renderer", "     ⠋ kitty images", "   ~/dotfiles", "     ? theme tweak", ""]);
   expect(s.grid.roleOf("renderer")).toBe("accent");
   expect(s.grid.roleOf("? theme tweak")).toBe("warn");
   expect(s.grid.roleOf("⠋ kitty")).toBe("accent");

@@ -2,7 +2,7 @@ import { h, type Child } from "./dom.ts";
 import type { WebOffer, WebState } from "./state.ts";
 
 const shortKey = (key: string) => key.slice(0, 16).replace(/(.{4})(?=.)/g, "$1 ");
-const SAID = { new: "new here", known: "already known here", conflict: "conflict: it clashes with a core kept here, which stays as it is" };
+const SAID = { new: "new here", known: "already known here", conflict: "conflict: it clashes with a computer kept here, which stays as it is" };
 
 export function offerEl(offer: WebOffer): Child {
   const fresh = offer.cores.some((c) => c.standing === "new");
@@ -10,7 +10,7 @@ export function offerEl(offer: WebOffer): Child {
     "section",
     { class: "offer", role: "alert" },
     h("h2", { text: "An introduction" }),
-    h("p", { text: `${offer.by} offers these cores to this device, through ${offer.via}. Keep only cores you expect: each key is trusted as a ticket's would be.` }),
+    h("p", { text: `${offer.by} lets this device into these computers, through ${offer.via}. Keep only computers you expect: each key is trusted as an invite's would be.` }),
     h("ul", { class: "rows" }, offer.cores.map(({ core, standing }) =>
       h("li", { class: "intro-row" }, h("span", { class: "row-title", text: core.name }), h("span", { class: "key", text: shortKey(core.key) }), h("span", { class: `why ${standing === "conflict" ? "c-warn" : standing === "new" ? "c-success" : "c-textMute"}`, text: SAID[standing] })),
     )),
@@ -23,9 +23,9 @@ export function devicesScreen(state: WebState): Child[] {
   const intro = view.introduce;
   if (intro)
     return [
-      h("h1", { text: `Let ${intro.device.name} into my other cores` }),
-      h("p", { class: "c-textDim", text: `Each core picked approves ${intro.device.name}'s key, then ${view.core} tells ${intro.device.name} of them.` }),
-      intro.rows.length === 0 && h("p", { class: "c-textDim", text: "This page knows no other core." }),
+      h("h1", { text: `Let ${intro.device.name} into my other computers` }),
+      h("p", { class: "c-textDim", text: `Each computer picked approves ${intro.device.name}'s key, then ${view.core} tells ${intro.device.name} of them.` }),
+      intro.rows.length === 0 && h("p", { class: "c-textDim", text: "This page knows no other computer." }),
       h("ul", { class: "rows" }, intro.rows.map((r) => {
         const said = r.outcome ?? (r.status === "ready" ? (r.already ? { text: "already lets it in", ok: true } : undefined) : { text: r.status === "checking" ? "checking" : `not available: ${r.status}`, ok: true });
         return h("li", { class: "intro-row" },
@@ -45,9 +45,9 @@ export function devicesScreen(state: WebState): Child[] {
     view.list && h("ul", { class: "rows" }, view.list.map((x) =>
       h("li", { class: "row" },
         h("span", { class: "row-main" }, h("span", { class: "row-title", text: x.name }), h("span", { class: "row-sub", text: [x.connected ? "connected now" : "", x.approver ? "approver" : ""].filter(Boolean).join("   ") })),
-        state.cores.length > 1 && h("button", { class: "quiet", "data-introduce-device": x.id, text: "let it into my other cores" }),
+        state.cores.length > 1 && h("button", { class: "quiet", "data-introduce-device": x.id, text: "let it into my other computers" }),
       ))),
-    view.list && h("p", { class: "c-textMute", text: `Who may approve others is changed at ${view.core}'s machine.` }),
+    view.list && h("p", { class: "c-textMute", text: `Who may approve others is changed on ${view.core}, the computer that runs Claude.` }),
     h("button", { "data-go": "cores", text: "Back" }),
   ];
 }

@@ -65,7 +65,7 @@ async function pairing(argv: string[], opts: Partial<Out>): Promise<number> {
     waiting(code, expiresAt) {
       const minutes = Math.max(1, Math.round((expiresAt - Date.now()) / 60_000));
       out(`code ${groupCode(code)}`);
-      out(`approve it on the core's devices screen if it shows the same code. Waiting up to ${minutes} min.`);
+      out(`approve it on the devices screen of the computer that runs Claude if it shows the same code. Waiting up to ${minutes} min.`);
     },
     async confirm(code) {
       const answer = await ask(`Did ${parsed.as ?? target} show ${groupCode(code)}, and did you approve it there? [y/n]`);
@@ -93,7 +93,7 @@ async function cores(argv: string[], opts: Partial<Out>): Promise<number> {
   const { out, err, folder } = io(opts);
   if (argv[0] === "forget" && argv[1] && argv.length === 2) {
     const core = knownCores(folder).find((c) => c.name === argv[1]);
-    if (!core) return err(`wisp: no core named ${printable(argv[1])}`), 1;
+    if (!core) return err(`wisp: no computer named ${printable(argv[1])}`), 1;
     const told = await unpairFrom(core, deviceKey(folder), "wisp cores");
     forgetCore(folder, core.name);
     const name = printable(core.name);
@@ -103,7 +103,7 @@ async function cores(argv: string[], opts: Partial<Out>): Promise<number> {
   if (argv.length) return err(PAIR_USAGE), 2;
   const { cores, skipped } = storedCores(folder);
   for (const line of skipped) err(`wisp: ${printable(line, 200)}`);
-  if (!cores.length) out("no cores yet: wisp pair <ticket> adds one");
+  if (!cores.length) out("no computers yet: an invite pasted into wisp adds one");
   for (const c of cores) out(`${printable(c.name)}   ${c.addresses.map((a) => printable(a, 300)).join(" ")}   key ${c.key.slice(0, 16)}   paired ${new Date(c.added).toISOString().slice(0, 10)}`);
   return 0;
 }

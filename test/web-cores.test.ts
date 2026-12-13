@@ -116,7 +116,7 @@ test("let a device into my other cores from the page: desk approves its key, the
 test("a core where the page is not an approver is shown as unavailable, with the reason", async () => {
   const { state, d } = await twoCores(false);
   await openDevices(d, "lab");
-  expect(state.devices!.error).toBe("Only the core's machine and devices allowed to approve others see this list.");
+  expect(state.devices!.error).toBe("Only the computer that runs Claude, and devices allowed to approve others, see this list.");
 });
 
 test("an introduction to the page is kept only when agreed: the new core is stored pinned and connected, a conflict is left alone", async () => {

@@ -105,6 +105,6 @@ test("through a relay the core is not connected to, the page says so and keeps t
   const link = startLink(state, { dial: (core) => channel(core, generateKeyPair(), "wisp web"), changed: () => void seen.push(JSON.stringify(state.conn)), delays: [0.05] });
   stops.push(() => link.detachCore());
   link.attachCore("home");
-  await until(() => seen.filter((s) => s.includes("the core is offline or not connected to this relay")).length >= 2);
+  await until(() => seen.filter((s) => s.includes("it is offline or not connected to this relay")).length >= 2);
   expect(state.conn.state).not.toBe("refused");
 });

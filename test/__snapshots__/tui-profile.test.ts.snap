@@ -1,10 +1,10 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`the profile picker lists profiles, an unavailable one dimmed with its reason, and enter on it only says why 1`] = `
-" x                         │  ada  hello
- ▌ tidy                    │
-                           │ Hi.
-                           │
+" this machine  (here)      │  ada  hello
+   ~/Projects/wisp         │
+   ~/x                     │ Hi.
+     ▌ tidy                │
                            │ 0.9s   3 in  5 out   $0.0010
                            │
                            │
@@ -28,10 +28,10 @@ exports[`the profile picker lists profiles, an unavailable one dimmed with its r
 `;
 
 exports[`a switch the core made, and a fresh start, are quiet lines where they happened, the fresh one in warn 1`] = `
-" x                         │  ada  hello
- ▌ tidy                    │
-                           │ Hi.
-                           │
+" this machine  (here)      │  ada  hello
+   ~/Projects/wisp         │
+   ~/x                     │ Hi.
+     ▌ tidy                │
                            │ 0.9s   3 in  5 out   $0.0010
                            │
                            │  ada  go on

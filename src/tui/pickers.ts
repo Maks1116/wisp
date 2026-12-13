@@ -26,7 +26,7 @@ export async function runPicker(state: State, effect: Extract<Effect, { kind: "l
       return notice(state, effect.label);
     }
     const modes = modesOf(state);
-    if (!modes.length) return notice(state, "this core offers no permission modes", "warn");
+    if (!modes.length) return notice(state, "there are no permission modes to pick", "warn");
     const now = modes.findIndex((m) => m.id === (openAgent(state)?.mode ?? "default"));
     const next = modes[(now + 1) % modes.length]!;
     await backend.configure(id, { mode: next.id });

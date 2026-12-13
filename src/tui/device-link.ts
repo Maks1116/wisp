@@ -28,4 +28,4 @@ export async function deviceRequest(state: State, c: Connection, request: Device
   }
 }
 
-export const NOT_APPROVER = "The list is not available here: only the core's machine and devices allowed to approve others manage devices.";
+export const NOT_APPROVER = "The list is not available here: devices are managed on the computer that runs Claude, or on a device allowed to approve others.";

@@ -31,7 +31,7 @@ export async function workerCommand(argv: string[]): Promise<number> {
   }
   const folder = clientFolder();
   const core = knownCores(folder).find((c) => c.name === flags["--core"]);
-  if (!core) return usage(`wisp worker: no paired core named ${flags["--core"]}: wisp cores lists them`);
+  if (!core) return usage(`wisp worker: no paired computer named ${flags["--core"]}: wisp cores lists them`);
   const note = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);
   let keys;
   try {
@@ -41,7 +41,7 @@ export async function workerCommand(argv: string[]): Promise<number> {
   }
   const stop = new AbortController();
   process.once("SIGINT", () => {
-    note("stopping: the core will no longer reach this folder");
+    note("stopping: this folder will no longer be shared");
     stop.abort();
   });
   const dial = () => connectOver(channel(core, keys, "wisp worker"), "wisp worker");

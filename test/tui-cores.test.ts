@@ -1,3 +1,4 @@
+import { hostname } from "node:os";
 import { expect, test } from "bun:test";
 import { scoped } from "../src/tui/cores.ts";
 import { handle } from "../src/tui/input.ts";
@@ -32,12 +33,11 @@ test("sessions stay per core: each core's list is its own, and the keys walk acr
   expect(state.cores.get("home")!.graphics).not.toBe(state.cores.get("")!.graphics);
   state.open = undefined;
   const walked: string[] = [];
-  for (let i = 0; i < 3; i++) {
-    const [effect] = k(state, "down", { alt: true });
-    expect(effect).toMatchObject({ kind: "open" });
-    walked.push(`${state.at || "local"}:${state.sessions.find((s) => s.id === state.open)!.title}`);
+  for (let i = 0; i < 6; i++) {
+    k(state, "down", { alt: true });
+    walked.push(`${state.at || "local"}:${state.open === undefined ? "folder" : state.sessions.find((s) => s.id === state.open)!.title}`);
   }
-  expect(walked).toEqual(["local:here work", "home:home work", "local:here work"]);
+  expect(walked).toEqual(["local:here work", "home:folder", "home:home work", "local:folder", "local:here work", "home:folder"]);
 });
 
 test("what the person does goes to the core of the open session: a new session is made there, and alt+n moves on to the next core", async () => {
@@ -64,7 +64,7 @@ test("marks show for sessions on a core that is not open", async () => {
   await until(() => markOf(home, home.sessions.find((s) => s.id === id)!) === "waiting");
   expect(state.at).toBe("");
   const row = sidebarRows(state, 40).find((r) => r.session === id)!;
-  expect(row.line[0]!.style?.fg).toBe("warn");
+  expect(row.line[1]!.style?.fg).toBe("warn");
 });
 
 test("a core that goes away is shown lost under its heading, and one that refuses this device says why, while the others carry on", async () => {
@@ -78,7 +78,7 @@ test("a core that goes away is shown lost under its heading, and one that refuse
   expect(state.cores.get("")!.connection.state).toBe("connected");
   const lost = state.cores.get("home")!.connection;
   state.now = lost.retryAt! - 2500;
-  expect(shot(state).text).toMatchSnapshot();
+  expect(shot(state).text.replaceAll(hostname(), "HOST").replace(/\/tmp\/wisp-\w{6}/g, "/tmp/wisp-T")).toMatchSnapshot();
 });
 
 function rowOf(state: State, session: string) {

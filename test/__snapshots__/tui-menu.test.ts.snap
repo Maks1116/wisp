@@ -1,10 +1,10 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`right-click on a tool call: its actions with their keys, keyboard and letters, then it closes 1`] = `
-" x                         │  ada  list it
- ▌ tidy                    │
-                           │ ▶ Bash: ls  expand         ctrl+o
-                           │             show all
+" this machine  (here)      │  ada  list it
+   ~/Projects/wisp         │
+   ~/x                     │ ▶ Bash: ls  expand         ctrl+o
+     ▌ tidy                │             show all
                            │ Run this:   copy command
                            │             copy output
                            │ │ sh
@@ -20,10 +20,10 @@ exports[`right-click on a tool call: its actions with their keys, keyboard and l
 `;
 
 exports[`rename from a session's menu or F2: edited in its row. Enter saves, escape drops 1`] = `
-" x                         │  ada  list it
- ▌ tidy up                 │
-                           │ ▶ Bash: ls -la   3 lines
-                           │
+" this machine  (here)      │  ada  list it
+   ~/Projects/wisp         │
+   ~/x                     │ ▶ Bash: ls -la   3 lines
+     ▌ tidy up             │
                            │ Run this:
                            │
                            │ │ sh

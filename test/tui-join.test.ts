@@ -23,34 +23,22 @@ function owner() {
   return state;
 }
 
-test("a worker's first join is a notice enter acts on while it shows, for joinedNoticeSeconds", () => {
+test("a computer joining appears in the sidebar with a short notice, comes back quietly, and one that left stays as away", () => {
   const state = owner();
-  workerPushed(state, joined("anns-laptop", "C:\\proj"));
-  expect(state.notice).toMatchObject({ text: "anns-laptop joined with C:\\proj", detail: "enter - session there", until: NOW + 30_000 });
-  expect(shot(state).text.split("\n").at(-1)).toEndWith("anns-laptop joined with C:\\proj   enter - session there");
-  handle(state, press("enter"));
-  expect(state.newWorker).toBe("anns-laptop");
-  expect(state.newCwd).toBe("C:\\proj");
-  expect(state.open).toBeUndefined();
-});
-
-test("after the notice fades enter does nothing, a rejoin is quiet, and a worker that left makes its sessions away", () => {
-  const state = owner();
-  const short = testState(110, 20, { layout: { joinedNoticeSeconds: 2 } });
-  workerPushed(short, joined("pi", "/srv"));
-  expect(short.notice?.until).toBe(NOW + 2000);
   workerPushed(state, joined("box", "C:\\proj"));
-  state.now += 31_000;
+  expect(state.notice).toMatchObject({ text: "box joined, with C:\\proj", role: "textMute", until: NOW + 4000 });
+  expect(state.notice?.act).toBeUndefined();
+  expect(shot(state).text).toContain(" box  ");
   handle(state, press("enter"));
   expect(state.newWorker).toBeUndefined();
   workerPushed(state, joined("box", "C:\\proj", false));
   expect(state.notice).toMatchObject({ text: "box is back", role: "textMute" });
-  expect(state.notice?.act).toBeUndefined();
   state.sessions.push({ id: "s1", cwd: "C:\\proj", title: "fix", createdAt: NOW, updatedAt: NOW, agents: [], worker: "box" });
   state.open = "s1";
   workerPushed(state, { type: "worker_left", name: "box", device: "d4e5f6" });
-  expect(state.notice?.text).toBe("box left");
+  expect(state.notice?.text).toBe("box is away");
   expect(shot(state).text).toContain("on box  away");
+  expect(shot(state).text).toContain("box  (away)");
   workerPushed(state, { type: "worker_replaced", message: "another link of this device took over" });
   expect(state.notice).toMatchObject({ role: "warn", text: "another link of this device took over" });
 });
@@ -75,7 +63,7 @@ test("/invite at the core's machine asks for a worker ticket, copied as one line
   away.core = "home";
   away.editor = { text: "/invite", cursor: 7 };
   expect(handle(away, press("enter"))).toEqual([]);
-  expect(away.notice?.text).toBe("a worker invite is made at home's machine, with /invite there");
+  expect(away.notice?.text).toBe("invites are made on home, the computer that runs Claude, with /invite there");
 });
 
 test("under wisp join the UI's new session goes to its own worker once the core lists it, and says so quietly", () => {
@@ -87,7 +75,7 @@ test("under wisp join the UI's new session goes to its own worker once the core 
   expect(state.newWorker).toBeUndefined();
   workerPushed(state, joined("anns-laptop", "C:\\proj", true, "me1"));
   expect([state.open, state.newWorker, state.newCwd]).toEqual([undefined, "anns-laptop", "C:\\proj"]);
-  expect(state.notice).toMatchObject({ text: "this folder is lent as anns-laptop", role: "textMute" });
+  expect(state.notice).toMatchObject({ text: "this folder is available to the computer that runs Claude while wisp is open", role: "textMute" });
   state.newWorker = undefined;
   workersArrived(state, { profiles: [], workers: [{ name: "anns-laptop", os: "win32", root: "C:\\proj", device: "me1" }] } as never);
   expect(state.newWorker).toBeUndefined();
@@ -131,10 +119,10 @@ test("from a real core the terminal hears a worker join and leave on its status 
   const box: Device = await device({ ticket, name: "box" });
   await box.next((m) => m.type === "welcome");
   await box.request({ type: "offer_worker", name: "box", os: "linux", root: "/srv/work" });
-  await until(() => state.notice?.text === "box joined with /srv/work");
-  expect(state.notice?.act).toMatchObject({ worker: "box", root: "/srv/work" });
+  await until(() => state.notice?.text === "box joined, with /srv/work");
   expect(state.workers?.map((w) => w.name)).toEqual(["box"]);
   box.close();
-  await until(() => state.notice?.text === "box left", 15_000);
+  await until(() => state.notice?.text === "box is away", 15_000);
   expect(state.workers).toEqual([]);
+  expect(state.gone?.map((w) => w.name)).toEqual(["box"]);
 }, 30_000);

@@ -40,14 +40,14 @@ export function deviceRows(state: State): SettingRow[] {
     return [
       ...rows,
       { line: [{ text: "  Remote access is off, so no device can pair or connect.", style: { fg: "textDim" } }] },
-      { line: [{ text: "  Turn it on in /settings, under Remote, on the core's machine.", style: { fg: "textMute" } }] },
+      { line: [{ text: "  Turn it on in /settings, under Remote, on the computer that runs Claude.", style: { fg: "textMute" } }] },
       ...view.devices.map((d) => ({ line: [{ text: `  ${d.name}`, style: { fg: "textMute" } }] })),
     ];
   if (!view.devices.length) rows.push({ line: [{ text: "  no device is paired yet", style: { fg: "textMute" } }] });
-  if (!state.local && view.devices.length) rows.push({ line: [{ text: `  What a device may do is changed at ${nameOf(state, state.at)}'s machine.`, style: { fg: "textMute" } }] });
+  if (!state.local && view.devices.length) rows.push({ line: [{ text: `  What a device may do is changed on ${nameOf(state, state.at)}, the computer that runs Claude.`, style: { fg: "textMute" } }] });
   for (const d of view.devices) rows.push(deviceRow(state, d));
   rows.push({ id: "ticket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a pairing ticket`, style: { fg: "text" } }], hint: "enter - new ticket, for one device within 5 minutes" });
-  if (state.local) rows.push({ id: "workerTicket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a worker invite`, style: { fg: "text" } }], hint: "enter - new invite, for wisp join on one machine within 5 minutes" });
+  if (state.local) rows.push({ id: "workerTicket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} invite a computer`, style: { fg: "text" } }], hint: "enter - new invite, for one computer within 5 minutes" });
   rows.push({ id: "join", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} join another computer with an invite`, style: { fg: "text" } }], hint: "enter - paste an invite someone sent you" });
   const pending = view.pending ?? [];
   if (pending.length) rows.push(blank(), { line: [{ text: "Waiting", style: { fg: "accent2", bold: true } }, { text: "   approve only a device that shows the same code", style: { fg: "textMute" } }] });
@@ -73,8 +73,8 @@ function deviceRow(state: State, d: Device): SettingRow {
   const facts = [`added ${ago(d.added, state.now)}`, d.connected ? "connected now" : d.lastSeen ? `seen ${ago(d.lastSeen, state.now)}` : "never seen"];
   const hints = [
     `${keys.relabel[0] ?? ""} - rename`,
-    ...(state.local ? [`${keys.toggleApprover[0] ?? ""} - ${d.approver ? "stop approving" : "let approve"}`, `${keys.toggleWorker[0] ?? ""} - ${d.worker ? "stop working" : "let be a worker"}`, `${keys.toggleReach[0] ?? ""} - ${d.reach === "own" ? "let use everything" : "own machine only"}`] : []),
-    ...(state.cores.size > 1 ? [`${keys.introduce[0] ?? ""} - let into my other cores`] : []),
+    ...(state.local ? [`${keys.toggleApprover[0] ?? ""} - ${d.approver ? "stop approving" : "let approve"}`, `${keys.toggleWorker[0] ?? ""} - ${d.worker ? "stop sharing" : "let share folders"}`, `${keys.toggleReach[0] ?? ""} - ${d.reach === "own" ? "make mine" : "make a guest"}`] : []),
+    ...(state.cores.size > 1 ? [`${keys.introduce[0] ?? ""} - let into my other computers`] : []),
     `${keys.removeProfile[0] ?? ""} - revoke`,
   ];
   return {
@@ -85,9 +85,9 @@ function deviceRow(state: State, d: Device): SettingRow {
     line: [
       ...head.spans,
       { text: facts.join("   "), style: { fg: "textDim" } },
-      ...(d.approver ? [{ text: "   approver", style: { fg: "accent2" } }] : []),
-      ...(d.worker ? [{ text: "   worker", style: { fg: "accent2" } }] : []),
-      { text: d.reach === "own" ? "   its own machine only" : "   everything", style: { fg: d.reach === "own" ? "textDim" : "textMute" } },
+      { text: d.reach === "own" ? "   guest" : "   mine", style: { fg: d.reach === "own" ? "accent2" : "textMute" } },
+      ...(d.approver ? [{ text: "   approves others", style: { fg: "accent2" } }] : []),
+      ...(d.worker ? [{ text: "   shares folders", style: { fg: "textDim" } }] : []),
     ],
   };
 }

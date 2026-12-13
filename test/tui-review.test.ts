@@ -239,7 +239,7 @@ test("a prompt sent while the first connection is being made waits for it instea
   const link = startLink(state, { connect: async () => (await Bun.sleep(50), conn.conn), changed: () => {} });
   expect(handle(state, typeText("h")) && handle(state, press("enter"))).toEqual([{ kind: "prompt", session: undefined, cwd: state.cwd, text: "h" }]);
   await link.run({ kind: "prompt", cwd: state.cwd, text: "h" });
-  expect(asked.filter((t) => t !== "core_info")).toEqual(["create_session", "attach", "prompt"]);
+  expect(asked.filter((t) => t !== "core_info" && t !== "list_devices")).toEqual(["create_session", "attach", "prompt"]);
   expect(state.notice).toBeUndefined();
   link.stop();
   conn.close();

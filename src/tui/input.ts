@@ -1,3 +1,4 @@
+import { stepPlace } from "./places.ts";
 import { ownRefuses } from "./reach.ts";
 import { joinEffects } from "./join-effects.ts";
 import type { Action } from "./defaults.ts";
@@ -150,7 +151,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       if (state.quitArmed !== undefined && state.now - state.quitArmed < 1000) effects.push({ kind: "quit" });
       else {
         state.quitArmed = state.now;
-        notice(state, `${keys.quit[0] ?? ""} again to quit`, "textDim", 1000, "the core keeps running");
+        notice(state, `${keys.quit[0] ?? ""} again to quit`, "textDim", 1000, "Claude keeps running");
       }
       return true;
     case "quitIfEmpty":
@@ -167,13 +168,8 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       effects.push({ kind: "create", cwd: view?.transcript.cwd || state.cwd, like: state.open });
       return true;
     case "nextSession":
-    case "previousSession": {
-      const ids = coreKeys(state).flatMap((core) => ordered(scoped(state, core)).flatMap((g) => g.sessions.map((s) => ({ core, id: s.id }))));
-      if (!ids.length) return true;
-      const at = state.open === undefined ? -1 : ids.findIndex((s) => s.core === state.at && s.id === state.open);
-      const next = ids[(at + (action === "nextSession" ? 1 : ids.length - (at === -1 ? 0 : 1))) % ids.length]!;
-      return openOn(state, next.core, next.id, effects);
-    }
+    case "previousSession":
+      return stepPlace(state, action === "nextSession" ? 1 : -1, effects);
     case "nextCore": {
       const keys = coreKeys(state);
       switchCore(state, keys[(keys.indexOf(state.at) + 1) % keys.length]!);
@@ -200,7 +196,6 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "runQueue":
     case "changes":
     case "pasteImage":
-    case "pickWorker":
     case "invite":
     case "join":
     case "subagentOverview":

@@ -1,23 +1,24 @@
 import { isOwn } from "../reach.ts";
-import { sessionWorker } from "../workers.ts";
-import type { SessionId } from "../../protocol.ts";
+import { homedir } from "node:os";
+import { computers, samePlace, shortPath, type Computer, type Place } from "../../client/places.ts";
+import type { SessionId, SessionInfo } from "../../protocol.ts";
 import type { Editor } from "../editor.ts";
 import type { Line, Span } from "../grid.ts";
 import { markOf, ordered, titleOf, type State } from "../state.ts";
 import { graphemes, truncate, width as textWidth } from "../text.ts";
-import { folderName, spinner } from "./parts.ts";
-import { coreKeys, nameOf, scoped } from "../cores.ts";
+import { spinner } from "./parts.ts";
+import { coreKeys, isCurrent, nameOf, scoped } from "../cores.ts";
 import { wrap } from "../inline.ts";
 
 /**
  * `cursor`: the column of the text cursor, on the row whose title is being edited. `core`: the key
  * of the core the row belongs to. `heading`: a core's heading, which starts a new session there.
  */
-export type SidebarRow = { line: Line; session?: SessionId | null; core?: string; heading?: boolean; cursor?: number };
+export type SidebarRow = { line: Line; session?: SessionId; place?: Place; core?: string; heading?: boolean; cursor?: number };
 
 /**
- * One line per session under its folder's name. `session: null` is the new, unsent session. With
- * more than one core, each core's folders come under a heading of its own, the local core first.
+ * The computers, their folders and the sessions in them. With more than one core, each core's
+ * computers come under a heading of its own, the local core first.
  */
 export function sidebarRows(state: State, width: number): SidebarRow[] {
   const keys = coreKeys(state);
@@ -58,51 +59,82 @@ function coreHeading(state: State, key: string, width: number): SidebarRow[] {
   return rows;
 }
 
-/** One core's folders and sessions. `here`: the core of the open session, whose open one is marked. */
+/** The places of one core, as the sidebar and the session keys list them. */
+export function placesOf(state: State, here = isCurrent(state)): Computer[] {
+  const list = computers({
+    core: state.machine || nameOf(state, state.at),
+    coreHome: state.home,
+    sessions: ordered(state).flatMap((g) => g.sessions),
+    workers: state.workers ?? [],
+    ...(state.gone ? { gone: state.gone } : {}),
+    ...(state.device ? { device: state.device.id } : {}),
+    local: state.local,
+    ...(state.local ? { openCwd: state.cwd } : {}),
+    guest: isOwn(state),
+    ...(state.guests ? { guests: state.guests } : {}),
+    myHome: homedir(),
+  });
+  // The next new session's folder is listed even before it is anyone's.
+  const next: Place = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };
+  const on = list.find((c) => (c.worker ?? "") === (next.worker ?? ""));
+  if (here && state.newCwd && on && !on.folders.some((f) => f.cwd === next.cwd)) on.folders.unshift({ cwd: next.cwd, sessions: [] });
+  return list;
+}
+
+/**
+ * One core's computers, each with its folders and the sessions under them. A folder row is where
+ * a new session goes once picked. `here`: the core of the open session, whose open one is marked.
+ */
 function coreRows(state: State, width: number, here: boolean): SidebarRow[] {
-  const { glyphs, strings } = state.settings;
+  const { glyphs } = state.settings;
   const rows: SidebarRow[] = [];
-  const groups = ordered(state);
-  const fresh = here && state.open === undefined;
-  if (fresh && !groups.some((g) => g.cwd === state.newCwd)) groups.unshift({ cwd: state.newCwd, sessions: [] });
-  for (const group of groups) {
-    if (rows.length) rows.push({ line: [] });
-    rows.push({ line: [{ text: truncate(folderName(group.cwd, state.home), width, glyphs.ellipsis), style: { fg: "textMute" } }] });
-    if (fresh && group.cwd === state.newCwd)
-      rows.push({ line: [{ text: glyphs.active, style: { fg: "accent" } }, { text: " " + truncate(strings.untitled, width - 2, glyphs.ellipsis), style: { fg: "accent" } }], session: null });
-    for (const info of group.sessions) {
-      const active = here && info.id === state.open;
-      const mark = markOf(state, info);
-      const title = titleOf(state, info);
-      const marker = active
-        ? { text: glyphs.active, style: { fg: "accent" } }
-        : mark === "working"
-          ? { text: spinner(glyphs, state.now), style: { fg: "accent" } }
-          : mark === "waiting"
-            ? { text: glyphs.waiting, style: { fg: "warn", bold: true } }
-            : mark === "failed"
-              ? { text: glyphs.failed, style: { fg: "error", bold: true } }
-              : { text: " " };
-      const fg = !title ? "textMute" : active ? "accent" : mark === "waiting" ? "warn" : mark === "failed" ? "error" : "textDim";
-      if (here && state.renaming?.session === info.id) {
-        rows.push({ ...renameRow(state.renaming.editor, marker, width), session: info.id });
-        continue;
-      }
-      if (here && state.deleting === info.id) {
-        rows.push({ line: [marker, { text: " " + truncate("delete? y/n", width - 2, glyphs.ellipsis), style: { fg: "warn", bold: true } }], session: info.id });
-        continue;
-      }
-      const tail = active && mark !== "idle" ? (mark === "working" ? spinner(glyphs, state.now) : mark === "waiting" ? glyphs.waiting : glyphs.failed) : "";
-      const where = info.worker ? sessionWorker(state, state.views.get(info.id), info.worker) : undefined;
-      const on = where && width >= 24 ? `  ${isOwn(state) ? info.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? "" : info.worker}` : "";
-      const room = width - 2 - (tail ? 2 : 0) - on.length;
-      const line: Line = [marker, { text: " " + truncate((title || strings.untitled).replace(/\s+/g, " "), room, glyphs.ellipsis), style: { fg: info.archived && !active ? "textMute" : fg } }];
-      if (on) line.push({ text: on, style: { fg: where!.away ? "warn" : "textMute" } });
-      if (tail) line.push({ text: " " + tail, style: { fg: mark === "working" ? "accent" : mark === "waiting" ? "warn" : "error" } });
-      rows.push({ line, session: info.id });
+  const list = placesOf(state, here);
+  const many = list.length > 1 || !isOwn(state);
+  const chosen: Place | undefined = here && state.open === undefined ? { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd } : undefined;
+  for (const c of list) {
+    if (many) {
+      if (rows.length) rows.push({ line: [] });
+      const tags = [c.here && "here", c.guest && "guest", c.away && "away"].filter(Boolean).join(", ");
+      const name = truncate(c.name, Math.max(4, width - (tags ? tags.length + 4 : 0)), glyphs.ellipsis);
+      rows.push({ line: [{ text: name, style: { fg: c.away ? "textMute" : "text", bold: true } }, ...(tags ? [{ text: `  (${tags})`, style: { fg: c.away ? "warn" : "textMute" } }] : [])] });
+    }
+    for (const f of c.folders) {
+      const place: Place = { ...(c.worker ? { worker: c.worker } : {}), cwd: f.cwd };
+      const picked = samePlace(place, chosen);
+      const path = shortPath(f.cwd, c.home, Math.max(5, width - 2));
+      rows.push({ line: [{ text: picked ? glyphs.active : " ", style: { fg: "accent" } }, { text: " " + path, style: { fg: picked ? "accent" : "textMute", bold: picked } }], place });
+      for (const info of f.sessions) rows.push(sessionRow(state, info, width - 4, here, "    "));
     }
   }
   return rows;
+}
+
+function sessionRow(state: State, info: SessionInfo, width: number, here: boolean, pad: string): SidebarRow {
+  const { glyphs, strings } = state.settings;
+  const active = here && info.id === state.open;
+  const mark = markOf(state, info);
+  const title = titleOf(state, info);
+  const marker = active
+    ? { text: glyphs.active, style: { fg: "accent" } }
+    : mark === "working"
+      ? { text: spinner(glyphs, state.now), style: { fg: "accent" } }
+      : mark === "waiting"
+        ? { text: glyphs.waiting, style: { fg: "warn", bold: true } }
+        : mark === "failed"
+          ? { text: glyphs.failed, style: { fg: "error", bold: true } }
+          : { text: " " };
+  const fg = !title ? "textMute" : active ? "accent" : mark === "waiting" ? "warn" : mark === "failed" ? "error" : "textDim";
+  const lead = { text: pad };
+  if (here && state.renaming?.session === info.id) {
+    const r = renameRow(state.renaming.editor, marker, width);
+    return { line: [lead, ...r.line], cursor: pad.length + (r.cursor ?? 0), session: info.id };
+  }
+  if (here && state.deleting === info.id) return { line: [lead, marker, { text: " " + truncate("delete? y/n", width - 2, glyphs.ellipsis), style: { fg: "warn", bold: true } }], session: info.id };
+  const tail = active && mark !== "idle" ? (mark === "working" ? spinner(glyphs, state.now) : mark === "waiting" ? glyphs.waiting : glyphs.failed) : "";
+  const room = width - 2 - (tail ? 2 : 0);
+  const line: Line = [lead, marker, { text: " " + truncate((title || strings.untitled).replace(/\s+/g, " "), room, glyphs.ellipsis), style: { fg: info.archived && !active ? "textMute" : fg } }];
+  if (tail) line.push({ text: " " + tail, style: { fg: mark === "working" ? "accent" : mark === "waiting" ? "warn" : "error" } });
+  return { line, session: info.id };
 }
 
 /** The title being edited: the part around the cursor that fits, underlined, with the cursor in it. */
@@ -126,7 +158,8 @@ function renameRow(editor: Editor, marker: Span, width: number): Omit<SidebarRow
 /** The first row shown, so that the open session stays in view. */
 export function sidebarTop(rows: SidebarRow[], state: State, height: number): number {
   const open = state.open;
-  const at = rows.findIndex((r) => r.core === state.at && (open === undefined ? r.session === null : r.session === open));
+  const chosen = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };
+  const at = rows.findIndex((r) => r.core === state.at && (open === undefined ? samePlace(r.place, chosen) : r.session === open));
   if (at < height || rows.length <= height) return 0;
   return Math.min(at - Math.floor(height / 2), rows.length - height);
 }

@@ -1,6 +1,5 @@
-// A device of `own` reach lends a folder to a core and may use only the sessions on that folder.
-// The client shapes itself for that one job, and a device of any reach that offers a worker starts
-// its new sessions there by default.
+// A guest (a device of `own` reach) works only on its own computer, and the client offers it
+// nothing else. A device of any reach that shares a folder starts its new sessions there by default.
 import type { Action } from "./defaults.ts";
 import { notice, type State } from "./state.ts";
 import type { WorkerInfo } from "../protocol.ts";
@@ -9,12 +8,7 @@ import { replyText } from "../client/reach.ts";
 export const isOwn = (state: State) => state.reach === "own";
 
 /** This device's own worker on the open core, when it offers one now. */
-export function ownWorker(state: State): WorkerInfo | undefined {
-  const listed = state.device ? state.workers?.find((w) => w.device === state.device!.id) : undefined;
-  // A core tells an own device of its worker only when it joins: one lent from this process knows itself.
-  const lent = state.lending;
-  return listed ?? (lent?.name ? { name: lent.name, os: process.platform, root: lent.root, device: state.device?.id ?? "" } : undefined);
-}
+export const ownWorker = (state: State): WorkerInfo | undefined => (state.device ? state.workers?.find((w) => w.device === state.device!.id) : undefined);
 
 /** Where a new session goes when nothing else is picked: this device's own worker and folder, else the core's folder. */
 export function homePlace(state: State): [string | undefined, string] {
@@ -31,14 +25,10 @@ export function placeOwn(state: State) {
   state.ownPlaced = true;
 }
 
-/** An `own` device's new session needs its folder lent first: whether that is so now. */
-export const needsLend = (state: State) => isOwn(state) && !ownWorker(state) && !state.lending;
-
 const OWN_CLOSED: Partial<Record<Action, string>> = {
-  devices: "this computer lends a folder, so devices are managed on the computer that runs Claude",
-  invite: "this computer lends a folder, so invites are made on the computer that runs Claude",
+  devices: "this computer is a guest, so devices are managed on the computer that runs Claude",
+  invite: "this computer is a guest, so invites are made on the computer that runs Claude",
   profilePicker: "the accounts belong to the computer that runs Claude, so they are picked there",
-  pickWorker: "there is only this machine: Claude works in the folder this computer lends",
 };
 
 /** What an `own` device may not do says why in a notice instead. True when it was refused. */

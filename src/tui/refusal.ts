@@ -14,10 +14,10 @@ export function elsewhere(state: State, welcome: Connection["welcome"]) {
 }
 
 /** Why the core will never take this device as it is, or undefined when dialling again may work. */
-export function refusal(error: unknown, core = "the core"): string | undefined {
+export function refusal(error: unknown, core = "the computer that runs Claude"): string | undefined {
   if (error instanceof KeyMismatch) return error.message;
   if (error instanceof Unpaired)
-    return `${core} no longer knows this device: it was revoked there, or its devices were reset. Pair again with wisp pair, using a ticket from the core's devices screen.`;
+    return `${core} no longer knows this device: it was revoked there, or its devices were reset. Ask for a new invite and paste it into wisp.`;
   const failed = dialFailure((error as Error)?.message ?? "");
   return failed.retry === "never" ? `${core}: ${failed.text}` : undefined;
 }

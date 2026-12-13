@@ -3,7 +3,7 @@ import type { SettingRow } from "./settings.ts";
 import { LABEL } from "./settings.ts";
 
 /** Said on whatever a client elsewhere cannot do, since it touches the core's machine. */
-export const AT_MACHINE = "only at the core's machine";
+export const AT_MACHINE = "only on the computer where Claude runs";
 
 /**
  * The core's listener for devices elsewhere: whether it listens and where, why not, and the key a
@@ -42,7 +42,7 @@ export function remoteRows(state: State): SettingRow[] {
     rows.push({ id: "remote.relayUrl", act: { kind: "relay" }, cursor: LABEL + relayInput.editor.cursor, hint: "enter - keep   escape - drop", line: line("relay", relayInput.editor.text) });
   if (remote.problem) rows.push({ id: "remote.problem", copy: remote.problem, line: line("", remote.problem, "warn") });
   if (remote.key) rows.push({ id: "remote.key", about: true, act: { kind: "copy", text: remote.key }, copy: remote.key, line: line("core key", remote.key, "textDim") });
-  else rows.push({ line: line("core key", "made when remote access first starts", "textMute") });
+  else rows.push({ line: line("computer key", "made when remote access first starts", "textMute") });
   const email = remote.showEmail ? "on" : "off";
   rows.push(
     local

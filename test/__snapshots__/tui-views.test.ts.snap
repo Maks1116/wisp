@@ -1,8 +1,8 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`empty state: says what to do, and the sidebar offers the new session 1`] = `
-" wisp                      │
- ▌ new session             │
+exports[`empty state: says what to do, and the sidebar marks the folder the new session starts in 1`] = `
+" this machine  (here)      │
+ ▌ ~/Projects/wisp         │
                            │
                            │
                            │
@@ -35,8 +35,8 @@ exports[`empty state: says what to do, and the sidebar offers the new session 1`
                            │ ~/Projects/wisp"
 `;
 
-exports[`empty state: says what to do, and the sidebar offers the new session 2`] = `
-"textMute@1 border@27
+exports[`empty state: says what to do, and the sidebar marks the folder the new session starts in 2`] = `
+"text@1 textMute@15 border@27
 accent@1 border@27
 border@27
 border@27
@@ -71,9 +71,9 @@ border@27 accent2@29"
 `;
 
 exports[`mid-stream: deltas show as they come, an open fence already renders as code 1`] = `
-" wisp                      │  ada  why does the build fail?
- ▌ fix the build ⠋         │
-                           │ ∴ thinking   2 lines
+" this machine  (here)      │  ada  why does the build fail?
+   ~/Projects/wisp         │
+     ▌ fix the build ⠋     │ ∴ thinking   2 lines
                            │ ⠋ Run bun test
                            │
                            │ It fails because the linker cannot find it:
@@ -106,9 +106,9 @@ exports[`mid-stream: deltas show as they come, an open fence already renders as 
 `;
 
 exports[`mid-stream: deltas show as they come, an open fence already renders as code 2`] = `
-"textMute@1 border@27 onAccent/accent2@29 text@35
-accent@1 border@27
-border@27 textMute@29
+"text@1 textMute@15 border@27 onAccent/accent2@29 text@35
+textMute@3 border@27
+accent@5 border@27 textMute@29
 border@27 accent@29 text@31
 border@27
 border@27 text@29
@@ -141,9 +141,9 @@ border@27 onAccent/modelOpus@29 accent@42 accent2@54"
 `;
 
 exports[`a finished turn: a tool call, a failed call, a nested call, and the end line 1`] = `
-" wisp                      │  ada  tidy up
- ▌ tidy up                 │
-                           │ ▶ Read src/main.ts   3 lines
+" this machine  (here)      │  ada  tidy up
+   ~/Projects/wisp         │
+     ▌ tidy up             │ ▶ Read src/main.ts   3 lines
                            │ ▶ Run make   make: *** No targets specified
                            │ ▶ Agent: look for dead code   Nothing dead.
                            │ │ ▶ Grep TODO   1 match
@@ -176,9 +176,9 @@ exports[`a finished turn: a tool call, a failed call, a nested call, and the end
 `;
 
 exports[`a finished turn: a tool call, a failed call, a nested call, and the end line 2`] = `
-"textMute@1 border@27 onAccent/accent2@29 text@35
-accent@1 border@27
-border@27 textMute@29 text@31 textMute@50
+"text@1 textMute@15 border@27 onAccent/accent2@29 text@35
+textMute@3 border@27
+accent@5 border@27 textMute@29 text@31 textMute@50
 border@27 error@29
 border@27 textMute@29 text@31 textMute@59
 border@27 textMute@31 text@33 textMute@45
@@ -211,9 +211,9 @@ border@27 onAccent/modelSonnet@29 accent2@44"
 `;
 
 exports[`an open question is a warn block with its keys, and the prompt box shows the keys 1`] = `
-" wisp                      │  ada  write hello
- ▌ write ?                 │
-                           │ ⠋ Write hello.txt
+" this machine  (here)      │  ada  write hello
+   ~/Projects/wisp         │
+     ▌ write ?             │ ⠋ Write hello.txt
                            │ │ ? Write hello.txt
                            │ │ y Allow   a Always allow   n Reject
                            │
@@ -246,9 +246,9 @@ exports[`an open question is a warn block with its keys, and the prompt box show
 `;
 
 exports[`an open question is a warn block with its keys, and the prompt box shows the keys 2`] = `
-"textMute@1 border@27 onAccent/accent2@29 text@35
-accent@1 warn@9 border@27
-border@27 warn@29 text@31
+"text@1 textMute@15 border@27 onAccent/accent2@29 text@35
+textMute@3 border@27
+accent@5 warn@13 border@27 warn@29 text@31
 border@27 warn@29
 border@27 warn@29 text@33 warn@41 text@43 warn@58 text@60
 border@27
@@ -298,12 +298,12 @@ exports[`a narrow terminal drops the sidebar and wraps to the pane. A tiny one s
 `;
 
 exports[`the sidebar: three sessions in two folders, one working, one waiting, the open one active 1`] = `
-" wisp                      │
- ▌ renderer                │
- ⠋ kitty images            │
-                           │
- dotfiles                  │
- ? theme tweak             │
+" this machine  (here)      │
+   ~/Projects/wisp         │
+     ▌ renderer            │
+     ⠋ kitty images        │
+   ~/dotfiles              │
+     ? theme tweak         │
                            │
                            │
                            │
@@ -317,12 +317,12 @@ exports[`the sidebar: three sessions in two folders, one working, one waiting, t
 `;
 
 exports[`the sidebar: three sessions in two folders, one working, one waiting, the open one active 2`] = `
-"textMute@1 border@27
-accent@1 border@27
-accent@1 textDim@3 border@27
-border@27
-textMute@1 border@27
-warn@1 border@27
+"text@1 textMute@15 border@27
+textMute@3 border@27
+accent@5 border@27
+accent@5 textDim@7 border@27
+textMute@3 border@27
+warn@5 border@27
 border@27
 border@27
 border@27
@@ -336,9 +336,9 @@ border@27 onAccent/modelOpus@29 warn@42 accent2@62"
 `;
 
 exports[`spacing: calls in a run sit together, text and the end line are set apart. Answers fold into their calls 1`] = `
-" wisp                      │  ada  write hi.sh that prints hi, and run it
- ▌ hi                      │
-                           │ I'll write the script and run it.
+" this machine  (here)      │  ada  write hi.sh that prints hi, and run it
+   ~/Projects/wisp         │
+     ▌ hi                  │ I'll write the script and run it.
                            │
                            │ ▶ Write hi.sh
                            │ ▶ Read hi.sh   2 lines
@@ -363,9 +363,9 @@ exports[`spacing: calls in a run sit together, text and the end line are set apa
 `;
 
 exports[`a rejected call reads as rejected by the person, in warn, not as a failure 1`] = `
-" wisp                      │  ada  write hi.sh that prints hi, and run it
- ▌ hi                      │
-                           │ I'll write the script and run it.
+" this machine  (here)      │  ada  write hi.sh that prints hi, and run it
+   ~/Projects/wisp         │
+     ▌ hi                  │ I'll write the script and run it.
                            │
                            │ ▶ Write hi.sh
                            │ ▶ Read hi.sh   2 lines
@@ -390,10 +390,10 @@ exports[`a rejected call reads as rejected by the person, in warn, not as a fail
 `;
 
 exports[`an open question sits right under its call. A withdrawn one is a dim word on the call 1`] = `
-" x                         │  ada  two things
- ▌ q ?                     │
-                           │ ▶ Edit a.ts   +1 −2
-                           │ ⠋ Bash: rm -rf build
+" this machine  (here)      │  ada  two things
+   ~/Projects/wisp         │
+   ~/x                     │ ▶ Edit a.ts   +1 −2
+     ▌ q ?                 │ ⠋ Bash: rm -rf build
                            │ │ ? Bash: rm -rf build
                            │ │ y Allow   a Always allow   n Reject
                            │

@@ -1,37 +1,39 @@
-import { osName } from "../client/workers.ts";
+import { shortPath } from "../client/places.ts";
 import { slotOf } from "./cores.ts";
 import { h, type Child } from "./dom.ts";
+import type { SessionInfo } from "../protocol.ts";
 import type { WebState } from "./state.ts";
-import { workersOf } from "./where-to.ts";
-export { chooseWhere, whereRoot } from "./where-to.ts";
+import { placesOn } from "./where-to.ts";
+export { pickWhere, pickedFolder, whereTo } from "./where-to.ts";
 
-/** The new-session form's "where": this machine, then each worker the shown core has connected now. */
-export function whereField(state: WebState): Child[] {
-  const workers = workersOf(state, state.core);
-  if (!workers.length) return [];
-  return [
-    h("label", { for: "new-where", text: "Where" }),
-    h(
-      "select",
-      { id: "new-where", name: "worker" },
-      h("option", { value: "", "data-root": slotOf(state, state.core).welcome?.cwd ?? "", text: "this machine" }),
-      workers.map((w) => h("option", { value: w.name, "data-root": w.root, selected: state.where?.core === state.core && state.where?.worker === w.name, text: `${w.name}  ${osName(w.os)}  ${w.root}` })),
-    ),
-  ];
+/**
+ * One core's computers, each with its folders and the sessions under them. A tap on a folder
+ * picks it for the new-session form. A guest sees only its own computer, with no heading.
+ */
+export function placeList(state: WebState, core: string, row: (s: SessionInfo) => Child): Child[] {
+  const list = placesOn(state, core);
+  const many = list.length > 1 || slotOf(state, core).welcome?.reach !== "own";
+  return list.map((c) => {
+    const tags = [c.here && "here", c.guest && "guest", c.away && "away"].filter(Boolean).join(", ");
+    return h(
+      "div",
+      { class: `computer${c.away ? " away" : ""}` },
+      many && h("h3", { class: "computer-head" }, h("span", { text: c.name }), tags && h("span", { class: "c-textMute", text: `  (${tags})` })),
+      c.folders.map((f) => {
+        const picked = state.where?.core === core && state.where.worker === (c.worker ?? "") && state.where.cwd === f.cwd;
+        return h(
+          "div",
+          { class: "folder" },
+          h("button", { class: `folder-row${picked ? " picked" : ""}`, "data-place": `${core}\n${c.worker ?? ""}\n${f.cwd}`, text: shortPath(f.cwd, c.home, 48) }),
+          h("ul", { class: "rows" }, f.sessions.map(row)),
+        );
+      }),
+    );
+  });
 }
 
-/** The folder field follows the chosen place: its root, or the core's own folder. */
-export function whereChanged(el: HTMLSelectElement, folder: HTMLInputElement) {
-  const root = el.selectedOptions[0]?.dataset.root;
-  if (root !== undefined) folder.value = root;
-}
-
-export { whereTo } from "./where-to.ts";
-
-/** The notice line. A worker that joined is a button: a tap opens the new-session form on it. */
+/** The notice line. */
 export function noticeEls(state: WebState): Child[] {
   const n = state.notice;
-  if (!n) return [];
-  if (!n.act) return [h("p", { class: `notice ${n.level}`, text: n.text })];
-  return [h("button", { class: `notice ${n.level}`, "data-go": "sessions", "data-where": `${n.act.core}\n${n.act.worker}`, text: `${n.text}   tap - session there` })];
+  return n ? [h("p", { class: `notice ${n.level}`, text: n.text })] : [];
 }

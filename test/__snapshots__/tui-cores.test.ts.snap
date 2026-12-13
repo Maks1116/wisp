@@ -2,23 +2,23 @@
 
 exports[`a core that goes away is shown lost under its heading, and one that refuses this device says why, while the others carry on 1`] = `
 " this machine ──────────── │
- local                     │
- ▌ here work               │
+ HOST  (here)              │
+   ~/local                 │
+     ▌ here work           │
                            │
  home lost, again in 3s ── │
- home                      │
-   home work               │
+ HOST                      │
+   /tmp/wisp-T/home   │
+       home work           │
                            │
  lab refused ───────────── │
  lab no longer knows this  │
  device: it was revoked    │
  there, or its devices     │
- were reset. Pair again…   │
- lab                       │
-   lab work                │
-                           │
-                           │
-                           │
+ were reset. Ask for a ne… │
+ HOST                      │
+   /tmp/wisp-T/lab    │
+       lab work            │
                            │
                            │
                            │

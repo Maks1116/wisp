@@ -57,6 +57,11 @@ h1 { font-size: 18px; margin: 4px 0 12px; }
 .core-group { margin-bottom: 16px; }
 .core-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 15px; margin: 8px 0 2px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
 .core-state { font-size: 12px; font-weight: normal; }
+.computer-head { font-size: 14px; margin: 10px 0 0; }
+.computer.away .computer-head { color: var(--textMute); }
+.folder-row { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 2px; color: var(--textMute); font-family: inherit; }
+.folder-row.picked { color: var(--accent); font-weight: 700; }
+.folder .rows { padding-left: 16px; }
 .intro-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--surface); }
 .intro-row .why { font-size: 12px; }
 .offer { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }

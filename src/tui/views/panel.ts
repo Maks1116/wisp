@@ -38,7 +38,7 @@ export function drawPanel(state: State, grid: Grid, area: { x: number; y: number
   const count = !panel.rows ? "loading" : panel.kind !== "files" && state.editor.text.replace(/^\//, "") ? `${rows.length} of ${total}` : "";
   if (count && x + width(count) + 3 <= end) grid.put(end - width(count), area.y, count, { fg: "textMute" });
   if (!rows.length) {
-    const empty = !panel.rows ? "" : (panel.kind === "changes" && total ? undefined : EMPTY[panel.kind]) ?? (total ? "nothing matches the filter" : "this core offers none");
+    const empty = !panel.rows ? "" : (panel.kind === "changes" && total ? undefined : EMPTY[panel.kind]) ?? (total ? "nothing matches the filter" : "there are none");
     grid.put(area.x + 2, area.y + 1, truncate(empty, area.width - 2, glyphs.ellipsis), { fg: "textMute" }, end);
     return;
   }

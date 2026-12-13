@@ -49,7 +49,7 @@ export function confine(root: string, cwd: string, path: unknown): string {
   } catch {
     throw new WorkFailure(`${path} cannot be resolved`);
   }
-  if (!inside(root, found)) throw new WorkFailure(`${path} is outside the worker's root ${root}: refused`);
+  if (!inside(root, found)) throw new WorkFailure(`${path} is outside the shared folder ${root}: refused`);
   return found;
 }
 

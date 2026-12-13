@@ -4,7 +4,7 @@ import { keepCore, storedCores } from "./identity.ts";
 import type { Deps } from "./pairing.ts";
 import { notice, type DevicesView, type IntroRow, type WebOffer, type WebState } from "./state.ts";
 
-const NOT_APPROVER = "Only the core's machine and devices allowed to approve others see this list.";
+const NOT_APPROVER = "Only the computer that runs Claude, and devices allowed to approve others, see this list.";
 const why = (error: unknown) => (error as { code?: string }).code === "forbidden" ? "this device may not approve others there" : (error as Error).message;
 
 /** The devices screen of a core: its list, asked of it now. */
@@ -72,7 +72,7 @@ export async function introduce(d: Deps) {
     }),
   );
   const taken = took.filter((c): c is IntroducedCore => !!c);
-  if (!taken.length) intro.result = { text: "No core let it in, so nothing was sent.", ok: false };
+  if (!taken.length) intro.result = { text: "No computer let it in, so nothing was sent.", ok: false };
   else
     try {
       const { delivered } = (await deadline(d.link.ask({ type: "introduce", device: intro.device.id, cores: taken }, view.core))) as { delivered: boolean };

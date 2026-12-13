@@ -1,14 +1,13 @@
 ---
-anchors: [src/client/lines.ts#Status, src/tui/workers.ts#workerPushed, src/tui/workers.ts#actOnJoined, src/web/where-to.ts#workerPushed]
+anchors: [src/client/lines.ts#Status, src/tui/workers.ts#workerPushed, src/tui/workers.ts#workersArrived, src/web/where-to.ts#workerPushed]
 date: 2026-12-13
 ---
-# A worker joining is a notice to act on, leaving and rejoining are quiet
+# A computer joining or leaving is a short notice and a change in the list
 
 `worker_joined`, `worker_left` and `worker_replaced` are client `Status` pushes. Both clients
-keep their worker list from them as from `core_info`. A first join says `NAME joined with ROOT`.
-In the terminal enter on an empty prompt starts a new session there while it shows, for
-`joinedNoticeSeconds` (30). On the web the notice is a button that opens the new-session form
-with that worker chosen. A rejoin (`first: false`) and a leaving are short plain notices. A
-worker that left makes its sessions read away. `/worker` still picks one after the notice fades.
-**Why:** the owner sees the friend arrive and starts work there in one key.
-**Rules out:** a dialog that waits for an answer.
+keep their list of computers from them as from `core_info`. A first join says
+`NAME joined, with ROOT`, a rejoin `NAME is back`, a leaving `NAME is away`, each for 4 s. The
+computer appears in the sidebar or the web list at once, and one that left stays listed as away
+(`state.gone` in the terminal, kept whichever of the push or the list says it first).
+**Why:** the place to start work is the list itself, so a notice need not be a button.
+**Rules out:** a notice that waits for a key, and a picker of its own for where to work.

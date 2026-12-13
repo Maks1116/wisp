@@ -49,7 +49,7 @@ test("an invite is pasted or typed in place, trimmed, and refused here when it i
   expect(bad.step).toBe("choose");
 });
 
-test("a failed pairing stays on the screen with the invite kept, then joining asks to lend this folder", async () => {
+test("a failed pairing stays on the screen with the invite kept, and one that works is the whole setup", async () => {
   const v = joinView(true, false, "/home/ann/project");
   const answers: (JoinTarget | { problem: string })[] = [{ problem: "could not pair: the ticket expired" }, { core: { name: "bob" }, root: "/home/ann/project" } as JoinTarget];
   let chosen: FirstRunChoice | undefined;
@@ -58,19 +58,16 @@ test("a failed pairing stays on the screen with the invite kept, then joining as
   await step(press("enter"));
   expect([v.step, v.error, v.editor.text]).toEqual(["ticket", "could not pair: the ticket expired", TICKET]);
   await step(press("enter"));
-  expect(v.step).toBe("lend");
-  expect(screen(v)).toContain("joined bob. Lend it this folder too, so Claude can work on it?");
-  expect(screen(v)).toContain("y - lend it   n - just connect");
-  await step(press("n"));
-  expect(chosen).toMatchObject({ kind: "joined", lend: false });
+  expect(chosen).toMatchObject({ kind: "joined", target: { core: { name: "bob" } } });
 });
 
 test("a console that cannot draw gets the same choices as numbered lines", async () => {
   const said: string[] = [];
-  const lines = ["7", "1", "hello", TICKET, "y"];
+  const lines = ["7", "1", "hello", TICKET];
   const io = { out: (t: string) => void said.push(t), line: async () => lines.shift() };
   const chosen = await plainFirstRun({ local: false, cwd: "C:\\p", pair: async () => ({ core: { name: "bob" } }) as JoinTarget }, io);
-  expect(chosen).toMatchObject({ kind: "joined", lend: true });
+  expect(chosen).toMatchObject({ kind: "joined" });
+  expect(said.join("")).toContain("Joined bob. Claude there works in this folder while wisp is open: C:\\p");
   expect(said.join("")).toContain("  1  Join with an invite\n  2  Quit\n");
   expect(said.join("")).toContain("that is not an invite");
 });
@@ -97,10 +94,8 @@ test("/join in the client pairs with a real invite and adds that computer beside
   expect(effects).toEqual([{ kind: "pairInvite", ticket }]);
   mkdirSync(join(dir.path, "here"));
   state.joinView!.cwd = join(dir.path, "here");
-  await runJoinEffect(state, effects[0] as never, () => {}, () => {});
-  expect(state.joinView?.step).toBe("lend");
   const added: string[] = [];
-  await runJoinEffect(state, ...(handle(state, press("n")) as [never]), () => {}, (name) => added.push(name));
+  await runJoinEffect(state, effects[0] as never, () => {}, (name) => added.push(name));
   expect(added).toHaveLength(1);
   expect(state.joinView).toBeUndefined();
   expect(state.notice?.text).toBe(`joined ${added[0]}`);

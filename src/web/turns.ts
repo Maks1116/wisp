@@ -109,7 +109,7 @@ function mark(m: Landmark, profiles: Profile[]): HTMLElement {
 
 /** One turn: who asked and from where, what came back with its marks in place, and how it ended. */
 export function turnEl(turn: Turn, ctx: TurnContext): HTMLElement {
-  const by = turn.by.kind === "user" ? turn.by.name : turn.by.kind === "agent" ? "" : "core";
+  const by = turn.by.kind === "user" ? turn.by.name : turn.by.kind === "agent" ? "" : "wisp";
   const device = turn.by.kind === "user" ? turn.by.device?.name : undefined;
   const marks = ctx.marks.filter((m) => m.turn === turn.seq);
   const items: HTMLElement[] = [];

@@ -12,6 +12,6 @@ exports[`a notice and a connection in trouble still show on a screen, just above
 `;
 
 exports[`a notice and a connection in trouble still show on a screen, just above its keys 2`] = `
-" home lost: the core cannot be reached, retrying in 3s
+" home lost: it cannot be reached, retrying in 3s
  enter - switch   r - rename   escape - back                       ↓ more below"
 `;

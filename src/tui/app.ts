@@ -1,3 +1,4 @@
+import { lendHere } from "./lend.ts";
 import { runJoinEffect } from "./join-app.ts";
 import { canSuspend } from "./platform.ts";
 import { writeFileSync } from "node:fs";
@@ -72,6 +73,9 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
 
   const link = startLinks(state, { connect: opts.connect, session: opts.session, changed, core: opts.core, fatal }, opts.others, opts.extra);
   opts.started?.(state, changed);
+  // This folder is made available to each paired computer that lets this device offer one (lend.ts).
+  if (opts.core) void lendHere(state, changed, state.at, opts.core);
+  for (const other of opts.others ?? []) void lendHere(state, changed, other.name, other.name);
 
   /** The core will not have this device: the screen goes and the reason stays in the terminal. */
   function fatal(message: string) {
@@ -147,7 +151,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
       else if (effect.kind === "writeConfig") runWrite(state, effect, opts.configPath);
       else if (effect.kind === "signIn") void signIn(effect);
       else if (effect.kind === "suspend") canSuspend() ? suspend() : notice(state, "a Windows console cannot set wisp aside: quit, or open another tab", "warn", 6000);
-      else if (effect.kind === "pairInvite" || effect.kind === "joined") void runJoinEffect(state, effect, changed, (name) => link.run({ kind: "addCore", name }));
+      else if (effect.kind === "pairInvite") void runJoinEffect(state, effect, changed, (name) => link.run({ kind: "addCore", name }));
       else if (effect.kind === "openFile") openHere(state, effect.path);
       else if (effect.kind === "attachPath" || effect.kind === "pasteImage") void runAttach(state, effect, changed);
       else void link.run(effect);
@@ -207,7 +211,7 @@ function openHere(state: State, path: string) {
   let file = path;
   if (!state.local) {
     const data = state.graphics.fetched?.get(path)?.data;
-    if (!data) return notice(state, "the picture has not come from the core yet", "warn");
+    if (!data) return notice(state, "the picture has not arrived yet", "warn");
     file = join(tmpdir(), `wisp-${basename(path)}`);
     writeFileSync(file, Buffer.from(data, "base64"), { mode: 0o600 });
   }

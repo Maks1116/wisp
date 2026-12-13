@@ -106,7 +106,7 @@ export async function runTool(root: string, cwd: string, tool: WorkTool, input: 
       case "run":
         return await run(at, given);
       default:
-        return { ok: false, text: `this worker has no tool ${String(tool).slice(0, 40)}` };
+        return { ok: false, text: `this computer has no tool ${String(tool).slice(0, 40)}` };
     }
   } catch (error) {
     if (error instanceof WorkFailure) return { ok: false, text: error.message };

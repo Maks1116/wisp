@@ -1,9 +1,9 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`the overview on a wide terminal: the one asking first, then the running ones with a nested one under its parent, then the done one, and the selected one previewed beside the list 1`] = `
-" wisp                      │  ada  find where pairing, push and tickets are handled
- ▌ Look around ?           │
-                           │ ⠸ Find where pairing is handled   general-purpose   working
+" this machine  (here)      │  ada  find where pairing, push and tickets are handled
+   ~/Projects/wisp         │
+     ▌ Look around ?       │ ⠸ Find where pairing is handled   general-purpose   working
                            │ │ - Check the ticket's fields
                            │
                            │ ▶ Find where push is handled   Explore   done
@@ -38,9 +38,9 @@ exports[`the overview on a wide terminal: the one asking first, then the running
 `;
 
 exports[`on a narrow terminal the preview sits under the list, and it follows the selected one as it streams 1`] = `
-" wisp                      │  ada  find where pairing, push and tickets are
- ▌ Look around ?           │       handled
-                           │
+" this machine  (here)      │  ada  find where pairing, push and tickets are
+   ~/Projects/wisp         │       handled
+     ▌ Look around ?       │
                            │ ⠸ Find where pairing …   general-purpose   working
                            │ │ Pairing by code is in src/core/pairing.ts.
                            │

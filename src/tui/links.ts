@@ -114,7 +114,7 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
       }),
     );
     const cores = taken.sort((a, b) => a.at - b.at).map((t) => t.card);
-    if (!cores.length) intro.result = { text: "no core let it in, so nothing was sent", ok: false };
+    if (!cores.length) intro.result = { text: "no computer let it in, so nothing was sent", ok: false };
     else
       try {
         const { delivered } = await deadline(links.get(origin)!.ask({ type: "introduce", device: device.id, cores }), extra.askMs);

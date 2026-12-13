@@ -13,10 +13,10 @@ test("from a relay only that relay's own address is dialled. From this machine e
   expect(dialable(addresses, page)).toEqual({ urls: [`wss://relay.example/c/${KEY}`] });
   expect(dialable(addresses, local)).toEqual({ urls: addresses });
   expect(dialable(addresses, relay).refusal).toBe(
-    "This core is reached through relay.example, but this page was loaded from relay.example:8443 and may only connect there. Open the page from relay.example instead.",
+    "This computer is reached through relay.example, but this page was loaded from relay.example:8443 and may only connect there. Open the page from relay.example instead.",
   );
   expect(dialable(["ws://10.0.0.2:7420/"], page).refusal).toBe(
-    "This core has no relay, so a page loaded from relay.example cannot reach it. Set [remote] relay on the core, or use the terminal client.",
+    "This computer has no relay, so a page loaded from relay.example cannot reach it. Set [remote] relay on the computer that runs Claude, or use the terminal client.",
   );
 });
 
@@ -29,15 +29,15 @@ test("a ticket comes from the fragment, never from anything else in the link", (
 
 test("pairing by code: the core's key through a relay, an address on this machine", () => {
   expect(codeAddress(KEY.toUpperCase(), page)).toEqual({ url: `wss://relay.example/c/${KEY}`, key: KEY });
-  expect(codeAddress("192.168.1.20:7420", page).refusal).toContain("give the core's key");
+  expect(codeAddress("192.168.1.20:7420", page).refusal).toContain("give the computer's key");
   expect(codeAddress("192.168.1.20:7420", local)).toEqual({ url: "ws://192.168.1.20:7420/" });
-  expect(codeAddress(KEY, local).refusal).toContain("give the core's address");
+  expect(codeAddress(KEY, local).refusal).toContain("give the address of the computer that runs Claude");
 });
 
 test("names, and what a failed dial says", () => {
   expect(coreNameFor(["ws://192.168.1.20:7420/", `wss://relay.example/c/${KEY}`], [])).toBe("192.168.1.20");
-  expect(coreNameFor([`wss://relay.example/c/${KEY}`], ["core ababab"])).toBe("core ababab 2");
-  expect(dialFailure("the core is not connected")).toBe("the core is offline or not connected to this relay");
+  expect(coreNameFor([`wss://relay.example/c/${KEY}`], ["computer ababab"])).toBe("computer ababab 2");
+  expect(dialFailure("the core is not connected")).toBe("it is offline or not connected to this relay");
 });
 
 test("the device key is made once and kept. A core is replaced by name or key only by a pairing, and a short key that matches another core's is refused", async () => {

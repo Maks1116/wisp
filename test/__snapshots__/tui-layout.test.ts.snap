@@ -1,9 +1,9 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`rules join: sidebar left, status in the main column 1`] = `
-" wisp                      │
- ▌ rules                   │
-                           │
+" this machine  (here)      │
+   ~/Projects/wisp         │
+     ▌ rules               │
                            │
                            │
                            │
@@ -14,9 +14,9 @@ exports[`rules join: sidebar left, status in the main column 1`] = `
 `;
 
 exports[`rules join: sidebar left, status in the main column 2`] = `
-"textMute@1 border@27
-accent@1 border@27
-border@27
+"text@1 textMute@15 border@27
+textMute@3 border@27
+accent@5 border@27
 border@27
 border@27
 border@27
@@ -27,9 +27,9 @@ border@27 onAccent/modelOpus@29 accent2@42"
 `;
 
 exports[`rules join: sidebar left, status across the width 1`] = `
-" wisp                      │
- ▌ rules                   │
-                           │
+" this machine  (here)      │
+   ~/Projects/wisp         │
+     ▌ rules               │
                            │
                            │
                            │
@@ -40,9 +40,9 @@ exports[`rules join: sidebar left, status across the width 1`] = `
 `;
 
 exports[`rules join: sidebar left, status across the width 2`] = `
-"textMute@1 border@27
-accent@1 border@27
-border@27
+"text@1 textMute@15 border@27
+textMute@3 border@27
+accent@5 border@27
 border@27
 border@27
 border@27
@@ -53,9 +53,9 @@ onAccent/modelOpus@1 accent2@14"
 `;
 
 exports[`rules join: sidebar right, status in the main column 1`] = `
-"                                            │ wisp
-                                            │ ▌ rules
-                                            │
+"                                            │ this machine  (here)
+                                            │   ~/Projects/wisp
+                                            │     ▌ rules
                                             │
                                             │
                                             │
@@ -66,9 +66,9 @@ exports[`rules join: sidebar right, status in the main column 1`] = `
 `;
 
 exports[`rules join: sidebar right, status in the main column 2`] = `
-"border@44 textMute@46
-border@44 accent@46
-border@44
+"border@44 text@46 textMute@60
+border@44 textMute@48
+border@44 accent@50
 border@44
 border@44
 border@44
@@ -79,9 +79,9 @@ onAccent/modelOpus@1 accent2@14 border@44"
 `;
 
 exports[`rules join: sidebar right, status across the width 1`] = `
-"                                            │ wisp
-                                            │ ▌ rules
-                                            │
+"                                            │ this machine  (here)
+                                            │   ~/Projects/wisp
+                                            │     ▌ rules
                                             │
                                             │
                                             │
@@ -92,9 +92,9 @@ exports[`rules join: sidebar right, status across the width 1`] = `
 `;
 
 exports[`rules join: sidebar right, status across the width 2`] = `
-"border@44 textMute@46
-border@44 accent@46
-border@44
+"border@44 text@46 textMute@60
+border@44 textMute@48
+border@44 accent@50
 border@44
 border@44
 border@44

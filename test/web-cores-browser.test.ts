@@ -48,7 +48,7 @@ test.skipIf(!BROWSER)("on the phone, two cores through one relay: the list is gr
   }
   const groups = `[...document.querySelectorAll(".core-group")].map((g) => g.innerText.replace(/\\s+/g, " ").trim())`;
   await page.until(`${groups}.every((t) => t.includes("work"))`);
-  expect(await page.evaluate<string[]>(groups)).toEqual([expect.stringMatching(/^lab lab work/), expect.stringMatching(/^desk desk work/)]);
+  expect(await page.evaluate<string[]>(groups)).toEqual([expect.stringMatching(/^lab .*lab work/), expect.stringMatching(/^desk .*desk work/)]);
 
   await page.click('[data-core="desk"]');
   await page.until(`!document.querySelector("#session").hidden && document.querySelector(".conn").textContent === "on desk"`);
@@ -60,7 +60,7 @@ test.skipIf(!BROWSER)("on the phone, two cores through one relay: the list is gr
   const me = (await ask(desk.owner, { type: "list_devices" })).devices[0].id;
   await ask(desk.owner, { type: "introduce", device: me, cores: [{ name: "far", key: "ef".repeat(32) }, { name: "lab", key: "cd".repeat(32) }] });
   await page.until(`document.querySelector(".offer")`);
-  expect(await page.evaluate<string>(`document.querySelector(".offer").innerText.replace(/\\s+/g, " ")`)).toContain("far efef efef efef efef new here lab cdcd cdcd cdcd cdcd conflict: it clashes with a core kept here, which stays as it is");
+  expect(await page.evaluate<string>(`document.querySelector(".offer").innerText.replace(/\\s+/g, " ")`)).toContain("far efef efef efef efef new here lab cdcd cdcd cdcd cdcd conflict: it clashes with a computer kept here, which stays as it is");
   await page.click('[data-offer="no"]');
   await page.until(`!document.querySelector(".offer")`);
   expect(await page.evaluate<number>(`document.querySelectorAll(".core-group").length`)).toBe(2);

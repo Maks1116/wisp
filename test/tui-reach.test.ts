@@ -6,8 +6,10 @@ import { connect } from "../src/client/connection.ts";
 import { OWN_FORBIDDEN, replyText } from "../src/client/reach.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import { pairInvite } from "../src/tui/join.ts";
-import { joinEffects } from "../src/tui/join-effects.ts";
-import { runJoinEffect } from "../src/tui/join-app.ts";
+import { lendHere } from "../src/tui/lend.ts";
+import { pickPlace } from "../src/tui/places.ts";
+import { tooBroad } from "../src/client/places.ts";
+import { homedir } from "node:os";
 import { handle } from "../src/tui/input.ts";
 import { startLinks } from "../src/tui/links.ts";
 import { initialState, type State } from "../src/tui/state.ts";
@@ -34,11 +36,8 @@ test("a device that lends a folder starts every new session there, and is offere
   const { backend } = fakeBackend(state);
   await typeText(state, backend, "/");
   const offered = state.panel!.rows!.map((r) => r.label);
-  for (const hidden of ["/devices", "/invite", "/profile"]) expect(offered).not.toContain(hidden);
+  for (const hidden of ["/devices", "/invite", "/profile", "/worker"]) expect(offered).not.toContain(hidden);
   state.panel = undefined;
-  state.editor = { text: "/worker", cursor: 7 };
-  expect(await send(state, backend, press("enter"))).toEqual([]);
-  expect(state.notice?.text).toBe("there is only this machine: Claude works in the folder this computer lends");
   state.editor = { text: "/devices", cursor: 8 };
   await send(state, backend, press("enter"));
   expect(state.devicesView).toBeUndefined();
@@ -51,42 +50,33 @@ test("a device that lends a folder starts every new session there, and is offere
   expect(replyText(false, { code: "forbidden", message: "raw" })).toBe("raw");
 });
 
-test("an own device shows its folder, not its own name, in the bar and the sidebar", () => {
+test("a guest's bar shows its folder, not its own computer's name", () => {
   const state = own({ name: "anns-pc", os: "linux", root: "/home/ann/proj", device: "me1" });
   state.sessions = [{ id: "s1", cwd: "/home/ann/proj", title: "fix the build", createdAt: 1, updatedAt: 1, state: "idle", worker: "anns-pc", agents: [] } as never];
   state.sidebar = true;
   const s = shot(state).text;
   expect(s).not.toContain("on anns-pc");
-  expect(s).toContain("fix the build  proj");
 });
 
-test("a device of all reach that offers a worker starts new sessions there by default, and may still pick", () => {
+test("a device of all reach that shares a folder starts new sessions there by default, and may still pick another", () => {
   const state = testState(110, 24);
   state.local = false;
   state.device = { id: "me1", name: "laptop" };
   workersArrived(state, { profiles: [], workers: [{ name: "box", os: "linux", root: "/srv", device: "x" }, { name: "laptop", os: "linux", root: "/home/me/code", device: "me1" }] } as never);
   expect([state.newWorker, state.newCwd]).toEqual(["laptop", "/home/me/code"]);
-  state.editor = { text: "/worker box", cursor: 11 };
-  handle(state, press("enter"));
+  pickPlace(state, state.at, { worker: "box", cwd: "/srv" });
   expect(state.newWorker).toBe("box");
   workersArrived(state, { profiles: [], workers: [{ name: "laptop", os: "linux", root: "/home/me/code", device: "me1" }] } as never);
   expect(state.newWorker).toBe("box");
 });
 
-test("an own device with no folder lent is asked to lend this one, and a prompt asks again with its text kept", () => {
+test("a folder plainly too broad is not shared, and the notice says how to pick one", async () => {
   const state = testState(110, 24);
-  state.local = false;
-  state.reach = "own";
-  workersArrived(state, { profiles: [] } as never);
-  expect(state.joinView).toMatchObject({ here: true, step: "lend" });
-  expect(shot(state).text).toContain("y - lend this folder   n - not now");
-  expect(joinEffects(state, press("n"))).toEqual([{ kind: "joined", lend: false }]);
-  state.joinView = undefined;
-  state.editor = { text: "hello", cursor: 5 };
-  handle(state, press("enter"));
-  expect((state.joinView as { here?: boolean } | undefined)?.here).toBe(true);
-  expect(state.editor.text).toBe("hello");
-  expect(joinEffects(state, press("y"))).toEqual([{ kind: "joined", lend: true }]);
+  await lendHere(state, () => {}, state.at, "nook", undefined, { root: homedir() } as JoinTarget);
+  expect(state.notice?.text).toBe("this folder is not shared with nook because it is your whole home folder: open wisp in a project folder instead");
+  expect(tooBroad("C:\\", "C:\\Users\\ann")).toBe("it is a whole drive");
+  expect(tooBroad("/", "/home/ann")).toBe("it is a whole drive");
+  expect(tooBroad("/home/ann/code", "/home/ann")).toBeUndefined();
 });
 
 let dir: ReturnType<typeof tempDir> | undefined;
@@ -103,7 +93,7 @@ async function until(check: () => boolean, ms = 8000) {
   for (const end = Date.now() + ms; !check(); await Bun.sleep(5)) if (Date.now() > end) throw new Error("timed out");
 }
 
-test("against a real core an invited device is asked to lend, then works only in its folder and is refused the owner's sessions in words", async () => {
+test("against a real core a guest shares its folder with no question, works only there, and is refused the owner's sessions in words", async () => {
   dir = tempDir();
   fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 4000 }) });
   const owner = await fake.client();
@@ -118,12 +108,14 @@ test("against a real core an invited device is asked to lend, then works only in
   const state: State = initialState(testSettings(), { width: 100, height: 30 }, here, dir.path);
   const links = startLinks(state, { connect: () => connect(channel(target.core, target.keyPair, "test"), "test"), changed: () => {}, core: target.core.name });
   stops.push(() => links.stop());
-  await until(() => state.connection.state === "connected" && !!state.joinView);
-  expect([state.reach, state.cwd, state.joinView?.here]).toEqual(["own", "", true]);
-  state.joinView!.cwd = here;
-  await runJoinEffect(state, { kind: "joined", lend: true }, () => {}, () => {});
+  await until(() => state.connection.state === "connected");
+  expect([state.reach, state.cwd]).toEqual(["own", ""]);
+  const stop = new AbortController();
+  stops.push(() => stop.abort());
+  void lendHere(state, () => {}, state.at, target.core.name, stop.signal, target);
   await until(() => state.newWorker !== undefined);
-  expect([state.joinView, state.newCwd]).toEqual([undefined, realpathSync(here)]);
+  expect(state.newCwd).toBe(realpathSync(here));
+  expect(state.notice?.text).toBe(`this folder is available to ${target.core.name} while wisp is open`);
   links.run({ kind: "prompt", cwd: state.newCwd, text: "hello" });
   await until(() => state.sessions.length === 1);
   expect(state.sessions[0]).toMatchObject({ cwd: realpathSync(here), worker: state.newWorker });

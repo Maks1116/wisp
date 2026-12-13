@@ -17,7 +17,7 @@ afterEach(async () => {
   dir?.[Symbol.dispose]();
 });
 
-test.skipIf(!BROWSER)("the new-session form offers each connected worker, its folder following, and the session's chip says where it runs and when the worker is away", async () => {
+test.skipIf(!BROWSER)("the list shows each computer with its folders, a tapped folder fills the new-session form, and the session's chip says where it runs and when that computer is away", async () => {
   dir = tempDir();
   const out = join(dir.path, "web");
   await buildWeb(out);
@@ -37,10 +37,11 @@ test.skipIf(!BROWSER)("the new-session form offers each connected worker, its fo
   await page.goto(`http://127.0.0.1:${server.port}/?pair#${ticket}`);
   await page.until(`document.querySelector("#pair-ticket")?.value.startsWith("wisp1:")`);
   await page.click('[data-pair="ticket"]');
-  await page.until(`document.querySelectorAll("#new-where option").length === 2`);
-  expect(await page.evaluate<string>(`[...document.querySelectorAll("#new-where option")].map((o) => o.textContent).join("|")`)).toBe("this machine|box  Linux  /srv/work");
-  await page.evaluate(`(() => { const s = document.querySelector("#new-where"); s.value = "box"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-  expect(await page.evaluate<string>(`document.querySelector("#new-cwd").value`)).toBe("/srv/work");
+  await page.until(`document.querySelector('[data-place$="/srv/work"]')`);
+  expect(await page.evaluate<string>(`[...document.querySelectorAll(".computer-head")].map((e) => e.textContent).join("|")`)).toContain("box");
+  await page.click('[data-place$="/srv/work"]');
+  await page.until(`document.querySelector("#new-cwd")?.value === "/srv/work"`);
+  expect(await page.evaluate<string>(`document.querySelector('input[name="worker"]').value`)).toBe("box");
   await page.fill("#new-cwd", "/etc");
   await page.click('form.new button[type="submit"]');
   await page.until(`document.body.innerText.includes("must be inside box's folder /srv/work")`);
@@ -56,8 +57,9 @@ test.skipIf(!BROWSER)("the new-session form offers each connected worker, its fo
   stops.push(() => pi.close());
   await pi.next((m) => m.type === "welcome");
   await pi.request({ type: "offer_worker", name: "pi", os: "linux", root: "/srv/pi" });
-  await page.until(`document.querySelector("button.notice[data-where]")?.textContent.includes("pi joined with /srv/pi")`);
-  await page.click("button.notice[data-where]");
-  await page.until(`document.querySelector("#new-where")?.value === "pi"`);
-  expect(await page.evaluate<string>(`document.querySelector("#new-cwd").value`)).toBe("/srv/pi");
+  await page.until(`document.querySelector(".notice")?.textContent.includes("pi joined, with /srv/pi")`);
+  await page.evaluate(`document.querySelector('[data-go="sessions"]')?.click()`);
+  await page.until(`document.querySelector('[data-place$="/srv/pi"]')`);
+  await page.click('[data-place$="/srv/pi"]');
+  await page.until(`document.querySelector("#new-cwd")?.value === "/srv/pi"`);
 });

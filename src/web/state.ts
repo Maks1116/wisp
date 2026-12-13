@@ -75,10 +75,9 @@ export type WebState = {
   workers?: WorkerInfo[];
   /** Tool calls and thinking blocks unfolded, by id. */
   unfolded: Set<string>;
-  /** `act`: a worker that joined, whose tap opens the new-session form with it chosen. */
-  notice?: { text: string; level: "info" | "warn" | "error"; until: number; act?: { core: string; worker: string } };
+  notice?: { text: string; level: "info" | "warn" | "error"; until: number };
   /** The place the new-session form starts with, from a tapped notice. */
-  where?: { core: string; worker: string };
+  where?: { core: string; worker: string; cwd: string };
   pairing: Pairing;
   devices?: DevicesView;
   offers: WebOffer[];
@@ -141,9 +140,9 @@ export function notice(state: WebState, text: string, level: "info" | "warn" | "
 
 /** What the connection line says. */
 export function connText(state: WebState): string {
-  const name = state.core ?? "no core";
+  const name = state.core ?? "no computer";
   const c = state.conn;
-  if (c.state === "off") return state.cores.length ? "no core attached" : "not paired yet";
+  if (c.state === "off") return state.cores.length ? "no computer attached" : "not paired yet";
   if (c.state === "connecting") return `connecting to ${name}`;
   if (c.state === "connected") return `on ${name}`;
   if (c.state === "refused") return `${name} refused this device`;

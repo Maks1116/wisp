@@ -8,7 +8,7 @@ import type { AskId, CoreInfo, Device, IntroducedCore, PendingDevice, RequestBod
 export type DeviceRequest = Extract<RequestBody, { type: "list_devices" | "approve_device" | "reject_device" | "revoke_device" | "set_device" | "create_ticket" }>;
 import type { Editor } from "./editor.ts";
 
-export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes" | "subagents" | "worker" | "invite";
+export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes" | "subagents" | "invite";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -83,7 +83,6 @@ export type Effect =
   | { kind: "refreshProfile"; profile: string }
   | { kind: "suspend" }
   | { kind: "pairInvite"; ticket: string }
-  | { kind: "joined"; lend: boolean }
   | { kind: "addCore"; name: string }
   /** A request of the devices screen: listing, approving, rejecting, revoking, changing, or a ticket. */
   | { kind: "device"; request: DeviceRequest }

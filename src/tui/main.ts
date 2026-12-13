@@ -40,14 +40,14 @@ export function uiFlags(argv: string[]): {
       size = { width: Number(m[1]), height: Number(m[2]) };
     } else if (arg === "--core") {
       core = argv[++i];
-      if (!core) throw new Error("--core takes the name of a paired core: wisp cores lists them");
+      if (!core) throw new Error("--core takes the name of a paired computer: wisp cores lists them");
     } else if (arg === "--ansi") ansi = true;
     else if (arg === "--print-defaults") printDefaults = true;
     else if (arg === "--settings") settings = true;
     else if (arg === "--local") local = true;
     else rest.push(arg);
   }
-  if (core && local) throw new Error("--core and --local each pick the cores: give one of them");
+  if (core && local) throw new Error("--core and --local each pick the computers: give one of them");
   return { frame: size, ansi, printDefaults, settings, ...(core ? { core } : {}), local, rest };
 }
 
@@ -57,7 +57,7 @@ export type UiArgs = ReturnType<typeof uiFlags> & { socket: string; data: string
 export async function ui(args: UiArgs): Promise<void> {
   if (args.printDefaults) return void process.stdout.write(defaultsToml());
   if (args.frame) return printFrame(args, args.frame);
-  if (args.core && args.frame) throw new Error("--frame prints the local core only");
+  if (args.core && args.frame) throw new Error("--frame prints this computer only");
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("wisp ui needs a terminal. Use --frame WxH to print one frame.");
   if (args.core) return remoteUi(args.core, args.session);
   const target = uiTarget(knownCores(clientFolder()).map((c) => c.name), process.platform, args.fresh);
@@ -120,7 +120,7 @@ export function remember(folder: string): (core: IntroducedCore) => OtherCore {
 export async function remoteUi(name: string, session?: string, started?: AppOptions["started"], others: string[] = []) {
   const folder = clientFolder();
   const core = knownCores(folder).find((c) => c.name === name);
-  if (!core) throw new Error(`no core named ${name}: wisp cores lists them, wisp pair adds one`);
+  if (!core) throw new Error(`no computer named ${name}: wisp cores lists them, and an invite pasted into wisp adds one`);
   const dial = channel(core, deviceKey(folder), "wisp ui");
   let first: Promise<Connection> | undefined = connect(dial, "wisp ui").catch((error: Error) => {
     if (error instanceof Unpaired) throw new Error(`${name} does not know this device: it was revoked there, or never approved. Pair again with wisp pair.`);

@@ -55,7 +55,7 @@ test("no path leads out of the root: .., absolute, a link to a file or folder ou
   for (const { tool, input } of out) {
     const r = await runTool(root, cwd, tool, input);
     expect(r.ok).toBe(false);
-    expect(r.text).toContain("outside the worker's root");
+    expect(r.text).toContain("outside the shared folder");
   }
   const dangling = await runTool(root, cwd, "write", { file_path: "dangling.txt", content: "x" });
   expect(dangling).toEqual({ ok: false, text: "dangling.txt cannot be resolved" });
@@ -63,7 +63,7 @@ test("no path leads out of the root: .., absolute, a link to a file or folder ou
   expect(() => readFileSync(join(dir.path, "planted.txt"))).toThrow();
   expect(() => readFileSync(join(dir.path, "missing.txt"))).toThrow();
   // A session folder outside the root is refused before any tool runs.
-  expect((await runTool(root, dir.path, "read", { file_path: "secret.txt" })).text).toContain("outside the worker's root");
+  expect((await runTool(root, dir.path, "read", { file_path: "secret.txt" })).text).toContain("outside the shared folder");
   // glob and grep list nothing reached through a link.
   expect((await runTool(root, cwd, "glob", { pattern: "**/*.txt" })).text).toBe("a.txt");
   expect((await runTool(root, cwd, "grep", { pattern: "secret" })).text).toBe("No matches.");
@@ -106,7 +106,7 @@ test("run uses the user's shell in the session's folder, reports failure, and is
 test("a call that is not a tool, or has the wrong input, fails as text", async () => {
   using dir = tempDir();
   const { root, cwd } = project(dir.path);
-  expect(await runTool(root, cwd, "delete" as never, {})).toEqual({ ok: false, text: "this worker has no tool delete" });
+  expect(await runTool(root, cwd, "delete" as never, {})).toEqual({ ok: false, text: "this computer has no tool delete" });
   expect(await runTool(root, cwd, "read", {})).toEqual({ ok: false, text: "a path is needed" });
   expect(await runTool(root, cwd, "read", { file_path: "a.txt", offset: -1 })).toEqual({ ok: false, text: "offset must be a whole number" });
   expect(await runTool(root, cwd, "grep", { pattern: "(" })).toMatchObject({ ok: false });

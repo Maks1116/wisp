@@ -94,7 +94,7 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       const where = state.open === undefined ? (state.newWorker ? sessionWorker(state, undefined, state.newWorker) : undefined) : sessionWorker(state, view, view?.transcript.worker?.name ?? state.sessions.find((s) => s.id === state.open)?.worker);
       if (!where) return [];
       // A device that only lends a folder runs every session on itself: its folder says enough.
-      if (isOwn(state)) return where.away ? [[{ text: "folder not lent now", style: { fg: "warn" } }]] : [];
+      if (isOwn(state)) return where.away ? [[{ text: "folder not shared now", style: { fg: "warn" } }]] : [];
       return [[{ text: `on ${where.text}`, style: { fg: "textDim" } }, ...(where.away ? [{ text: "  away", style: { fg: "warn" } }] : [])]];
     }
     case "state": {
@@ -129,7 +129,7 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       return n ? [[{ text: `${tokens(n)} tokens`, style: { fg: "textMute" } }]] : [];
     }
     case "connection": {
-      const core = state.core ?? "core";
+      const core = state.core ?? "the computer that runs Claude";
       if (state.connection.state === "lost") {
         const wait = Math.max(0, Math.ceil(((state.connection.retryAt ?? state.now) - state.now) / 1000));
         const why = state.connection.reason ? `: ${state.connection.reason}` : "";
@@ -141,7 +141,7 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
     }
     case "core":
       return state.staleCore
-        ? [[{ text: "core is older than this UI", style: { fg: "warn" } }], [{ text: "wisp restart", style: { fg: "textMute" } }]]
+        ? [[{ text: "Claude's side is older than this wisp", style: { fg: "warn" } }], [{ text: "wisp restart", style: { fg: "textMute" } }]]
         : [];
     case "notice":
       if (!state.notice || state.notice.until <= state.now) return [];

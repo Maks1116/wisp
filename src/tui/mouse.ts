@@ -1,3 +1,4 @@
+import { pickPlace } from "./places.ts";
 import { chipClicked } from "./attach.ts";
 import { queueRows, runQueue, takeBack } from "./queue.ts";
 import { act } from "./input.ts";
@@ -91,7 +92,8 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   }
   if (inSidebar) {
     const row = sidebarRow();
-    if (row?.core !== undefined && (row.session === null || row.heading)) {
+    if (row?.core !== undefined && row.place) pickPlace(state, row.core, row.place);
+    else if (row?.core !== undefined && row.heading) {
       switchCore(state, row.core);
       state.open = undefined;
     } else if (row?.session) openOn(state, row.core ?? state.at, row.session, effects);

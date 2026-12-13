@@ -171,8 +171,8 @@ test("elsewhere: the core's listener has its place, and what needs the core's ma
   infoArrived(state, { ...structuredClone(INFO), remote: { listen: "0.0.0.0:7420", listening: false, key: "k3y-made-up", problem: "the port is taken", showEmail: false } });
   const s = shot(state);
   expect(s.text).toMatchSnapshot();
-  expect(s.text).toContain("adding an account happens only at the core's machine");
-  expect(s.text).toContain("showEmail         off   only at the core's machine");
+  expect(s.text).toContain("adding an account happens only on the computer where Claude runs");
+  expect(s.text).toContain("showEmail         off   only on the computer where Claude runs");
   expect(s.grid.roleOf("the port is taken")).toBe("warn");
   state.settingsView!.selected = "profile.work";
   const work = shot(state).text;
@@ -182,7 +182,7 @@ test("elsewhere: the core's listener has its place, and what needs the core's ma
     state.notice = undefined;
     expect(await send(state, backend, press(name))).toEqual([]);
     expect(state.settingsView!.confirm).toBeUndefined();
-    expect((state as { notice?: { text: string } }).notice?.text).toBe("removing an account and signing in happen only at the core's machine");
+    expect((state as { notice?: { text: string } }).notice?.text).toBe("removing an account and signing in happen only on the computer where Claude runs");
   }
   state.settingsView!.selected = "remote.showEmail";
   expect(await send(state, backend, press("enter"))).toEqual([]);

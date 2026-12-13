@@ -11,7 +11,7 @@ type IO = { out(text: string): void; line(): Promise<string | undefined> };
  */
 export async function plainFirstRun(opts: Opts, io: IO = stdio()): Promise<FirstRunChoice> {
   io.out("wisp lets you work with Claude, a coding agent, from this terminal.\n");
-  io.out("Claude runs on a computer you choose: this one, or a friend's who invites you.\n\n");
+  io.out("Claude runs on this computer, or on another one that sends you an invite.\n\n");
   const ways = opts.local ? ["Join with an invite", "Use Claude on this machine", "Quit"] : ["Join with an invite", "Quit"];
   ways.forEach((w, i) => io.out(`  ${i + 1}  ${w}\n`));
   for (;;) {
@@ -32,9 +32,8 @@ export async function plainFirstRun(opts: Opts, io: IO = stdio()): Promise<First
       io.out(`${got.problem}\n`);
       continue;
     }
-    io.out(`Joined ${got.core.name}. Lend it this folder too, so Claude can work on it? ${opts.cwd}\ny - lend it   n - just connect: `);
-    const answer = (await io.line())?.trim().toLowerCase();
-    return { kind: "joined", target: got, lend: answer === "y" };
+    io.out(`Joined ${got.core.name}. Claude there works in this folder while wisp is open: ${opts.cwd}\n`);
+    return { kind: "joined", target: got };
   }
 }
 

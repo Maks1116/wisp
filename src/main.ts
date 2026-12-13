@@ -16,21 +16,21 @@ import type { AgentId, Event } from "./protocol.ts";
 
 const USAGE = `usage:
   wisp [ui] [--socket PATH] [--data DIR] [--session ID] [--frame WxH [--ansi] [--settings]] [--print-defaults]   the terminal UI
-  wisp ui --core NAME [--session ID]                          the terminal UI on one paired core elsewhere
-  wisp ui --local                                            the terminal UI on the local core only, without the paired ones
-  wisp pair <ticket | host:port> [--name NAME] [--as CORE]   pair this device with a core elsewhere
-  wisp cores [forget CORE]                                  the cores this device paired with
+  wisp ui --core NAME [--session ID]                          the terminal UI on one paired computer only
+  wisp ui --local                                            the terminal UI on this computer only, without the paired ones
+  wisp pair <ticket | host:port> [--name NAME] [--as NAME]   pair this device with a computer that runs Claude
+  wisp cores [forget NAME]                                  the computers this device paired with
   wisp web [--port N]                                       serve the web client on 127.0.0.1, for a browser here
-  wisp core [--data DIR] [--socket PATH] [--keep-api-key] [--allow-bypass]   run the core in the foreground
+  wisp core [--data DIR] [--socket PATH] [--keep-api-key] [--allow-bypass]   run Claude's side in the foreground
   wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] [--image PATH]... <text>
   wisp sessions [--socket PATH]                             list sessions
   wisp limits [--socket PATH] [--json] [--refresh]          each account's usage limits
-  wisp ticket [--socket PATH] [--worker] [--approver]       a one-use pairing ticket from this machine's core
-  wisp join [TICKET] [--dir PATH] [--name NAME] [--core CORE]   lend this folder to a core: pairs with a ticket, then stays as its worker
-  wisp worker --core NAME --dir PATH [--name LABEL]          let a paired core's worker sessions run their tools in PATH
-  wisp tray --socket PATH --config FILE                     the core in the system tray (the core starts it, [core] tray)
-  wisp stop [--socket PATH]                                 stop the core
-  wisp restart [--socket PATH] [--data DIR] [--force]       stop the core and start it again
+  wisp ticket [--socket PATH] [--worker] [--approver]       a one-use pairing ticket from this computer
+  wisp join [INVITE] [--dir PATH] [--name NAME] [--core NAME] [--headless]   paste an invite, then share this folder while wisp is open
+  wisp worker --core NAME --dir PATH [--name LABEL]          share PATH with a paired computer, with no one at this one
+  wisp tray --socket PATH --config FILE                     the tray icon (started by wisp itself, [core] tray)
+  wisp stop [--socket PATH]                                 stop wisp on this computer
+  wisp restart [--socket PATH] [--data DIR] [--force]       stop wisp on this computer and start it again
   wisp relay [--listen HOST:PORT] [--files DIR] ...         run a relay (wisp relay --help)`;
 
 const VALUED = new Set(["--data", "--socket", "--cwd", "--session"]);
@@ -225,7 +225,7 @@ async function readLine(): Promise<string | null> {
 }
 
 async function sessions(args: ReturnType<typeof parse>) {
-  const conn = await connect(args.socket, "wisp sessions").catch(() => fail("no core is running", 1));
+  const conn = await connect(args.socket, "wisp sessions").catch(() => fail("wisp is not running on this computer: start it with wisp", 1));
   const { sessions } = await conn.request({ type: "list_sessions" });
   for (const s of sessions) {
     const states = s.agents.map((a) => `${a.agent}:${a.state}`).join(",");
@@ -235,13 +235,13 @@ async function sessions(args: ReturnType<typeof parse>) {
 }
 
 async function limits(args: ReturnType<typeof parse>) {
-  const conn = await connect(args.socket, "wisp limits").catch(() => fail("no core is running", 1));
+  const conn = await connect(args.socket, "wisp limits").catch(() => fail("wisp is not running on this computer: start it with wisp", 1));
   process.stdout.write(await limitsCommand(conn, { json: args.flags["--json"] === true, refresh: args.flags["--refresh"] === true }));
   conn.close();
 }
 
 async function stop(args: ReturnType<typeof parse>) {
-  const conn = await connect(args.socket, "wisp stop").catch(() => fail("no core is running", 1));
+  const conn = await connect(args.socket, "wisp stop").catch(() => fail("wisp is not running on this computer: start it with wisp", 1));
   await conn.request({ type: "shutdown" });
   await conn.closed;
 }

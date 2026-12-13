@@ -1,10 +1,10 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`each response ends with its account's label, dim, after its time and cost 1`] = `
-" x                         │ Hi.
- ▌ tidy                    │
-                           │ 0.9s   3 in  5 out   $0.0010
-                           │
+" this machine  (here)      │ Hi.
+   ~/Projects/wisp         │
+   ~/x                     │ 0.9s   3 in  5 out   $0.0010
+     ▌ tidy                │
                            │  ada  first
                            │
                            │ Done.

@@ -28,7 +28,7 @@ export type JoinIO = {
  * dropped link is dialled again. `first` is a connection already open to use before dialling.
  * For `wisp join`, and for a terminal UI that runs a worker beside itself.
  */
-export function startWorker(opts: { core: KnownCore; keyPair: KeyPair; root: string; name?: string; note(line: string): void; signal?: AbortSignal; client?: string; first?: Connection; offered?(name: string): void }): Promise<string> {
+export function startWorker(opts: { core: KnownCore; keyPair: KeyPair; root: string; name?: string; note(line: string): void; signal?: AbortSignal; client?: string; first?: Connection }): Promise<string> {
   const client = opts.client ?? "wisp join";
   let first = opts.first;
   const dial = () => {
@@ -36,7 +36,7 @@ export function startWorker(opts: { core: KnownCore; keyPair: KeyPair; root: str
     first = undefined;
     return ready ? Promise.resolve(ready) : connectOver(channel(opts.core, opts.keyPair, client), client);
   };
-  return keepServing(dial, { core: opts.core.name, root: opts.root, note: opts.note, ...(opts.name ? { name: opts.name } : {}), ...(opts.signal ? { stop: opts.signal } : {}), ...(opts.offered ? { offered: opts.offered } : {}) });
+  return keepServing(dial, { core: opts.core.name, root: opts.root, note: opts.note, ...(opts.name ? { name: opts.name } : {}), ...(opts.signal ? { stop: opts.signal } : {}) });
 }
 
 /** `wanted`, or with a number after it, so that it is none of `taken`. */
@@ -95,7 +95,7 @@ export async function joinTarget(argv: string[], io: JoinIO): Promise<JoinTarget
 export async function joinCommand(argv: string[], io: JoinIO): Promise<number> {
   const target = await joinTarget(argv, io);
   if (typeof target === "number") return target;
-  io.out(`joining ${printable(target.core.name)} with ${target.root}. ctrl+c - stop`);
+  io.out(`sharing ${target.root} with ${printable(target.core.name)} while this runs. ctrl+c - stop`);
   const note = (line: string) => io.out(`${new Date().toISOString().slice(11, 19)} ${line}`);
   const why = await startWorker({ ...target, note, ...(io.signal ? { signal: io.signal } : {}) });
   if (io.signal?.aborted) return 0;
@@ -125,10 +125,10 @@ function stored(folder: string, wanted: string | undefined, io: JoinIO): { core:
   const core = wanted ? cores.find((c) => c.name === wanted) : cores.length === 1 ? cores[0] : undefined;
   if (core) return { core };
   if (!cores.length) {
-    io.err("wisp join lends a folder of this machine to someone's wisp, for their coding agent to work in.");
-    io.err("Ask the person who runs it for an invite: they type /invite in wisp and send you the ticket.");
-    return io.err("Then run, in the folder to lend: wisp join <ticket>"), undefined;
+    io.err("wisp join shares a folder of this computer with someone's wisp, for Claude to work in.");
+    io.err("Ask the person who runs it for an invite: they type /invite in wisp and send it to you.");
+    return io.err("Then run, in your project folder: wisp join <invite>"), undefined;
   }
   const names = cores.map((c) => printable(c.name)).join(", ");
-  return io.err(wanted ? `wisp join: no core named ${printable(wanted)}. Paired with: ${names}` : `wisp join: paired with more than one core: give one with --core NAME (${names})`), undefined;
+  return io.err(wanted ? `wisp join: no computer named ${printable(wanted)}. Paired with: ${names}` : `wisp join: paired with more than one computer: give one with --core NAME (${names})`), undefined;
 }

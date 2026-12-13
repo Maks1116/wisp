@@ -40,7 +40,7 @@ export function settingsRows(state: State): SettingRow[] {
   const rows: SettingRow[] = [heading(whose(state, "Settings", "Settings for"))];
   for (const problem of state.configProblems) rows.push({ line: [{ text: `config: ${problem}`, style: { fg: "warn" } }], copy: problem });
   if (!view?.info) {
-    rows.push(view?.error ? { line: [{ text: `could not read the core's settings: ${view.error}`, style: { fg: "error" } }] } : { line: [{ text: "loading", style: { fg: "textMute" } }] });
+    rows.push(view?.error ? { line: [{ text: `could not read the settings: ${view.error}`, style: { fg: "error" } }] } : { line: [{ text: "loading", style: { fg: "textMute" } }] });
     return rows;
   }
   const info = view.info;
@@ -72,8 +72,8 @@ export function settingsRows(state: State): SettingRow[] {
   if (isOwn(state)) return rows;
   if (info.config) rows.push(fact("about.config", "config file", home(info.config, state.home), info.config));
   rows.push(fact("about.data", "data folder", home(info.data, state.home), info.data), fact("about.socket", "socket", home(info.socket, state.home), info.socket));
-  rows.push(fact("about.bypass", "allow bypass", `${shown(info.allowBypass)}   set when the core starts: wisp core --allow-bypass`));
-  rows.push(fact("about.apiKey", "keep API key", `${shown(info.keepApiKey)}   set when the core starts: wisp core --keep-api-key`));
+  rows.push(fact("about.bypass", "allow bypass", `${shown(info.allowBypass)}   set when Claude's side starts: wisp core --allow-bypass`));
+  rows.push(fact("about.apiKey", "keep API key", `${shown(info.keepApiKey)}   set when Claude's side starts: wisp core --keep-api-key`));
   return rows;
 }
 

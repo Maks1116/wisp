@@ -1,10 +1,10 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`/model and enter opens the model picker under the prompt, the current one marked and selected 1`] = `
-" x                         │  ada  hello
- ▌ tidy                    │
-                           │ Hi.
-                           │
+" this machine  (here)      │  ada  hello
+   ~/Projects/wisp         │
+   ~/x                     │ Hi.
+     ▌ tidy                │
                            │ 0.9s   3 in  5 out   $0.0010
                            │
                            │
@@ -28,10 +28,10 @@ exports[`/model and enter opens the model picker under the prompt, the current o
 `;
 
 exports[`typing filters the list, the prompt comes back after 1`] = `
-" x                         │  ada  hello
- ▌ tidy                    │
-                           │ Hi.
-                           │
+" this machine  (here)      │  ada  hello
+   ~/Projects/wisp         │
+   ~/x                     │ Hi.
+     ▌ tidy                │
                            │ 0.9s   3 in  5 out   $0.0010
                            │
                            │
@@ -55,10 +55,10 @@ exports[`typing filters the list, the prompt comes back after 1`] = `
 `;
 
 exports[`typing / lists wisp's commands, then the backend's; enter runs ours and inserts theirs 1`] = `
-" x                         │  ada  hello
- ▌ tidy                    │
-                           │ Hi.
-                           │
+" this machine  (here)      │  ada  hello
+   ~/Projects/wisp         │
+   ~/x                     │ Hi.
+     ▌ tidy                │
                            │ 0.9s   3 in  5 out   $0.0010
                            │
                            │
@@ -77,8 +77,8 @@ exports[`typing / lists wisp's commands, then the backend's; enter runs ours and
                            │   /rename     rename this session
                            │   /new        start a new session in this folder
                            │   /join       join another computer with an invite
-                           │   /invite     a ticket for another machine to lend a folder
-                           │   /worker     pick this machine or a worker for the next new session"
+                           │   /invite     invite another computer, a guest or your own
+                           │   /clear      start a fresh session here with the same model and mode"
 `;
 
 exports[`the picker on a narrow terminal, capped in height and scrolled to the selection 1`] = `

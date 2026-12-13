@@ -47,7 +47,7 @@ test("both clients stay connected through message types they have never seen", a
 });
 
 test("a channel the core went silent on reads as a plain sentence and both clients connect again at once", async () => {
-  expect(dialFailure("the core went silent")).toEqual({ text: "nothing came from the core for over a minute, so this connects again", retry: "now" });
+  expect(dialFailure("the core went silent")).toEqual({ text: "nothing came from the computer for over a minute, so this connects again", retry: "now" });
   const web = stubCore(ANSWERS);
   const ws = webState("http://127.0.0.1", [{ name: "home", key: "ab".repeat(32), addresses: ["ws://x/"], added: 1 }]);
   const seen: string[] = [];
@@ -56,7 +56,7 @@ test("a channel the core went silent on reads as a plain sentence and both clien
   await until(() => ws.conn.state === "connected");
   web.cut("the core went silent");
   await until(() => web.dials() === 2 && ws.conn.state === "connected", 1000);
-  expect(seen).toContain("lost nothing came from the core for over a minute, so this connects again");
+  expect(seen).toContain("lost nothing came from the computer for over a minute, so this connects again");
   wl.detachCore();
 
   const tui = stubCore(ANSWERS);
@@ -68,6 +68,6 @@ test("a channel the core went silent on reads as a plain sentence and both clien
   tui.cut("the core went silent");
   await until(() => tui.dials() === 2 && ts.connection.state === "connected", 1000);
   expect(Date.now() - cutAt).toBeLessThan(200);
-  expect(states.some((s) => s.includes("nothing came from the core for over a minute"))).toBe(true);
+  expect(states.some((s) => s.includes("nothing came from the computer for over a minute"))).toBe(true);
   await tl.stop();
 });

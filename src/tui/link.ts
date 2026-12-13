@@ -1,8 +1,8 @@
 import { CoreError, type Connection } from "../client/connection.ts";
 import { elsewhere, refusal } from "./refusal.ts";
 import { isCurrent } from "./cores.ts";
-import { workerPushed, workersArrived } from "./workers.ts";
 import { forbiddenText, homePlace } from "./reach.ts";
+import { workerPushed, workersArrived } from "./workers.ts";
 import { attach as attachPicture } from "./attach.ts";
 import { imageInputs } from "./attach-run.ts";
 import { dialFailure, knownFailure, retryAfter, type Failure } from "../client/failures.ts";
@@ -14,7 +14,7 @@ import { picturesOf, pictureFetcher } from "./pictures.ts";
 import { runPicker } from "./pickers.ts";
 import { removeSession } from "./sessions.ts";
 import { deviceRequest } from "./device-link.ts";
-import { devicePaired, devicesArrived, remoteKnown } from "./devices.ts";
+import { devicePaired, devicesArrived, listGuests, remoteKnown } from "./devices.ts";
 import { configTaken } from "./settings-edit.ts";
 import { infoArrived, profilesArrived } from "./settings-screen.ts";
 import { applySession, applyUpdate, notice, viewOf, type Effect, type State } from "./state.ts";
@@ -71,7 +71,7 @@ export function startLink(state: State, opts: LinkOptions) {
     state.local = c.welcome.local !== false;
     state.core = opts.core;
     state.device = c.welcome.device;
-    state.reach = c.welcome.reach;
+    [state.reach, state.machine] = [c.welcome.reach, c.welcome.name];
     state.graphics.local = state.local;
     pictures.forget();
     state.modes = c.welcome.modes ?? {};
@@ -84,6 +84,7 @@ export function startLink(state: State, opts: LinkOptions) {
     const reader = read(c);
     const pushes = follow(c);
     void c.request({ type: "core_info" }).then((info) => workersArrived(state, info), () => {});
+    listGuests(state, c, opts.changed);
     const { sessions } = await c.request({ type: "list_sessions" });
     if (first) {
       first = false;
@@ -102,10 +103,7 @@ export function startLink(state: State, opts: LinkOptions) {
   async function follow(c: Connection) {
     for await (const push of c.status) {
       if (push.type === "session") applySession(state, push.session);
-      else if (push.type === "limits") {
-        state.limits = { ...state.limits, [push.backend]: push.windows };
-        state.profileLimits = { ...state.profileLimits, [push.profile]: push.windows };
-      }
+      else if (push.type === "limits") [state.limits, state.profileLimits] = [{ ...state.limits, [push.backend]: push.windows }, { ...state.profileLimits, [push.profile]: push.windows }];
       else if (push.type === "profiles") profilesArrived(state, push.profiles);
       else if (push.type === "error") notice(state, push.message, "warn", 8000);
       else if (push.type === "devices") devicesArrived(state, push.devices, push.pending);
@@ -187,7 +185,7 @@ export function startLink(state: State, opts: LinkOptions) {
     const c = conn;
     if (!c) {
       if (effect.kind === "prompt" && !state.editor.text && isCurrent(state)) state.editor = { text: effect.text, cursor: effect.text.length };
-      return notice(state, "not connected to the core", "warn");
+      return notice(state, "not connected to the computer that runs Claude", "warn");
     }
     try {
       switch (effect.kind) {

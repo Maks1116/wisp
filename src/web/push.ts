@@ -68,7 +68,7 @@ export function startPush(d: PushDeps) {
   async function subscribe(core: KnownCore): Promise<boolean> {
     try {
       const info = (await d.ask(core, pushInfo())) as PushInfo;
-      if (!info.available || !info.publicKey) return set(core, info.reason ?? "this core cannot send notifications"), false;
+      if (!info.available || !info.publicKey) return set(core, info.reason ?? "this computer cannot send notifications"), false;
       const reg = (await platform.registration(scope(core))) ?? (await platform.register(scope(core)));
       const key = fromBase64url(info.publicKey);
       let sub = await reg.pushManager.getSubscription();

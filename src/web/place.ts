@@ -32,8 +32,8 @@ export function dialable(addresses: string[], page: Page): { urls: string[]; ref
   if (urls.length) return { urls };
   const relays = [...new Set(addresses.filter((a) => /\/c\/[0-9a-f]{64}$/.test(a)).map(hostOf))];
   if (relays.length)
-    return { urls, refusal: `This core is reached through ${relays.join(" or ")}, but this page was loaded from ${page.host} and may only connect there. Open the page from ${relays[0]} instead.` };
-  return { urls, refusal: `This core has no relay, so a page loaded from ${page.host} cannot reach it. Set [remote] relay on the core, or use the terminal client.` };
+    return { urls, refusal: `This computer is reached through ${relays.join(" or ")}, but this page was loaded from ${page.host} and may only connect there. Open the page from ${relays[0]} instead.` };
+  return { urls, refusal: `This computer has no relay, so a page loaded from ${page.host} cannot reach it. Set [remote] relay on the computer that runs Claude, or use the terminal client.` };
 }
 
 /** A ticket carried in the link's fragment, `#wisp1:...`, which the browser never sends to the server. */
@@ -54,9 +54,9 @@ export function ticketFromHash(hash: string): string | undefined {
  */
 export function codeAddress(input: string, page: Page): { url?: string; key?: string; refusal?: string } {
   const text = input.trim();
-  if (/^[0-9a-fA-F]{64}$/.test(text)) return isLocal(page) ? { refusal: "From this machine, give the core's address, such as 192.168.1.20:7420." } : { url: `${page.protocol === "http:" ? "ws" : "wss"}://${page.host}/c/${text.toLowerCase()}`, key: text.toLowerCase() };
-  if (!isLocal(page)) return { refusal: "Through the relay, give the core's key: 64 characters, shown in the core's settings under Remote." };
-  return text ? { url: wsUrl(text) } : { refusal: "Give the core's address, such as 192.168.1.20:7420." };
+  if (/^[0-9a-fA-F]{64}$/.test(text)) return isLocal(page) ? { refusal: "From this computer, give the address of the computer that runs Claude, such as 192.168.1.20:7420." } : { url: `${page.protocol === "http:" ? "ws" : "wss"}://${page.host}/c/${text.toLowerCase()}`, key: text.toLowerCase() };
+  if (!isLocal(page)) return { refusal: "Through the relay, give the computer's key: 64 characters, shown in its settings under Remote." };
+  return text ? { url: wsUrl(text) } : { refusal: "Give the address of the computer that runs Claude, such as 192.168.1.20:7420." };
 }
 
 /**
@@ -67,7 +67,7 @@ export function coreNameFor(addresses: string[], taken: string[]): string {
   const direct = addresses.find((a) => !/\/c\/[0-9a-f]{64}$/.test(a));
   const key = addresses.map((a) => /\/c\/([0-9a-f]{64})$/.exec(a)?.[1]).find(Boolean);
   const host = direct ? hostOf(direct).replace(/:\d+$/, "").replace(/^\[|\]$/g, "") : "";
-  const base = host || (key ? `core ${key.slice(0, 6)}` : "core");
+  const base = host || (key ? `computer ${key.slice(0, 6)}` : "computer");
   let name = base;
   for (let n = 2; taken.includes(name); n++) name = `${base} ${n}`;
   return name;

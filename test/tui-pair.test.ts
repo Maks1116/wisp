@@ -136,7 +136,7 @@ test("a revoked device's UI is closed with a message saying so, and does not kee
   const { devices } = (await owner.request({ type: "list_devices" } as never)) as unknown as { devices: Device[] };
   await owner.request({ type: "revoke_device", device: devices[0]!.id } as never);
   await until(() => !!said, 6000);
-  expect(said).toBe("home no longer knows this device: it was revoked there, or its devices were reset. Pair again with wisp pair, using a ticket from the core's devices screen.");
+  expect(said).toBe("home no longer knows this device: it was revoked there, or its devices were reset. Ask for a new invite and paste it into wisp.");
   expect(state.connection.state).toBe("refused");
   const error = await connect(channel(knownCores(folder)[0]!, deviceKey(folder), "test"), "test").catch((e: Error) => e);
   expect(error).toBeInstanceOf(Unpaired);
@@ -202,7 +202,7 @@ test("with remote access off the devices screen says so and points at the switch
   expect(state.devicesView.error).toBeUndefined();
   const text = frame(state).grid.text();
   expect(text).toContain("Remote access is off, so no device can pair or connect.");
-  expect(text).toContain("Turn it on in /settings, under Remote, on the core's machine.");
+  expect(text).toContain("Turn it on in /settings, under Remote, on the computer that runs Claude.");
   await link.run({ kind: "device", request: { type: "create_ticket" } });
   expect(state.devicesView.ticket).toBeUndefined();
 });
@@ -252,6 +252,6 @@ test("the bar says why a core elsewhere is out of reach when the relay said so",
   const state = initialState(testSettings(), { width: 120, height: 30 }, "/elsewhere", "/elsewhere");
   state.core = "home";
   state.now = 1000;
-  state.connection = { state: "lost", retryAt: 4000, reason: "the core is offline or not connected to this relay" };
-  expect(frame(state).grid.rows().at(-1)!.trimEnd()).toEndWith("home lost: the core is offline or not connected to this relay, retrying in 3s");
+  state.connection = { state: "lost", retryAt: 4000, reason: "it is offline or not connected to this relay" };
+  expect(frame(state).grid.rows().at(-1)!.trimEnd()).toEndWith("home lost: it is offline or not connected to this relay, retrying in 3s");
 });

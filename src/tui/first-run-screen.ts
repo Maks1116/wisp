@@ -7,7 +7,7 @@ import { paint } from "./paint.ts";
 import { configPath, load } from "./settings.ts";
 import { enterTerminal } from "./term.ts";
 
-export type FirstRunChoice = { kind: "joined"; target: JoinTarget; lend: boolean } | { kind: "local" } | { kind: "quit" };
+export type FirstRunChoice = { kind: "joined"; target: JoinTarget } | { kind: "local" } | { kind: "quit" };
 
 type Opts = { local: boolean; cwd: string; pair(ticket: string, cwd: string): Promise<JoinTarget | { problem: string }> };
 
@@ -16,18 +16,16 @@ type Opts = { local: boolean; cwd: string; pair(ticket: string, cwd: string): Pr
  * stays on it with the reason. Resolves `done` once a way in is chosen.
  */
 export function firstRunFlow(view: JoinView, opts: Opts, changed: () => void, done: (c: FirstRunChoice) => void) {
-  let target: JoinTarget | undefined;
   return async (input: Input) => {
     const out = joinInput(view, input);
     changed();
     if (!out) return;
     if (out.kind === "quit" || out.kind === "close") return done({ kind: "quit" });
     if (out.kind === "local") return done({ kind: "local" });
-    if (out.kind === "lend" && target) return done({ kind: "joined", target, lend: out.lend });
     if (out.kind !== "pair") return;
     const got = await opts.pair(out.ticket, view.cwd);
     if ("problem" in got) joinFailed(view, got.problem);
-    else [target, view.step, view.core, view.own] = [got, "lend", got.core.name, got.first?.welcome.reach === "own"];
+    else return done({ kind: "joined", target: got });
     changed();
   };
 }

@@ -26,7 +26,7 @@ export async function serveWorker(conn: Connection, opts: Opts, offered?: (name:
     await conn.request({ type: "offer_worker", name, os: OS, root: opts.root, shell: shellName() });
   } catch (error) {
     conn.close();
-    if (error instanceof CoreError) throw new Refused(`the core refused the offer: ${error.message}`);
+    if (error instanceof CoreError) throw new Refused(`this folder was not taken: ${error.message}`);
     throw error;
   }
   offered?.(name);
@@ -69,7 +69,7 @@ function describe(tool: WorkTool, input: Record<string, unknown>): string {
  * backoff, saying so in one line each time. Returns why only when the core does not know this
  * device (revoked), its key is not the one pinned, the core refused the offer, or `stop` fired.
  */
-export async function keepServing(dial: () => Promise<Connection>, opts: Opts & { core: string; sleep?(ms: number): Promise<void>; stop?: AbortSignal; offered?(name: string): void }): Promise<string> {
+export async function keepServing(dial: () => Promise<Connection>, opts: Opts & { core: string; sleep?(ms: number): Promise<void>; stop?: AbortSignal }): Promise<string> {
   const note = opts.note ?? (() => {});
   const sleep = opts.sleep ?? ((ms: number) => Bun.sleep(ms));
   for (let attempt = 0; !opts.stop?.aborted; attempt++) {
@@ -79,8 +79,7 @@ export async function keepServing(dial: () => Promise<Connection>, opts: Opts & 
       opts.stop?.addEventListener("abort", () => conn.close(), { once: true });
       const closed = await serveWorker(conn, opts, (name) => {
         attempt = 0;
-        note(`connected to ${opts.core}: ${opts.root} is offered as worker ${name}`);
-        opts.offered?.(name);
+        note(`connected to ${opts.core}: ${opts.root} is shared as ${name}`);
       });
       why = knownFailure(closed)?.text ?? closed ?? "the link closed";
     } catch (error) {

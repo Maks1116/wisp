@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { folderProblem, osName, whereRuns } from "../src/client/workers.ts";
-import { chooseWhere, whereRoot, whereTo, workerPushed } from "../src/web/where-to.ts";
+import { pickWhere, pickedFolder, whereTo, workerPushed } from "../src/web/where-to.ts";
 import { initialState } from "../src/web/state.ts";
 import { slotOf } from "../src/web/cores.ts";
 
@@ -27,23 +27,22 @@ test("the web page sends a worker only when the core lists it and the folder is 
   expect(whereTo(state, "bob", "", "/home/x")).toEqual({});
   expect(whereTo(state, "bob", "anns-laptop", "C:\\Users\\ann\\project\\app")).toEqual({ worker: "anns-laptop" });
   expect(whereTo(state, "bob", "anns-laptop", "/home/x")).toHaveProperty("problem");
-  expect(whereTo(state, "bob", "pi", "/srv/work")).toEqual({ problem: "pi is not connected to bob now" });
+  expect(whereTo(state, "bob", "pi", "/srv/work")).toEqual({ problem: "pi is away now: pick a folder on a computer that is here" });
 });
 
-test("on the web a first join is a notice to tap, which chooses that worker and its root for the form, and leaving is quiet", () => {
+test("on the web a computer joining is a short notice, a folder picked in the list fills the form, and leaving says away", () => {
   const state = initialState("https://example.test/", [{ name: "bob" } as never]);
   state.core = "bob";
   workerPushed(state, { type: "worker_joined", name: "pi", os: "linux", root: "/srv/work", device: "d2", first: true });
-  expect(state.notice).toMatchObject({ text: "pi joined with /srv/work", act: { core: "bob", worker: "pi" } });
-  chooseWhere(state, "bob", "pi");
-  expect(whereRoot(state)).toBe("/srv/work");
+  expect(state.notice).toMatchObject({ text: "pi joined, with /srv/work" });
+  pickWhere(state, "bob", "pi", "/srv/work");
+  expect(pickedFolder(state)).toEqual({ worker: "pi", cwd: "/srv/work", on: "pi" });
   expect(whereTo(state, "bob", "pi", "/srv/work")).toEqual({ worker: "pi" });
-  expect(state.where).toBeUndefined();
   workerPushed(state, { type: "worker_joined", name: "pi", os: "linux", root: "/srv/work", device: "d2", first: false });
   expect(state.notice).toMatchObject({ text: "pi is back" });
-  expect(state.notice?.act).toBeUndefined();
   workerPushed(state, { type: "worker_left", name: "pi", device: "d2" });
   expect(state.workers).toEqual([]);
+  expect(state.notice).toMatchObject({ text: "pi is away" });
   workerPushed(state, { type: "worker_replaced", message: "replaced" });
   expect(state.notice).toMatchObject({ text: "replaced", level: "warn" });
 });

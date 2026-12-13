@@ -1,4 +1,4 @@
-import { chooseWhere, noticeEls, whereChanged, whereTo } from "./where.ts";
+import { noticeEls, pickWhere, whereTo } from "./where.ts";
 import { channel, STAGGER_MS, unpairFrom, withCore } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
 import { confirmed, openSheet, picked, renameCore, send, startPairing, type Deps } from "./actions.ts";
@@ -155,7 +155,8 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   }
 
   const actions: Record<string, (el: HTMLElement) => unknown> = {
-    go: (el) => ((state.screen = el.dataset.go as typeof state.screen), el.dataset.where && chooseWhere(state, ...(el.dataset.where.split("\n") as [string, string])), changed()),
+    go: (el) => ((state.screen = el.dataset.go as typeof state.screen), changed()),
+    place: (el) => (pickWhere(state, ...(el.dataset.place!.split("\n") as [string, string, string])), changed()),
     attach: (el) => (link.attachCore(el.dataset.attach!), void store.set("last", el.dataset.attach), (state.screen = "sessions"), changed()),
     rename: (el) => {
       const to = window.prompt(`A new name for ${el.dataset.rename}`, el.dataset.rename);
@@ -230,12 +231,11 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   };
 
   document.addEventListener("click", (e) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go],[data-attach],[data-rename],[data-forget],[data-pair],[data-confirm],[data-scan],[data-open],[data-folder],[data-sheet],[data-pick],[data-close],[data-ask],[data-unqueue],[data-cancel],[data-send],[data-push],[data-push-kind],[data-devices],[data-introduce-device],[data-pick-core],[data-introduce],[data-introduce-back],[data-offer]");
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-go],[data-attach],[data-rename],[data-forget],[data-pair],[data-confirm],[data-scan],[data-open],[data-folder],[data-sheet],[data-pick],[data-close],[data-ask],[data-unqueue],[data-cancel],[data-send],[data-push],[data-push-kind],[data-devices],[data-introduce-device],[data-pick-core],[data-introduce],[data-introduce-back],[data-offer],[data-place]");
     if (!el) return;
     const name = Object.keys(actions).find((k) => k in el.dataset);
     if (name) void actions[name]!(el);
   });
-  document.addEventListener("change", (e) => (e.target as HTMLElement).id === "new-where" && whereChanged(e.target as HTMLSelectElement, $<HTMLInputElement>("new-cwd")));
   document.addEventListener("input", (e) => {
     const el = e.target as HTMLInputElement;
     const field = el.dataset.field as "name" | "address" | "ticket" | "coreName" | undefined;

@@ -31,7 +31,7 @@ function workerChip(state: WebState): Child {
   if (listed && !t.worker) t.worker = { name, os: listed.os };
   const on = t.worker ?? { name, os: "" };
   const away = isAway(state.workers, on.name);
-  if (state.welcome?.reach === "own") return away ? h("span", { class: "chip quiet c-warn", text: "folder not lent now" }) : undefined;
+  if (state.welcome?.reach === "own") return away ? h("span", { class: "chip quiet c-warn", text: "folder not shared now" }) : undefined;
   return h("span", { class: `chip quiet${away ? " c-warn" : ""}`, "data-worker": on.name, text: `on ${whereRuns(on.name, on.os || undefined)}${away ? ", away" : ""}` });
 }
 

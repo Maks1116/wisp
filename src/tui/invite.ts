@@ -7,7 +7,7 @@ import { left } from "./views/devices.ts";
 
 /** Who an invite is for: someone else's machine, which reaches only its own sessions, or the owner's own. */
 export const INVITE_ROWS: PanelRow[] = [
-  { id: "own", label: "Someone else", description: "they work on their own machine only" },
+  { id: "own", label: "Someone else", description: "a guest, who works on their own computer only" },
   { id: "all", label: "My own computer", description: "it can use everything here" },
 ];
 
@@ -16,7 +16,7 @@ export const INVITE_ROWS: PanelRow[] = [
  * copied as one line when it comes. Elsewhere a notice: the worker flag is granted only there.
  */
 export function invite(state: State, effects: Effect[]) {
-  if (!state.local) return notice(state, `a worker invite is made at ${nameOf(state, state.at)}'s machine, with /invite there`, "warn", 6000);
+  if (!state.local) return notice(state, `invites are made on ${nameOf(state, state.at)}, the computer that runs Claude, with /invite there`, "warn", 6000);
   openPanel(state, "invite", effects);
 }
 
@@ -32,13 +32,13 @@ export function inviteRows(state: State, ticket: string, expiresAt: number, reac
   const command = `wisp join ${ticket}`;
   const room = Math.max(20, state.size.width - 6);
   const rows: SettingRow[] = [
-    { line: [{ text: reach === "own" ? "Invite for someone else" : "Invite for your own computer", style: { fg: "accent2", bold: true } }, { text: gone ? "   expired: make a new one" : `   expires in ${left(expiresAt, state.now)}`, style: { fg: gone ? "warn" : "textDim" } }] },
-    { line: [{ text: "  The ticket is on the clipboard. Send it to the person lending a folder.", style: { fg: "textDim" } }] },
-    { line: [{ text: "  In that folder they run:", style: { fg: "textDim" } }] },
+    { line: [{ text: reach === "own" ? "Invite for a guest" : "Invite for your own computer", style: { fg: "accent2", bold: true } }, { text: gone ? "   expired: make a new one" : `   expires in ${left(expiresAt, state.now)}`, style: { fg: gone ? "warn" : "textDim" } }] },
+    { line: [{ text: "  The invite is on the clipboard. Send it to the person you invite.", style: { fg: "textDim" } }] },
+    { line: [{ text: "  They paste it into wisp, or run this in their project folder:", style: { fg: "textDim" } }] },
   ];
   for (let at = 0; at < command.length; at += room) rows.push({ copy: command, line: [{ text: `  ${command.slice(at, at + room)}`, style: { fg: "text" } }] });
-  const what = reach === "own" ? "Their machine may use only the sessions that work in the folder it lends." : "That computer may use everything here, as this one does.";
+  const what = reach === "own" ? "A guest sees and uses only its own computer." : "That computer may use everything here, as this one does.";
   rows.push({ line: [{ text: `  ${what}`, style: { fg: "textDim" } }] });
-  rows.push({ line: [{ text: "  It works once, within five minutes. Their machine then shows up here as a worker.", style: { fg: "textMute" } }] });
+  rows.push({ line: [{ text: "  It works once, within five minutes. Their computer then shows up in the sidebar.", style: { fg: "textMute" } }] });
   return rows;
 }

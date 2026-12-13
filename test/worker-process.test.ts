@@ -71,7 +71,7 @@ test("wisp worker pairs as a device, offers its folder, runs a session's tools t
   expect((await said(owner, 2)).ok).toBe(true);
   expect(readFileSync(join(root, "app", "a.txt"), "utf8")).toBe("alpha\ngamma\n");
   await prompt('work read {"file_path":"../../secret.txt"}');
-  expect((await said(owner, 3)).text).toContain("outside the worker's root");
+  expect((await said(owner, 3)).text).toContain("outside the shared folder");
   await prompt('work run {"command":"pwd"}');
   expect(await said(owner, 4)).toEqual({ ok: true, text: join(root, "app") });
 

@@ -1,47 +1,27 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`/worker lists this machine first, then each connected worker with its OS and folder, and picks one 1`] = `
-" wisp                      │
- ▌ new session             │
-                           │
-                           │
-                           │                                 No session open.
-                           │
-                           │          Type a prompt and press enter to start one in ~/Projects/wisp.
-                           │                      alt+down/alt+up - sessions   f1 - keys
-                           │
-                           │
-                           │
-                           │
-                           │
-                           ├──────────────────────────────────────────────────────────────────────────────────
-                           │ › enter - send   shift+enter - new line
-                           ├──────────────────────────────────────────────────────────────────────────────────
-                           │ Where the next session runs
-                           │ ✓ this machine   /home/ada/Projects/wisp
-                           │   anns-laptop    Windows   C:\\Users\\ann\\project
-                           │   pi             Linux     /srv/work"
+exports[`the owner's sidebar lists each computer, the one here first, its folders and the sessions in them 1`] = `
+"nook  (here)
+  ~/Projects/wisp
+    ▌ Fix the relay reconnect
+      Tray icon
+  ~/dotfiles
+      Usage widget
+
+den-tower  (guest)
+  C:\\Users\\Dana\\proj
+      Create 1.txt
+
+laptop  (away)"
 `;
 
-exports[`a worker session names its worker in the sidebar and the bar, and says when the worker is away 1`] = `
-" C:\\Users\\ann\\project      │
- ▌ fix the b…  anns-laptop │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           ├──────────────────────────────────────────────────────────────────────────────────
-                           │ ›
-                           │ on anns-laptop  Windows   C:\\Users\\ann\\project"
+exports[`a guest's sidebar has only its own computer, with no heading 1`] = `
+"▌ C:\\Users\\Dana\\proj
+      Create 1.txt"
+`;
+
+exports[`a computer that is away keeps its sessions listed, and a new session meant for it waits with the reason 1`] = `
+"laptop  (away)
+  /home/ada/code/app
+      Laptop work"
 `;
