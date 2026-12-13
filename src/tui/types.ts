@@ -8,7 +8,7 @@ import type { AskId, CoreInfo, Device, IntroducedCore, PendingDevice, RequestBod
 export type DeviceRequest = Extract<RequestBody, { type: "list_devices" | "approve_device" | "reject_device" | "revoke_device" | "set_device" | "create_ticket" }>;
 import type { Editor } from "./editor.ts";
 
-export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes" | "subagents" | "worker";
+export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes" | "subagents" | "worker" | "invite";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -119,7 +119,7 @@ export type DevicesView = {
   /** The device whose revoking waits for y or n. */
   confirm?: string;
   /** A ticket just made, shown with its QR code until it expires, is used, or is put away. */
-  ticket?: { text: string; expiresAt: number; worker?: boolean };
+  ticket?: { text: string; expiresAt: number; worker?: boolean; reach?: "all" | "own" };
   introduce?: IntroduceView;
 };
 

@@ -27,7 +27,7 @@ export function firstRunFlow(view: JoinView, opts: Opts, changed: () => void, do
     if (out.kind !== "pair") return;
     const got = await opts.pair(out.ticket, view.cwd);
     if ("problem" in got) joinFailed(view, got.problem);
-    else [target, view.step, view.core] = [got, "lend", got.core.name];
+    else [target, view.step, view.core, view.own] = [got, "lend", got.core.name, got.first?.welcome.reach === "own"];
     changed();
   };
 }

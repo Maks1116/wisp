@@ -1,3 +1,4 @@
+import { ownRefuses } from "./reach.ts";
 import { openJoin } from "./join-effects.ts";
 import { invite } from "./invite.ts";
 import { openOverview, toggleSubagents } from "./overview.ts";
@@ -11,6 +12,7 @@ import { geometry } from "./views/frame.ts";
 
 /** Session, queue and changes actions on a target. False for any other action. */
 export function actMore(state: State, action: Action, target: Target, effects: Effect[]): boolean {
+  if (ownRefuses(state, action)) return true;
   switch (action) {
     case "subagentOverview":
       openOverview(state);

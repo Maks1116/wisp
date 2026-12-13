@@ -1,3 +1,4 @@
+import { isOwn } from "../reach.ts";
 import type { AgentView } from "../../client/transcript.ts";
 import { runningSubagents } from "../../client/transcript.ts";
 import { overviewRows } from "../overview.ts";
@@ -92,6 +93,8 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
     case "worker": {
       const where = state.open === undefined ? (state.newWorker ? sessionWorker(state, undefined, state.newWorker) : undefined) : sessionWorker(state, view, view?.transcript.worker?.name ?? state.sessions.find((s) => s.id === state.open)?.worker);
       if (!where) return [];
+      // A device that only lends a folder runs every session on itself: its folder says enough.
+      if (isOwn(state)) return where.away ? [[{ text: "folder not lent now", style: { fg: "warn" } }]] : [];
       return [[{ text: `on ${where.text}`, style: { fg: "textDim" } }, ...(where.away ? [{ text: "  away", style: { fg: "warn" } }] : [])]];
     }
     case "state": {

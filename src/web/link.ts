@@ -1,3 +1,4 @@
+import { OWN_FORBIDDEN, replyText } from "../client/reach.ts";
 import { workerPushed } from "./where-to.ts";
 import { workersNow } from "../client/workers.ts";
 import { KeyMismatch } from "../client/channel.ts";
@@ -5,7 +6,7 @@ import type { KnownCore } from "../client/cores.ts";
 import { connectOver, CoreError, Unpaired, type Connection, type Dial } from "../client/lines.ts";
 import type { IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
 import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
-import { scoped } from "./cores.ts";
+import { ownCore, scoped } from "./cores.ts";
 import { applySession, applyUpdate, notice, viewOf, type WebState } from "./state.ts";
 
 export type LinkDeps = {
@@ -99,7 +100,7 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
     try {
       await c.request({ type: "attach", session, from: view.lastSeq + 1 });
     } catch (error) {
-      if (c === conn && !(error instanceof CoreError && error.code === "cancelled")) notice(state, `could not open the session: ${(error as Error).message}`, "error");
+      if (c === conn && !(error instanceof CoreError && error.code === "cancelled")) notice(state, ownCore(state) && (error as CoreError).code === "forbidden" ? OWN_FORBIDDEN : `could not open the session: ${(error as Error).message}`, "error");
     }
   }
 
@@ -226,7 +227,7 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
       try {
         return await c.request(body);
       } catch (error) {
-        notice(state, (error as Error).message, "error");
+        notice(state, replyText(ownCore(state), error), "error");
         deps.changed();
         return undefined;
       }

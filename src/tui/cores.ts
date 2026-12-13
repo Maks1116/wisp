@@ -3,7 +3,7 @@ import type { Effect, State } from "./state.ts";
 
 /** What each core has of its own. The state reads these from the core of the open session. */
 export const PER_CORE = [
-  "me", "local", "core", "device", "cwd", "home", "sessions", "views", "open", "newCwd", "newWorker", "workers", "connection", "limits", "profileLimits",
+  "me", "local", "core", "device", "cwd", "home", "sessions", "views", "open", "newCwd", "newWorker", "workers", "reach", "ownPlaced", "connection", "limits", "profileLimits",
   "profiles", "agentDefaults", "staleCore", "choices", "modes", "graphics", "settingsView", "devicesView",
 ] as const;
 export type PerCore = (typeof PER_CORE)[number];

@@ -44,7 +44,7 @@ export function deviceRows(state: State): SettingRow[] {
       ...view.devices.map((d) => ({ line: [{ text: `  ${d.name}`, style: { fg: "textMute" } }] })),
     ];
   if (!view.devices.length) rows.push({ line: [{ text: "  no device is paired yet", style: { fg: "textMute" } }] });
-  if (!state.local && view.devices.length) rows.push({ line: [{ text: `  Who may approve others or run a worker is changed at ${nameOf(state, state.at)}'s machine.`, style: { fg: "textMute" } }] });
+  if (!state.local && view.devices.length) rows.push({ line: [{ text: `  What a device may do is changed at ${nameOf(state, state.at)}'s machine.`, style: { fg: "textMute" } }] });
   for (const d of view.devices) rows.push(deviceRow(state, d));
   rows.push({ id: "ticket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a pairing ticket`, style: { fg: "text" } }], hint: "enter - new ticket, for one device within 5 minutes" });
   if (state.local) rows.push({ id: "workerTicket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a worker invite`, style: { fg: "text" } }], hint: "enter - new invite, for wisp join on one machine within 5 minutes" });
@@ -73,7 +73,7 @@ function deviceRow(state: State, d: Device): SettingRow {
   const facts = [`added ${ago(d.added, state.now)}`, d.connected ? "connected now" : d.lastSeen ? `seen ${ago(d.lastSeen, state.now)}` : "never seen"];
   const hints = [
     `${keys.relabel[0] ?? ""} - rename`,
-    ...(state.local ? [`${keys.toggleApprover[0] ?? ""} - ${d.approver ? "stop approving" : "let approve"}`, `${keys.toggleWorker[0] ?? ""} - ${d.worker ? "stop working" : "let be a worker"}`] : []),
+    ...(state.local ? [`${keys.toggleApprover[0] ?? ""} - ${d.approver ? "stop approving" : "let approve"}`, `${keys.toggleWorker[0] ?? ""} - ${d.worker ? "stop working" : "let be a worker"}`, `${keys.toggleReach[0] ?? ""} - ${d.reach === "own" ? "let use everything" : "own machine only"}`] : []),
     ...(state.cores.size > 1 ? [`${keys.introduce[0] ?? ""} - let into my other cores`] : []),
     `${keys.removeProfile[0] ?? ""} - revoke`,
   ];
@@ -87,6 +87,7 @@ function deviceRow(state: State, d: Device): SettingRow {
       { text: facts.join("   "), style: { fg: "textDim" } },
       ...(d.approver ? [{ text: "   approver", style: { fg: "accent2" } }] : []),
       ...(d.worker ? [{ text: "   worker", style: { fg: "accent2" } }] : []),
+      { text: d.reach === "own" ? "   its own machine only" : "   everything", style: { fg: d.reach === "own" ? "textDim" : "textMute" } },
     ],
   };
 }
@@ -126,8 +127,8 @@ export function qrContent(ticket: string): { text: string; host?: string } {
 
 /** The ticket as a QR code to scan and as text to copy, with the time it has left. */
 function ticketRows(state: State): SettingRow[] {
-  const { text, expiresAt, worker } = state.devicesView!.ticket!;
-  if (worker) return inviteRows(state, text, expiresAt);
+  const { text, expiresAt, worker, reach } = state.devicesView!.ticket!;
+  if (worker) return inviteRows(state, text, expiresAt, reach);
   const gone = expiresAt <= state.now;
   const rows: SettingRow[] = [
     { line: [{ text: "Pairing ticket", style: { fg: "accent2", bold: true } }, { text: gone ? "   expired: make a new one" : `   expires in ${left(expiresAt, state.now)}`, style: { fg: gone ? "warn" : "textDim" } }] },

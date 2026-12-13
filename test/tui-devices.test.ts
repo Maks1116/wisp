@@ -37,8 +37,8 @@ test("the devices screen: paired devices with when and whether they approve, the
   expect(s.grid.roleOf("code 4829 1357")).toBe("onAccent/accent");
   state.devicesView!.selected = "device.a1b2c3";
   const laptop = shot(state).text;
-  expect(laptop).toContain("laptop            added 2027-01-12   seen 5 min ago   approver\n");
-  expect(laptop.split("\n").at(-1)).toBe(" r - rename   a - stop approving   w - let be a worker   d - revoke   escape - back");
+  expect(laptop).toContain("laptop            added 2027-01-12   seen 5 min ago   approver   everything\n");
+  expect(laptop.split("\n").at(-1)).toBe(" r - rename   a - stop approving   w - let be a worker   e - own machine only   d - revoke   escape - back");
 });
 
 test("approving asks for the name, rejecting is one key, renaming is in place, revoking asks first", async () => {
@@ -148,18 +148,29 @@ test("the relay ticket screen fits in 39 rows at 80 columns, and says when it sc
   expect(shot(state).text).toContain("For wisp pair on another machine:\n   wisp1:");
 });
 
-test("at the core's machine a device's worker flag shows and w toggles it, and the worker ticket row asks for one", async () => {
+test("at the core's machine a device's worker flag and reach show and toggle, and the worker ticket row asks who it is for", async () => {
   const { state, backend, devices, pending } = screen();
   state.local = true;
   state.devicesView = { top: 0 };
   devicesArrived(state, [{ ...devices[1]!, worker: true }], pending);
   state.devicesView!.selected = "device.d4e5f6";
   const s = shot(state).text;
-  expect(s).toContain("phone             added 2 h ago   connected now   worker\n");
-  expect(s.split("\n").at(-1)).toBe(" r - rename   a - let approve   w - stop working   d - revoke   escape - back");
+  expect(s).toContain("phone             added 2 h ago   connected now   worker   everything\n");
+  expect(s.split("\n").at(-1)).toBe(" r - rename   a - let approve   w - stop working   e - own machine only   d - revoke   escape - back");
   expect(await send(state, backend, press("w"))).toEqual([{ kind: "device", request: { type: "set_device", device: "d4e5f6", worker: false } }]);
+  expect(await send(state, backend, press("e"))).toEqual([{ kind: "device", request: { type: "set_device", device: "d4e5f6", reach: "own" } }]);
+  devicesArrived(state, [{ ...devices[1]!, worker: true, reach: "own" }], pending);
+  expect(shot(state).text).toContain("connected now   worker   its own machine only\n");
+  expect(await send(state, backend, press("a"))).toEqual([]);
+  expect(state.notice?.text).toBe("phone may use its own machine only, so it cannot approve others: let it use everything first");
+  devicesArrived(state, [{ ...devices[1]!, approver: true }], pending);
+  expect(await send(state, backend, press("e"))).toEqual([]);
+  expect(state.notice?.text).toBe("phone approves other devices, so it keeps everything: stop it approving first");
   state.devicesView!.selected = "workerTicket";
-  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "device", request: { type: "create_ticket", worker: true } }]);
+  expect(await send(state, backend, press("enter"))).toEqual([]);
+  expect(state.panel?.rows?.map((r) => `${r.label}: ${r.description}`)).toEqual(["Someone else: they work on their own machine only", "My own computer: it can use everything here"]);
+  expect(await send(state, backend, press("down"))).toEqual([]);
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "device", request: { type: "list_devices" } }, { kind: "device", request: { type: "create_ticket", worker: true, reach: "all" } }]);
   state.local = false;
   state.devicesView!.selected = "device.d4e5f6";
   expect(await send(state, backend, press("w"))).toEqual([]);

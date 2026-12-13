@@ -80,7 +80,7 @@ export type State = {
   /** The session shown. Undefined shows a new one, created in `newCwd` when the first prompt is sent. */
   open?: SessionId;
   newCwd: string;
-  /** The worker the next new session runs on, by name, and the workers the core said are connected. */ newWorker?: string; workers?: WorkerInfo[];
+  /** The worker the next new session runs on, by name, and the workers the core said are connected. */ newWorker?: string; workers?: WorkerInfo[]; reach?: "all" | "own"; ownPlaced?: boolean;
   editor: Editor;
   /** Pictures waiting to go with the next prompt, per session (`""` before there is one). */
   attachments: Map<string, Attachment[]>;
@@ -88,7 +88,7 @@ export type State = {
   help: boolean;
   connection: Connection;
   /** `act`: a worker that joined, whose new session enter with an empty prompt starts. `toCopy`: text for the clipboard at the next frame. */
-  notice?: { text: string; role: string; until: number; detail?: string; act?: { core: string; worker: string; root: string } }; toCopy?: string; lending?: { root: string; placed?: boolean }; joinView?: JoinView;
+  notice?: { text: string; role: string; until: number; detail?: string; act?: { core: string; worker: string; root: string } }; toCopy?: string; lending?: { root: string; placed?: boolean; name?: string }; joinView?: JoinView;
   quitArmed?: number;
   now: number;
   graphics: Graphics;

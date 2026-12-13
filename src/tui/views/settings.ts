@@ -1,3 +1,4 @@
+import { isOwn } from "../reach.ts";
 import { profileLabel } from "../accounts.ts";
 import { whose } from "../cores.ts";
 import type { Value } from "../../config-edit.ts";
@@ -44,20 +45,9 @@ export function settingsRows(state: State): SettingRow[] {
   }
   const info = view.info;
   const { layout } = state.settings;
-  const label = (id?: string) => profileLabel(state.profiles, id ?? "default");
-  rows.push(blank(), heading("Account"), ...accountRows(state));
-  const d = info.defaults;
-  rows.push(blank(), heading("Agent defaults"));
-  rows.push(row("agent.model", "model", d.model ?? "the backend's default", { kind: "picker", panel: "model" }, "enter - pick"));
-  rows.push(row("agent.effort", "effort", d.effort ?? "default", { kind: "picker", panel: "model" }, "enter - pick, with the model"));
-  rows.push(row("agent.mode", "mode", d.mode ?? "default", { kind: "picker", panel: "mode" }, "enter - pick"));
-  rows.push(row("agent.profile", "profile", label(d.profile), { kind: "picker", panel: "profile" }, "enter - pick"));
-  rows.push(row("agent.switchOnLimit", "switch on limit", shown(d.switchOnLimit), { kind: "set", table: "agent", key: "switchOnLimit", values: [true, false], now: d.switchOnLimit }));
-  const { moveUp, moveDown } = state.settings.keys;
-  d.switchOrder.forEach((id, i) =>
-    rows.push(row(`order.${id}`, i ? "" : "switch order", `${i + 1}  ${label(id)}`, { kind: "order", id }, `${moveUp[0] ?? ""} and ${moveDown[0] ?? ""} move it`)),
-  );
-  rows.push(...remoteRows(state), blank(), heading("Interface"));
+  // A device that only lends a folder may change none of the core's settings: its own are left.
+  if (!isOwn(state)) coreRows(state, info, rows);
+  rows.push(blank(), heading("Interface"));
   const set = (key: string, values: readonly Value[]) => {
     const now = layout[key as keyof typeof layout] as Value;
     rows.push(row(`layout.${key}`, key, shown(now), { kind: "set", table: "layout", key, values, now }));
@@ -79,11 +69,30 @@ export function settingsRows(state: State): SettingRow[] {
   rows.push(blank(), heading("Keys"), row("keys", "keys", "/keys lists them, [keys] in the config file changes them", { kind: "keys" }));
   rows.push(blank(), heading("About"));
   rows.push(fact("about.build", "build", info.core));
+  if (isOwn(state)) return rows;
   if (info.config) rows.push(fact("about.config", "config file", home(info.config, state.home), info.config));
   rows.push(fact("about.data", "data folder", home(info.data, state.home), info.data), fact("about.socket", "socket", home(info.socket, state.home), info.socket));
   rows.push(fact("about.bypass", "allow bypass", `${shown(info.allowBypass)}   set when the core starts: wisp core --allow-bypass`));
   rows.push(fact("about.apiKey", "keep API key", `${shown(info.keepApiKey)}   set when the core starts: wisp core --keep-api-key`));
   return rows;
+}
+
+/** The account, the agent's defaults and remote access: what the core's settings are. */
+function coreRows(state: State, info: NonNullable<NonNullable<State["settingsView"]>["info"]>, rows: SettingRow[]) {
+  const label = (id?: string) => profileLabel(state.profiles, id ?? "default");
+  rows.push(blank(), heading("Account"), ...accountRows(state));
+  const d = info.defaults;
+  rows.push(blank(), heading("Agent defaults"));
+  rows.push(row("agent.model", "model", d.model ?? "the backend's default", { kind: "picker", panel: "model" }, "enter - pick"));
+  rows.push(row("agent.effort", "effort", d.effort ?? "default", { kind: "picker", panel: "model" }, "enter - pick, with the model"));
+  rows.push(row("agent.mode", "mode", d.mode ?? "default", { kind: "picker", panel: "mode" }, "enter - pick"));
+  rows.push(row("agent.profile", "profile", label(d.profile), { kind: "picker", panel: "profile" }, "enter - pick"));
+  rows.push(row("agent.switchOnLimit", "switch on limit", shown(d.switchOnLimit), { kind: "set", table: "agent", key: "switchOnLimit", values: [true, false], now: d.switchOnLimit }));
+  const { moveUp, moveDown } = state.settings.keys;
+  d.switchOrder.forEach((id, i) =>
+    rows.push(row(`order.${id}`, i ? "" : "switch order", `${i + 1}  ${label(id)}`, { kind: "order", id }, `${moveUp[0] ?? ""} and ${moveDown[0] ?? ""} move it`)),
+  );
+  rows.push(...remoteRows(state));
 }
 
 const heading = (text: string): SettingRow => ({ line: [{ text, style: { fg: "accent2", bold: true } }] });

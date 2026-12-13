@@ -1,3 +1,5 @@
+import { needsLend } from "./reach.ts";
+import { offerLend } from "./join-effects.ts";
 import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
 import { attachedOf, takeAttached } from "./attach.ts";
@@ -21,6 +23,7 @@ export function sendPrompt(state: State, view: SessionView | undefined, run: (ac
   }
   if (workerCommand(state, text)) return (state.editor = ed.emptyEditor()), true;
   if (state.connection.state === "lost") return notice(state, "not connected to the core", "warn", 4000, "your text is kept"), true;
+  if (state.open === undefined && needsLend(state)) return offerLend(state), true;
   const problem = state.open === undefined ? workerProblem(state) : undefined;
   if (problem) return notice(state, problem, "warn", 8000, "your text is kept"), true;
   const where = state.open === undefined ? undefined : sessionWorker(state, view);

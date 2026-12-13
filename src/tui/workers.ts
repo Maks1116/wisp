@@ -1,15 +1,20 @@
-import { switchCore } from "./cores.ts";
+import { isCurrent, switchCore } from "./cores.ts";
+import { isOwn, needsLend, ownRefuses, ownWorker, placeOwn } from "./reach.ts";
+import { offerLend } from "./join-effects.ts";
 import { folderProblem, isAway, osName, whereRuns, workersNow } from "../client/workers.ts";
 import type { CoreInfo, WorkerInfo } from "../protocol.ts";
 import { notice, type PanelRow, type SessionView, type State } from "./state.ts";
 
 /** The workers the core says are connected now. Its `core_info`, asked on connecting and pushed on each change, carries them. */
 export function workersArrived(state: State, info: CoreInfo) {
-  state.workers = workersNow(state.workers, info.workers, state.local);
+  // A device of own reach may be told only of its own worker, by push: a list without it keeps it.
+  state.workers = isOwn(state) && !info.workers ? (state.workers ?? []) : workersNow(state.workers, info.workers, state.local);
   placeLent(state);
+  placeOwn(state);
+  if (needsLend(state) && isCurrent(state)) offerLend(state);
 }
 
-const named = (state: State, name: string | undefined) => (name === undefined ? undefined : state.workers?.find((w) => w.name === name));
+const named = (state: State, name: string | undefined) => (name === undefined ? undefined : (state.workers?.find((w) => w.name === name) ?? [ownWorker(state)].find((w) => w?.name === name)));
 
 /** The `/worker` list: this machine first, then each connected worker with its OS and folder. */
 export function workerRows(state: State): PanelRow[] {
@@ -35,17 +40,30 @@ export function workerPushed(state: State, push: Pushed) {
   }
   const { type: _, first, ...worker } = push;
   state.workers = [...others, worker];
+  placeOwn(state);
+  if (state.joinView?.here && ownWorker(state)) state.joinView = undefined;
   if (placeLent(state) || worker.device === state.device?.id) return notice(state, `this folder is lent as ${push.name}`, "textMute", 4000);
   if (!first) return notice(state, `${push.name} is back`, "textMute", 3000);
   notice(state, `${push.name} joined with ${push.root}`, "accent", state.settings.layout.joinedNoticeSeconds * 1000, `${state.settings.keys.send[0] ?? "enter"} - session there`);
   state.notice!.act = { core: state.at, worker: push.name, root: push.root };
 }
 
+/** The worker lent from this process is offered under `name`: the client places new sessions on it. */
+export function lentOffered(state: State, name: string) {
+  if (!state.lending) return;
+  state.lending.name = name;
+  placeLent(state);
+  placeOwn(state);
+  if (state.joinView?.here) state.joinView = undefined;
+  notice(state, `this folder is lent as ${name}`, "textMute", 4000);
+}
+
 /** Under `wisp join`, the first time this device's own worker for the lent folder is listed: the new session goes there. */
 function placeLent(state: State): boolean {
   const lent = state.lending;
-  const own = lent && !lent.placed && state.workers?.find((w) => w.device === state.device?.id && w.root === lent.root);
-  if (!own) return false;
+  const mine = ownWorker(state);
+  const own = lent && !lent.placed && mine?.root === lent.root ? mine : undefined;
+  if (!own || !lent) return false;
   lent.placed = true;
   state.open = undefined;
   state.newWorker = own.name;
@@ -80,6 +98,7 @@ export function pickWorker(state: State, name: string, folder?: string) {
 export function workerCommand(state: State, text: string): boolean {
   const m = /^\/worker\s+(\S+)(?:\s+(.+))?$/s.exec(text.trim());
   if (!m) return false;
+  if (ownRefuses(state, "pickWorker")) return true;
   const [, name, folder] = m as unknown as [string, string, string | undefined];
   if (name === "here") return pickWorker(state, ""), true;
   const worker = named(state, name);
@@ -102,7 +121,7 @@ export function workerProblem(state: State): string | undefined {
 export function sessionWorker(state: State, view: SessionView | undefined, name = view?.transcript.worker?.name): { text: string; away: boolean } | undefined {
   if (!name) return undefined;
   const os = view?.transcript.worker?.os ?? named(state, name)?.os;
-  return { text: whereRuns(name, os), away: isAway(state.workers, name) };
+  return { text: whereRuns(name, os), away: isAway(state.workers, name) && ownWorker(state)?.name !== name };
 }
 
 export type { WorkerInfo };

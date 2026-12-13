@@ -15,7 +15,8 @@ export function chips(state: WebState): Child[] {
   return [
     h("button", { class: "chip", "data-sheet": "model", text: [a.modelName ?? a.model ?? "model", a.effort].filter(Boolean).join(" ") }),
     h("button", { class: "chip", "data-sheet": "mode", text: mode ?? "mode" }),
-    h("button", { class: "chip", "data-sheet": "account", text: profileLabel(state.profiles, a.profile ?? "default") }),
+    // The accounts are the owner's: a device that lends a folder sees which, and cannot pick.
+    h(state.welcome?.reach === "own" ? "span" : "button", { class: "chip", ...(state.welcome?.reach === "own" ? {} : { "data-sheet": "account" }), text: profileLabel(state.profiles, a.profile ?? "default") }),
     subagentChip(state),
     workerChip(state),
   ];
@@ -30,6 +31,7 @@ function workerChip(state: WebState): Child {
   if (listed && !t.worker) t.worker = { name, os: listed.os };
   const on = t.worker ?? { name, os: "" };
   const away = isAway(state.workers, on.name);
+  if (state.welcome?.reach === "own") return away ? h("span", { class: "chip quiet c-warn", text: "folder not lent now" }) : undefined;
   return h("span", { class: `chip quiet${away ? " c-warn" : ""}`, "data-worker": on.name, text: `on ${whereRuns(on.name, on.os || undefined)}${away ? ", away" : ""}` });
 }
 

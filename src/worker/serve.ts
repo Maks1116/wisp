@@ -69,7 +69,7 @@ function describe(tool: WorkTool, input: Record<string, unknown>): string {
  * backoff, saying so in one line each time. Returns why only when the core does not know this
  * device (revoked), its key is not the one pinned, the core refused the offer, or `stop` fired.
  */
-export async function keepServing(dial: () => Promise<Connection>, opts: Opts & { core: string; sleep?(ms: number): Promise<void>; stop?: AbortSignal }): Promise<string> {
+export async function keepServing(dial: () => Promise<Connection>, opts: Opts & { core: string; sleep?(ms: number): Promise<void>; stop?: AbortSignal; offered?(name: string): void }): Promise<string> {
   const note = opts.note ?? (() => {});
   const sleep = opts.sleep ?? ((ms: number) => Bun.sleep(ms));
   for (let attempt = 0; !opts.stop?.aborted; attempt++) {
@@ -80,6 +80,7 @@ export async function keepServing(dial: () => Promise<Connection>, opts: Opts & 
       const closed = await serveWorker(conn, opts, (name) => {
         attempt = 0;
         note(`connected to ${opts.core}: ${opts.root} is offered as worker ${name}`);
+        opts.offered?.(name);
       });
       why = knownFailure(closed)?.text ?? closed ?? "the link closed";
     } catch (error) {

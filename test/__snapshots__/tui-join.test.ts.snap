@@ -1,12 +1,12 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`/invite at the core's machine asks for a worker ticket, copied as one line and shown with the command to run 1`] = `
-" Worker invite   expires in 5:00
+" Invite for someone else   expires in 5:00
    The ticket is on the clipboard. Send it to the person lending a folder.
    In that folder they run:
    wisp join wisp1:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   Their machine may use only the sessions that work in the folder it lends.
    It works once, within five minutes. Their machine then shows up here as a worker.
-
 
 
 

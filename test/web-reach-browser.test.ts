@@ -1,0 +1,41 @@
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { join } from "node:path";
+import { LEND_ELSEWHERE } from "../src/client/reach.ts";
+import { remoteLayer } from "../src/core/remote.ts";
+import { buildWeb } from "../src/web/build.ts";
+import { serveWeb } from "../src/web/serve.ts";
+import { startFake, tempDir } from "./support/harness.ts";
+import { browserFor, launch } from "./support/web-browser.ts";
+
+setDefaultTimeout(90_000);
+
+const BROWSER = browserFor("web-reach-browser.test.ts");
+let dir: ReturnType<typeof tempDir>;
+const stops: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const stop of stops.splice(0).reverse()) await stop();
+  dir?.[Symbol.dispose]();
+});
+
+test.skipIf(!BROWSER)("a page paired by a worker invite says how a folder is lent, and offers no devices or new session on the owner's machine", async () => {
+  dir = tempDir();
+  const out = join(dir.path, "web");
+  await buildWeb(out);
+  const fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 4000 }) });
+  stops.push(() => fake.core.stop());
+  const owner = await fake.client();
+  await owner.request({ type: "create_session", cwd: dir.path });
+  const { ticket } = (await owner.request({ type: "create_ticket", worker: true })) as unknown as { ticket: string };
+  const server = serveWeb(out, 0);
+  stops.push(() => server.stop(true));
+  const page = await launch(BROWSER!);
+  stops.push(() => page.close());
+  await page.goto(`http://127.0.0.1:${server.port}/?pair#${ticket}`);
+  await page.until(`document.querySelector("#pair-ticket")?.value.startsWith("wisp1:")`);
+  await page.click('[data-pair="ticket"]');
+  await page.until(`document.body.innerText.includes(${JSON.stringify(LEND_ELSEWHERE)})`);
+  expect(await page.evaluate<number>(`document.querySelectorAll("form.new, [data-open]").length`)).toBe(0);
+  await page.click('[data-go="cores"]');
+  await page.until(`document.querySelector("[data-attach]")`);
+  expect(await page.evaluate<number>(`document.querySelectorAll("[data-devices]").length`)).toBe(0);
+});

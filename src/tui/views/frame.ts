@@ -1,3 +1,4 @@
+import { isOwn } from "../reach.ts";
 import { DESCRIPTIONS, type Action } from "../defaults.ts";
 import { Grid, type Line } from "../grid.ts";
 import { idColor, placeholder, type Box } from "../kitty.ts";
@@ -137,7 +138,7 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
     if (state.offers?.length) drawRows(state, grid, pane, offerRows(state), 0, undefined);
     else if (state.settingsView) drawSettings(state, grid, pane);
     else if (state.devicesView) drawDevices(state, grid, pane);
-    else if (state.joinView) drawJoin(state.joinView, grid, { ...pane, height: pane.height + 1 });
+    else if (state.joinView) drawJoin(state.joinView, grid, { ...pane, height: pane.height + 1 }, state.notice && state.notice.until > state.now ? state.notice : undefined);
     else help(state, grid, pane);
     const joining = !!state.joinView && !state.offers?.length && !state.settingsView && !state.devicesView;
     if (g.panel && !joining) {
@@ -189,7 +190,7 @@ function empty(state: State, grid: Grid, g: Geometry) {
   const lines: Line[] = [
     [{ text: "No session open.", style: { fg: "text", bold: true } }],
     [],
-    [{ text: `Type a prompt and press ${keys.send[0] ?? "enter"} to start one in ${state.newWorker ? `${state.newCwd} on ${state.newWorker}` : home(state.newCwd, state.home)}.`, style: { fg: "textDim" } }],
+    [{ text: `Type a prompt and press ${keys.send[0] ?? "enter"} to start one in ${state.newWorker && !isOwn(state) ? `${state.newCwd} on ${state.newWorker}` : state.newWorker ? state.newCwd : home(state.newCwd, state.home)}.`, style: { fg: "textDim" } }],
     [{ text: `${keys.nextSession[0] ?? ""}/${keys.previousSession[0] ?? ""} - sessions   ${keys.help[0] ?? ""} - keys`, style: { fg: "textMute" } }],
   ];
   const y0 = Math.max(0, Math.floor((g.pane.height - lines.length) / 2));

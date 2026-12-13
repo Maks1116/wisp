@@ -20,6 +20,10 @@ export type JoinView = {
   cwd: string;
   /** The core just paired with, by the name it is kept under. */
   core?: string;
+  /** The core lets this device use only the folder it lends: lending is what joining is for. */
+  own?: boolean;
+  /** Lending this folder to a core already paired, from inside the client: no joining shown. */
+  here?: boolean;
 };
 
 export type JoinOutcome = { kind: "pair"; ticket: string } | { kind: "local" } | { kind: "quit" } | { kind: "close" } | { kind: "lend"; lend: boolean };
@@ -47,7 +51,7 @@ export function joinInput(v: JoinView, input: Input): JoinOutcome | undefined {
   if (v.step === "pairing") return undefined;
   if (v.step === "lend") {
     if (key.name === "y" || key.name === "n") return { kind: "lend", lend: key.name === "y" };
-    return undefined;
+    return key.name === "escape" && !v.alone ? { kind: "close" } : undefined;
   }
   if (v.step === "ticket") {
     if (key.name === "escape") return void ((v.step = "choose"), (v.error = undefined));
@@ -82,10 +86,15 @@ const LABELS: Record<JoinChoice, string> = { join: "Join with an invite", local:
 /** The view's lines, and the hint for its footer, `width` cells wide. */
 export function joinLines(v: JoinView, width: number): { lines: { line: Line; selected?: boolean; cursor?: number }[]; hint: string } {
   const plain = (text: string, fg = "textDim") => ({ line: [{ text: truncate(text, width, "…"), style: { fg } }] as Line });
+  const title = { line: [{ text: "wisp", style: { fg: "accent", bold: true } }] as Line };
+  if (v.here) {
+    const lines = [title, plain(`Claude on ${v.core} works only in a folder this computer lends, and none is lent now.`), { line: [] }, plain("Lend this folder?", "text"), plain(`  ${v.cwd}`, "text")];
+    return { lines, hint: "y - lend this folder   n - not now" };
+  }
   const lines: { line: Line; selected?: boolean; cursor?: number }[] = [
-    { line: [{ text: "wisp", style: { fg: "accent", bold: true } }] },
+    title,
     plain("wisp lets you work with Claude, a coding agent, from this terminal."),
-    plain("Claude runs on a computer you choose: this one, or a friend's who invites you."),
+    plain("Claude runs on this computer, or on another one that sends you an invite."),
     { line: [] },
   ];
   for (const c of choices(v)) {
@@ -97,20 +106,21 @@ export function joinLines(v: JoinView, width: number): { lines: { line: Line; se
     }
     if (v.step === "pairing") lines.push(plain("    joining, this takes a few seconds", "textMute"));
     if (v.step === "lend") {
-      lines.push(plain(`    joined ${v.core ?? ""}. Lend it this folder too, so Claude can work on it?`, "success"));
+      lines.push(plain(v.own ? `    joined ${v.core ?? ""}. Claude there works only in a folder you lend. Lend this one?` : `    joined ${v.core ?? ""}. Lend it this folder too, so Claude can work on it?`, "success"));
       lines.push(plain(`    ${v.cwd}`, "text"));
     }
     if (v.error) lines.push(plain(`    ${v.error}`, "warn"));
   }
   if (v.alone && !v.local) lines.push({ line: [] }, plain("wisp cannot run Claude on Windows yet, so join a computer that does.", "textMute"));
   const hint =
-    v.step === "ticket" ? "enter - join   escape - back" : v.step === "lend" ? "y - lend it   n - just connect" : v.step === "pairing" ? "" : `enter - choose${v.alone ? "   ctrl+c - quit" : "   escape - back"}`;
+    v.step === "ticket" ? "enter - join   escape - back" : v.step === "lend" ? `y - lend it   n - ${v.own ? "not now" : "just connect"}` : v.step === "pairing" ? "" : `enter - choose${v.alone ? "   ctrl+c - quit" : "   escape - back"}`;
   return { lines, hint };
 }
 
 /** Draws the view in `pane`, its hint on the last row. */
-export function drawJoin(v: JoinView, grid: Grid, pane: { x: number; y: number; width: number; height: number }) {
+export function drawJoin(v: JoinView, grid: Grid, pane: { x: number; y: number; width: number; height: number }, note?: { text: string; role: string }) {
   const { lines, hint } = joinLines(v, pane.width);
+  if (note && !v.alone) lines.push({ line: [] }, { line: [{ text: truncate(note.text, pane.width, "…"), style: { fg: note.role } }] });
   lines.slice(0, pane.height - 1).forEach((l, i) => {
     const y = pane.y + i;
     if (l.selected) {

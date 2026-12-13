@@ -1,3 +1,4 @@
+import { ownRefuses } from "./reach.ts";
 import { joinEffects } from "./join-effects.ts";
 import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
@@ -130,7 +131,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       return true;
     case "devices":
       if (typing && state.editor.text) return false;
-      openDevices(state, effects);
+      if (!ownRefuses(state, "devices")) openDevices(state, effects);
       return true;
     case "help":
       if (typing && state.editor.text) return false;

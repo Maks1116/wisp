@@ -28,7 +28,7 @@ export type JoinIO = {
  * dropped link is dialled again. `first` is a connection already open to use before dialling.
  * For `wisp join`, and for a terminal UI that runs a worker beside itself.
  */
-export function startWorker(opts: { core: KnownCore; keyPair: KeyPair; root: string; name?: string; note(line: string): void; signal?: AbortSignal; client?: string; first?: Connection }): Promise<string> {
+export function startWorker(opts: { core: KnownCore; keyPair: KeyPair; root: string; name?: string; note(line: string): void; signal?: AbortSignal; client?: string; first?: Connection; offered?(name: string): void }): Promise<string> {
   const client = opts.client ?? "wisp join";
   let first = opts.first;
   const dial = () => {
@@ -36,7 +36,7 @@ export function startWorker(opts: { core: KnownCore; keyPair: KeyPair; root: str
     first = undefined;
     return ready ? Promise.resolve(ready) : connectOver(channel(opts.core, opts.keyPair, client), client);
   };
-  return keepServing(dial, { core: opts.core.name, root: opts.root, note: opts.note, ...(opts.name ? { name: opts.name } : {}), ...(opts.signal ? { stop: opts.signal } : {}) });
+  return keepServing(dial, { core: opts.core.name, root: opts.root, note: opts.note, ...(opts.name ? { name: opts.name } : {}), ...(opts.signal ? { stop: opts.signal } : {}), ...(opts.offered ? { offered: opts.offered } : {}) });
 }
 
 /** `wanted`, or with a number after it, so that it is none of `taken`. */

@@ -4,7 +4,7 @@ exports[`the first-run screen says what wisp is and offers the ways in, joining 
 "
   wisp
   wisp lets you work with Claude, a coding agent, from this terminal.
-  Claude runs on a computer you choose: this one, or a friend's who invites you.
+  Claude runs on this computer, or on another one that sends you an invite.
 
     Join with an invite
     Use Claude on this machine
@@ -23,7 +23,7 @@ exports[`the first-run screen says what wisp is and offers the ways in, joining 
 "
   wisp
   wisp lets you work with Claude, a coding agent, from this terminal.
-  Claude runs on a computer you choose: this one, or a friend's who invites you.
+  Claude runs on this computer, or on another one that sends you an invite.
 
     Join with an invite
     Quit

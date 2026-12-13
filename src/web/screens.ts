@@ -4,7 +4,8 @@ import type { SessionInfo } from "../protocol.ts";
 import { h, type Child } from "./dom.ts";
 import { pushSection } from "./push-view.ts";
 import { connText, type WebState } from "./state.ts";
-import { coreState, slotOf } from "./cores.ts";
+import { coreState, ownCore, slotOf } from "./cores.ts";
+import { LEND_ELSEWHERE } from "../client/reach.ts";
 
 /** The connection line, always on screen, with a way to the cores. */
 export function header(state: WebState): Child[] {
@@ -27,7 +28,7 @@ export function coresScreen(state: WebState): Child[] {
           "li",
           { class: "row" },
           h("button", { class: "row-main", "data-attach": c.name }, h("span", { class: "row-title", text: c.name }), h("span", { class: "row-sub", text: `${coreState(slotOf(state, c.name).conn, state.now)?.text ?? "connected"}   key ${c.key.slice(0, 12)}` })),
-          h("button", { class: "quiet", "data-devices": c.name, text: "devices" }),
+          !ownCore(slotOf(state, c.name)) && h("button", { class: "quiet", "data-devices": c.name, text: "devices" }),
           h("button", { class: "quiet", "data-rename": c.name, text: "rename" }),
           h("button", { class: "quiet", "data-forget": c.name, text: "forget" }),
         ),
@@ -90,6 +91,8 @@ export function sessionsScreen(state: WebState): Child[] {
   const order = [...state.cores].sort((a, b) => Number(b.name === state.core) - Number(a.name === state.core));
   const live = state.cores.filter((c) => slotOf(state, c.name).conn.state === "connected");
   const here = slotOf(state, state.core).welcome;
+  // A device that lends a folder starts sessions only there, from the computer that lends it.
+  if (ownCore(slotOf(state, state.core))) return [h("h1", { text: "Sessions" }), ...order.map((core) => coreSessions(state, core.name)), h("p", { class: "c-textDim", text: LEND_ELSEWHERE })];
   return [
     h("h1", { text: "Sessions" }),
     ...order.map((core) => coreSessions(state, core.name)),

@@ -2,6 +2,9 @@ import type { SessionId, SessionInfo, Profile, WorkerInfo } from "../protocol.ts
 import type { Conn, SessionView, Welcome, WebState } from "./state.ts";
 
 /** What each core has of its own. The state's fields of these names read the shown core's. */
+/** Whether this device lends a folder to the shown core and may use only the sessions there. */
+export const ownCore = (state: { welcome?: Welcome }) => state.welcome?.reach === "own";
+
 export const PER_CORE = ["conn", "welcome", "sessions", "open", "views", "profiles", "workers"] as const;
 export type Slot = { conn: Conn; welcome?: Welcome; sessions: SessionInfo[]; open?: SessionId; views: Map<SessionId, SessionView>; profiles: Profile[]; workers?: WorkerInfo[] };
 

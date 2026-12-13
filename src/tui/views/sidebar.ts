@@ -1,3 +1,4 @@
+import { isOwn } from "../reach.ts";
 import { sessionWorker } from "../workers.ts";
 import type { SessionId } from "../../protocol.ts";
 import type { Editor } from "../editor.ts";
@@ -93,7 +94,7 @@ function coreRows(state: State, width: number, here: boolean): SidebarRow[] {
       }
       const tail = active && mark !== "idle" ? (mark === "working" ? spinner(glyphs, state.now) : mark === "waiting" ? glyphs.waiting : glyphs.failed) : "";
       const where = info.worker ? sessionWorker(state, state.views.get(info.id), info.worker) : undefined;
-      const on = where && width >= 24 ? `  ${info.worker}` : "";
+      const on = where && width >= 24 ? `  ${isOwn(state) ? info.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? "" : info.worker}` : "";
       const room = width - 2 - (tail ? 2 : 0) - on.length;
       const line: Line = [marker, { text: " " + truncate((title || strings.untitled).replace(/\s+/g, " "), room, glyphs.ellipsis), style: { fg: info.archived && !active ? "textMute" : fg } }];
       if (on) line.push({ text: on, style: { fg: where!.away ? "warn" : "textMute" } });

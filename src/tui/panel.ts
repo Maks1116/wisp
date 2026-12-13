@@ -1,3 +1,5 @@
+import { INVITE_ROWS, makeInvite } from "./invite.ts";
+import { offered } from "./reach.ts";
 import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
 import { chord, type Input, type Key } from "./keys.ts";
@@ -38,14 +40,14 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/delete", description: "delete this session, after asking", action: "deleteSession" },
 ];
 
-const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", profile: "Profile", slash: "Commands", files: "Files", changes: "Changes", subagents: "Subagents", worker: "Where the next session runs" };
+const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", profile: "Profile", slash: "Commands", files: "Files", changes: "Changes", subagents: "Subagents", worker: "Where the next session runs", invite: "Who the invite is for" };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
 export function openPanel(state: State, kind: PanelKind, effects: Effect[], defaults = false) {
   if (kind === "subagents") return void openOverview(state);
   const saved = kind === "slash" ? undefined : state.editor;
   if (kind !== "slash") state.editor = ed.emptyEditor();
-  const rows = kind === "slash" ? slashRows(state) : kind === "changes" ? changesRows(state) : kind === "profile" ? profileRows(state) : kind === "worker" ? workerRows(state) : undefined;
+  const rows = kind === "slash" ? slashRows(state) : kind === "changes" ? changesRows(state) : kind === "profile" ? profileRows(state) : kind === "worker" ? workerRows(state) : kind === "invite" ? INVITE_ROWS : undefined;
   state.panel = { kind, title: defaults ? `Default ${TITLES[kind].toLowerCase()}` : TITLES[kind], rows, selected: 0, top: 0, saved, ...(defaults ? { defaults } : {}) };
   if (kind === "profile") state.panel.rows = profileRows(state);
   if (kind === "model" || kind === "mode" || kind === "profile" || kind === "slash") effects.push({ kind: "load", panel: kind });
@@ -54,7 +56,7 @@ export function openPanel(state: State, kind: PanelKind, effects: Effect[], defa
 
 export function slashRows(state: State): PanelRow[] {
   return [
-    ...WISP_COMMANDS.map((c) => ({ id: c.name, label: c.name, description: c.description, action: c.action })),
+    ...WISP_COMMANDS.filter((c) => offered(state, c.action)).map((c) => ({ id: c.name, label: c.name, description: c.description, action: c.action })),
     ...((state.open && state.choices.get(state.open)?.commands) || []).filter((c) => !WISP_COMMANDS.some((w) => w.name === `/${c.name}`)).map((c) => ({ id: `/${c.name}`, label: `/${c.name}`, description: c.description })),
   ];
 }
@@ -162,6 +164,7 @@ export function choose(state: State, index: number, run: (action: Action, effect
   }
   if (panel.kind === "subagents") return;
   if (panel.kind === "worker") return pickWorker(state, row.id);
+  if (panel.kind === "invite") return makeInvite(state, row.id === "all" ? "all" : "own", effects);
   const change: Change = {};
   const said: string[] = [];
   if (!row.current) {

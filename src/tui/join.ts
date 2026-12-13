@@ -5,6 +5,7 @@ import { joinTarget, startWorker, type JoinIO, type JoinTarget } from "../worker
 import { firstRunScreen } from "./first-run-screen.ts";
 import { remoteUi } from "./main.ts";
 import { notice, type State } from "./state.ts";
+import { lentOffered } from "./workers.ts";
 
 /** As long as pairing may take before the screen says so: the welcome's own deadline. */
 export const PAIR_MS = 15_000;
@@ -34,13 +35,17 @@ export async function runJoined(target: JoinTarget, lend: boolean): Promise<void
   const stop = new AbortController();
   const early: [string, string][] = [];
   let say = (line: string, role = "textMute") => void early.push([line, role]);
-  void startWorker({ ...target, client: "wisp join", note: (line) => say(line), signal: stop.signal }).then((why) => {
+  let offered = (name: string) => void (named = name);
+  let named: string | undefined;
+  void startWorker({ ...target, client: "wisp join", note: (line) => say(line), offered: (name) => offered(name), signal: stop.signal }).then((why) => {
     if (!stop.signal.aborted) say(`this folder is no longer lent: ${why}`, "warn");
   });
   const started = (state: State, changed: () => void) => {
     state.lending = { root: target.root };
     say = (line, role = "textMute") => void (notice(state, line, role, role === "warn" ? 20_000 : 4000), changed());
+    offered = (name) => void (lentOffered(state, name), changed());
     for (const [line, role] of early.splice(0)) say(line, role);
+    if (named) offered(named);
   };
   try {
     await remoteUi(target.core.name, undefined, started);

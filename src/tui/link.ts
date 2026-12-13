@@ -2,6 +2,7 @@ import { CoreError, type Connection } from "../client/connection.ts";
 import { elsewhere, refusal } from "./refusal.ts";
 import { isCurrent } from "./cores.ts";
 import { workerPushed, workersArrived } from "./workers.ts";
+import { forbiddenText, homePlace } from "./reach.ts";
 import { attach as attachPicture } from "./attach.ts";
 import { imageInputs } from "./attach-run.ts";
 import { dialFailure, knownFailure, retryAfter, type Failure } from "../client/failures.ts";
@@ -55,7 +56,7 @@ export function startLink(state: State, opts: LinkOptions) {
       if (c !== conn) return;
       attached.delete(session);
       if (error instanceof CoreError && error.code === "cancelled") return opts.changed();
-      notice(state, `could not open the session: ${(error as Error).message}`, "error");
+      notice(state, error instanceof CoreError && error.code === "forbidden" ? forbiddenText(state, error.code, error.message) : `could not open the session: ${(error as Error).message}`, "error");
       failure = state.notice;
     }
     opts.changed();
@@ -70,6 +71,7 @@ export function startLink(state: State, opts: LinkOptions) {
     state.local = c.welcome.local !== false;
     state.core = opts.core;
     state.device = c.welcome.device;
+    state.reach = c.welcome.reach;
     state.graphics.local = state.local;
     pictures.forget();
     state.modes = c.welcome.modes ?? {};
@@ -172,7 +174,7 @@ export function startLink(state: State, opts: LinkOptions) {
   async function make(c: Connection, cwd: string, like?: SessionId): Promise<SessionId> {
     const worker = like ? state.views.get(like)?.transcript.worker?.name : state.newWorker;
     const created = (await c.request({ type: "create_session", cwd, ...(like ? { like } : {}), ...(worker ? { worker } : {}) })).session;
-    if (worker && !like) [state.newWorker, state.newCwd] = [undefined, state.cwd];
+    if (worker && !like) [state.newWorker, state.newCwd] = homePlace(state);
     applySession(state, created);
     if (state.open === undefined) state.open = created.id;
     await attach(created.id);
@@ -274,7 +276,7 @@ export function startLink(state: State, opts: LinkOptions) {
       if (kept) state.editor = { text: effect.text, cursor: effect.text.length };
       if (kept) for (const a of effect.images ?? []) attachPicture(state, a);
       const lost = effect.kind === "prompt" && !kept ? `not sent: ${effect.text.replace(/\s+/g, " ").slice(0, 80)}` : undefined;
-      notice(state, (error as Error).message, "error", 6000, lost);
+      notice(state, forbiddenText(state, (error as CoreError).code, (error as Error).message), "error", 6000, lost);
     } finally {
       opts.changed();
     }

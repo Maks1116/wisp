@@ -59,6 +59,8 @@ test("/invite at the core's machine asks for a worker ticket, copied as one line
   const state = owner();
   const { backend } = fakeBackend(state);
   await typeText(state, backend, "/invite");
+  expect(await send(state, backend, press("enter"))).toEqual([]);
+  expect(state.panel?.title).toBe("Who the invite is for");
   expect(await send(state, backend, press("enter"))).toEqual([
     { kind: "device", request: { type: "list_devices" } },
     { kind: "device", request: { type: "create_ticket", worker: true } },

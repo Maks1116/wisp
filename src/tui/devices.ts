@@ -1,3 +1,4 @@
+import { invite } from "./invite.ts";
 import { openJoin } from "./join-effects.ts";
 import type { CoreInfo, CoreMessage, Device, PendingDevice } from "../protocol.ts";
 import { chord, type Input, type Key } from "./keys.ts";
@@ -96,15 +97,18 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
   const device = view.devices.find((d) => `device.${d.id}` === selected);
   const waiting = view.pending?.find((p) => `pending.${p.pending}` === selected);
   if (actions.includes("newTicket") || (selected === "ticket" && key.name === "enter")) send({ type: "create_ticket" });
-  else if (selected === "workerTicket" && key.name === "enter") send({ type: "create_ticket", worker: true });
+  else if (selected === "workerTicket" && key.name === "enter") invite(state, effects);
   else if (selected === "join" && key.name === "enter") openJoin(state);
   else if (waiting && key.name === "enter") view.input = { id: selected, editor: { text: waiting.name ?? "", cursor: (waiting.name ?? "").length } };
   else if (waiting && actions.includes("rejectDevice")) send({ type: "reject_device", pending: waiting.pending });
   else if (device && actions.includes("relabel")) view.input = { id: selected, editor: { text: device.name, cursor: device.name.length } };
-  else if (device && (actions.includes("toggleApprover") || actions.includes("toggleWorker")) && !state.local) notice(state, `who may approve others or run a worker is changed at ${nameOf(state, state.at)}'s machine`, "warn", 6000);
+  else if (device && (actions.includes("toggleApprover") || actions.includes("toggleWorker") || actions.includes("toggleReach")) && !state.local) notice(state, `what a device may do is changed at ${nameOf(state, state.at)}'s machine`, "warn", 6000);
   else if (device && actions.includes("introduce") && state.cores.size > 1) startIntroducing(state, device, effects);
+  else if (device && actions.includes("toggleApprover") && !device.approver && device.reach === "own") notice(state, `${device.name} may use its own machine only, so it cannot approve others: let it use everything first`, "warn", 6000);
   else if (device && actions.includes("toggleApprover")) send({ type: "set_device", device: device.id, approver: !device.approver });
   else if (device && actions.includes("toggleWorker")) send({ type: "set_device", device: device.id, worker: !device.worker });
+  else if (device && actions.includes("toggleReach") && device.approver && device.reach !== "own") notice(state, `${device.name} approves other devices, so it keeps everything: stop it approving first`, "warn", 6000);
+  else if (device && actions.includes("toggleReach")) send({ type: "set_device", device: device.id, reach: device.reach === "own" ? "all" : "own" });
   else if (device && actions.includes("removeProfile")) view.confirm = device.id;
   return true;
 }
