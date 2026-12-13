@@ -8,7 +8,7 @@ export const workersOf = (state: WebState, core: string | undefined): WorkerInfo
 
 export function placesOn(state: WebState, core: string): Computer[] {
   const slot = slotOf(state, core);
-  return computers({
+  const list = computers({
     core: slot.welcome?.name || core,
     coreHome: slot.welcome?.home ?? "",
     sessions: slot.sessions.filter((s) => !s.archived).sort((a, b) => b.updatedAt - a.updatedAt),
@@ -17,6 +17,11 @@ export function placesOn(state: WebState, core: string): Computer[] {
     local: false,
     guest: ownCore(slot),
   });
+  // A folder just picked or made is listed before any session is in it.
+  const at = state.where?.core === core ? state.where : undefined;
+  const on = at && list.find((c) => (c.worker ?? "") === at.worker);
+  if (at && on && !on.folders.some((f) => f.cwd === at.cwd)) on.folders.unshift({ cwd: at.cwd, sessions: [] });
+  return list;
 }
 
 /** The computer a new session goes to, checked before sending: a problem to say, or what to send. */

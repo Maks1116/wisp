@@ -5,6 +5,7 @@ import { coreKeys, switchCore } from "./cores.ts";
 import type { Action } from "./defaults.ts";
 import { devicesKey, openDevices } from "./devices.ts";
 import * as ed from "./editor.ts";
+import { folderKeyFree, newFolderKey, startNewFolder } from "./folders.ts";
 import { joinEffects } from "./join-effects.ts";
 import { chord, type Input, type Key, key } from "./keys.ts";
 import { syncMention } from "./mentions.ts";
@@ -36,7 +37,9 @@ export function handle(state: State, input: Input): Effect[] {
   if (input.type === "paste") {
     if (state.menu || onScreen(state)) return [];
     const effects: Effect[] = [];
-    if (state.renaming) {
+    if (state.newFolder) {
+      state.newFolder.editor = ed.insert(state.newFolder.editor, input.text.replace(/[\x00-\x1f\x7f]+/g, ""));
+    } else if (state.renaming) {
       state.renaming.editor = ed.insert(state.renaming.editor, input.text.replace(/[\x00-\x1f\x7f]+/g, " "));
     } else if (!openQuestion(openView(state)) && !pasted(state, input.text, effects)) {
       state.editor = ed.insert(state.editor, input.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
@@ -53,6 +56,7 @@ function onKey(state: State, key: Key): Effect[] {
   if (state.menu) return menuKey(state, key, act);
   if (state.offers?.length) return offerKey(state, key, []);
   if (state.renaming) return renameKey(state, key);
+  if (state.newFolder) return newFolderKey(state, key);
   if (state.deleting) return deleteKey(state, key);
   if (state.help) {
     const actions = state.settings.bindings.get(chord(key)) ?? [];
@@ -84,8 +88,12 @@ function onKey(state: State, key: Key): Effect[] {
 }
 
 function typed(state: State, key: Key, effects: Effect[]) {
+  const focus = state.placeFocus;
+  state.placeFocus = undefined;
   for (const action of state.settings.bindings.get(chord(key)) ?? []) {
+    if (action === "newFolder" && focus) state.placeFocus = true;
     if (perform(state, action, key, effects)) return;
+    state.placeFocus = undefined;
   }
   if (key.text && !key.ctrl && !key.alt && !key.super && !openQuestion(openView(state))) {
     state.editor = ed.insert(state.editor, key.text);
@@ -148,6 +156,14 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     }
     case "suspend":
       effects.push({ kind: "suspend" });
+      return true;
+    case "newFolder":
+      if (typing && !folderKeyFree(state)) return false;
+      state.placeFocus = undefined;
+      startNewFolder(state);
+      return true;
+    case "shareFolder":
+      state.editor = { text: "/folder ", cursor: 8 };
       return true;
     case "note":
       if (state.noteEdit) return false;

@@ -1,6 +1,7 @@
 import { attachedOf, takeAttached } from "./attach.ts";
 import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
+import { folderCommand } from "./folders.ts";
 import { shut } from "./pairings.ts";
 import { WISP_COMMANDS } from "./panel.ts";
 import { type Effect, notice, type SessionView, type State } from "./state.ts";
@@ -15,6 +16,12 @@ export function sendPrompt(
 ): boolean {
   const text = state.editor.text;
   if (!text.trim() && !attachedOf(state).length) return true;
+  const folder = text.trim().match(/^\/folder(?:\s+([\s\S]*))?$/);
+  if (folder) {
+    state.editor = ed.emptyEditor();
+    folderCommand(state, folder[1]?.trim() ?? "");
+    return true;
+  }
   const own = WISP_COMMANDS.find((c) => c.name === text.trim());
   if (own) {
     state.editor = ed.emptyEditor();

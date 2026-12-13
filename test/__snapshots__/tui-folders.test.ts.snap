@@ -1,0 +1,24 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`n after a pick in the sidebar asks for a name in place, under a computer or a folder, and a folder left behind reads not shared 1`] = `
+" this machine  (here)      │
+   ~/Projects/wisp         │
+                           │
+ ann                       │
+   + site/v2               │
+   /srv/work               │
+   /srv/old  not shared    │
+       old work            │                            No session open.
+                           │                 enter - start one in /srv/work on ann
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├────────────────────────────────────────────────────────────────────────
+                           │ ›
+                           │ on ann  Linux   /srv/work"
+`;

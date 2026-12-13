@@ -1,5 +1,5 @@
-import type { WorkChange, WorkTool } from "../protocol.ts";
-import { edit, read, write } from "./files.ts";
+import type { WorkChange, WorkOp } from "../protocol.ts";
+import { edit, makeFolder, read, write } from "./files.ts";
 import { capped, confine, OUTPUT_MAX, WorkFailure } from "./paths.ts";
 import { glob, grep } from "./search.ts";
 
@@ -118,7 +118,7 @@ export async function run(at: { root: string; cwd: string }, input: Record<strin
 export async function runTool(
   root: string,
   cwd: string,
-  tool: WorkTool,
+  tool: WorkOp,
   input: Record<string, unknown>,
 ): Promise<ToolResult> {
   try {
@@ -137,6 +137,8 @@ export async function runTool(
         return { ok: true, text: await grep(at, given) };
       case "run":
         return await run(at, given);
+      case "folder":
+        return { ok: true, text: makeFolder(at, given) };
       default:
         return { ok: false, text: `this computer has no tool ${String(tool).slice(0, 40)}` };
     }

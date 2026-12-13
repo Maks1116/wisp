@@ -1,5 +1,6 @@
 import type { AgentDefaults, Update } from "../client/connection.ts";
 import { type Landmark, landmarkOf } from "../client/landmarks.ts";
+import type { Place } from "../client/places.ts";
 import { type AgentView, type Item, runningSubagents, Transcript } from "../client/transcript.ts";
 import type {
   GuestNote,
@@ -103,7 +104,21 @@ export type State = {
   notice?: { text: string; role: string; until: number; detail?: string };
   /** Text for the clipboard at the next frame. */
   toCopy?: string;
-  lending?: { root: string; placed?: boolean; refused?: boolean; stop?(): void };
+  /** `broad`: refused as a home folder or a drive. `move`: shares another folder in its place. */
+  lending?: {
+    root: string;
+    placed?: boolean;
+    refused?: boolean;
+    broad?: boolean;
+    stop?(): void;
+    move?(root: string): void;
+  };
+  /** The sidebar's computer row is picked rather than a folder: a new folder goes in its base folder. */
+  onComputer?: boolean;
+  /** The last thing done was picking in the sidebar, so `n` makes a folder there. */
+  placeFocus?: boolean;
+  /** A new folder's name being typed. `here`: in the folder this computer would share, then shared. */
+  newFolder?: { core: string; place: Place; editor: Editor; here?: boolean; computer?: boolean };
   joinView?: JoinView;
   pairings?(): { name: string; addresses: string[] }[];
   quitArmed?: number;

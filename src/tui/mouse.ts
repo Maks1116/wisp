@@ -2,6 +2,7 @@ import { chipClicked } from "./attach.ts";
 import { openOn, switchCore } from "./cores.ts";
 import type { Action } from "./defaults.ts";
 import { devicesMouse } from "./devices.ts";
+import { pickedOwnFolder } from "./folders.ts";
 import { act } from "./input.ts";
 import type { Input } from "./keys.ts";
 import { menuMouse, openMenu } from "./menu.ts";
@@ -39,6 +40,7 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     return [];
   }
   if (state.renaming && !wheel && !m.release) state.renaming = undefined;
+  if (state.newFolder && !wheel && !m.release) state.newFolder = undefined;
   const g = geometry(state);
   const inSidebar = g.sidebar && m.x >= g.sidebar.x && m.x < g.sidebar.x + g.sidebar.width && m.y < g.sidebar.height;
   const sidebarRow = () => {
@@ -106,8 +108,11 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   }
   if (inSidebar) {
     const row = sidebarRow();
-    if (row?.core !== undefined && row.place) pickPlace(state, row.core, row.place);
-    else if (row?.core !== undefined && row.heading) {
+    if (row?.core !== undefined && row.place) {
+      pickPlace(state, row.core, row.place, row.computer);
+      state.placeFocus = true;
+      pickedOwnFolder(state, row.place);
+    } else if (row?.core !== undefined && row.heading) {
       switchCore(state, row.core);
       state.open = undefined;
     } else if (row?.session) openOn(state, row.core ?? state.at, row.session, effects);

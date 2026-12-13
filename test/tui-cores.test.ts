@@ -49,14 +49,16 @@ test("sessions stay per core: each core's list is its own, and the keys walk acr
       `${state.at || "local"}:${state.open === undefined ? "folder" : state.sessions.find((s) => s.id === state.open)!.title}`,
     );
   }
+  // Each computer's row is a stop too, before its folders.
   expect(walked).toEqual([
     "local:here work",
     "home:folder",
+    "home:folder",
     "home:home work",
     "local:folder",
-    "local:here work",
-    "home:folder",
+    "local:folder",
   ]);
+  expect(state.onComputer).toBeUndefined();
 });
 
 test("what the person does goes to the core of the open session: a new session is made there, and alt+n moves on to the next core", async () => {

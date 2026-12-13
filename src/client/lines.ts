@@ -38,23 +38,25 @@ type ResultFor<T extends RequestBody["type"]> = T extends "list_sessions"
   ? Extract<Result, { type: "sessions" }>
   : T extends "create_session"
     ? Extract<Result, { type: "session" }>
-    : T extends "prompt"
-      ? Extract<Result, { type: "prompted" | "queued" }>
-      : T extends "agent_options"
-        ? Extract<Result, { type: "agent_options" }>
-        : T extends "list_files"
-          ? Extract<Result, { type: "files" }>
-          : T extends "core_info"
-            ? Extract<Result, { type: "core_info" }>
-            : T extends "read_image"
-              ? Extract<Result, { type: "image" }>
-              : T extends "introduce"
-                ? Extract<Result, { type: "introduction" }>
-                : T extends "refresh_limits"
-                  ? Extract<Result, { type: "refreshing" }>
-                  : T extends "list_notes"
-                    ? Extract<Result, { type: "notes" }>
-                    : Extract<Result, { type: "done" }>;
+    : T extends "make_folder"
+      ? Extract<Result, { type: "folder" }>
+      : T extends "prompt"
+        ? Extract<Result, { type: "prompted" | "queued" }>
+        : T extends "agent_options"
+          ? Extract<Result, { type: "agent_options" }>
+          : T extends "list_files"
+            ? Extract<Result, { type: "files" }>
+            : T extends "core_info"
+              ? Extract<Result, { type: "core_info" }>
+              : T extends "read_image"
+                ? Extract<Result, { type: "image" }>
+                : T extends "introduce"
+                  ? Extract<Result, { type: "introduction" }>
+                  : T extends "refresh_limits"
+                    ? Extract<Result, { type: "refreshing" }>
+                    : T extends "list_notes"
+                      ? Extract<Result, { type: "notes" }>
+                      : Extract<Result, { type: "done" }>;
 
 export class CoreError extends Error {
   constructor(

@@ -75,3 +75,47 @@ test.skipIf(!BROWSER)(
     await page.until(`document.querySelector("#new-cwd")?.value === "/srv/pi"`);
   },
 );
+
+test.skipIf(!BROWSER)(
+  "New folder under a computer asks for a name, the computer makes it, and it is listed picked",
+  async () => {
+    dir = tempDir();
+    const { out } = await builtWeb(BROWSER!);
+    const fake = await startFake(join(dir.path, "core"), {
+      remote: { listen: "127.0.0.1:0" },
+      remoteLayer: remoteLayer({ handshakeMs: 4000 }),
+    });
+    stops.push(() => fake.core.stop());
+    const owner = await fake.client();
+    const worker = (await owner.request({ type: "create_ticket", worker: true })) as unknown as { ticket: string };
+    const box = await device({ ticket: worker.ticket, name: "box" });
+    stops.push(() => box.close());
+    await box.next((m) => m.type === "welcome");
+    await box.request({ type: "offer_worker", name: "box", os: "linux", root: "/srv/work" });
+    const { ticket } = (await owner.request({ type: "create_ticket", approver: true })) as unknown as {
+      ticket: string;
+    };
+    const server = serveWeb(out, 0);
+    stops.push(() => server.stop(true));
+    const page = await launch(BROWSER!);
+    stops.push(() => page.close());
+    await page.goto(`http://127.0.0.1:${server.port}/?pair#${ticket}`);
+    await page.until(`document.querySelector("#pair-ticket")?.value.startsWith("wisp1:")`);
+    await page.click('[data-pair="ticket"]');
+    await page.until(`document.querySelector('.computer-head [data-new-folder$="/srv/work"]')`);
+    await page.click('.computer-head [data-new-folder$="/srv/work"]');
+    await page.until(`document.querySelector("#new-folder-name")`);
+    await page.fill("#new-folder-name", "site");
+    await page.click('.new-folder-form button[type="submit"]');
+    const work = (await box.next((m) => m.type === "work")) as {
+      call: string;
+      cwd: string;
+      tool: string;
+      input: object;
+    };
+    expect(work).toMatchObject({ cwd: "/srv/work", tool: "folder", input: { name: "site" } });
+    await box.request({ type: "work_done", call: work.call, ok: true, text: "/srv/work/site" });
+    await page.until(`document.querySelector('.folder-row.picked[data-place$="/srv/work/site"]')`);
+    expect(await page.evaluate<string>(`document.querySelector("#new-cwd").value`)).toBe("/srv/work/site");
+  },
+);

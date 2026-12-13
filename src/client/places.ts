@@ -112,3 +112,15 @@ export function tooBroad(path: string, home: string): string | undefined {
   if (home && p.toLowerCase() === home.replace(/[\\/]+$/, "").toLowerCase()) return "it is your whole home folder";
   return undefined;
 }
+
+/** Whether `path` is `root` or inside it, by the text alone, as a computer of `os` compares paths. */
+export function withinRoot(root: string, path: string, os?: string): boolean {
+  const windows = os === "win32";
+  const norm = (p: string) => {
+    const cut = (windows ? p.replace(/\//g, "\\") : p).replace(/[\\/]+$/, "");
+    return windows ? cut.toLowerCase() : cut;
+  };
+  const r = norm(root);
+  const p = norm(path);
+  return p === r || p.startsWith(`${r}${windows ? "\\" : "/"}`) || r === "";
+}

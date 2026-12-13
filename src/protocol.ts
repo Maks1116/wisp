@@ -229,6 +229,11 @@ export type RequestBody =
    * `worker`: a connected worker's name, and `cwd` is then a path on it, inside its root.
    */
   | { type: "create_session"; cwd: string; title?: string; like?: SessionId; worker?: string }
+  /**
+   * Makes the folder `name` inside `parent`, on `worker` or else the core's machine. `name` may hold
+   * `/` (and `\` for a Windows worker) for nested folders. Replies `folder` with its real path.
+   */
+  | { type: "make_folder"; parent: string; name: string; worker?: string }
   /** Stored events from seq `from` on, then live ones with no gap. The reply follows the stored ones. */
   | { type: "attach"; session: SessionId; from: number }
   | { type: "detach"; session: SessionId }
@@ -320,6 +325,8 @@ export type WorkChange = { file: string; created: boolean; hunks: Hunk[] };
 
 /** Inputs use Claude Code's own names (file_path, old_string, command...). */
 export type WorkTool = "read" | "write" | "edit" | "glob" | "grep" | "run";
+/** What a worker is asked: an agent's tool, or `folder` for a person's new folder, never the agent's. */
+export type WorkOp = WorkTool | "folder";
 
 /** In `core_info` for local connections and approvers. `device` is its device id. */
 export type WorkerInfo = { name: string; os: string; root: string; device: string; shell?: string };
@@ -408,7 +415,7 @@ export type CoreMessage =
   /** The device offered again from another connection: this one no longer takes work. */
   | { type: "worker_replaced"; message: string }
   /** `cwd` is under the worker's root. Answered with `work_done` for `call`. */
-  | { type: "work"; call: string; cwd: string; tool: WorkTool; input: Record<string, unknown> }
+  | { type: "work"; call: string; cwd: string; tool: WorkOp; input: Record<string, unknown> }
   /** To local connections and approver devices whenever they change. */
   | { type: "devices"; devices: Device[]; pending: PendingDevice[] }
   /** To local connections and approver devices. */
@@ -467,6 +474,7 @@ export type Result =
   | { type: "agent_options"; models: ModelOption[]; modes: Option[]; commands: Command[]; profiles: Profile[] }
   | { type: "refreshing" }
   | { type: "notes"; general?: string; devices: Record<string, string> }
+  | { type: "folder"; cwd: string }
   | ({ type: "core_info" } & CoreInfo);
 
 /** The owner's note a guest reads, never given to the agent. `version` changes with the text. */

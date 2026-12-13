@@ -6,7 +6,7 @@ import type { Workers } from "./workers.ts";
 /**
  * What a device of `own` reach may send, by request type. The Record makes a new request type a type
  * error here until someone decides it. `open`: answered for this device alone. `session`: only on a
- * session bound to this device's worker. `closed`: forbidden.
+ * session bound to this device's worker. `create`: only on this device's own worker. `closed`: forbidden.
  */
 export const OWN_RULES: Record<RequestBody["type"], "open" | "session" | "closed" | "create" | "configure"> = {
   core_info: "open",
@@ -14,6 +14,7 @@ export const OWN_RULES: Record<RequestBody["type"], "open" | "session" | "closed
   refresh_profile: "closed",
   list_sessions: "open",
   create_session: "create",
+  make_folder: "create",
   attach: "session",
   detach: "session",
   set_title: "session",
@@ -69,7 +70,8 @@ export function checkOwn(around: Around, device: string, r: RequestBody): void {
   if (rule === "create") {
     const w = typeof body.worker === "string" ? around.workers?.byName(body.worker) : undefined;
     if (!w || w.device !== device) {
-      const needs = "a new session needs worker set to this device's own worker, connected now";
+      const what = r.type === "make_folder" ? "a new folder" : "a new session";
+      const needs = `${what} needs worker set to this device's own worker, connected now`;
       throw new WispError("forbidden", `${NOT_YOURS}: ${needs}`);
     }
     if (body.like !== undefined && !ownsSession(around.sessions, body.like, device)) {

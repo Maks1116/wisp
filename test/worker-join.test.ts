@@ -96,8 +96,8 @@ test("wisp join with a ticket pairs, keeps the core under its own name made uniq
   expect(
     await until(async () => (await owner.request({ type: "core_info" })).workers?.find((w) => w.root === other)),
   ).toMatchObject({ name: "box" });
-  await owner.request({ type: "prompt", session: session.id, text: 'work read {"file_path":"a.txt"}' });
-  expect((await said(owner, 2)).text).toContain("outside the shared folder");
+  const refused = owner.request({ type: "prompt", session: session.id, text: 'work read {"file_path":"a.txt"}' });
+  await expect(refused).rejects.toThrow(`folder not shared: box shares ${other} now`);
 });
 
 test("a second join of the same device takes over, and the first says why and stops", async () => {

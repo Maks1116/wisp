@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { dirname } from "node:path";
 import type { WorkChange } from "../protocol.ts";
 import { changeOf, linesOf } from "./diff.ts";
-import { capped, confine, WorkFailure } from "./paths.ts";
+import { capped, confine, folderNameProblem, WorkFailure } from "./paths.ts";
 
 const FILE_MAX = 10 * 1024 * 1024;
 const LINE_MAX = 2000;
@@ -98,4 +98,16 @@ export function edit(at: Where, input: Record<string, unknown>): Done {
     text: `Edited ${input.file_path}: ${found === 1 ? "one place" : `${found} places`}.`,
     ...(change ? { change } : {}),
   };
+}
+
+/** A person's new folder `name` inside the call's folder, with the folders between. Its real path. */
+export function makeFolder(at: Where, input: Record<string, unknown>): string {
+  const problem = folderNameProblem(input.name);
+  if (problem) throw new WorkFailure(problem);
+  const name = input.name as string;
+  const path = confine(at.root, at.cwd, name);
+  if (existsSync(path) && !statSync(path).isDirectory()) throw new WorkFailure(`${name} is a file`);
+  mkdirSync(path, { recursive: true });
+  // Again once it exists: a link made meanwhile must not lead out.
+  return confine(at.root, at.cwd, name);
 }

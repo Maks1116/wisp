@@ -102,6 +102,8 @@ export type WebState = {
   note?: GuestNote;
   /** Note versions hidden with a tap: a changed note shows again. */
   notesHidden: string[];
+  /** A new folder's name being asked for. `underFolder`: asked from a folder row, not a computer's heading. */
+  newFolder?: { core: string; worker: string; cwd: string; underFolder: boolean };
   unfolded: Set<string>;
   notice?: { text: string; level: "info" | "warn" | "error"; until: number };
   /** The place the new-session form starts with, from a tapped notice. */

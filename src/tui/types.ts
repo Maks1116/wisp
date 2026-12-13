@@ -1,3 +1,4 @@
+import type { Place } from "../client/places.ts";
 import type { ConfigEdit } from "../config-edit.ts";
 import type { AskId, CoreInfo, Device, IntroducedCore, PendingDevice, RequestBody, SessionId } from "../protocol.ts";
 import type { Attachment } from "./attach.ts";
@@ -81,6 +82,8 @@ export type Effect =
   | { kind: "listSessions"; archived: boolean }
   /** A new session started like `like` (its model, effort and mode), then opened. */
   | { kind: "create"; cwd: string; like: SessionId }
+  /** Makes `name` in `place` and picks it. `here`: on this computer, then shares it. */
+  | { kind: "newFolder"; core: string; place: Place; name: string; here?: boolean }
   | { kind: "coreInfo" }
   /** Edits to the UI's own tables of the config file, written here. */
   | { kind: "writeConfig"; edits: ConfigEdit[] }

@@ -242,6 +242,7 @@ export function sessionsKey(state: WebState): string {
       slots[i]!.note?.version,
     ]),
     state.notesHidden,
+    state.newFolder,
     state.where,
   ]);
 }

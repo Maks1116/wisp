@@ -54,6 +54,18 @@ function present(path: string): boolean {
   }
 }
 
+/** Why `name` cannot be a new folder inside another, or undefined. `\\` divides folders on Windows only. */
+export function folderNameProblem(name: unknown, windows = process.platform === "win32"): string | undefined {
+  if (typeof name !== "string" || name.trim() === "") return "a folder needs a name";
+  if (name.length > 1024) return "that name is too long";
+  if (/[\x00-\x1f\x7f]/.test(name)) return "a name cannot hold control characters";
+  if (posix.isAbsolute(name) || win32.isAbsolute(name) || /^[a-zA-Z]:/.test(name)) {
+    return "give a name inside the folder, not a whole path";
+  }
+  if (name.split(windows ? /[\\/]/ : /\//).includes("..")) return "a name cannot go up with ..";
+  return undefined;
+}
+
 /** Throws when it does not exist. */
 export function realRoot(root: string): string {
   return real(resolve(root));

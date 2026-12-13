@@ -2,7 +2,7 @@ import { hostname } from "node:os";
 import { KeyMismatch } from "../client/channel.ts";
 import { type Connection, CoreError, Unpaired } from "../client/connection.ts";
 import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
-import type { CoreMessage, WorkTool } from "../protocol.ts";
+import type { CoreMessage, WorkOp } from "../protocol.ts";
 import { runTool, shellName } from "./tools.ts";
 
 type Work = Extract<CoreMessage, { type: "work" }>;
@@ -58,8 +58,8 @@ async function answer(conn: Connection, opts: Opts, m: Work) {
   }
 }
 
-function describe(tool: WorkTool, input: Record<string, unknown>): string {
-  const main = tool === "run" ? input.command : (input.file_path ?? input.pattern);
+function describe(tool: WorkOp, input: Record<string, unknown>): string {
+  const main = tool === "run" ? input.command : (input.file_path ?? input.pattern ?? input.name);
   return String(main ?? "")
     .split("\n")[0]!
     .slice(0, 120);

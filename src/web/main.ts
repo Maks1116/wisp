@@ -248,6 +248,16 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   }
 
   const actions: Record<string, (el: HTMLElement) => unknown> = {
+    newFolder: (el) => {
+      const [core, worker, cwd] = el.dataset.newFolder!.split("\n") as [string, string, string];
+      state.newFolder = { core, worker, cwd, underFolder: !el.closest(".computer-head") };
+      changed();
+      document.getElementById("new-folder-name")?.focus();
+    },
+    newFolderCancel: () => {
+      state.newFolder = undefined;
+      changed();
+    },
     noteHide: (el) => {
       state.notesHidden = [...state.notesHidden, el.dataset.noteHide!];
       changed();
@@ -367,7 +377,8 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       "[data-go],[data-attach],[data-rename],[data-forget],[data-pair],[data-confirm],[data-scan],[data-open]," +
         "[data-folder],[data-sheet],[data-pick],[data-close],[data-ask],[data-unqueue],[data-cancel],[data-send]," +
         "[data-push],[data-push-kind],[data-devices],[data-introduce-device],[data-pick-core],[data-introduce]," +
-        "[data-introduce-back],[data-offer],[data-place],[data-note-hide],[data-note-show]",
+        "[data-introduce-back],[data-offer],[data-place],[data-note-hide],[data-note-show],[data-new-folder]," +
+        "[data-new-folder-cancel]",
     );
     if (!el) return;
     const name = Object.keys(actions).find((k) => k in el.dataset);
@@ -379,9 +390,21 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     if (field) state.pairing[field] = el.value;
     if (el === (prompt as unknown)) state.draft = el.value;
   });
+  async function makeFolder(place: string, name: string) {
+    const [core, worker, parent] = place.split("\n") as [string, string, string];
+    if (!name) return;
+    const made = await link.request({ type: "make_folder", parent, name, ...(worker ? { worker } : {}) }, core);
+    if (!made) return;
+    state.newFolder = undefined;
+    pickWhere(state, core, worker, made.cwd);
+    changed();
+  }
+
   document.addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = new FormData(e.target as HTMLFormElement);
+    const making = (e.target as HTMLElement).dataset.makeFolder;
+    if (making) return makeFolder(making, form.get("name")?.toString().trim() ?? "");
     const core = form.get("core")?.toString();
     if (core && core !== state.core) link.attachCore(core);
     const cwd = form.get("cwd")?.toString().trim() || state.welcome?.cwd;

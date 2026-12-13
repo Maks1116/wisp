@@ -8,6 +8,7 @@ import { editsProblem } from "./config-check.ts";
 import type { AgentChoice } from "./driver.ts";
 import { feed } from "./feed.ts";
 import { listFiles } from "./files.ts";
+import { makeFolder } from "./folders.ts";
 import type { Notes } from "./notes.ts";
 import { type Peer, stopFeed } from "./peer.ts";
 import { checkOwn, ownCoreInfo, ownProfiles } from "./reach.ts";
@@ -101,10 +102,8 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
     case "create_session": {
       const worker = r.worker === undefined ? undefined : workerFor(ctx, r.worker, r.cwd);
       if (!worker) {
-        need(
-          typeof r.cwd === "string" && isAbsolute(r.cwd) && isDir(r.cwd),
-          "cwd must be an absolute path to a folder",
-        );
+        need(typeof r.cwd === "string" && isAbsolute(r.cwd), "cwd must be an absolute path to a folder");
+        need(isDir(r.cwd), `the folder ${printable(r.cwd)} does not exist`);
       }
       need(r.title === undefined || typeof r.title === "string", "title must be a string");
       need(optionalString(r.like), "like must be a session id");
@@ -116,6 +115,15 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       if (baseline) session.fill(baseline);
       ctx.note(`session ${id} created in ${r.cwd}${worker ? ` on worker ${worker.name}` : ""}`);
       return { type: "session", session: session.info() };
+    }
+    case "make_folder": {
+      need(typeof r.parent === "string" && typeof r.name === "string", "make_folder needs parent and name");
+      if (r.worker === undefined) return { type: "folder", cwd: makeFolder(r.parent, r.name, peer.local) };
+      const w = workerFor(ctx, r.worker, r.parent);
+      return ctx.workers!.call(w.device, r.parent, "folder", { name: r.name }).then((made) => {
+        if (!made.ok) throw new WispError("bad_request", made.text);
+        return { type: "folder", cwd: made.text };
+      });
     }
     case "attach": {
       const session = find(ctx, r.session);
@@ -143,6 +151,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
     case "prompt": {
       need(typeof r.text === "string" && optionalString(r.agent), "prompt needs text");
       const session = find(ctx, r.session);
+      unshared(ctx, session);
       const images = savePromptImages(r.images, blobsOf(ctx, r.session), peer.local);
       need(r.text.trim() !== "" || (images?.length ?? 0) > 0, "prompt needs text or an image");
       return session.send(by, r.agent, r.text, images);
@@ -338,15 +347,7 @@ function workerFor(
   need(typeof name === "string", "worker must be a name");
   const w = ctx.workers?.byName(name);
   if (!w) throw new WispError("bad_request", `no worker named ${printable(name)} is connected`);
-  const path = w.os === "win32" ? win32 : posix;
-  const rel = typeof cwd === "string" ? path.relative(w.root, cwd) : "..";
-  const inside =
-    typeof cwd === "string" &&
-    path.isAbsolute(cwd) &&
-    rel !== ".." &&
-    !rel.startsWith(`..${path.sep}`) &&
-    !path.isAbsolute(rel);
-  need(inside, `cwd must be an absolute path inside the worker's root, ${w.root}`);
+  need(withinRoot(w, cwd), `cwd must be an absolute path inside the worker's root, ${w.root}`);
   return {
     name: w.name,
     os: w.os,
@@ -358,4 +359,20 @@ function workerFor(
 
 function isDir(path: string): boolean {
   return existsSync(path) && statSync(path).isDirectory();
+}
+
+function withinRoot(w: { os: string; root: string }, cwd: unknown): boolean {
+  const path = w.os === "win32" ? win32 : posix;
+  if (typeof cwd !== "string" || !path.isAbsolute(cwd)) return false;
+  const rel = path.relative(w.root, cwd);
+  return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
+/** A worker that now shares another folder takes no prompt for this one, until it shares it again. */
+function unshared(ctx: HandlerContext, session: Session) {
+  const info = session.info();
+  const w = info.worker === undefined ? undefined : ctx.workers?.byName(info.worker);
+  if (w && w.device === session.workerDevice && !withinRoot(w, info.cwd)) {
+    throw new WispError("bad_request", `folder not shared: ${w.name} shares ${w.root} now`);
+  }
 }

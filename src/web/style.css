@@ -811,3 +811,11 @@ button.notice {
   color: var(--text);
   white-space: pre-wrap;
 }
+
+.new-folder {
+  margin-left: 8px;
+  font-size: 13px;
+}
+.new-folder-form {
+  margin: 6px 0 10px;
+}

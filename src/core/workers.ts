@@ -1,4 +1,4 @@
-import type { CoreMessage, Request, Result, WorkChange, WorkerInfo, WorkTool } from "../protocol.ts";
+import type { CoreMessage, Request, Result, WorkChange, WorkerInfo, WorkOp, WorkTool } from "../protocol.ts";
 import { cleanName, printable } from "../wire/text.ts";
 import type { Peer } from "./peer.ts";
 import { WispError } from "./session.ts";
@@ -183,7 +183,7 @@ export class Workers {
   }
 
   /** Runs `tool` on the worker of `device` in `cwd`. Always resolves: a failure is text the agent reads. */
-  call(device: string, cwd: string, tool: WorkTool, input: Record<string, unknown>): Promise<WorkResult> {
+  call(device: string, cwd: string, tool: WorkOp, input: Record<string, unknown>): Promise<WorkResult> {
     const w = this.live.get(device);
     if (!w) {
       return Promise.resolve({

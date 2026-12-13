@@ -14,6 +14,7 @@ export const PER_CORE = [
   "open",
   "newCwd",
   "newWorker",
+  "onComputer",
   "workers",
   "reach",
   "ownPlaced",

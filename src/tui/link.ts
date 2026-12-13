@@ -8,6 +8,7 @@ import { ownBuild } from "./build.ts";
 import { isCurrent } from "./cores.ts";
 import { deviceRequest } from "./device-link.ts";
 import { devicePaired, devicesArrived, listGuests, remoteKnown } from "./devices.ts";
+import { newFolderRequest } from "./folders.ts";
 import { filesListed } from "./mentions.ts";
 import { noteArrived, noteRequest } from "./note.ts";
 import { runPicker } from "./pickers.ts";
@@ -269,6 +270,8 @@ export function startLink(state: State, opts: LinkOptions) {
         case "note":
           await noteRequest(state, c, effect);
           return opts.changed();
+        case "newFolder":
+          return await newFolderRequest(state, c, effect);
         case "setConfig":
           try {
             await c.request({ type: "set_config", edits: effect.edits });

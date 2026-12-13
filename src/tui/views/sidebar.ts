@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { type Computer, computers, type Place, samePlace, shortPath } from "../../client/places.ts";
+import { type Computer, computers, type Place, samePlace, shortPath, withinRoot } from "../../client/places.ts";
 import type { SessionId, SessionInfo } from "../../protocol.ts";
 import { coreKeys, isCurrent, nameOf, scoped } from "../cores.ts";
 import type { Editor } from "../editor.ts";
@@ -11,11 +11,15 @@ import { markOf, ordered, type State, titleOf } from "../state.ts";
 import { graphemes, width as textWidth, truncate } from "../text.ts";
 import { spinner } from "./parts.ts";
 
-/** `cursor` is on the row whose title is being edited. A `heading` row starts a new session on its core. */
+/**
+ * `cursor` is on the row whose title is being edited. A `heading` row starts a new session on its core.
+ * `computer`: a computer's row, whose `place` is its base folder.
+ */
 export type SidebarRow = {
   line: Line;
   session?: SessionId;
   place?: Place;
+  computer?: boolean;
   core?: string;
   heading?: boolean;
   cursor?: number;
@@ -97,7 +101,7 @@ export function placesOf(state: State, here = isCurrent(state)): Computer[] {
   // The next new session's folder is listed even before it is anyone's.
   const next: Place = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };
   const on = list.find((c) => (c.worker ?? "") === (next.worker ?? ""));
-  if (here && state.newCwd && on && !on.folders.some((f) => f.cwd === next.cwd)) {
+  if (here && state.newCwd && on && !state.onComputer && !on.folders.some((f) => f.cwd === next.cwd)) {
     on.folders.unshift({ cwd: next.cwd, sessions: [] });
   }
   return list;
@@ -112,30 +116,52 @@ function coreRows(state: State, width: number, here: boolean): SidebarRow[] {
   let chosen: Place | undefined;
   if (here && state.open === undefined)
     chosen = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };
+  const typing = here && state.newFolder?.core === state.at && !state.newFolder.here ? state.newFolder : undefined;
   for (const c of list) {
+    const root = c.worker && !c.away ? state.workers?.find((w) => w.name === c.worker)?.root : undefined;
     if (many) {
       if (rows.length) rows.push({ line: [] });
+      const base = baseOf(c, root);
+      const picked = !!state.onComputer && samePlace(base, chosen);
       const tags = [c.here && "here", c.guest && "guest", c.away && "away"].filter(Boolean).join(", ");
       const name = truncate(c.name, Math.max(4, width - (tags ? tags.length + 4 : 0)), glyphs.ellipsis);
-      const line: Line = [{ text: name, style: { fg: c.away ? "textMute" : "text", bold: true } }];
+      const line: Line = [{ text: name, style: { fg: picked ? "accent" : c.away ? "textMute" : "text", bold: true } }];
       if (tags) line.push({ text: `  (${tags})`, style: { fg: c.away ? "warn" : "textMute" } });
-      rows.push({ line });
+      rows.push({ line, ...(base ? { place: base, computer: true } : {}) });
+      if (typing?.computer && samePlace(typing.place, base)) rows.push(typingRow(typing.editor, width));
     }
     for (const f of c.folders) {
       const place: Place = { ...(c.worker ? { worker: c.worker } : {}), cwd: f.cwd };
-      const picked = samePlace(place, chosen);
-      const path = shortPath(f.cwd, c.home, Math.max(5, width - 2));
-      rows.push({
-        line: [
-          { text: picked ? glyphs.active : " ", style: { fg: "accent" } },
-          { text: ` ${path}`, style: { fg: picked ? "accent" : "textMute", bold: picked } },
-        ],
-        place,
-      });
+      const picked = !state.onComputer && samePlace(place, chosen);
+      const unshared = root !== undefined && !withinRoot(root, f.cwd, c.os);
+      const tag = unshared ? "  not shared" : "";
+      const path = shortPath(f.cwd, c.home, Math.max(5, width - 2 - tag.length));
+      const line: Line = [
+        { text: picked ? glyphs.active : " ", style: { fg: "accent" } },
+        { text: ` ${path}`, style: { fg: picked ? "accent" : "textMute", bold: picked } },
+      ];
+      if (tag) line.push({ text: tag, style: { fg: "warn" } });
+      rows.push({ line, place });
+      if (typing && !typing.computer && samePlace(typing.place, place)) {
+        rows.push(typingRow(typing.editor, width));
+      }
       for (const info of f.sessions) rows.push(sessionRow(state, info, width - 4, here, "    "));
     }
   }
   return rows;
+}
+
+/** Where a new folder goes when a computer's row is picked: the folder it shares, or the home folder. */
+function baseOf(c: Computer, root: string | undefined): Place | undefined {
+  if (c.away) return undefined;
+  if (c.worker) return root === undefined ? undefined : { worker: c.worker, cwd: root };
+  return c.home ? { cwd: c.home } : undefined;
+}
+
+/** The name of a new folder being typed, under the row it goes in. */
+function typingRow(editor: Editor, width: number): SidebarRow {
+  const r = renameRow(editor, { text: "+", style: { fg: "accent" } }, width - 2);
+  return { line: [{ text: "  " }, ...r.line], cursor: 2 + (r.cursor ?? 0) };
 }
 
 function sessionRow(state: State, info: SessionInfo, width: number, here: boolean, pad: string): SidebarRow {

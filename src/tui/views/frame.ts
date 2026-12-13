@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import type { Transcript, Turn } from "../../client/transcript.ts";
 import { responseNamer } from "../accounts.ts";
 import { nameOf } from "../cores.ts";
@@ -10,7 +11,7 @@ import { offerRows } from "../offer.ts";
 import { shut } from "../pairings.ts";
 import { panelWindow } from "../panel.ts";
 import { queueRows } from "../queue.ts";
-import { isOwn } from "../reach.ts";
+import { isOwn, ownWorker } from "../reach.ts";
 import { openView, type State } from "../state.ts";
 import { truncate } from "../text.ts";
 import { drawDevices } from "./devices.ts";
@@ -211,7 +212,7 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   box.lines.forEach((line, y) => {
     grid.line(g.prompt.x, g.prompt.y + y, line, g.prompt.x + g.prompt.width);
   });
-  if (box.cursor && !onScreen(state) && !state.renaming && !state.barFocus) {
+  if (box.cursor && !onScreen(state) && !state.renaming && !state.newFolder && !state.barFocus) {
     grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
   }
   if (g.statusRule !== undefined) rule(0, g.statusRule, width, glyphs.rule);
@@ -233,7 +234,8 @@ function empty(state: State, grid: Grid, g: Geometry) {
   const forget = `${keys.forgetCore[0] ?? ""} - forget`;
   const how =
     state.cores.size === 1 ? `${forget} and join another` : `${forget}   ${keys.nextCore[0] ?? ""} - another computer`;
-  let where = home(state.newCwd, state.home);
+  const mine = !!state.newWorker && ownWorker(state)?.name === state.newWorker;
+  let where = home(state.newCwd, mine ? homedir() : state.home);
   if (state.newWorker && !isOwn(state)) where = `${where} on ${state.newWorker}`;
   const lines: Line[] = [];
   if (shut(state)) {
@@ -244,9 +246,13 @@ function empty(state: State, grid: Grid, g: Geometry) {
       lines.push([{ text: state.connection.reason ?? "", style: { fg: "textDim" } }]);
     }
     lines.push([{ text: how, style: { fg: "textMute" } }]);
+  } else if (state.lending?.broad) {
+    lines.push([{ text: "Not shared: open wisp in a project folder.", style: { fg: "warn", bold: true } }]);
+    lines.push(folderLine(state));
   } else {
     lines.push([{ text: "No session open.", style: { fg: "text", bold: true } }]);
     lines.push([{ text: `${keys.send[0] ?? "enter"} - start one in ${where}`, style: { fg: "textMute" } }]);
+    if (state.placeFocus) lines.push([{ text: `${keys.newFolder[0] ?? ""} - new folder`, style: { fg: "textMute" } }]);
   }
   const y0 = Math.max(0, Math.floor((g.pane.height - lines.length) / 2));
   lines.forEach((line, i) => {
@@ -255,6 +261,9 @@ function empty(state: State, grid: Grid, g: Geometry) {
     if (y0 + i >= g.pane.height) return;
     const cut = line.map((s) => ({ ...s, text: truncate(s.text, g.pane.width, glyphs.ellipsis) }));
     grid.line(x, y0 + i, cut, g.pane.x + g.pane.width);
+    const typing = state.newFolder?.here && i === lines.length - 1 ? state.newFolder.editor : undefined;
+    if (typing)
+      grid.cursor = { x: x + Bun.stringWidth(text) - Bun.stringWidth(typing.text.slice(typing.cursor)), y: y0 + i };
   });
   const note = shut(state) ? undefined : noteHead(state, g.pane.width - 2);
   if (note) grid.line(g.pane.x + 1, g.pane.y, note, g.pane.x + g.pane.width);
@@ -290,4 +299,15 @@ function help(state: State, grid: Grid, pane: Geometry["pane"]) {
     const text = `${glyphs.newBelow} more`;
     grid.put(pane.x + pane.width - Bun.stringWidth(text), 0, text, { fg: "accent" });
   }
+}
+
+/** The way out of a refused home folder: the key, or the new folder's name as it is typed. */
+function folderLine(state: State): Line {
+  const typing = state.newFolder?.here ? state.newFolder.editor : undefined;
+  if (!typing)
+    return [{ text: `${state.settings.keys.newFolder[0] ?? ""} - new folder here`, style: { fg: "textMute" } }];
+  return [
+    { text: `new folder in ${home(state.lending!.root, homedir())}: `, style: { fg: "textMute" } },
+    { text: typing.text, style: { fg: "text", underline: true } },
+  ];
 }
