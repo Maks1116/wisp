@@ -1,8 +1,8 @@
-import { Handshake, MAX_PAYLOAD, NoiseError, type CipherState, type KeyPair } from "../wire/noise.ts";
 import type { CoreMessage } from "../protocol.ts";
+import { type CipherState, Handshake, type KeyPair, MAX_PAYLOAD, NoiseError } from "../wire/noise.ts";
 import { hideEmails, printable } from "../wire/text.ts";
 import type { ChannelPeer, Pairing } from "./pairing.ts";
-import { streamPeer, type StreamPeer } from "./peer.ts";
+import { type StreamPeer, streamPeer } from "./peer.ts";
 import type { CoreInside } from "./remote-layer.ts";
 
 /**
@@ -16,7 +16,6 @@ export type FrameSocket = {
   terminate(): void;
 };
 
-/** What the frames of one channel go to, as they come in. */
 export type Channel = { frame(data: Uint8Array | string): void; closed(): void; drain(): void };
 
 /** `silenceMs`: a channel that sent nothing for this long is cut. Clients ping every 30 s. */
@@ -64,11 +63,15 @@ export function channels(around: {
     };
     // A device that went away without a close, as a phone that lost its network, is noticed here.
     let heard = Date.now();
-    const silence = setInterval(() => {
-      if (Date.now() - heard <= limits.silenceMs) return;
-      around.refused(address, `remote: cut ${printable(address)}: silent for ${Math.round((Date.now() - heard) / 1000)} s`);
-      sock.terminate();
-    }, Math.max(20, limits.silenceMs / 5));
+    const silence = setInterval(
+      () => {
+        if (Date.now() - heard <= limits.silenceMs) return;
+        const seconds = Math.round((Date.now() - heard) / 1000);
+        around.refused(address, `remote: cut ${printable(address)}: silent for ${seconds} s`);
+        sock.terminate();
+      },
+      Math.max(20, limits.silenceMs / 5),
+    );
     (silence as { unref?(): void }).unref?.();
 
     function handshake(message: Uint8Array) {
@@ -82,12 +85,13 @@ export function channels(around: {
       const p = streamPeer(
         {
           write(bytes) {
-            // Takes nothing while the socket holds a window's worth: the peer queues and paces
-            // replays, and `drain` resumes. A lost frame would break the nonce sequence, so a
-            // dropped send ends the channel.
+            // Takes nothing while the socket holds a window's worth, and `drain` resumes.
+            // A lost frame would break the nonce sequence, so a dropped send ends the channel.
             if (sock.buffered() > WINDOW) return 0;
-            for (let at = 0; at < bytes.length && !p.dead; at += MAX_PAYLOAD)
-              if (!sock.send(send.encrypt(EMPTY, bytes.subarray(at, at + MAX_PAYLOAD)))) p.drop("could not be sent a frame");
+            for (let at = 0; at < bytes.length && !p.dead; at += MAX_PAYLOAD) {
+              const sent = sock.send(send.encrypt(EMPTY, bytes.subarray(at, at + MAX_PAYLOAD)));
+              if (!sent) p.drop("could not be sent a frame");
+            }
             return bytes.length;
           },
           end: () => sock.close(1000, ""),
@@ -122,7 +126,8 @@ export function channels(around: {
           if (hs) return handshake(data);
           peer!.receive(receive!.decrypt(EMPTY, data));
         } catch (error) {
-          around.refused(address, `remote: closed ${printable(address)}: ${error instanceof NoiseError ? error.message : "a bad message"}`);
+          const why = error instanceof NoiseError ? error.message : "a bad message";
+          around.refused(address, `remote: closed ${printable(address)}: ${why}`);
           sock.terminate();
         }
       },
@@ -139,12 +144,19 @@ export function channels(around: {
   return { open };
 }
 
-/** A message for a remote device, with addresses hidden in the free text a backend or an introducer wrote. */
+/** Hides addresses in the free text a backend or an introducer wrote. */
 export function withoutEmails(message: CoreMessage): CoreMessage {
-  if (message.type === "introduced")
-    return { ...message, by: hideEmails(message.by), cores: message.cores.map((c) => ({ ...c, name: hideEmails(c.name) })) };
+  if (message.type === "introduced") {
+    return {
+      ...message,
+      by: hideEmails(message.by),
+      cores: message.cores.map((c) => ({ ...c, name: hideEmails(c.name) })),
+    };
+  }
   if (message.type !== "event") return message;
   const e = message.event;
-  if ((e.type === "turn_ended" || e.type === "agent_state") && e.message) return { ...message, event: { ...e, message: hideEmails(e.message) } };
+  if ((e.type === "turn_ended" || e.type === "agent_state") && e.message) {
+    return { ...message, event: { ...e, message: hideEmails(e.message) } };
+  }
   return message;
 }

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Transcript } from "../src/client/transcript.ts";
 import { Session, type SessionHooks } from "../src/core/session.ts";
 import { fakeFactory } from "./support/fake.ts";
-import { isEvent, startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, isEvent, startFake, tempDir, type Watched } from "./support/harness.ts";
 
 const USER = { kind: "user", name: "ada" } as const;
 let dir: ReturnType<typeof tempDir>;
@@ -21,7 +21,8 @@ function hooks(): SessionHooks {
   return { data: dir.path, makeDriver: fakeFactory(), note: () => {} };
 }
 
-const titles = (s: Session) => s.events.filter((e) => e.type === "session_titled").map((e) => [e.by.kind, e.type === "session_titled" && e.title]);
+const titles = (s: Session) =>
+  s.events.filter((e) => e.type === "session_titled").map((e) => [e.by.kind, e.type === "session_titled" && e.title]);
 
 test("an untitled session takes its first prompt's first line, once", async () => {
   dir = tempDir();
@@ -82,10 +83,14 @@ test("set_title over the socket pushes the new title, and the transcript follows
   const { seq } = await c.request({ type: "prompt", session: session.id, text: "hello" });
   await c.waitFor(isEvent("agent_state", (e) => e.seq > seq && e.state === "ready"));
   await c.request({ type: "set_title", session: session.id, title: "Greeting" });
-  await expect(c.request({ type: "set_title", session: session.id, title: " " })).rejects.toMatchObject({ code: "bad_request" });
+  await expect(c.request({ type: "set_title", session: session.id, title: " " })).rejects.toMatchObject({
+    code: "bad_request",
+  });
   await c.waitFor(isEvent("session_titled", (e) => e.title === "Greeting"));
   await Bun.sleep(5);
-  const pushed = c.statuses.flatMap((s) => (s.type === "session" ? [s.session.title] : [])).filter((t, i, all) => t !== all[i - 1]);
+  const pushed = c.statuses
+    .flatMap((s) => (s.type === "session" ? [s.session.title] : []))
+    .filter((t, i, all) => t !== all[i - 1]);
   expect(pushed).toEqual(["", "hello", "Greeting"]);
   const t = new Transcript();
   for (const u of c.seen) t.apply(u);

@@ -6,7 +6,6 @@ const detectorClass = () => (globalThis as { BarcodeDetector?: DetectorClass }).
 /** Whether this browser can read a QR code from the camera itself, with no library. */
 export const canScan = () => !!detectorClass() && !!navigator.mediaDevices?.getUserMedia;
 
-/** Reads QR codes from the back camera into `video` until one holds a ticket or `stop` is called. */
 export async function scanTicket(video: HTMLVideoElement, found: (text: string) => boolean): Promise<() => void> {
   const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
   const detector = new (detectorClass()!)({ formats: ["qr_code"] });

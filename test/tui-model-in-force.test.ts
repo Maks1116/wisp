@@ -5,11 +5,20 @@ import { resolve } from "../src/tui/settings.ts";
 import { initialState } from "../src/tui/state.ts";
 import { frame } from "../src/tui/views/frame.ts";
 import { readableModel } from "../src/tui/views/status.ts";
-import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
 import { feed, opened, session, shot, testState } from "./support/tui.ts";
 import { fakeBackend, press, send } from "./support/tui-pickers.ts";
 
-const DEFAULTS = { type: "agent_defaults" as const, backend: "claude", model: "default", resolved: "claude-opus-5-5", modelName: "Default (recommended)", effort: "high", mode: "plan", profile: "work" };
+const DEFAULTS = {
+  type: "agent_defaults" as const,
+  backend: "claude",
+  model: "default",
+  resolved: "claude-opus-5-5",
+  modelName: "Default (recommended)",
+  effort: "high",
+  mode: "plan",
+  profile: "work",
+};
 const PROFILES = [
   { id: "default", available: true },
   { id: "work", dir: "~/.claude-work", label: "office", available: true },
@@ -37,7 +46,9 @@ test("the empty state shows the model, effort, mode and profile a new session wo
 test("default shows the listed name of the model it resolves to, and a chosen model its backend name before the list loads", async () => {
   const state = testState(120, 20);
   opened(state, session("s1", "/home/ada/x", "t", 1), "default");
-  feed(state, "s1", [{ type: "agent_model", agent: "a1", model: "default", resolved: "claude-opus-5-5", name: "Default (recommended)" }]);
+  feed(state, "s1", [
+    { type: "agent_model", agent: "a1", model: "default", resolved: "claude-opus-5-5", name: "Default (recommended)" },
+  ]);
   expect(shot(state).line(19)).toContain(" Opus 5.5 ");
   const { backend } = fakeBackend(state, [
     { id: "default", name: "Default (recommended)", description: "", efforts: [], resolved: "claude-opus-5-5" },
@@ -69,12 +80,21 @@ afterEach(async () => {
 
 test("agent_defaults from a real core redraws the empty state with the model pill", async () => {
   dir = tempDir();
-  fake = await startFake(dir!.path, { baseline: async () => ({ model: "default", models: [{ id: "default", name: "Default (recommended)", resolved: "claude-opus-5-5" }] }) });
+  fake = await startFake(dir!.path, {
+    baseline: async () => ({
+      model: "default",
+      models: [{ id: "default", name: "Default (recommended)", resolved: "claude-opus-5-5" }],
+    }),
+  });
   stops.push(() => fake.core.stop());
   const state = initialState(resolve({}).settings, { width: 100, height: 20 }, dir!.path, "/nowhere");
   const frames: string[] = [];
-  const link = startLink(state, { connect: () => connect(fake.socket, "test ui"), changed: () => frames.push(frame(state).grid.text()) });
+  const link = startLink(state, {
+    connect: () => connect(fake.socket, "test ui"),
+    changed: () => frames.push(frame(state).grid.text()),
+  });
   stops.push(() => link.stop());
-  for (let waited = 0; waited < 3000 && !frames.some((f) => f.includes(" Opus 5.5 ")); waited += 10) await Bun.sleep(10);
+  for (let waited = 0; waited < 3000 && !frames.some((f) => f.includes(" Opus 5.5 ")); waited += 10)
+    await Bun.sleep(10);
   expect(frames.some((f) => f.includes("No session open.") && f.includes(" Opus 5.5 "))).toBe(true);
 });

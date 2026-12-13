@@ -18,8 +18,14 @@ export function startIntroducing(state: State, device: Device, effects: Effect[]
 export function introduceKey(state: State, key: Key, actions: string[], effects: Effect[]): boolean {
   const view = state.devicesView!;
   const intro = view.introduce!;
-  if (key.name === "escape" || actions.includes("devices")) return (view.introduce = undefined), true;
-  if (intro.sending || intro.result) return key.name === "enter" ? ((view.introduce = undefined), true) : true;
+  if (key.name === "escape" || actions.includes("devices")) {
+    view.introduce = undefined;
+    return true;
+  }
+  if (intro.sending || intro.result) {
+    if (key.name === "enter") view.introduce = undefined;
+    return true;
+  }
   if (actions.includes("up")) intro.selected = Math.max(0, intro.selected - 1);
   else if (actions.includes("down")) intro.selected = Math.min(intro.rows.length - 1, intro.selected + 1);
   else if (key.name === "space" || key.text === " ") {
@@ -32,7 +38,6 @@ export function introduceKey(state: State, key: Key, actions: string[], effects:
   return true;
 }
 
-/** The list as rows of the devices screen. */
 export function introduceRows(state: State, intro: IntroduceView): SettingRow[] {
   const { glyphs } = state.settings;
   const who = intro.device.name;
@@ -42,7 +47,7 @@ export function introduceRows(state: State, intro: IntroduceView): SettingRow[] 
   ];
   for (const row of intro.rows) {
     const mark = row.picked ? glyphs.current : " ";
-    const status = row.outcome ?? (row.status === "ready" ? (row.already ? { text: "already lets it in", ok: true } : undefined) : { text: row.status === "checking" ? "checking" : `not available: ${row.status}`, ok: row.status === "checking" });
+    const status = row.outcome ?? rowStatus(row);
     rows.push({
       id: `intro.${row.key}`,
       act: { kind: "keys" },
@@ -50,11 +55,25 @@ export function introduceRows(state: State, intro: IntroduceView): SettingRow[] 
       line: [
         { text: `  ${mark} `, style: { fg: "accent" } },
         { text: row.name.padEnd(18), style: { fg: row.status === "ready" ? "text" : "textMute" } },
-        ...(status ? [{ text: status.text, style: { fg: row.outcome ? (status.ok ? "success" : "error") : "textMute" } }] : []),
+        ...(status
+          ? [{ text: status.text, style: { fg: row.outcome ? (status.ok ? "success" : "error") : "textMute" } }]
+          : []),
       ],
     });
   }
-  if (intro.result) rows.push({ line: [] }, { line: [{ text: `  ${intro.result.text}`, style: { fg: intro.result.ok ? "success" : "error" } }] });
-  else if (intro.sending) rows.push({ line: [] }, { line: [{ text: "  letting it in", style: { fg: "textMute" } }] });
+  if (intro.result) {
+    rows.push(
+      { line: [] },
+      { line: [{ text: `  ${intro.result.text}`, style: { fg: intro.result.ok ? "success" : "error" } }] },
+    );
+  } else if (intro.sending) {
+    rows.push({ line: [] }, { line: [{ text: "  letting it in", style: { fg: "textMute" } }] });
+  }
   return rows;
+}
+
+function rowStatus(row: IntroduceView["rows"][number]): { text: string; ok: boolean } | undefined {
+  if (row.status === "ready") return row.already ? { text: "already lets it in", ok: true } : undefined;
+  if (row.status === "checking") return { text: "checking", ok: true };
+  return { text: `not available: ${row.status}`, ok: false };
 }

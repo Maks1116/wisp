@@ -3,17 +3,19 @@ import { dirname } from "node:path";
 
 import type { ConfigEdit } from "./protocol.ts";
 
-// Shared by the core and its clients, like protocol.ts: edits the config file keeping the owner's
-// comments and order. The core uses it for `set_config`, a client on the core's machine may too.
-
 export type { ConfigEdit };
 export type Scalar = boolean | string | number;
 export type Value = Scalar | string[];
 
-const literal = (v: Value): string => (Array.isArray(v) ? `[${v.map(literal).join(", ")}]` : typeof v === "string" ? JSON.stringify(v) : String(v));
+function literal(v: Value): string {
+  if (Array.isArray(v)) return `[${v.map(literal).join(", ")}]`;
+  if (typeof v === "string") return JSON.stringify(v);
+  return String(v);
+}
+
 const STRING = String.raw`("[^"\\]*"|'[^']*')`;
 const SIMPLE = String.raw`(true|false|-?\d+(\.\d+)?|${STRING}|\[\s*(${STRING}(\s*,\s*${STRING})*\s*,?)?\s*\])`;
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** What to do by hand when the file cannot be changed safely. */
 export function byHand(edit: ConfigEdit): string {
@@ -57,7 +59,6 @@ export function applyEdit(text: string, edit: ConfigEdit): string | undefined {
   }
 }
 
-/** The value with tables that hold nothing taken out, at any depth. */
 function prune(value: unknown): unknown {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
   const out: Record<string, unknown> = {};
@@ -71,7 +72,7 @@ function prune(value: unknown): unknown {
 
 function lines(text: string, edit: ConfigEdit): string[] | undefined {
   const all = text.split("\n");
-  const header = (name: string) => new RegExp(String.raw`^\s*\[\s*${escape(name)}\s*\]\s*(#.*)?$`);
+  const header = (name: string) => new RegExp(String.raw`^\s*\[\s*${escapeRegex(name)}\s*\]\s*(#.*)?$`);
   const starts = all.flatMap((l, i) => (header(edit.table).test(l) ? [i] : []));
   if (starts.length > 1) return undefined;
   const endOf = (start: number) => {
@@ -82,7 +83,11 @@ function lines(text: string, edit: ConfigEdit): string[] | undefined {
     if (!("value" in edit)) return all;
     const block = [`[${edit.table}]`, `${edit.key} = ${literal(edit.value)}`];
     const parent = edit.table.includes(".") ? edit.table.slice(0, edit.table.lastIndexOf(".") + 1) : undefined;
-    const siblings = parent ? all.flatMap((l, i) => (new RegExp(String.raw`^\s*\[\s*${escape(parent)}[^.\]]+\s*\]`).test(l) ? [i] : [])) : [];
+    let siblings: number[] = [];
+    if (parent) {
+      const sibling = new RegExp(String.raw`^\s*\[\s*${escapeRegex(parent)}[^.\]]+\s*\]`);
+      siblings = all.flatMap((l, i) => (sibling.test(l) ? [i] : []));
+    }
     if (siblings.length) {
       const after = lastContent(all, siblings.at(-1)!, endOf(siblings.at(-1)!));
       return [...all.slice(0, after + 1), "", ...block, ...all.slice(after + 1)];
@@ -98,10 +103,14 @@ function lines(text: string, edit: ConfigEdit): string[] | undefined {
     else if (start > 0 && !all[start - 1]!.trim()) from--;
     return [...all.slice(0, from), ...all.slice(to)];
   }
-  const found = all.flatMap((l, i) => (i > start && i < end && new RegExp(String.raw`^\s*("?)${escape(edit.key)}\1\s*=`).test(l) ? [i] : []));
+  const found = all.flatMap((l, i) =>
+    i > start && i < end && new RegExp(String.raw`^\s*("?)${escapeRegex(edit.key)}\1\s*=`).test(l) ? [i] : [],
+  );
   if (found.length > 1) return undefined;
   if (found.length) {
-    const m = new RegExp(String.raw`^(\s*("?)${escape(edit.key)}\2\s*=\s*)${SIMPLE}(\s*(#.*)?)$`).exec(all[found[0]!]!);
+    const m = new RegExp(String.raw`^(\s*("?)${escapeRegex(edit.key)}\2\s*=\s*)${SIMPLE}(\s*(#.*)?)$`).exec(
+      all[found[0]!]!,
+    );
     if (!m) return undefined;
     if ("unset" in edit) return all.filter((_, i) => i !== found[0]);
     if (!("value" in edit)) return undefined;
@@ -115,7 +124,10 @@ function lines(text: string, edit: ConfigEdit): string[] | undefined {
 /** The last line of a table that is neither blank nor a comment, else its header. */
 function lastContent(all: string[], start: number, end: number): number {
   let last = start;
-  for (let i = start + 1; i < end; i++) if (all[i]!.trim() && !all[i]!.trim().startsWith("#")) last = i;
+  for (let i = start + 1; i < end; i++) {
+    const line = all[i]!.trim();
+    if (line && !line.startsWith("#")) last = i;
+  }
   return last;
 }
 

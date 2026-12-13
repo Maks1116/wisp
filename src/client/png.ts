@@ -21,7 +21,6 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-/** RGBA pixels as a PNG. */
 export function pngOf(rgba: Uint8Array, size: number): Uint8Array {
   const raw = new Uint8Array(size * (size * 4 + 1));
   for (let y = 0; y < size; y++) raw.set(rgba.subarray(y * size * 4, (y + 1) * size * 4), y * (size * 4 + 1) + 1);
@@ -29,10 +28,17 @@ export function pngOf(rgba: Uint8Array, size: number): Uint8Array {
   new DataView(head.buffer).setUint32(0, size);
   new DataView(head.buffer).setUint32(4, size);
   head.set([8, 6, 0, 0, 0], 8);
-  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", new Uint8Array())];
+  const parts = [
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", head),
+    chunk("IDAT", deflateSync(raw, { level: 9 })),
+    chunk("IEND", new Uint8Array()),
+  ];
   const png = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
-  for (const p of parts) png.set(p, (at += p.length) - p.length);
+  for (const p of parts) {
+    png.set(p, at);
+    at += p.length;
+  }
   return png;
 }
-

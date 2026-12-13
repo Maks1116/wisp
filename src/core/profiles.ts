@@ -27,19 +27,26 @@ export function readProfiles(
     return out;
   }
   const table = raw.profiles;
-  if (table !== undefined && (typeof table !== "object" || table === null || Array.isArray(table))) problems.push("profiles should be a table");
-  else
+  if (table !== undefined && (typeof table !== "object" || table === null || Array.isArray(table))) {
+    problems.push("profiles should be a table");
+  } else {
     for (const [id, value] of Object.entries((table ?? {}) as Record<string, unknown>)) {
-      const { dir, label } = typeof value === "object" && value !== null ? (value as { dir?: unknown; label?: unknown }) : {};
-      const named = label === undefined ? {} : typeof label === "string" && label ? { label } : undefined;
+      const { dir, label } =
+        typeof value === "object" && value !== null ? (value as { dir?: unknown; label?: unknown }) : {};
+      let named: { label?: string } | undefined = {};
+      if (label !== undefined) named = typeof label === "string" && label ? { label } : undefined;
       if (!named) problems.push(`profiles.${id}.label should be text`);
       if (id === DEFAULT_PROFILE) {
-        // The built-in profile keeps Claude Code's own folder. A label is the one thing it takes.
         if (dir !== undefined) problems.push("profiles.default takes only a label: its folder is Claude Code's own");
         Object.assign(profiles[0]!, named ?? {});
-      } else if (typeof dir !== "string" || !dir) problems.push(`profiles.${id} needs dir, a path`);
-      else profiles.push({ id, dir: dir === "~" || dir.startsWith("~/") ? join(env.HOME || homedir(), dir.slice(1)) : dir, ...named });
+      } else if (typeof dir !== "string" || !dir) {
+        problems.push(`profiles.${id} needs dir, a path`);
+      } else {
+        const home = dir === "~" || dir.startsWith("~/");
+        profiles.push({ id, dir: home ? join(env.HOME || homedir(), dir.slice(1)) : dir, ...named });
+      }
     }
+  }
   const agent = raw.agent;
   if (typeof agent === "object" && agent !== null) {
     const { switchOnLimit, switchOrder } = agent as { switchOnLimit?: unknown; switchOrder?: unknown };
@@ -62,7 +69,13 @@ export function profileList(specs: ProfileSpec[]): Profile[] {
     const named = label ? { label } : {};
     if (!dir) return { id, ...named, available: true };
     if (isDir(dir)) return { id, dir, ...named, available: true };
-    return { id, dir, ...named, available: false, reason: `${dir} does not exist. Sign in with: ${signInCommand(dir)}` };
+    return {
+      id,
+      dir,
+      ...named,
+      available: false,
+      reason: `${dir} does not exist. Sign in with: ${signInCommand(dir)}`,
+    };
   });
 }
 
@@ -72,8 +85,7 @@ export function signInCommand(dir: string): string {
 
 /**
  * Copies one conversation of Claude Code from one config folder to another, so it can be resumed
- * there: `projects/<project>/<id>.jsonl` and the folder `<id>` beside it, if any. Nothing else in
- * either folder is read or written. Returns why it could not, or undefined when it did.
+ * there. Nothing else in either folder is read or written. Returns why it could not.
  */
 export function carryConversation(from: string, to: string, id: string): string | undefined {
   if (!isDir(to)) return `${to} does not exist`;
@@ -89,7 +101,9 @@ export function carryConversation(from: string, to: string, id: string): string 
     const target = join(to, "projects", project);
     mkdirSync(target, { recursive: true, mode: 0o700 });
     cpSync(join(projects, project, `${id}.jsonl`), join(target, `${id}.jsonl`));
-    if (isDir(join(projects, project, id))) cpSync(join(projects, project, id), join(target, id), { recursive: true });
+    if (isDir(join(projects, project, id))) {
+      cpSync(join(projects, project, id), join(target, id), { recursive: true });
+    }
   } catch (error) {
     return `copying the conversation failed: ${(error as Error).message}`;
   }

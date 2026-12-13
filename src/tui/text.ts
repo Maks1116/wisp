@@ -17,7 +17,10 @@ export function width(text: string): number {
 
 /** Text from an agent or a tool, made safe to print: tabs to spaces, other control characters dropped. */
 export function clean(text: string): string {
-  return text.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
+  return text
+    .replace(/\r\n?/g, "\n")
+    .replace(/\t/g, "    ")
+    .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
 }
 
 /** Cuts `text` to at most `max` cells, ending with `ellipsis` when it was cut. */

@@ -1,29 +1,28 @@
-import { nameOf } from "../cores.ts";
-import { shut } from "../pairings.ts";
-import { isOwn } from "../reach.ts";
-import { DESCRIPTIONS, type Action } from "../defaults.ts";
-import { Grid, type Line } from "../grid.ts";
-import { idColor, placeholder, type Box } from "../kitty.ts";
-import { openView, type State } from "../state.ts";
 import type { Transcript, Turn } from "../../client/transcript.ts";
 import { responseNamer } from "../accounts.ts";
-import { truncate } from "../text.ts";
-import { home } from "./parts.ts";
-import { promptBox } from "./prompt.ts";
-import { sidebarRows, sidebarTop } from "./sidebar.ts";
+import { nameOf } from "../cores.ts";
+import { type Action, DESCRIPTIONS } from "../defaults.ts";
+import { Grid, type Line } from "../grid.ts";
+import { drawJoin } from "../join-view.ts";
+import { type Box, idColor, placeholder } from "../kitty.ts";
+import { offerRows } from "../offer.ts";
+import { shut } from "../pairings.ts";
 import { panelWindow } from "../panel.ts";
+import { queueRows } from "../queue.ts";
+import { isOwn } from "../reach.ts";
+import { openView, type State } from "../state.ts";
+import { truncate } from "../text.ts";
+import { drawDevices } from "./devices.ts";
 import { drawMenu } from "./menu.ts";
 import { drawPanel } from "./panel.ts";
+import { home } from "./parts.ts";
+import { promptBox } from "./prompt.ts";
 import { joinRules } from "./rules.ts";
-import { statusLine } from "./status.ts";
-import { drawDevices } from "./devices.ts";
-import { drawJoin } from "../join-view.ts";
-import { drawSettings } from "./settings.ts";
 import { drawFooter, footerRows, onScreen } from "./screen.ts";
-import { offerRows } from "../offer.ts";
-import { drawRows } from "./settings.ts";
-import { queueRows } from "../queue.ts";
-import { transcriptRows, type Row } from "./transcript.ts";
+import { drawRows, drawSettings } from "./settings.ts";
+import { sidebarRows, sidebarTop } from "./sidebar.ts";
+import { statusLine } from "./status.ts";
+import { type Row, transcriptRows } from "./transcript.ts";
 
 export const MIN_WIDTH = 24;
 export const MIN_HEIGHT = 6;
@@ -54,14 +53,16 @@ export function geometry(state: State): Geometry {
   const mainW = width - side;
   const panelH = state.panel ? 2 + panelWindow(state).visible : 0;
   const full = side > 0 && layout.statusSpan === "full" && !panelH;
-  const bottom = panelH ? height - panelH : full ? height - 2 : height - 1;
+  let bottom = full ? height - 2 : height - 1;
+  if (panelH) bottom = height - panelH;
   const promptH = promptBox(state, mainW - 2).lines.length;
   const queueH = onScreen(state) ? 0 : queueRows(state, mainW - 2).length;
-  const { pad, rule } = promptRoom(state, height, bottom - promptH - 1 - queueH, !panelH && !full);
+  const { pad, rule } = promptRoom(state, bottom - promptH - 1 - queueH, !panelH && !full);
   const promptY = bottom - rule - pad - promptH;
   const top = promptY - pad;
+  const sidebar = { x: layout.sidebar === "left" ? 0 : width - side, width: side, height: full ? height - 2 : height };
   return {
-    sidebar: side ? { x: layout.sidebar === "left" ? 0 : width - side, width: side, height: full ? height - 2 : height } : undefined,
+    sidebar: side ? sidebar : undefined,
     pane: { x: mainX + 1, y: 0, width: Math.max(1, mainW - 2), height: Math.max(0, top - 1 - queueH) },
     queue: queueH ? { x: mainX + 1, y: top - 1 - queueH, width: mainW - 2, height: queueH } : undefined,
     prompt: { x: mainX + 1, y: promptY, width: mainW - 2, height: promptH },
@@ -76,11 +77,8 @@ export function geometry(state: State): Geometry {
 /** The transcript keeps this many rows before the prompt's padding, then its rule below, give way. */
 export const MIN_PANE = 6;
 
-/**
- * Blank rows above and below the prompt's text and a rule under it, as `[layout]` asks, less on a
- * short terminal. No rule under it when a picker or a full-width rule already sits there.
- */
-function promptRoom(state: State, height: number, pane: number, ruleFits: boolean): { pad: number; rule: number } {
+/** Blank rows around the prompt's text and a rule under it, as `[layout]` asks, less on a short terminal. */
+function promptRoom(state: State, pane: number, ruleFits: boolean): { pad: number; rule: number } {
   const want = { pad: state.settings.layout.promptPadding, rule: ruleFits && state.settings.layout.promptRule ? 1 : 0 };
   if (pane - 2 * want.pad - want.rule >= MIN_PANE) return want;
   if (pane - want.rule >= MIN_PANE) return { pad: 0, rule: want.rule };
@@ -88,7 +86,12 @@ function promptRoom(state: State, height: number, pane: number, ruleFits: boolea
 }
 
 /** A screen's pane: the whole width and height, less a picker or the footer at the bottom. */
-export const helpPane = (state: State, g: Geometry) => ({ x: 1, y: 0, width: state.size.width - 2, height: Math.max(1, g.panel ? g.panel.y : state.size.height - footerRows(state)) });
+export const helpPane = (state: State, g: Geometry) => ({
+  x: 1,
+  y: 0,
+  width: state.size.width - 2,
+  height: Math.max(1, g.panel ? g.panel.y : state.size.height - footerRows(state)),
+});
 
 /** Each turn's account label: the profile that finished it, or for a running turn the agent's now. */
 function accountOf(state: State, t: Transcript): ((turn: Turn) => string | undefined) | undefined {
@@ -100,7 +103,19 @@ function accountOf(state: State, t: Transcript): ((turn: Turn) => string | undef
 export function transcriptWindow(state: State, g: Geometry): { rows: Row[]; top: number; newBelow: boolean } {
   const view = openView(state);
   if (!view) return { rows: [], top: 0, newBelow: false };
-  const rows = transcriptRows(view.transcript, { settings: state.settings, me: state.me, now: state.now, expanded: view.expanded, folded: view.folded, full: view.full, subagentsOpen: view.subagentsOpen ?? state.settings.layout.subagentsOpen, graphics: state.graphics, marks: view.marks, account: accountOf(state, view.transcript) }, g.pane.width);
+  const ctx = {
+    settings: state.settings,
+    me: state.me,
+    now: state.now,
+    expanded: view.expanded,
+    folded: view.folded,
+    full: view.full,
+    subagentsOpen: view.subagentsOpen ?? state.settings.layout.subagentsOpen,
+    graphics: state.graphics,
+    marks: view.marks,
+    account: accountOf(state, view.transcript),
+  };
+  const rows = transcriptRows(view.transcript, ctx, g.pane.width);
   const bottom = Math.max(0, rows.length - g.pane.height);
   const top = view.scroll.follow ? bottom : Math.min(view.scroll.top, bottom);
   return { rows, top, newBelow: !view.scroll.follow && rows.length > view.scroll.seen && top < bottom };
@@ -113,7 +128,8 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   const images = new Map<number, Box>();
   if (width < MIN_WIDTH || height < MIN_HEIGHT) {
     const { glyphs } = state.settings;
-    grid.put(0, 0, truncate(`wisp needs ${MIN_WIDTH}${glyphs.times}${MIN_HEIGHT}`, width, glyphs.ellipsis), { fg: "textDim" });
+    const text = truncate(`wisp needs ${MIN_WIDTH}${glyphs.times}${MIN_HEIGHT}`, width, glyphs.ellipsis);
+    grid.put(0, 0, text, { fg: "textDim" });
     return { grid, images: [] };
   }
   const { glyphs } = state.settings;
@@ -137,30 +153,42 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   }
   if (onScreen(state)) {
     const pane = helpPane(state, g);
-    if (state.offers?.length) drawRows(state, grid, pane, offerRows(state), 0, undefined);
-    else if (state.settingsView) drawSettings(state, grid, pane);
-    else if (state.devicesView) drawDevices(state, grid, pane);
-    else if (state.joinView) drawJoin(state.joinView, grid, { ...pane, height: pane.height + 1 }, state.notice && state.notice.until > state.now ? state.notice : undefined);
-    else help(state, grid, pane);
+    if (state.offers?.length) {
+      drawRows(state, grid, pane, offerRows(state), 0, undefined);
+    } else if (state.settingsView) {
+      drawSettings(state, grid, pane);
+    } else if (state.devicesView) {
+      drawDevices(state, grid, pane);
+    } else if (state.joinView) {
+      const notice = state.notice && state.notice.until > state.now ? state.notice : undefined;
+      drawJoin(state.joinView, grid, { ...pane, height: pane.height + 1 }, notice);
+    } else {
+      help(state, grid, pane);
+    }
     const joining = !!state.joinView && !state.offers?.length && !state.settingsView && !state.devicesView;
     if (g.panel && !joining) {
       rule(g.panel.x - 1, g.panel.y, g.panel.width + 2, glyphs.rule);
       drawPanel(state, grid, { ...g.panel, y: g.panel.y + 1, height: g.panel.height - 1 });
-    } else if (!joining) drawFooter(state, grid, pane);
+    } else if (!joining) {
+      drawFooter(state, grid, pane);
+    }
     joinRules(grid, glyphs, rules);
     drawMenu(state, grid);
     if (state.menu) grid.cursor = null;
     return { grid, images: [] };
   }
-  if (!openView(state) || shut(state)) empty(state, grid, g);
-  else {
+  if (!openView(state) || shut(state)) {
+    empty(state, grid, g);
+  } else {
     const { rows, top, newBelow } = transcriptWindow(state, g);
     rows.slice(top, top + g.pane.height).forEach((row, y) => {
       const x = grid.line(g.pane.x, y, row.line, g.pane.x + g.pane.width);
       if (row.image) {
         const { row: _, ...box } = row.image;
         images.set(row.image.id, box);
-        for (let col = 0; col < row.image.cols && x + col < g.pane.x + g.pane.width; col++) grid.set(x + col, y, placeholder(row.image.row, col), 1, idColor(row.image.id), "none", 0);
+        for (let col = 0; col < row.image.cols && x + col < g.pane.x + g.pane.width; col++) {
+          grid.set(x + col, y, placeholder(row.image.row, col), 1, idColor(row.image.id), "none", 0);
+        }
       }
     });
     if (newBelow) {
@@ -168,19 +196,30 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
       grid.put(g.pane.x + g.pane.width - Bun.stringWidth(text), g.pane.height - 1, text, { fg: "accent", bold: true });
     }
   }
-  if (g.queue) queueRows(state, g.queue.width).forEach((row, y) => grid.line(g.queue!.x, g.queue!.y + y, row.line, g.queue!.x + g.queue!.width));
+  const queue = g.queue;
+  if (queue) {
+    queueRows(state, queue.width).forEach((row, y) => {
+      grid.line(queue.x, queue.y + y, row.line, queue.x + queue.width);
+    });
+  }
   const mainX = g.prompt.x - 1;
   const mainW = g.prompt.width + 2;
   rule(mainX, g.promptTop - 1, mainW, glyphs.rule);
   if (g.promptRule !== undefined) rule(mainX, g.promptRule, mainW, glyphs.rule);
   const box = promptBox(state, g.prompt.width);
-  box.lines.forEach((line, y) => grid.line(g.prompt.x, g.prompt.y + y, line, g.prompt.x + g.prompt.width));
-  if (box.cursor && !onScreen(state) && !state.renaming && !state.barFocus) grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
+  box.lines.forEach((line, y) => {
+    grid.line(g.prompt.x, g.prompt.y + y, line, g.prompt.x + g.prompt.width);
+  });
+  if (box.cursor && !onScreen(state) && !state.renaming && !state.barFocus) {
+    grid.cursor = { x: g.prompt.x + box.cursor.x, y: g.prompt.y + box.cursor.y };
+  }
   if (g.statusRule !== undefined) rule(0, g.statusRule, width, glyphs.rule);
   if (g.panel) {
     rule(g.panel.x - 1, g.panel.y, g.panel.width + 2, glyphs.rule);
     drawPanel(state, grid, { ...g.panel, y: g.panel.y + 1, height: g.panel.height - 1 });
-  } else grid.line(g.status.x, g.status.y, statusLine(state, g.status.width), g.status.x + g.status.width);
+  } else {
+    grid.line(g.status.x, g.status.y, statusLine(state, g.status.width), g.status.x + g.status.width);
+  }
   joinRules(grid, glyphs, rules);
   drawMenu(state, grid);
   if (state.menu) grid.cursor = null;
@@ -190,29 +229,39 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
 function empty(state: State, grid: Grid, g: Geometry) {
   const { keys, glyphs } = state.settings;
   const name = nameOf(state, state.at);
-  const how = state.cores.size === 1 ? `${keys.forgetCore[0] ?? ""} - forget and join another` : `${keys.forgetCore[0] ?? ""} - forget   ${keys.nextCore[0] ?? ""} - another computer`;
-  const where = state.newWorker && !isOwn(state) ? `${home(state.newCwd, state.home)} on ${state.newWorker}` : home(state.newCwd, state.home);
-  // A computer that refused for another reason, such as another key, keeps its warning in full.
-  const lines: Line[] = shut(state) ? [
-    [{ text: state.connection.state === "removed" ? `${name} removed this device` : `${name} refused this device`, style: { fg: "error", bold: true } }],
-    ...(state.connection.state === "refused" ? [[{ text: state.connection.reason ?? "", style: { fg: "textDim" } }]] : []),
-    [{ text: how, style: { fg: "textMute" } }],
-  ] : [
-    [{ text: "No session open.", style: { fg: "text", bold: true } }],
-    [{ text: `${keys.send[0] ?? "enter"} - start one in ${where}`, style: { fg: "textMute" } }],
-  ];
+  const forget = `${keys.forgetCore[0] ?? ""} - forget`;
+  const how =
+    state.cores.size === 1 ? `${forget} and join another` : `${forget}   ${keys.nextCore[0] ?? ""} - another computer`;
+  let where = home(state.newCwd, state.home);
+  if (state.newWorker && !isOwn(state)) where = `${where} on ${state.newWorker}`;
+  const lines: Line[] = [];
+  if (shut(state)) {
+    const said = state.connection.state === "removed" ? `${name} removed this device` : `${name} refused this device`;
+    lines.push([{ text: said, style: { fg: "error", bold: true } }]);
+    // A computer that refused for another reason, such as another key, keeps its warning in full.
+    if (state.connection.state === "refused") {
+      lines.push([{ text: state.connection.reason ?? "", style: { fg: "textDim" } }]);
+    }
+    lines.push([{ text: how, style: { fg: "textMute" } }]);
+  } else {
+    lines.push([{ text: "No session open.", style: { fg: "text", bold: true } }]);
+    lines.push([{ text: `${keys.send[0] ?? "enter"} - start one in ${where}`, style: { fg: "textMute" } }]);
+  }
   const y0 = Math.max(0, Math.floor((g.pane.height - lines.length) / 2));
   lines.forEach((line, i) => {
     const text = line.map((s) => s.text).join("");
     const x = g.pane.x + Math.max(0, Math.floor((g.pane.width - Bun.stringWidth(text)) / 2));
-    if (y0 + i < g.pane.height) grid.line(x, y0 + i, line.map((s) => ({ ...s, text: truncate(s.text, g.pane.width, glyphs.ellipsis) })), g.pane.x + g.pane.width);
+    if (y0 + i >= g.pane.height) return;
+    const cut = line.map((s) => ({ ...s, text: truncate(s.text, g.pane.width, glyphs.ellipsis) }));
+    grid.line(x, y0 + i, cut, g.pane.x + g.pane.width);
   });
 }
 
 /** The keys overlay in as many columns as fit at 40 cells or more, scrolled by `helpTop`. */
 export function helpLayout(state: State, pane: Geometry["pane"]) {
   const entries = Object.entries(state.settings.keys) as [Action, string[]][];
-  const columns = Math.max(1, Math.min(Math.floor(pane.width / 40), Math.ceil(entries.length / Math.max(1, pane.height - 2))));
+  const fit = Math.ceil(entries.length / Math.max(1, pane.height - 2));
+  const columns = Math.max(1, Math.min(Math.floor(pane.width / 40), fit));
   const perColumn = Math.ceil(entries.length / columns);
   const visible = Math.max(1, pane.height - 2);
   const top = Math.max(0, Math.min(state.helpTop, perColumn - visible));
@@ -224,13 +273,15 @@ function help(state: State, grid: Grid, pane: Geometry["pane"]) {
   const { entries, columns, perColumn, visible, top, more } = helpLayout(state, pane);
   grid.put(pane.x, 0, "Keys", { fg: "text", bold: true });
   const colWidth = Math.floor(pane.width / columns);
-  const chordWidth = Math.min(Math.max(...entries.map(([, c]) => Bun.stringWidth(c.join("  ")))) + 3, Math.floor(colWidth * 0.5));
+  const widest = Math.max(...entries.map(([, c]) => Bun.stringWidth(c.join("  "))));
+  const chordWidth = Math.min(widest + 3, Math.floor(colWidth * 0.5));
   entries.forEach(([action, chords], i) => {
     const row = (i % perColumn) - top;
     if (row < 0 || row >= visible) return;
     const x = pane.x + Math.floor(i / perColumn) * colWidth;
     grid.put(x, 2 + row, truncate(chords.join("  "), chordWidth - 2, glyphs.ellipsis), { fg: "accent2" });
-    grid.put(x + chordWidth, 2 + row, truncate(DESCRIPTIONS[action], colWidth - chordWidth - 2, glyphs.ellipsis), { fg: "textDim" });
+    const description = truncate(DESCRIPTIONS[action], colWidth - chordWidth - 2, glyphs.ellipsis);
+    grid.put(x + chordWidth, 2 + row, description, { fg: "textDim" });
   });
   if (more) {
     const text = `${glyphs.newBelow} more`;

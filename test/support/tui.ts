@@ -7,10 +7,7 @@ import { frame } from "../../src/tui/views/frame.ts";
 export const HOME = "/home/ada";
 export const NOW = 1_800_000_000_000;
 
-/**
- * The prompt without padding or a rule under it, as before they were defaults, so tests about
- * anything else keep their rows. Tests of the spacing set it themselves.
- */
+/** The prompt without padding or a rule under it, so tests about anything else keep their rows. */
 export const COMPACT = { promptPadding: 0, promptRule: false };
 
 /** Settings over the compact prompt: `layout` keys given win. */
@@ -26,19 +23,40 @@ export function testState(width = 110, height = 32, overrides: Record<string, un
   return state;
 }
 
-export function session(id: string, cwd: string, title: string, createdAt: number, state: "idle" | "working" | "ready" | "failed" = "idle", waiting = false): SessionInfo {
-  return { id, cwd, title, createdAt, updatedAt: createdAt, agents: [{ agent: "a1", backend: "claude", state, waiting }] };
+export function session(
+  id: string,
+  cwd: string,
+  title: string,
+  createdAt: number,
+  state: "idle" | "working" | "ready" | "failed" = "idle",
+  waiting = false,
+): SessionInfo {
+  return {
+    id,
+    cwd,
+    title,
+    createdAt,
+    updatedAt: createdAt,
+    agents: [{ agent: "a1", backend: "claude", state, waiting }],
+  };
 }
 
 /** Feeds events (and deltas) to one session, numbering them. */
-export function feed(state: State, id: string, bodies: (EventBody | Omit<Extract<Update, { type: "delta" }>, "session" | "type">)[]) {
+export function feed(
+  state: State,
+  id: string,
+  bodies: (EventBody | Omit<Extract<Update, { type: "delta" }>, "session" | "type">)[],
+) {
   for (const body of bodies) {
     if ("kind" in body && !("type" in body)) {
       applyUpdate(state, id, { type: "delta", session: id, ...body });
       continue;
     }
     const seq = (state.views.get(id)?.lastSeq ?? -1) + 1;
-    const by = (body as EventBody).type === "prompt" ? { kind: "user" as const, name: "ada" } : { kind: "agent" as const, agent: "a1" };
+    const by =
+      (body as EventBody).type === "prompt"
+        ? { kind: "user" as const, name: "ada" }
+        : { kind: "agent" as const, agent: "a1" };
     applyUpdate(state, id, { type: "event", session: id, event: { seq, at: NOW, by, ...(body as EventBody) } });
   }
 }

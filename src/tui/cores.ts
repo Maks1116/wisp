@@ -3,8 +3,35 @@ import type { Effect, State } from "./state.ts";
 
 /** What each core has of its own. The state reads these from the core of the open session. */
 export const PER_CORE = [
-  "me", "local", "core", "device", "cwd", "home", "sessions", "views", "open", "newCwd", "newWorker", "workers", "reach", "ownPlaced", "machine", "gone", "guests", "lending", "connection", "limits", "profileLimits",
-  "profiles", "agentDefaults", "staleCore", "choices", "modes", "graphics", "settingsView", "devicesView",
+  "me",
+  "local",
+  "core",
+  "device",
+  "cwd",
+  "home",
+  "sessions",
+  "views",
+  "open",
+  "newCwd",
+  "newWorker",
+  "workers",
+  "reach",
+  "ownPlaced",
+  "machine",
+  "gone",
+  "guests",
+  "lending",
+  "connection",
+  "limits",
+  "profileLimits",
+  "profiles",
+  "agentDefaults",
+  "staleCore",
+  "choices",
+  "modes",
+  "graphics",
+  "settingsView",
+  "devicesView",
 ] as const;
 export type PerCore = (typeof PER_CORE)[number];
 export type CoreState = Pick<State, PerCore>;
@@ -23,12 +50,15 @@ export const LOCAL = "";
 export function holdCores(state: State, first: CoreState): State {
   state.cores = new Map([[LOCAL, first]]);
   state.at = LOCAL;
-  for (const key of PER_CORE)
+  for (const key of PER_CORE) {
     Object.defineProperty(state, key, {
       get: () => (state.cores.get(state.at) as Record<string, unknown>)[key],
-      set: (value) => ((state.cores.get(state.at) as Record<string, unknown>)[key] = value),
+      set: (value) => {
+        (state.cores.get(state.at) as Record<string, unknown>)[key] = value;
+      },
       enumerable: true,
     });
+  }
   return state;
 }
 
@@ -36,8 +66,21 @@ export function holdCores(state: State, first: CoreState): State {
 export function addCore(state: State, key: string): CoreState {
   const { supported, cell } = state.graphics;
   const core: CoreState = {
-    me: "", local: false, core: key, cwd: "", home: "", newCwd: "", sessions: [], views: new Map(), connection: { state: "connecting" },
-    limits: {}, profileLimits: {}, profiles: [], agentDefaults: {}, choices: new Map(), modes: {},
+    me: "",
+    local: false,
+    core: key,
+    cwd: "",
+    home: "",
+    newCwd: "",
+    sessions: [],
+    views: new Map(),
+    connection: { state: "connecting" },
+    limits: {},
+    profileLimits: {},
+    profiles: [],
+    agentDefaults: {},
+    choices: new Map(),
+    modes: {},
     graphics: { supported, cell, files: new WeakMap(), local: false },
   };
   state.cores.set(key, core);
@@ -51,11 +94,20 @@ export function addCore(state: State, key: string): CoreState {
 export function scoped(state: State, key: string): State {
   const core = () => state.cores.get(key) as Record<string | symbol, unknown>;
   return new Proxy(state, {
-    get: (target, k) => (per.has(k) ? core()[k] : k === "at" ? key : k === CURRENT ? key === state.at : Reflect.get(target, k)),
+    get: (target, k) => {
+      if (per.has(k)) return core()[k];
+      if (k === "at") return key;
+      if (k === CURRENT) return key === state.at;
+      return Reflect.get(target, k);
+    },
     set: (target, k, value) => {
-      if (per.has(k)) core()[k] = value;
-      else if (k === "notice" && value && key !== state.at) target.notice = { ...value, text: `${nameOf(state, key)}: ${value.text}` };
-      else if (k !== "at") Reflect.set(target, k, value);
+      if (per.has(k)) {
+        core()[k] = value;
+      } else if (k === "notice" && value && key !== state.at) {
+        target.notice = { ...value, text: `${nameOf(state, key)}: ${value.text}` };
+      } else if (k !== "at") {
+        Reflect.set(target, k, value);
+      }
       return true;
     },
   });
@@ -85,7 +137,6 @@ export function switchCore(state: State, key: string) {
   state.sidebarTop = undefined;
 }
 
-/** Opens a session on any core. */
 export function openOn(state: State, key: string, session: SessionId, effects: Effect[]): boolean {
   switchCore(state, key);
   state.open = session;
@@ -94,7 +145,6 @@ export function openOn(state: State, key: string, session: SessionId, effects: E
   return true;
 }
 
-/** Sets something every core's pictures depend on, as the terminal's answers come. */
 export function forEachCore(state: State, each: (core: CoreState) => void) {
   for (const core of state.cores.values()) each(core);
 }

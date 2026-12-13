@@ -1,17 +1,17 @@
-import { readdirSync } from "node:fs";
+import { type Dirent, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { FileEntry } from "../protocol.ts";
 
-/** How long a folder's list is kept, and how many entries a walk outside git reads at most. */
+/** How long a folder's list is kept. */
 const KEEP_MS = 5000;
+/** How many entries a walk outside git reads at most. */
 const WALK_LIMIT = 50_000;
 
 const lists = new Map<string, { at: number; entries: Promise<FileEntry[]> }>();
 
 /**
- * Files and folders under `cwd` matching `query`, best first: a name that starts with the query,
- * then a name that contains it, then a path that contains it, shorter paths first within each.
- * The query only filters the list of what is under `cwd`, so it cannot name anything outside.
+ * Files and folders under `cwd` matching `query`, best first. The query only filters the list of
+ * what is under `cwd`, so it cannot name anything outside.
  */
 export async function listFiles(cwd: string, query: string, limit: number): Promise<FileEntry[]> {
   const entries = await entriesOf(cwd);
@@ -20,11 +20,23 @@ export async function listFiles(cwd: string, query: string, limit: number): Prom
   for (const entry of entries) {
     const path = entry.path.toLowerCase();
     const name = path.slice(path.lastIndexOf("/") + 1);
-    const rank = name.startsWith(q) ? 0 : name.includes(q) ? 1 : path.includes(q) ? 2 : -1;
+    const rank = rankOf(name, path, q);
     if (rank >= 0) ranked.push({ entry, rank });
   }
-  ranked.sort((a, b) => a.rank - b.rank || a.entry.path.length - b.entry.path.length || (a.entry.path < b.entry.path ? -1 : 1));
+  ranked.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    if (a.entry.path.length !== b.entry.path.length) return a.entry.path.length - b.entry.path.length;
+    return a.entry.path < b.entry.path ? -1 : 1;
+  });
   return ranked.slice(0, limit).map((r) => r.entry);
+}
+
+/** A name that starts with the query, then a name that contains it, then a path that does. -1 for none. */
+function rankOf(name: string, path: string, q: string): number {
+  if (name.startsWith(q)) return 0;
+  if (name.includes(q)) return 1;
+  if (path.includes(q)) return 2;
+  return -1;
 }
 
 /** Drops every kept list. */
@@ -44,7 +56,11 @@ function entriesOf(cwd: string): Promise<FileEntry[]> {
 /** Tracked and untracked files that are not ignored, relative to `cwd`. Undefined outside a work tree. */
 async function fromGit(cwd: string): Promise<string[] | undefined> {
   try {
-    const git = Bun.spawn(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd, stdout: "pipe", stderr: "ignore" });
+    const git = Bun.spawn(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+      cwd,
+      stdout: "pipe",
+      stderr: "ignore",
+    });
     const out = await new Response(git.stdout).text();
     if ((await git.exited) !== 0) return undefined;
     return [...new Set(out.split("\0").filter(Boolean))];
@@ -55,7 +71,9 @@ async function fromGit(cwd: string): Promise<string[] | undefined> {
 
 function withFolders(files: string[]): FileEntry[] {
   const folders = new Set<string>();
-  for (const file of files) for (let at = file.indexOf("/"); at !== -1; at = file.indexOf("/", at + 1)) folders.add(file.slice(0, at));
+  for (const file of files) {
+    for (let at = file.indexOf("/"); at !== -1; at = file.indexOf("/", at + 1)) folders.add(file.slice(0, at));
+  }
   return [...[...folders].map((path) => ({ path, dir: true })), ...files.map((path) => ({ path, dir: false }))];
 }
 
@@ -65,7 +83,7 @@ function walk(cwd: string): FileEntry[] {
   const pending = [""];
   while (pending.length && out.length < WALK_LIMIT) {
     const rel = pending.shift()!;
-    let names;
+    let names: Dirent[];
     try {
       names = readdirSync(join(cwd, rel), { withFileTypes: true });
     } catch {
@@ -77,7 +95,9 @@ function walk(cwd: string): FileEntry[] {
         if (d.name.startsWith(".") || d.name === "node_modules") continue;
         out.push({ path, dir: true });
         pending.push(path);
-      } else out.push({ path, dir: false });
+      } else {
+        out.push({ path, dir: false });
+      }
     }
   }
   return out;

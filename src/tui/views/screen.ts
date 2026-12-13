@@ -1,15 +1,16 @@
 import type { Grid, Line } from "../grid.ts";
+import { offerRows } from "../offer.ts";
 import type { State } from "../state.ts";
 import { truncate } from "../text.ts";
-import { devicesTop, deviceRows } from "./devices.ts";
-import { settingsRows, settingsTop, type SettingRow } from "./settings.ts";
+import { deviceRows, devicesTop } from "./devices.ts";
+import { type SettingRow, settingsRows, settingsTop } from "./settings.ts";
 import { screenAlert } from "./status.ts";
-import { offerRows } from "../offer.ts";
 
 type Pane = { x: number; y: number; width: number; height: number };
 
 /** A screen that takes the transcript's place: settings, devices and the ticket, or the keys. */
-export const onScreen = (state: State) => !!(state.offers?.length || state.settingsView || state.devicesView || state.joinView || state.help);
+export const onScreen = (state: State) =>
+  !!(state.offers?.length || state.settingsView || state.devicesView || state.joinView || state.help);
 
 /** Rows the footer takes: the key hints, and a notice or an unhealthy connection above them. */
 export const footerRows = (state: State) => 1 + (screenAlert(state).length ? 1 : 0);
@@ -19,17 +20,29 @@ function hints(state: State, scrolls: boolean): string {
   const { keys } = state.settings;
   const scroll = `${keys.up[0] ?? ""}/${keys.down[0] ?? ""} - scroll`;
   if (state.help) return `${scroll}   any other key - back`;
-  if (state.offers?.length) return state.offers[0]!.cores.some((c) => c.standing === "new") ? "y - keep and connect   n - decline" : "any key - close";
-  if (state.devicesView?.introduce) return deviceRows(state).find((r) => r.id === `intro.${state.devicesView!.introduce!.rows[state.devicesView!.introduce!.selected]?.key}`)?.hint ?? (state.devicesView.introduce.result ? "enter/escape - back" : "escape - back");
+  if (state.offers?.length) {
+    if (state.offers[0]!.cores.some((c) => c.standing === "new")) return "y - keep and connect   n - decline";
+    return "any key - close";
+  }
+  const introduce = state.devicesView?.introduce;
+  if (introduce) {
+    const id = `intro.${introduce.rows[introduce.selected]?.key}`;
+    const hint = deviceRows(state).find((r) => r.id === id)?.hint;
+    return hint ?? (introduce.result ? "enter/escape - back" : "escape - back");
+  }
   const leave = "escape - back";
-  if (state.devicesView?.ticket) return [state.devicesView.ticket.expiresAt > state.now && "enter - copy", scrolls && scroll, leave].filter(Boolean).join("   ");
+  if (state.devicesView?.ticket) {
+    const copy = state.devicesView.ticket.expiresAt > state.now && "enter - copy";
+    return [copy, scrolls && scroll, leave].filter(Boolean).join("   ");
+  }
   const view = state.settingsView ?? state.devicesView;
   if (!view) return leave;
   if (view.confirm) return "y - confirm   any other key - keep";
   const rows: SettingRow[] = state.settingsView ? settingsRows(state) : deviceRows(state);
   const row = rows.find((r) => r.id !== undefined && r.id === view.selected);
   if (view.input) return row?.hint ?? "enter - keep   escape - drop";
-  const what = row?.about ? "enter - copy" : row?.hint ?? (row?.act ? "enter - choose" : "");
+  let what = row?.hint ?? (row?.act ? "enter - choose" : "");
+  if (row?.about) what = "enter - copy";
   return [what, leave].filter(Boolean).join("   ");
 }
 
@@ -55,9 +68,14 @@ export function drawFooter(state: State, grid: Grid, pane: Pane) {
   const alert = screenAlert(state);
   if (alert.length) grid.line(pane.x, y, alert, pane.x + pane.width);
   const { above, below } = hidden(state, pane);
-  const mark = above && below ? `${glyphs.moreAbove}${glyphs.newBelow} more` : above ? `${glyphs.moreAbove} more` : below ? `${glyphs.newBelow} more` : "";
+  let mark = "";
+  if (above && below) mark = `${glyphs.moreAbove}${glyphs.newBelow} more`;
+  else if (above) mark = `${glyphs.moreAbove} more`;
+  else if (below) mark = `${glyphs.newBelow} more`;
   const room = pane.width - (mark ? Bun.stringWidth(mark) + 3 : 0);
-  const line: Line = [{ text: truncate(hints(state, above || below), Math.max(0, room), glyphs.ellipsis), style: { fg: "textMute" } }];
-  grid.line(pane.x, y + (alert.length ? 1 : 0), line, pane.x + pane.width);
-  if (mark) grid.put(pane.x + pane.width - Bun.stringWidth(mark), y + (alert.length ? 1 : 0), mark, { fg: "accent", bold: true });
+  const text = truncate(hints(state, above || below), Math.max(0, room), glyphs.ellipsis);
+  const line: Line = [{ text, style: { fg: "textMute" } }];
+  const keysY = y + (alert.length ? 1 : 0);
+  grid.line(pane.x, keysY, line, pane.x + pane.width);
+  if (mark) grid.put(pane.x + pane.width - Bun.stringWidth(mark), keysY, mark, { fg: "accent", bold: true });
 }

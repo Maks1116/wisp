@@ -1,13 +1,14 @@
 import type { SessionId } from "../protocol.ts";
 import type { Key } from "./keys.ts";
-import { notice, ordered, titleOf, type Effect, type State } from "./state.ts";
+import { type Effect, notice, ordered, type State, titleOf } from "./state.ts";
 
 /** Asks in the session's sidebar row (or as a notice with no sidebar) before deleting it. */
 export function askDelete(state: State, session: SessionId, sidebar: boolean) {
   state.deleting = session;
   if (!sidebar) {
     const info = state.sessions.find((s) => s.id === session);
-    notice(state, `delete ${info ? titleOf(state, info) || "this session" : "this session"}? y/n`, "warn", 30_000);
+    const title = (info && titleOf(state, info)) || "this session";
+    notice(state, `delete ${title}? y/n`, "warn", 30_000);
   }
 }
 

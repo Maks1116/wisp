@@ -1,12 +1,12 @@
-import { ownRefuses } from "./reach.ts";
-import { openJoin } from "./join-effects.ts";
-import { invite } from "./invite.ts";
-import { openOverview, toggleSubagents } from "./overview.ts";
 import type { Action } from "./defaults.ts";
+import { invite } from "./invite.ts";
+import { openJoin } from "./join-effects.ts";
+import { openOverview, toggleSubagents } from "./overview.ts";
 import { openPanel } from "./panel.ts";
 import { removeQueued, runQueue, takeBack } from "./queue.ts";
+import { ownRefuses } from "./reach.ts";
 import { askDelete, toggleArchived } from "./sessions.ts";
-import { openView, type Effect, type State } from "./state.ts";
+import { type Effect, openView, type State } from "./state.ts";
 import type { Target } from "./targets.ts";
 import { geometry } from "./views/frame.ts";
 
@@ -34,7 +34,8 @@ export function actMore(state: State, action: Action, target: Target, effects: E
     }
     case "archive":
     case "unarchive":
-      if (target.kind === "session") effects.push({ kind: "archive", session: target.session, archived: action === "archive" });
+      if (target.kind === "session")
+        effects.push({ kind: "archive", session: target.session, archived: action === "archive" });
       return true;
     case "deleteSession":
       if (target.kind === "session") askDelete(state, target.session, !!geometry(state).sidebar);

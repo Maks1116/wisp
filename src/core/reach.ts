@@ -4,10 +4,9 @@ import { WispError } from "./session.ts";
 import type { Workers } from "./workers.ts";
 
 /**
- * What a device of `own` reach may send, by request type. The Record makes a new request type a
- * type error here until someone decides it, and a test checks the list against the protocol.
- * `open`: as anyone, answered for this device alone. `session`: only on a session bound to this
- * device's worker. `closed`: forbidden. `create_session` and `configure_agent` have rules of their own.
+ * What a device of `own` reach may send, by request type. The Record makes a new request type a type
+ * error here until someone decides it. `open`: answered for this device alone. `session`: only on a
+ * session bound to this device's worker. `closed`: forbidden.
  */
 export const OWN_RULES: Record<RequestBody["type"], "open" | "session" | "closed" | "create" | "configure"> = {
   core_info: "open",
@@ -52,7 +51,7 @@ type Around = { sessions: Map<SessionId, Session>; workers?: Workers };
 
 const NOT_YOURS = "this device lends a folder to this core: it may only use sessions on its own worker";
 
-/** Whether `session` runs its tools on the worker of `device`. A session of an away worker stays its own. */
+/** A session of an away worker stays its own. */
 export function ownsSession(sessions: Map<SessionId, Session>, id: unknown, device: string): boolean {
   return typeof id === "string" && sessions.get(id)?.workerDevice === device;
 }
@@ -62,35 +61,55 @@ export function checkOwn(around: Around, device: string, r: RequestBody): void {
   const rule = Object.hasOwn(OWN_RULES, r.type) ? OWN_RULES[r.type] : "closed";
   const body = r as Record<string, unknown>;
   if (rule === "open") return;
-  if (rule === "closed") throw new WispError("forbidden", `${NOT_YOURS}, so ${String(r.type).slice(0, 40)} is not open to it`);
+  if (rule === "closed") {
+    throw new WispError("forbidden", `${NOT_YOURS}, so ${String(r.type).slice(0, 40)} is not open to it`);
+  }
   if (rule === "create") {
     const w = typeof body.worker === "string" ? around.workers?.byName(body.worker) : undefined;
-    if (!w || w.device !== device) throw new WispError("forbidden", `${NOT_YOURS}: a new session needs worker set to this device's own worker, connected now`);
-    if (body.like !== undefined && !ownsSession(around.sessions, body.like, device)) throw new WispError("forbidden", `${NOT_YOURS}: like may name only one of them`);
+    if (!w || w.device !== device) {
+      const needs = "a new session needs worker set to this device's own worker, connected now";
+      throw new WispError("forbidden", `${NOT_YOURS}: ${needs}`);
+    }
+    if (body.like !== undefined && !ownsSession(around.sessions, body.like, device)) {
+      throw new WispError("forbidden", `${NOT_YOURS}: like may name only one of them`);
+    }
     return;
   }
   if (!ownsSession(around.sessions, body.session, device)) throw new WispError("forbidden", NOT_YOURS);
   if (rule === "configure") {
-    // The owner's accounts pay: which one is the owner's choice. And no mode that skips every approval.
-    if (body.profile !== undefined) throw new WispError("forbidden", "this device may not choose which of the owner's accounts a session runs on");
-    if (body.mode === "bypassPermissions") throw new WispError("forbidden", "this device may not turn approvals off");
+    // The owner's accounts pay, so which one is the owner's choice.
+    if (body.profile !== undefined) {
+      const refusal = "this device may not choose which of the owner's accounts a session runs on";
+      throw new WispError("forbidden", refusal);
+    }
+    if (body.mode === "bypassPermissions") {
+      throw new WispError("forbidden", "this device may not turn approvals off");
+    }
   }
 }
 
 /** Profiles as an `own` device sees them: no folder, no reason, an account's plan and provider only. */
 export function ownProfiles(profiles: Profile[]): Profile[] {
-  return profiles.map((p) => ({
-    id: p.id,
-    available: p.available,
-    ...(p.label ? { label: p.label } : {}),
-    ...(p.account ? { account: { ...(p.account.plan ? { plan: p.account.plan } : {}), ...(p.account.provider ? { provider: p.account.provider } : {}) } } : {}),
-  }));
+  return profiles.map((p) => {
+    const account = p.account && {
+      ...(p.account.plan ? { plan: p.account.plan } : {}),
+      ...(p.account.provider ? { provider: p.account.provider } : {}),
+    };
+    return {
+      id: p.id,
+      available: p.available,
+      ...(p.label ? { label: p.label } : {}),
+      ...(account ? { account } : {}),
+    };
+  });
 }
 
-/** The profiles the sessions of `device` run on: the only limits it is told. */
 function usedProfiles(sessions: Map<SessionId, Session>, device: string): Set<string> {
   const used = new Set<string>();
-  for (const s of sessions.values()) if (s.workerDevice === device) for (const a of s.info().agents) used.add(a.profile ?? "default");
+  for (const s of sessions.values()) {
+    if (s.workerDevice !== device) continue;
+    for (const a of s.info().agents) used.add(a.profile ?? "default");
+  }
   return used;
 }
 
@@ -117,10 +136,14 @@ export function forOwn(around: Around, device: string, message: CoreMessage, own
   }
 }
 
-/** `core_info` for an `own` device: no paths or addresses, no worker but its own, limits of its own sessions' profiles. */
-export function ownCoreInfo(around: Around, device: string, info: { type: "core_info" } & CoreInfo): { type: "core_info" } & CoreInfo {
+/** `core_info` for an `own` device: no paths or addresses, no worker but its own, its own profiles' limits. */
+export function ownCoreInfo(
+  around: Around,
+  device: string,
+  info: { type: "core_info" } & CoreInfo,
+): { type: "core_info" } & CoreInfo {
   const { workers, limits, remote, config: __, configExists: ___, ...rest } = info;
-  // Its own computer only, so a client there knows its folder is already available. Never another device's.
+  // Its own worker, so a client there knows its folder is already available.
   const mine = workers?.filter((w) => w.device === device);
   const used = usedProfiles(around.sessions, device);
   const kept = limits?.filter((l) => used.has(l.profile));
@@ -131,6 +154,10 @@ export function ownCoreInfo(around: Around, device: string, info: { type: "core_
     profiles: ownProfiles(info.profiles),
     ...(kept?.length ? { limits: kept } : {}),
     ...(mine?.length ? { workers: mine } : {}),
-    ...(remote ? { remote: { listening: remote.listening, showEmail: false, ...(remote.key ? { key: remote.key } : {}) } } : {}),
+    ...(remote ? { remote: ownRemote(remote) } : {}),
   };
+}
+
+function ownRemote(remote: NonNullable<CoreInfo["remote"]>): NonNullable<CoreInfo["remote"]> {
+  return { listening: remote.listening, showEmail: false, ...(remote.key ? { key: remote.key } : {}) };
 }

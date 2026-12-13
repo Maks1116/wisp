@@ -10,12 +10,22 @@ import type { DeviceRequest } from "./types.ts";
 export async function deviceRequest(state: State, c: Connection, request: DeviceRequest) {
   try {
     if (request.type === "list_devices") remoteKnown(state, await c.request({ type: "core_info" }));
-    const result = (await c.request(request)) as { type: string; devices?: never; pending?: never; ticket?: string; expiresAt?: number };
+    const result = (await c.request(request)) as {
+      type: string;
+      devices?: never;
+      pending?: never;
+      ticket?: string;
+      expiresAt?: number;
+    };
     if (result.type === "devices") devicesArrived(state, result.devices!, result.pending!);
     if (result.type === "ticket" && state.devicesView) {
       const worker = request.type === "create_ticket" && request.worker === true;
       const reach = worker ? (request.reach === "all" ? "all" : "own") : undefined;
-      state.devicesView.ticket = { text: result.ticket!, expiresAt: result.expiresAt!, ...(worker ? { worker, reach } : {}) };
+      state.devicesView.ticket = {
+        text: result.ticket!,
+        expiresAt: result.expiresAt!,
+        ...(worker ? { worker, reach } : {}),
+      };
       if (worker) state.toCopy = result.ticket!;
       state.devicesView.top = 0;
     }

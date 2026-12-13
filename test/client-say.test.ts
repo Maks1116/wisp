@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { tinyPng } from "./support/fake.ts";
-import { isEvent, startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { type FakeCore, isEvent, startFake, tempDir } from "./support/harness.ts";
 
 const MAIN = join(import.meta.dir, "..", "src", "main.ts");
 let dir: ReturnType<typeof tempDir>;
@@ -13,11 +13,14 @@ afterEach(async () => {
 });
 
 async function say(text: string, input = "") {
-  const proc = Bun.spawn([process.execPath, MAIN, "say", "--socket", fake.socket, "--data", fake.data, "--cwd", dir.path, text], {
-    stdin: new Blob([input]),
-    stdout: "pipe",
-    env: { ...process.env },
-  });
+  const proc = Bun.spawn(
+    [process.execPath, MAIN, "say", "--socket", fake.socket, "--data", fake.data, "--cwd", dir.path, text],
+    {
+      stdin: new Blob([input]),
+      stdout: "pipe",
+      env: { ...process.env },
+    },
+  );
   return { code: await proc.exited, out: await new Response(proc.stdout).text() };
 }
 
@@ -63,15 +66,24 @@ test("wisp say --image sends each picture by path with the prompt, and refuses a
   const png = join(dir.path, "shot.png");
   await Bun.write(png, tinyPng());
   await Bun.write(join(dir.path, "notes.png"), "text");
-  const run = (...args: string[]) => Bun.spawn([process.execPath, MAIN, "say", "--socket", fake.socket, "--data", fake.data, "--cwd", dir.path, ...args], { stdout: "pipe", stderr: "pipe" });
+  const run = (...args: string[]) =>
+    Bun.spawn(
+      [process.execPath, MAIN, "say", "--socket", fake.socket, "--data", fake.data, "--cwd", dir.path, ...args],
+      { stdout: "pipe", stderr: "pipe" },
+    );
   const ok = run("--image", png, "--image", png, "hello");
   expect(await ok.exited).toBe(0);
   const c = await fake.client();
   const [s] = (await c.request({ type: "list_sessions" })).sessions;
   await c.request({ type: "attach", session: s!.id, from: 0 });
   const prompt = (await c.waitFor(isEvent("prompt"))) as { event: { images?: { mime: string; width?: number }[] } };
-  expect(prompt.event.images!.map((i) => [i.mime, i.width])).toEqual([["image/png", 2], ["image/png", 2]]);
+  expect(prompt.event.images!.map((i) => [i.mime, i.width])).toEqual([
+    ["image/png", 2],
+    ["image/png", 2],
+  ]);
   const bad = run("--image", join(dir.path, "notes.png"), "hi");
   expect(await bad.exited).toBe(1);
-  expect(await new Response(bad.stderr).text()).toBe(`wisp: ${join(dir.path, "notes.png")} is not a PNG, JPEG, GIF or WebP picture\n`);
+  expect(await new Response(bad.stderr).text()).toBe(
+    `wisp: ${join(dir.path, "notes.png")} is not a PNG, JPEG, GIF or WebP picture\n`,
+  );
 });

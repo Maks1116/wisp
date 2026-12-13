@@ -1,17 +1,16 @@
 import { pair } from "../client/channel.ts";
-import { fromHex } from "../wire/bytes.ts";
-import { decodeTicket } from "../wire/pairing.ts";
 import type { KnownCore } from "../client/cores.ts";
+import { fromHex } from "../wire/bytes.ts";
 import type { KeyPair } from "../wire/noise.ts";
+import { decodeTicket } from "../wire/pairing.ts";
 import { keepCore } from "./identity.ts";
 import type { Link } from "./link.ts";
-import { codeAddress, coreNameFor, dialable, dialFailure, ticketFromHash, type Page } from "./place.ts";
+import { codeAddress, coreNameFor, dialable, dialFailure, type Page, ticketFromHash } from "./place.ts";
 import { notice, type WebState } from "./state.ts";
 import type { Store } from "./store.ts";
 
 export type Deps = { state: WebState; link: Link; store: Store; keyPair: KeyPair; page: Page; changed(): void };
 
-/** Pairs by the ticket typed, pasted or scanned, else by code. Keeps the core and attaches it. */
 export async function startPairing(d: Deps, how: "ticket" | "code") {
   try {
     await pairing(d, how);
@@ -74,7 +73,12 @@ async function pairing(d: Deps, how: "ticket" | "code") {
   if (!paired.ok) return fail(d, dialFailure(paired.reason));
   const others = state.cores.filter((c) => c.key !== paired.coreKey).map((c) => c.name);
   const wanted = p.coreName.trim();
-  const core: KnownCore = { name: wanted && !others.includes(wanted) ? wanted : coreNameFor(wanted ? [`ws://${wanted}/`] : named, others), key: paired.coreKey, addresses: paired.addresses, added: Date.now() };
+  const core: KnownCore = {
+    name: wanted && !others.includes(wanted) ? wanted : coreNameFor(wanted ? [`ws://${wanted}/`] : named, others),
+    key: paired.coreKey,
+    addresses: paired.addresses,
+    added: Date.now(),
+  };
   try {
     state.cores = await keepCore(d.store, core, true);
   } catch (error) {
@@ -91,7 +95,6 @@ async function pairing(d: Deps, how: "ticket" | "code") {
 
 let confirming: ((yes: boolean) => void) | undefined;
 
-/** The person's answer to "did the core show this code". */
 export function confirmed(d: Deps, yes: boolean) {
   d.state.pairing.confirm = undefined;
   confirming?.(yes);

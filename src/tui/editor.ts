@@ -10,7 +10,10 @@ function near(text: string, at: number, span = 256): number[] {
   const from = Math.max(0, at - span);
   const out = [from];
   let pos = from;
-  for (const g of graphemes(text.slice(from, Math.min(text.length, at + span)))) out.push((pos += g.length));
+  for (const g of graphemes(text.slice(from, Math.min(text.length, at + span)))) {
+    pos += g.length;
+    out.push(pos);
+  }
   return out;
 }
 
@@ -97,7 +100,10 @@ export type Row = { start: number; end: number; text: string };
 export function layout(e: Editor, width: number, around = Infinity): { rows: Row[]; row: number; col: number } {
   const { text, cursor } = e;
   const lineStart = (end: number) => (end === 0 ? 0 : text.lastIndexOf("\n", end - 1) + 1);
-  const lineEnd = (start: number) => (text.indexOf("\n", start) + 1 || text.length + 1) - 1;
+  const lineEnd = (start: number) => {
+    const nl = text.indexOf("\n", start);
+    return nl === -1 ? text.length : nl;
+  };
   const start = lineStart(cursor);
   let end = lineEnd(cursor);
   const mid = wrapLine(text, start, end, width, cursor);
@@ -118,8 +124,14 @@ export function layout(e: Editor, width: number, around = Infinity): { rows: Row
   return { rows, row, col: mid.col };
 }
 
-/** One line without newlines, from `start` to `end`, wrapped, and where the cursor is when it is on that line. */
-function wrapLine(text: string, start: number, end: number, width: number, cursor = -1): { rows: Row[]; row: number; col: number } {
+/** One line from `start` to `end`, wrapped, and where the cursor is when it is on that line. */
+function wrapLine(
+  text: string,
+  start: number,
+  end: number,
+  width: number,
+  cursor = -1,
+): { rows: Row[]; row: number; col: number } {
   const rows: Row[] = [];
   let row: Row = { start, end: start, text: "" };
   let used = 0;
@@ -145,7 +157,9 @@ function wrapLine(text: string, start: number, end: number, width: number, curso
     if (end === text.length && used >= width && width > 0) {
       rows.push({ start: at, end: at, text: "" });
       found = { row: rows.length - 1, col: 0 };
-    } else found = { row: rows.length - 1, col: used };
+    } else {
+      found = { row: rows.length - 1, col: used };
+    }
   }
   return { rows, row: found?.row ?? 0, col: found?.col ?? 0 };
 }

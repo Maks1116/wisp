@@ -6,7 +6,7 @@ import { startLink } from "../src/tui/link.ts";
 import { openSettings } from "../src/tui/settings-screen.ts";
 import { initialState } from "../src/tui/state.ts";
 import { frame } from "../src/tui/views/frame.ts";
-import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
 import { relay } from "./support/relay.ts";
 import { testSettings } from "./support/tui.ts";
 
@@ -30,7 +30,10 @@ test("the settings screen's relay row follows the core's link to the relay as it
   let r = relay();
   const port = Number(new URL(r.url).port);
   stops.push(() => r.stop());
-  fake = await startFake(join(dir.path, "core"), { remote: { relay: r.url }, remoteLayer: remoteLayer({ relayBackoff: { minMs: 30, maxMs: 200 } }) });
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { relay: r.url },
+    remoteLayer: remoteLayer({ relayBackoff: { minMs: 30, maxMs: 200 } }),
+  });
   const state = initialState(testSettings(), { width: 110, height: 60 }, dir.path, dir.path);
   const link = startLink(state, { connect: () => connect(fake!.socket, "test ui"), changed: () => {} });
   stops.push(() => link.stop());
@@ -38,7 +41,11 @@ test("the settings screen's relay row follows the core's link to the relay as it
   const effects: Parameters<typeof openSettings>[1] = [];
   openSettings(state, effects);
   for (const e of effects) await link.run(e);
-  const row = () => frame(state).grid.rows().find((l) => l.includes(" relay  "))?.trim();
+  const row = () =>
+    frame(state)
+      .grid.rows()
+      .find((l) => l.includes(" relay  "))
+      ?.trim();
   await until(() => row() === `relay             ${r.url}, connected`);
   expect(frame(state).grid.roleOf(`${r.url}, connected`)).toBe("success");
 

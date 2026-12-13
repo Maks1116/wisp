@@ -1,19 +1,27 @@
 import { expect, test } from "bun:test";
 import type { EventBody } from "../src/protocol.ts";
-import { hunkFrom, type Hunk } from "../src/tui/diff.ts";
-import { highlight, HIGHLIGHT_MAX_LINES } from "../src/tui/highlight.ts";
+import { DEFAULTS } from "../src/tui/defaults.ts";
+import { type Hunk, hunkFrom } from "../src/tui/diff.ts";
+import { HIGHLIGHT_MAX_LINES, highlight } from "../src/tui/highlight.ts";
 import { handle } from "../src/tui/input.ts";
 import { key } from "../src/tui/keys.ts";
 import { codeBlock, markdown } from "../src/tui/markdown.ts";
-import { DEFAULTS } from "../src/tui/defaults.ts";
 import { summary } from "../src/tui/summaries.ts";
 import { diffRows } from "../src/tui/views/expanded.ts";
-import { HOME, feed, opened, session, shot, testState } from "./support/tui.ts";
+import { feed, HOME, opened, session, shot, testState } from "./support/tui.ts";
 
 const glyphs = DEFAULTS.theme.glyphs;
-const roleOf = (lines: { text: string; style?: { fg?: string } }[][], needle: string) => lines.flat().find((s) => s.text.includes(needle))?.style?.fg;
+const roleOf = (lines: { text: string; style?: { fg?: string } }[][], needle: string) =>
+  lines.flat().find((s) => s.text.includes(needle))?.style?.fg;
 
-const TS = ['// greet a person', 'export function greet(name: string): Greeting {', '  const n = 42; /* answer */', '  return { text: `hi ${name}`, n, ok: true };', "}"];
+const TS = [
+  "// greet a person",
+  "export function greet(name: string): Greeting {",
+  "  const n = 42; /* answer */",
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: TypeScript source to highlight
+  "  return { text: `hi ${name}`, n, ok: true };",
+  "}",
+];
 
 test("TypeScript tokens map to the code roles, and the rest keeps the base colour", () => {
   const lines = highlight(TS, "ts")!;
@@ -23,6 +31,7 @@ test("TypeScript tokens map to the code roles, and the rest keeps the base colou
   expect(roleOf(lines, "const")).toBe("codeKeyword");
   expect(roleOf(lines, "42")).toBe("codeNumber");
   expect(roleOf(lines, "/* answer */")).toBe("codeComment");
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: TypeScript source to highlight
   expect(roleOf(lines, "`hi ${name}`")).toBe("codeString");
   expect(roleOf(lines, "Greeting")).toBe("codeType");
   expect(roleOf(lines, "true")).toBe("codeNumber");
@@ -30,7 +39,7 @@ test("TypeScript tokens map to the code roles, and the rest keeps the base colou
 });
 
 test("Python, shell and JSON have their own comments and strings, and an unknown language stays plain", () => {
-  const py = highlight(['def f(x):', '    """doc', '    still doc"""', "    return None  # nothing"], "py")!;
+  const py = highlight(["def f(x):", '    """doc', '    still doc"""', "    return None  # nothing"], "py")!;
   expect(roleOf(py, "def")).toBe("codeKeyword");
   expect(roleOf(py, "still doc")).toBe("codeString");
   expect(roleOf(py, "# nothing")).toBe("codeComment");
@@ -42,7 +51,10 @@ test("Python, shell and JSON have their own comments and strings, and an unknown
   expect(roleOf(json, '"a"')).toBe("codeString");
   expect(roleOf(json, "null")).toBe("codeNumber");
   expect(highlight(["anything at all"], "klingon")).toBeUndefined();
-  expect(codeBlock(["anything at all"], "klingon", 40, glyphs)[1]).toEqual([{ text: "│ ", style: { fg: "border" } }, { text: "anything at all", style: { fg: "text" } }]);
+  expect(codeBlock(["anything at all"], "klingon", 40, glyphs)[1]).toEqual([
+    { text: "│ ", style: { fg: "border" } },
+    { text: "anything at all", style: { fg: "text" } },
+  ]);
 });
 
 test("a fenced block in a message is highlighted, wrapped lines keep their colours", () => {
@@ -56,7 +68,13 @@ test("a fenced block in a message is highlighted, wrapped lines keep their colou
   expect(s.text).toMatchSnapshot();
   expect(s.roles).toMatchSnapshot();
   const narrow = codeBlock(['const s = "a long string that wraps past the edge";'], "ts", 24, glyphs);
-  expect(narrow.slice(1).every((l) => l.slice(1).every((sp) => sp.text.trim() === "" || sp.style?.fg !== "text" || !sp.text.includes("long")))).toBe(true);
+  expect(
+    narrow
+      .slice(1)
+      .every((l) =>
+        l.slice(1).every((sp) => sp.text.trim() === "" || sp.style?.fg !== "text" || !sp.text.includes("long")),
+      ),
+  ).toBe(true);
   expect(narrow.length).toBeGreaterThan(2);
 });
 
@@ -91,7 +109,11 @@ function expanded(name: string, title: string, input: unknown, width = 80) {
   return state;
 }
 
-const EDIT = { file_path: "/x/a.ts", old_string: "function f() {\n  return 1;\n}", new_string: "function f() {\n  // two now\n  return 2;\n}" };
+const EDIT = {
+  file_path: "/x/a.ts",
+  old_string: "function f() {\n  return 1;\n}",
+  new_string: "function f() {\n  // two now\n  return 2;\n}",
+};
 
 test("an expanded Edit is a diff: removed lines quiet, added lines highlighted, a sign column", () => {
   const s = shot(expanded("Edit", "Edit a.ts", EDIT));
@@ -109,10 +131,23 @@ test("an expanded Edit is a diff: removed lines quiet, added lines highlighted, 
 
 test("hunks with line numbers show them, and several hunks are kept apart", () => {
   const hunks: Hunk[] = [
-    { oldStart: 9, newStart: 9, lines: [{ kind: " ", text: "a" }, { kind: "-", text: "b" }, { kind: "+", text: "B" }] },
+    {
+      oldStart: 9,
+      newStart: 9,
+      lines: [
+        { kind: " ", text: "a" },
+        { kind: "-", text: "b" },
+        { kind: "+", text: "B" },
+      ],
+    },
     { oldStart: 120, newStart: 120, lines: [{ kind: "+", text: "z" }] },
   ];
-  const rows = diffRows(hunks, "", 40, glyphs).map((l) => l.map((s) => s.text).join("").trimEnd());
+  const rows = diffRows(hunks, "", 40, glyphs).map((l) =>
+    l
+      .map((s) => s.text)
+      .join("")
+      .trimEnd(),
+  );
   expect(rows).toEqual(["  9   │ a", " 10 - │ b", " 10 + │ B", `${glyphs.ellipsis}`, "120 + │ z"]);
 });
 
@@ -124,6 +159,14 @@ test("a hunk built from two strings keeps shared lines as context, and MultiEdit
     { kind: " ", text: "c" },
   ]);
   expect(hunkFrom("", "x").lines).toEqual([{ kind: "+", text: "x" }]);
-  const s = shot(expanded("MultiEdit", "MultiEdit a.ts", { file_path: "/x/a.ts", edits: [{ old_string: "one", new_string: "uno" }, { old_string: "two", new_string: "dos" }] }));
+  const s = shot(
+    expanded("MultiEdit", "MultiEdit a.ts", {
+      file_path: "/x/a.ts",
+      edits: [
+        { old_string: "one", new_string: "uno" },
+        { old_string: "two", new_string: "dos" },
+      ],
+    }),
+  );
   expect(s.text).toContain(`   - │ one\n   + │ uno\n   ${glyphs.ellipsis}\n   - │ two\n   + │ dos`);
 });

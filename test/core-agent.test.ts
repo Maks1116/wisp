@@ -2,11 +2,11 @@ import { afterEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Transcript } from "../src/client/transcript.ts";
-import { claudeDriver, MODES as CLAUDE_MODES } from "../src/core/claude.ts";
+import { MODES as CLAUDE_MODES, claudeDriver } from "../src/core/claude.ts";
 import { agentDefaults } from "../src/core/config.ts";
 import type { Event } from "../src/protocol.ts";
 import { COMMANDS, MODELS, MODES } from "./support/fake.ts";
-import { isEvent, startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, isEvent, startFake, tempDir, type Watched } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -36,7 +36,13 @@ async function turn(c: Watched, session: string, text: string) {
 
 const settings = (events: Event[]) =>
   events.flatMap((e) =>
-    e.type === "agent_model" ? [`${e.by.kind} model ${e.model}`] : e.type === "agent_effort" ? [`${e.by.kind} effort ${e.effort}`] : e.type === "agent_mode" ? [`${e.by.kind} mode ${e.mode}`] : [],
+    e.type === "agent_model"
+      ? [`${e.by.kind} model ${e.model}`]
+      : e.type === "agent_effort"
+        ? [`${e.by.kind} effort ${e.effort}`]
+        : e.type === "agent_mode"
+          ? [`${e.by.kind} mode ${e.mode}`]
+          : [],
   );
 
 test("agent_options lists the backend's models, modes and commands without starting a turn", async () => {
@@ -72,9 +78,15 @@ test("what the backend refuses is a bad_request, and nothing is recorded", async
   dir = tempDir();
   const c = await setup();
   const id = await created(c);
-  await expect(c.request({ type: "configure_agent", session: id, model: "nope" })).rejects.toMatchObject({ code: "bad_request" });
-  await expect(c.request({ type: "configure_agent", session: id, model: "fake-2", effort: "high" })).rejects.toMatchObject({ code: "bad_request" });
-  await expect(c.request({ type: "configure_agent", session: id, mode: "yolo" })).rejects.toMatchObject({ code: "bad_request" });
+  await expect(c.request({ type: "configure_agent", session: id, model: "nope" })).rejects.toMatchObject({
+    code: "bad_request",
+  });
+  await expect(
+    c.request({ type: "configure_agent", session: id, model: "fake-2", effort: "high" }),
+  ).rejects.toMatchObject({ code: "bad_request" });
+  await expect(c.request({ type: "configure_agent", session: id, mode: "yolo" })).rejects.toMatchObject({
+    code: "bad_request",
+  });
   await expect(c.request({ type: "configure_agent", session: id })).rejects.toMatchObject({ code: "bad_request" });
   expect(settings(c.events())).toEqual([]);
 });
@@ -85,12 +97,20 @@ test("during a turn the mode can change but the model and effort cannot", async 
   const id = await created(c);
   const { seq } = await c.request({ type: "prompt", session: id, text: "write" });
   await c.waitFor(isEvent("asked"));
-  await expect(c.request({ type: "configure_agent", session: id, model: "fake-2" })).rejects.toMatchObject({ code: "turn_running" });
-  await expect(c.request({ type: "configure_agent", session: id, effort: "low" })).rejects.toMatchObject({ code: "turn_running" });
+  await expect(c.request({ type: "configure_agent", session: id, model: "fake-2" })).rejects.toMatchObject({
+    code: "turn_running",
+  });
+  await expect(c.request({ type: "configure_agent", session: id, effort: "low" })).rejects.toMatchObject({
+    code: "turn_running",
+  });
   await c.request({ type: "configure_agent", session: id, mode: "plan" });
   await c.waitFor(isEvent("agent_mode", (e) => e.by.kind === "user"));
   expect(fake!.factory.drivers[0]!.configured).toEqual([{ mode: "plan" }]);
-  expect(settings(c.events().filter((e) => e.seq > seq))).toEqual(["agent model fake-1", "agent mode default", "user mode plan"]);
+  expect(settings(c.events().filter((e) => e.seq > seq))).toEqual([
+    "agent model fake-1",
+    "agent mode default",
+    "user mode plan",
+  ]);
   await c.request({ type: "cancel", session: id });
 });
 
@@ -101,7 +121,12 @@ test("a choice survives a core restart, and the backend leaving plan mode is kep
   await c.request({ type: "configure_agent", session: id, model: "fake-2", mode: "plan" });
   const { seq } = await c.request({ type: "prompt", session: id, text: "planned" });
   const asked = await c.waitFor(isEvent("asked"));
-  await c.request({ type: "answer", session: id, ask: asked.type === "event" && asked.event.type === "asked" ? asked.event.ask : "", choice: "allow" });
+  await c.request({
+    type: "answer",
+    session: id,
+    ask: asked.type === "event" && asked.event.type === "asked" ? asked.event.ask : "",
+    choice: "allow",
+  });
   await c.waitFor(isEvent("agent_state", (e) => e.seq > seq && e.state === "ready"));
   expect(settings(c.events()).slice(-1)).toEqual(["agent mode default"]);
   c.close();
@@ -126,7 +151,10 @@ test("the backend's own mode is shown but not kept as a choice until someone cho
   await c.request({ type: "attach", session: id, from: 0 });
   await turn(c, id, "hello");
   expect(fake!.factory.drivers[0]!.ctx.chosen).toEqual({});
-  expect((await c.request({ type: "list_sessions" })).sessions[0]!.agents[0]).toMatchObject({ model: "fake-1", mode: "default" });
+  expect((await c.request({ type: "list_sessions" })).sessions[0]!.agents[0]).toMatchObject({
+    model: "fake-1",
+    mode: "default",
+  });
 });
 
 test("defaults from the config are recorded by the core for new sessions", async () => {
@@ -143,7 +171,10 @@ test("[agent] in the config gives the defaults, and the bypass mode needs the fl
   dir = tempDir();
   const path = join(dir.path, "config.toml");
   expect(agentDefaults(path, false)).toEqual({ defaults: {}, problems: [] });
-  writeFileSync(path, '[theme]\nx = 1\n[agent]\nmodel = "opus"\neffort = "high"\nmode = "bypassPermissions"\ncolor = "red"\n');
+  writeFileSync(
+    path,
+    '[theme]\nx = 1\n[agent]\nmodel = "opus"\neffort = "high"\nmode = "bypassPermissions"\ncolor = "red"\n',
+  );
   expect(agentDefaults(path, false)).toEqual({
     defaults: { model: "opus", effort: "high" },
     problems: ["agent.mode bypassPermissions needs --allow-bypass", "unknown key agent.color"],
@@ -162,7 +193,14 @@ test("the Claude driver refuses an unknown effort, and the bypass mode without -
   expect(await driver.configure({ mode: "plan", effort: null })).toEqual({ mode: "plan", effort: null });
   const allowed = claudeDriver(ctx, { keepApiKey: false, allowBypass: true });
   expect(await allowed.configure({ mode: "bypassPermissions" })).toEqual({ mode: "bypassPermissions" });
-  expect(CLAUDE_MODES.map((m) => m.id)).toEqual(["default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"]);
+  expect(CLAUDE_MODES.map((m) => m.id)).toEqual([
+    "default",
+    "acceptEdits",
+    "plan",
+    "auto",
+    "dontAsk",
+    "bypassPermissions",
+  ]);
 });
 
 test("a session created like another copies its choices, recorded by the person who asked", async () => {

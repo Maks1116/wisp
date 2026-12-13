@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { Transcript } from "../src/client/transcript.ts";
 import type { Event } from "../src/protocol.ts";
-import { isEvent, startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, isEvent, startFake, tempDir, type Watched } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -25,7 +25,8 @@ async function created(c: Watched): Promise<string> {
 
 const prompts = (events: Event[]) => events.flatMap((e) => (e.type === "prompt" ? [e.text] : []));
 const ended = (c: Watched, n: number) => c.waitFor(() => c.events().filter((e) => e.type === "turn_ended").length >= n);
-const askOf = (u: Awaited<ReturnType<Watched["waitFor"]>>) => (u.type === "event" && u.event.type === "asked" ? u.event.ask : "");
+const askOf = (u: Awaited<ReturnType<Watched["waitFor"]>>) =>
+  u.type === "event" && u.event.type === "asked" ? u.event.ask : "";
 
 function fold(events: Event[]): Transcript {
   const view = new Transcript();
@@ -42,13 +43,20 @@ test("a prompt during a turn is queued, even while a question waits, and starts 
   const reply = await c.request({ type: "prompt", session: id, text: "hello" });
   expect(reply).toMatchObject({ type: "queued", queued: expect.any(String) });
   const queued = reply.type === "queued" ? reply.queued : "";
-  expect(await c.waitFor(isEvent("prompt_queued"))).toMatchObject({ event: { by: { kind: "user" }, queued, text: "hello" } });
+  expect(await c.waitFor(isEvent("prompt_queued"))).toMatchObject({
+    event: { by: { kind: "user" }, queued, text: "hello" },
+  });
   expect((await c.request({ type: "list_sessions" })).sessions[0]!.agents[0]!.queued).toBe(1);
   expect(fold(c.events()).agents.a1!.queue).toEqual([{ queued, text: "hello" }]);
 
   await c.request({ type: "answer", session: id, ask: askOf(asked), choice: "allow" });
   await ended(c, 2);
-  expect(c.events().filter((e) => e.type === "prompt").at(-1)).toMatchObject({ text: "hello", queued, by: { kind: "user" } });
+  expect(
+    c
+      .events()
+      .filter((e) => e.type === "prompt")
+      .at(-1),
+  ).toMatchObject({ text: "hello", queued, by: { kind: "user" } });
   expect(prompts(c.events())).toEqual(["write", "hello"]);
   const view = fold(c.events());
   expect(view.agents.a1!.queue).toEqual([]);
@@ -67,7 +75,9 @@ test("a queued prompt can be taken back before it runs, and only the rest run, i
   await c.request({ type: "prompt", session: id, text: "hello" });
   await c.request({ type: "unqueue", session: id, queued: first.type === "queued" ? first.queued : "" });
   expect(await c.waitFor(isEvent("prompt_unqueued"))).toMatchObject({ event: { by: { kind: "user" } } });
-  await expect(c.request({ type: "unqueue", session: id, queued: "nope" })).rejects.toMatchObject({ code: "bad_request" });
+  await expect(c.request({ type: "unqueue", session: id, queued: "nope" })).rejects.toMatchObject({
+    code: "bad_request",
+  });
   await c.request({ type: "answer", session: id, ask: askOf(asked), choice: "allow" });
   await ended(c, 3);
   expect(prompts(c.events())).toEqual(["write", "count 2", "hello"]);
@@ -113,7 +123,10 @@ test("the queue is in the log: it survives a core restart and waits there to be 
   c.close();
   await fake!.core.stop();
   c = await setup();
-  expect((await c.request({ type: "list_sessions" })).sessions[0]!.agents[0]).toMatchObject({ state: "idle", queued: 1 });
+  expect((await c.request({ type: "list_sessions" })).sessions[0]!.agents[0]).toMatchObject({
+    state: "idle",
+    queued: 1,
+  });
   await c.request({ type: "attach", session: id, from: 0 });
   await c.request({ type: "run_queue", session: id });
   await c.waitFor(isEvent("turn_ended", (e) => e.reason === "completed"));

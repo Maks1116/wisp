@@ -2,13 +2,19 @@ export type Child = Node | string | false | undefined | null | Child[];
 type Props = { class?: string; text?: string; on?: Record<string, (e: Event) => void>; [attr: string]: unknown };
 
 /** An element with its attributes, listeners and children. Text is always text, never HTML. */
-export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
+export function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Props = {},
+  ...children: Child[]
+): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
     if (value === undefined || value === false) continue;
     if (key === "class") el.className = value as string;
     else if (key === "text") el.textContent = value as string;
-    else if (key === "on") for (const [type, fn] of Object.entries(value as Record<string, (e: Event) => void>)) el.addEventListener(type, fn);
+    else if (key === "on")
+      for (const [type, fn] of Object.entries(value as Record<string, (e: Event) => void>))
+        el.addEventListener(type, fn);
     else if (key === "value") (el as HTMLInputElement).value = value as string;
     else el.setAttribute(key, value === true ? "" : String(value));
   }

@@ -35,7 +35,12 @@ test("links show their text, then the URL dim", () => {
 });
 
 test("paragraphs wrap to the given width at spaces, long words break", () => {
-  expect(text(markdown("the quick brown fox jumps over the lazy dog", 12, glyphs))).toEqual(["the quick", "brown fox", "jumps over", "the lazy dog"]);
+  expect(text(markdown("the quick brown fox jumps over the lazy dog", 12, glyphs))).toEqual([
+    "the quick",
+    "brown fox",
+    "jumps over",
+    "the lazy dog",
+  ]);
   expect(text(markdown("abcdefghijkl", 5, glyphs))).toEqual(["abcde", "fghij", "kl"]);
 });
 
@@ -48,7 +53,15 @@ test("fenced code keeps its spaces, has a language label and a thin rule, and br
 
 test("lists, nested and numbered, hang their continuation lines", () => {
   const md = "- one\n- two words that wrap\n  - inner\n\n1. first\n2. second";
-  expect(text(markdown(md, 14, glyphs))).toEqual(["- one", "- two words", "  that wrap", "  - inner", "", "1. first", "2. second"]);
+  expect(text(markdown(md, 14, glyphs))).toEqual([
+    "- one",
+    "- two words",
+    "  that wrap",
+    "  - inner",
+    "",
+    "1. first",
+    "2. second",
+  ]);
   expect(text(markdown("3. c\n4. d", 20, glyphs))).toEqual(["3. c", "4. d"]);
 });
 
@@ -82,7 +95,8 @@ test("control characters from the agent never reach the terminal", () => {
 });
 
 test("text that is not markdown keeps its line breaks and indents", () => {
-  const said = "The wizard has been removed.\n\nor edit the files directly:\n  • .claude/agents/       (this project)\n  • ~/.claude/agents/     (all projects)";
+  const said =
+    "The wizard has been removed.\n\nor edit the files directly:\n  • .claude/agents/       (this project)\n  • ~/.claude/agents/     (all projects)";
   const rows = preformatted(said, 30).map((line) => line.map((s) => s.text).join(""));
   expect(rows).toEqual([
     "The wizard has been removed.",

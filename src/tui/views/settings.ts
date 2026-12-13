@@ -1,8 +1,8 @@
-import { isOwn } from "../reach.ts";
+import type { Value } from "../../config-edit.ts";
 import { profileLabel } from "../accounts.ts";
 import { whose } from "../cores.ts";
-import type { Value } from "../../config-edit.ts";
 import type { Grid, Line } from "../grid.ts";
+import { isOwn } from "../reach.ts";
 import type { State } from "../state.ts";
 import { width } from "../text.ts";
 import { home } from "./parts.ts";
@@ -26,21 +26,46 @@ export type SettingAct =
   | { kind: "copy"; text: string };
 
 /** `about`: a fact, not a setting, drawn dim and selected without the editing highlight. */
-export type SettingRow = { line: Line; id?: string; act?: SettingAct; copy?: string; about?: boolean; hint?: string; cursor?: number };
+export type SettingRow = {
+  line: Line;
+  id?: string;
+  act?: SettingAct;
+  copy?: string;
+  about?: boolean;
+  hint?: string;
+  cursor?: number;
+};
 
 /** The numeric `[layout]` values the screen changes with left and right or by typing. */
-export const NUMBERS = ["sidebarWidth", "promptMaxLines", "promptPadding", "panelMaxRows", "queueMaxRows", "wheelLines", "imageMaxRows", "summaryWidth"] as const;
+export const NUMBERS = [
+  "sidebarWidth",
+  "promptMaxLines",
+  "promptPadding",
+  "panelMaxRows",
+  "queueMaxRows",
+  "wheelLines",
+  "imageMaxRows",
+  "summaryWidth",
+] as const;
 
 export const LABEL = 20;
-const shown = (v: unknown) => (v === true ? "on" : v === false ? "off" : String(v));
+function shown(v: unknown): string {
+  if (v === true) return "on";
+  if (v === false) return "off";
+  return String(v);
+}
 
 /** The settings screen's rows: accounts, the agent's defaults, the interface, keys, then the facts. */
 export function settingsRows(state: State): SettingRow[] {
   const view = state.settingsView;
   const rows: SettingRow[] = [heading(whose(state, "Settings", "Settings for"))];
-  for (const problem of state.configProblems) rows.push({ line: [{ text: `config: ${problem}`, style: { fg: "warn" } }], copy: problem });
+  for (const problem of state.configProblems) {
+    rows.push({ line: [{ text: `config: ${problem}`, style: { fg: "warn" } }], copy: problem });
+  }
   if (!view?.info) {
-    rows.push(view?.error ? { line: [{ text: `could not read the settings: ${view.error}`, style: { fg: "error" } }] } : { line: [{ text: "loading", style: { fg: "textMute" } }] });
+    if (view?.error)
+      rows.push({ line: [{ text: `could not read the settings: ${view.error}`, style: { fg: "error" } }] });
+    else rows.push({ line: [{ text: "loading", style: { fg: "textMute" } }] });
     return rows;
   }
   const info = view.info;
@@ -62,16 +87,31 @@ export function settingsRows(state: State): SettingRow[] {
   rows.push(row("layout.account", "account pill", shown(layout.status.includes("account")), { kind: "segment" }));
   for (const key of NUMBERS) {
     const input = view.input?.id === `layout.${key}` ? view.input : undefined;
-    const r = row(`layout.${key}`, key, input ? input.editor.text : String(layout[key]), { kind: "number", key, now: layout[key] }, "left/right - change");
-    rows.push(input ? { ...r, cursor: LABEL + width(input.editor.text.slice(0, input.editor.cursor)), hint: "enter - keep   escape - drop" } : r);
+    const text = input ? input.editor.text : String(layout[key]);
+    const r = row(`layout.${key}`, key, text, { kind: "number", key, now: layout[key] }, "left/right - change");
+    if (!input) {
+      rows.push(r);
+      continue;
+    }
+    const cursor = LABEL + width(input.editor.text.slice(0, input.editor.cursor));
+    rows.push({ ...r, cursor, hint: "enter - keep   escape - drop" });
   }
-  if (view.hint) rows.push({ line: [{ text: "by hand:  ", style: { fg: "warn" } }, { text: view.hint, style: { fg: "text" } }], copy: view.hint });
+  if (view.hint) {
+    const line = [
+      { text: "by hand:  ", style: { fg: "warn" } },
+      { text: view.hint, style: { fg: "text" } },
+    ];
+    rows.push({ line, copy: view.hint });
+  }
   rows.push(blank(), heading("Keys"), row("keys", "keys", "/keys", { kind: "keys" }));
   rows.push(blank(), heading("About"));
   rows.push(fact("about.build", "build", info.core));
   if (isOwn(state)) return rows;
   if (info.config) rows.push(fact("about.config", "config file", home(info.config, state.home), info.config));
-  rows.push(fact("about.data", "data folder", home(info.data, state.home), info.data), fact("about.socket", "socket", home(info.socket, state.home), info.socket));
+  rows.push(
+    fact("about.data", "data folder", home(info.data, state.home), info.data),
+    fact("about.socket", "socket", home(info.socket, state.home), info.socket),
+  );
   rows.push(fact("about.bypass", "allow bypass", shown(info.allowBypass)));
   rows.push(fact("about.apiKey", "keep API key", shown(info.keepApiKey)));
   return rows;
@@ -83,15 +123,25 @@ function coreRows(state: State, info: NonNullable<NonNullable<State["settingsVie
   rows.push(blank(), heading("Account"), ...accountRows(state));
   const d = info.defaults;
   rows.push(blank(), heading("Agent defaults"));
-  rows.push(row("agent.model", "model", d.model ?? "the backend's default", { kind: "picker", panel: "model" }, "enter - pick"));
-  rows.push(row("agent.effort", "effort", d.effort ?? "default", { kind: "picker", panel: "model" }, "enter - pick, with the model"));
+  const model = d.model ?? "the backend's default";
+  rows.push(row("agent.model", "model", model, { kind: "picker", panel: "model" }, "enter - pick"));
+  const effort = d.effort ?? "default";
+  rows.push(row("agent.effort", "effort", effort, { kind: "picker", panel: "model" }, "enter - pick, with the model"));
   rows.push(row("agent.mode", "mode", d.mode ?? "default", { kind: "picker", panel: "mode" }, "enter - pick"));
   rows.push(row("agent.profile", "profile", label(d.profile), { kind: "picker", panel: "profile" }, "enter - pick"));
-  rows.push(row("agent.switchOnLimit", "switch on limit", shown(d.switchOnLimit), { kind: "set", table: "agent", key: "switchOnLimit", values: [true, false], now: d.switchOnLimit }));
+  const switchOnLimit: SettingAct = {
+    kind: "set",
+    table: "agent",
+    key: "switchOnLimit",
+    values: [true, false],
+    now: d.switchOnLimit,
+  };
+  rows.push(row("agent.switchOnLimit", "switch on limit", shown(d.switchOnLimit), switchOnLimit));
   const { moveUp, moveDown } = state.settings.keys;
-  d.switchOrder.forEach((id, i) =>
-    rows.push(row(`order.${id}`, i ? "" : "switch order", `${i + 1}  ${label(id)}`, { kind: "order", id }, `${moveUp[0] ?? ""} and ${moveDown[0] ?? ""} move it`)),
-  );
+  const moveHint = `${moveUp[0] ?? ""} and ${moveDown[0] ?? ""} move it`;
+  d.switchOrder.forEach((id, i) => {
+    rows.push(row(`order.${id}`, i ? "" : "switch order", `${i + 1}  ${label(id)}`, { kind: "order", id }, moveHint));
+  });
   rows.push(...remoteRows(state));
 }
 
@@ -99,22 +149,36 @@ const heading = (text: string): SettingRow => ({ line: [{ text, style: { fg: "ac
 const blank = (): SettingRow => ({ line: [] });
 
 function row(id: string, name: string, text: string, act: SettingAct, hint?: string): SettingRow {
-  return { id, act, copy: text, ...(hint ? { hint } : {}), line: [{ text: "  " + name.padEnd(LABEL - 2), style: { fg: "textDim" } }, { text, style: { fg: "text" } }] };
+  return {
+    id,
+    act,
+    copy: text,
+    ...(hint ? { hint } : {}),
+    line: [
+      { text: `  ${name.padEnd(LABEL - 2)}`, style: { fg: "textDim" } },
+      { text, style: { fg: "text" } },
+    ],
+  };
 }
 
 function fact(id: string, name: string, text: string, copy = text): SettingRow {
-  return { id, about: true, act: { kind: "copy", text: copy }, copy, line: [{ text: "  " + name.padEnd(LABEL - 2), style: { fg: "textMute" } }, { text, style: { fg: "textDim" } }] };
+  return {
+    id,
+    about: true,
+    act: { kind: "copy", text: copy },
+    copy,
+    line: [
+      { text: `  ${name.padEnd(LABEL - 2)}`, style: { fg: "textMute" } },
+      { text, style: { fg: "textDim" } },
+    ],
+  };
 }
 
-/** The first row shown, as far as `top` asks within the rows there are. */
 export function settingsTop(state: State, rows: SettingRow[], height: number): number {
   return Math.max(0, Math.min(state.settingsView!.top, rows.length - height));
 }
 
-/**
- * A selected setting is highlighted with its keys after it. A selected fact only gets a mark, since
- * enter copies it and nothing changes.
- */
+/** A selected setting is highlighted. A selected fact only gets a mark, since enter copies it and nothing changes. */
 export function drawSettings(state: State, grid: Grid, pane: Pane) {
   const rows = settingsRows(state);
   drawRows(state, grid, pane, rows, settingsTop(state, rows, pane.height), state.settingsView?.selected);
@@ -127,13 +191,18 @@ export function drawRows(state: State, grid: Grid, pane: Pane, rows: SettingRow[
   rows.slice(top, top + pane.height).forEach((row, i) => {
     const y = pane.y + i;
     const selected = row.id !== undefined && row.id === chosen;
-    if (!selected) return void grid.line(pane.x, y, row.line, pane.x + pane.width);
+    if (!selected) {
+      grid.line(pane.x, y, row.line, pane.x + pane.width);
+      return;
+    }
     if (row.cursor !== undefined) grid.cursor = { x: pane.x + row.cursor, y };
     if (row.about) {
       grid.line(pane.x, y, row.line, pane.x + pane.width);
-      return void grid.put(pane.x, y, state.settings.glyphs.prompt, { fg: "accent" });
+      grid.put(pane.x, y, state.settings.glyphs.prompt, { fg: "accent" });
+      return;
     }
     grid.fill(pane.x, y, pane.width, 1, { fg: "onAccent", bg: "accent" });
-    grid.line(pane.x, y, row.line.map((s) => ({ text: s.text, style: { ...s.style, fg: "onAccent", bg: "accent" } })), pane.x + pane.width);
+    const lit = row.line.map((s) => ({ text: s.text, style: { ...s.style, fg: "onAccent", bg: "accent" } }));
+    grid.line(pane.x, y, lit, pane.x + pane.width);
   });
 }

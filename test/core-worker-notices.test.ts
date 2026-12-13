@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { remoteLayer } from "../src/core/remote.ts";
 import type { CoreMessage, RequestBody } from "../src/protocol.ts";
 import { deviceId } from "../src/wire/pairing.ts";
-import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
-import { device, type Device } from "./support/remote.ts";
+import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
+import { type Device, device } from "./support/remote.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -19,16 +19,30 @@ afterEach(async () => {
 
 const GRACE = 300;
 const ask = (c: Watched | Device, body: RequestBody) => c.request(body) as Promise<any>;
-const notices = (seen: readonly { type: string }[]): Record<string, unknown>[] => seen.filter((m) => m.type === "worker_joined" || m.type === "worker_left");
+const notices = (seen: readonly { type: string }[]): Record<string, unknown>[] =>
+  seen.filter((m) => m.type === "worker_joined" || m.type === "worker_left");
 
 async function setup() {
   dir = tempDir();
-  fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 300 }), workerGraceMs: GRACE });
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { listen: "127.0.0.1:0" },
+    remoteLayer: remoteLayer({ handshakeMs: 300 }),
+    workerGraceMs: GRACE,
+  });
   return fake.client();
 }
 
-async function paired(owner: Watched, name: string, flags: { approver?: boolean; worker?: boolean }, keyPair?: Device["keyPair"]): Promise<Device> {
-  const { ticket } = await ask(owner, { type: "create_ticket", approver: flags.approver ?? false, ...(flags.worker ? { worker: true } : {}) });
+async function paired(
+  owner: Watched,
+  name: string,
+  flags: { approver?: boolean; worker?: boolean },
+  keyPair?: Device["keyPair"],
+): Promise<Device> {
+  const { ticket } = await ask(owner, {
+    type: "create_ticket",
+    approver: flags.approver ?? false,
+    ...(flags.worker ? { worker: true } : {}),
+  });
   const d = await device({ ticket, name }, keyPair);
   open.push(d);
   await d.next((m) => m.type === "welcome");

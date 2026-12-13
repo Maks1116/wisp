@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { join, resolve } from "node:path";
-import { findRoot, run } from "../tools/kb.ts";
 import { symbolsOf } from "../tools/kb/symbols.ts";
+import { findRoot, run } from "../tools/kb.ts";
 
 const fixtures = resolve(import.meta.dir, "fixtures/kb");
 const ok = join(fixtures, "ok");
@@ -51,9 +51,7 @@ describe("symbols", () => {
 describe("why", () => {
   test("innermost symbol first, then outer symbols, then the file", async () => {
     const r = await kb(ok, "why", "src/shapes.ts:20");
-    const order = ["open-reads-size", "plain-increments", "box-is-small", "shapes-file"].map((id) =>
-      r.out.indexOf(id),
-    );
+    const order = ["open-reads-size", "plain-increments", "box-is-small", "shapes-file"].map((id) => r.out.indexOf(id));
     expect(r.code).toBe(0);
     expect(order.every((i) => i >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -163,8 +161,7 @@ describe("check", () => {
     const r = await kb(bad, "check");
     expect(r.code).toBe(1);
     const lines = r.err.split("\n");
-    const has = (id: string, text: string) =>
-      expect(lines).toContain(`kb/${id}.md: ${text}`);
+    const has = (id: string, text: string) => expect(lines).toContain(`kb/${id}.md: ${text}`);
     has("bad-date", "date must be YYYY-MM-DD");
     has("empty-anchors", "anchors must be a non-empty list of strings");
     has("missing-file", "anchor src/gone.ts#x: file does not exist");

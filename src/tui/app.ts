@@ -1,41 +1,63 @@
-import { lendHere } from "./lend.ts";
-import { forgetPairing, pairingsHere } from "./forget.ts";
-import { runJoinEffect } from "./join-app.ts";
-import { canSuspend } from "./platform.ts";
 import { writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { Connection } from "../client/connection.ts";
+import { runAttach } from "./attach-run.ts";
+import { coreKeys, forEachCore, scoped } from "./cores.ts";
+import { forgetPairing, pairingsHere } from "./forget.ts";
 import type { Grid } from "./grid.ts";
 import { handle } from "./input.ts";
-import { reader, type Input } from "./keys.ts";
+import { runJoinEffect } from "./join-app.ts";
+import { type Input, reader } from "./keys.ts";
 import { graphicsSupport, imageSender } from "./kitty.ts";
+import { lendHere } from "./lend.ts";
+import { type Extra, type OtherCore, startLinks } from "./links.ts";
 import { paint } from "./paint.ts";
+import { canSuspend } from "./platform.ts";
 import { load, watchConfig } from "./settings.ts";
-import { runAttach } from "./attach-run.ts";
-import { applySettings, busySubagents, configProblems, initialState, markOf, notice, openView, running, type Effect, type State } from "./state.ts";
-import { enterTerminal, osc52, type Terminal } from "./term.ts";
-import { startLinks, type Extra, type OtherCore } from "./links.ts";
-import { coreKeys, forEachCore, scoped } from "./cores.ts";
 import { runWrite } from "./settings-edit.ts";
 import { launchEnv, signInPlan } from "./signin.ts";
+import {
+  applySettings,
+  busySubagents,
+  configProblems,
+  type Effect,
+  initialState,
+  markOf,
+  notice,
+  openView,
+  running,
+  type State,
+} from "./state.ts";
+import { enterTerminal, osc52, type Terminal } from "./term.ts";
 import { frame } from "./views/frame.ts";
 
 /**
  * `core`: the name of a paired core elsewhere, when that one is all this UI shows. Absent for the
  * local one. `others`: more cores, each on its own link, none waiting for another.
  */
-export type AppOptions = { connect(): Promise<Connection>; session?: string; configPath: string; core?: string; others?: OtherCore[]; extra?: Extra; notices?: string[]; started?(state: State, changed: () => void): void };
+export type AppOptions = {
+  connect(): Promise<Connection>;
+  session?: string;
+  configPath: string;
+  core?: string;
+  others?: OtherCore[];
+  extra?: Extra;
+  notices?: string[];
+  started?(state: State, changed: () => void): void;
+};
 
 const size = () => ({ width: process.stdout.columns || 80, height: process.stdout.rows || 24 });
 
-/** The interactive UI: owns the terminal until the person quits. */
-export async function runApp(opts: AppOptions): Promise<"firstRun" | void> {
+export async function runApp(opts: AppOptions): Promise<"firstRun" | undefined> {
   const loaded = load(opts.configPath);
   const state = initialState(loaded.settings, size(), process.cwd(), homedir());
   state.pairings = () => pairingsHere();
   configProblems(state, loaded.problems);
-  if (opts.notices?.length) notice(state, opts.notices[0]!, "warn", 12_000, opts.notices.length > 1 ? `and ${opts.notices.length - 1} more` : undefined);
+  if (opts.notices?.length) {
+    const more = opts.notices.length > 1 ? `and ${opts.notices.length - 1} more` : undefined;
+    notice(state, opts.notices[0]!, "warn", 12_000, more);
+  }
 
   const term = enterTerminal();
   try {
@@ -61,8 +83,12 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     state.now = Date.now();
     const { grid, images: boxes } = frame(state);
     const { imageLimit, imageForgetSeconds } = state.settings.layout;
-    if (state.toCopy) term.write(osc52(state.toCopy)), (state.toCopy = undefined);
-    const out = images.send(boxes, state.now, imageLimit, imageForgetSeconds * 1000) + paint(prev, grid, state.settings.colors);
+    if (state.toCopy) {
+      term.write(osc52(state.toCopy));
+      state.toCopy = undefined;
+    }
+    const placed = images.send(boxes, state.now, imageLimit, imageForgetSeconds * 1000);
+    const out = placed + paint(prev, grid, state.settings.colors);
     prev = grid;
     term.write(out);
   }
@@ -73,10 +99,14 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     setTimeout(render, 8);
   };
 
-  const link = startLinks(state, { connect: opts.connect, session: opts.session, changed, core: opts.core }, opts.others, opts.extra);
-  const ended = Promise.withResolvers<"firstRun" | void>();
+  const link = startLinks(
+    state,
+    { connect: opts.connect, session: opts.session, changed, core: opts.core },
+    opts.others,
+    opts.extra,
+  );
+  const ended = Promise.withResolvers<"firstRun" | undefined>();
   opts.started?.(state, changed);
-  // This folder is made available to each paired computer that lets this device offer one (lend.ts).
   if (opts.core) void lendHere(state, changed, state.at, opts.core);
   for (const other of opts.others ?? []) void lendHere(state, changed, other.name, other.name);
 
@@ -98,7 +128,6 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     process.exit(0);
   }
 
-  /** The terminal back as it was: modes on, the whole screen and every image drawn again. */
   function returned() {
     away = false;
     term.resume();
@@ -130,7 +159,8 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     leaveScreen();
     term.write(`Sign in with /login, then exit Claude Code to come back to wisp.\n`);
     try {
-      await Bun.spawn([plan.run], { env: launchEnv(process.env, effect.dir), stdio: ["inherit", "inherit", "inherit"] }).exited;
+      const env = launchEnv(process.env, effect.dir);
+      await Bun.spawn([plan.run], { env, stdio: ["inherit", "inherit", "inherit"] }).exited;
     } finally {
       returned();
     }
@@ -145,24 +175,43 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
         graphicsReplies.push(input.reply);
         return;
       case "deviceAttributes":
-        forEachCore(state, (c) => (c.graphics.supported = graphicsSupport(graphicsReplies, process.env.TERM)));
+        forEachCore(state, (c) => {
+          c.graphics.supported = graphicsSupport(graphicsReplies, process.env.TERM);
+        });
         return changed();
       case "cellSize":
-        if (input.width > 0 && input.height > 0) forEachCore(state, (c) => (c.graphics.cell = { width: input.width, height: input.height }));
+        if (input.width > 0 && input.height > 0) {
+          forEachCore(state, (c) => {
+            c.graphics.cell = { width: input.width, height: input.height };
+          });
+        }
         return changed();
     }
     state.now = Date.now();
     for (const effect of handle(state, input)) {
       if (effect.kind === "quit") return quit();
-      if (effect.kind === "copy") term.write(osc52(effect.text));
-      else if (effect.kind === "writeConfig") runWrite(state, effect, opts.configPath);
-      else if (effect.kind === "signIn") void signIn(effect);
-      else if (effect.kind === "suspend") canSuspend() ? suspend() : notice(state, "a Windows console cannot set wisp aside", "warn", 6000);
-      else if (effect.kind === "forgetCore") void forgetPairing(state, effect.name, changed, link.forget).then((last) => last && forgotAll());
-      else if (effect.kind === "pairInvite") void runJoinEffect(state, effect, changed, (name) => link.run({ kind: "addCore", name }));
-      else if (effect.kind === "openFile") openHere(state, effect.path);
-      else if (effect.kind === "attachPath" || effect.kind === "pasteImage") void runAttach(state, effect, changed);
-      else void link.run(effect);
+      if (effect.kind === "copy") {
+        term.write(osc52(effect.text));
+      } else if (effect.kind === "writeConfig") {
+        runWrite(state, effect, opts.configPath);
+      } else if (effect.kind === "signIn") {
+        void signIn(effect);
+      } else if (effect.kind === "suspend") {
+        if (canSuspend()) suspend();
+        else notice(state, "a Windows console cannot set wisp aside", "warn", 6000);
+      } else if (effect.kind === "forgetCore") {
+        void forgetPairing(state, effect.name, changed, link.forget).then((last) => {
+          if (last) forgotAll();
+        });
+      } else if (effect.kind === "pairInvite") {
+        void runJoinEffect(state, effect, changed, (name) => link.run({ kind: "addCore", name }));
+      } else if (effect.kind === "openFile") {
+        openHere(state, effect.path);
+      } else if (effect.kind === "attachPath" || effect.kind === "pasteImage") {
+        void runAttach(state, effect, changed);
+      } else {
+        void link.run(effect);
+      }
     }
     changed();
   }
@@ -173,7 +222,10 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
   const onData = (chunk: Buffer) => {
     clearTimeout(escTimer);
     for (const each of incoming.feed(decoder.decode(chunk, { stream: true }))) apply(each);
-    if (incoming.waiting()) escTimer = setTimeout(() => incoming.flush().forEach(apply), 30);
+    if (!incoming.waiting()) return;
+    escTimer = setTimeout(() => {
+      for (const each of incoming.flush()) apply(each);
+    }, 30);
   };
   process.stdin.on("data", onData);
   process.stdin.resume();
@@ -200,7 +252,11 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
       busySubagents(openView(state)) ||
       coreKeys(state).some((key) => {
         const each = scoped(state, key);
-        return each.sessions.some((s) => markOf(each, s) === "working") || each.connection.state === "connecting" || each.connection.state === "lost";
+        return (
+          each.sessions.some((s) => markOf(each, s) === "working") ||
+          each.connection.state === "connecting" ||
+          each.connection.state === "lost"
+        );
       }) ||
       (state.notice && state.notice.until > state.now - 100) ||
       !!state.devicesView?.ticket ||
@@ -213,10 +269,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
   return await Promise.race([link.done, ended.promise]);
 }
 
-/**
- * Opens a picture in its default app. One on a core elsewhere is opened from the bytes that came
- * for it, written to a file here first.
- */
+/** Opens a picture in its default app. One from a core elsewhere is written to a file here first. */
 function openHere(state: State, path: string) {
   let file = path;
   if (!state.local) {

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { addCore, scoped } from "../src/tui/cores.ts";
 import { handle } from "../src/tui/input.ts";
-import { press, send, sessionState, typeText, fakeBackend } from "./support/tui-pickers.ts";
 import { shot } from "./support/tui.ts";
+import { fakeBackend, press, send, sessionState, typeText } from "./support/tui-pickers.ts";
 
 /** A device paired with four made-up computers, each standing in its own way. */
 function paired() {
@@ -11,7 +11,11 @@ function paired() {
   state.core = "nook";
   state.connection = { state: "connected" };
   state.reach = "own";
-  const stand = { lab: { state: "lost" as const, retryAt: state.now + 3000 }, box: { state: "removed" as const, reason: "box no longer lets this device in" }, pi: { state: "waiting" as const } };
+  const stand = {
+    lab: { state: "lost" as const, retryAt: state.now + 3000 },
+    box: { state: "removed" as const, reason: "box no longer lets this device in" },
+    pi: { state: "waiting" as const },
+  };
   for (const [name, connection] of Object.entries(stand)) addCore(state, name).connection = connection;
   state.pairings = () => [
     { name: "nook", addresses: ["wss://relay.example/c/abc"] },

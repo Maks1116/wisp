@@ -5,9 +5,15 @@ import { key } from "../src/tui/keys.ts";
 import { PLACEHOLDER } from "../src/tui/kitty.ts";
 import { resolve } from "../src/tui/settings.ts";
 import { osc52 } from "../src/tui/term.ts";
-import { HOME, feed, opened, session, shot, testState } from "./support/tui.ts";
+import { feed, HOME, opened, session, shot, testState } from "./support/tui.ts";
 
-const click = (x: number, y: number, button: "left" | "right" = "left") => ({ type: "mouse" as const, button, release: false, x, y });
+const click = (x: number, y: number, button: "left" | "right" = "left") => ({
+  type: "mouse" as const,
+  button,
+  release: false,
+  x,
+  y,
+});
 const press = (name: string, mods = {}) => ({ type: "key" as const, key: key(name, mods) });
 const typeText = (text: string) => ({ type: "key" as const, key: key(text, { text }) });
 
@@ -24,8 +30,12 @@ function withTool(width = 90, height = 16, overrides: Record<string, unknown> = 
   return state;
 }
 
-const rowOf = (state: ReturnType<typeof testState>, needle: string) => shot(state).grid.rows().findIndex((r) => r.includes(needle));
-const colOf = (state: ReturnType<typeof testState>, needle: string) => shot(state).grid.rows()[rowOf(state, needle)]!.indexOf(needle);
+const rowOf = (state: ReturnType<typeof testState>, needle: string) =>
+  shot(state)
+    .grid.rows()
+    .findIndex((r) => r.includes(needle));
+const colOf = (state: ReturnType<typeof testState>, needle: string) =>
+  shot(state).grid.rows()[rowOf(state, needle)]!.indexOf(needle);
 
 test("right-click on a tool call: its actions with their keys, keyboard and letters, then it closes", () => {
   const state = withTool();
@@ -51,7 +61,7 @@ test("right-click on a tool call: its actions with their keys, keyboard and lett
   handle(state, typeText("e"));
   expect(state.views.get("s1")!.expanded.has("c1")).toBe(true);
   handle(state, click(40, y, "right"));
-  expect(state.menu?.items[0]!.label).toBe("collapse");
+  expect(state.menu?.items[0]?.label).toBe("collapse");
   handle(state, press("escape"));
   expect(state.menu).toBeUndefined();
 });
@@ -149,7 +159,9 @@ test("an untitled session shows a dim placeholder from the theme strings", () =>
   opened(state, session("s1", `${HOME}/x`, "", 1));
   expect(shot(state).text).toContain("▌ (untitled)");
   expect(shot(state).grid.roleOf("(untitled)")).toBe("textMute");
-  expect(resolve({ menu: { tool: ["expand", "explode"] } }).problems).toEqual(['bad value for menu.tool: ["expand","explode"]']);
+  expect(resolve({ menu: { tool: ["expand", "explode"] } }).problems).toEqual([
+    'bad value for menu.tool: ["expand","explode"]',
+  ]);
 });
 
 test("a call denied by a rule reads as denied with the reason, in warn, not as a failure", () => {
@@ -157,8 +169,22 @@ test("a call denied by a rule reads as denied with the reason, in warn, not as a
   opened(state, session("s1", `${HOME}/x`, "x", 1));
   feed(state, "s1", [
     { type: "prompt", agent: "a1", text: "go" },
-    { type: "tool_call", agent: "a1", call: "c1", name: "Bash", title: "Bash: rm -rf /", input: { command: "rm -rf /" } },
-    { type: "tool_result", agent: "a1", call: "c1", ok: false, text: "Permission denied by rule", denied: { reason: "matches deny rule Bash(rm:*)" } },
+    {
+      type: "tool_call",
+      agent: "a1",
+      call: "c1",
+      name: "Bash",
+      title: "Bash: rm -rf /",
+      input: { command: "rm -rf /" },
+    },
+    {
+      type: "tool_result",
+      agent: "a1",
+      call: "c1",
+      ok: false,
+      text: "Permission denied by rule",
+      denied: { reason: "matches deny rule Bash(rm:*)" },
+    },
   ]);
   const s = shot(state);
   expect(s.text).toContain("▶ Bash: rm -rf /   denied: matches deny rule Bash(rm:*)");
@@ -181,8 +207,22 @@ test("an image: summarised by its size, indented like expanded content, a blank 
   state.graphics = { supported: true, cell: { width: 9, height: 18 }, files: new WeakMap() };
   feed(state, "s1", [
     { type: "prompt", agent: "a1", text: "look" },
-    { type: "tool_call", agent: "a1", call: "c1", name: "Read", title: "Read shot.png", input: { file_path: "/tmp/shot.png" } },
-    { type: "tool_result", agent: "a1", call: "c1", ok: true, text: "", images: [{ path: "/tmp/shot.png", mime: "image/png", width: 1920, height: 1080 }] },
+    {
+      type: "tool_call",
+      agent: "a1",
+      call: "c1",
+      name: "Read",
+      title: "Read shot.png",
+      input: { file_path: "/tmp/shot.png" },
+    },
+    {
+      type: "tool_result",
+      agent: "a1",
+      call: "c1",
+      ok: true,
+      text: "",
+      images: [{ path: "/tmp/shot.png", mime: "image/png", width: 1920, height: 1080 }],
+    },
     { type: "tool_call", agent: "a1", call: "c2", name: "Bash", title: "Bash: ls", input: { command: "ls" } },
   ]);
   const rows = shot(state).grid.rows();
@@ -253,7 +293,10 @@ test("right-click targets only what is under the pointer: blank rows, the right 
 });
 
 test("every menu fits whole near every edge: shifted, never cut, at least the minimum width", () => {
-  for (const [w, h] of [[100, 30], [60, 20]] as const) {
+  for (const [w, h] of [
+    [100, 30],
+    [60, 20],
+  ] as const) {
     const state = twoMessages();
     state.size = { width: w, height: h };
     state.sidebar = true;
@@ -266,7 +309,13 @@ test("every menu fits whole near every edge: shifted, never cut, at least the mi
       { x: w - 1, y: h - 1 },
     ];
     for (const t of targets)
-      for (const [x, y] of [[t.x, t.y], [w - 1, t.y], [t.x, h - 1], [w - 1, h - 1], [0, 0]] as const) {
+      for (const [x, y] of [
+        [t.x, t.y],
+        [w - 1, t.y],
+        [t.x, h - 1],
+        [w - 1, h - 1],
+        [0, 0],
+      ] as const) {
         handle(state, click(t.x, t.y, "right"));
         if (!state.menu) continue;
         const menu = state.menu;

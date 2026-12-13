@@ -1,8 +1,8 @@
 ---
 anchors: [src/core/push.ts#pushService, src/core/push.ts#pushTitle, src/core/session.ts#Session, src/protocol.ts#PushPayload]
-date: 2026-12-12
+date: 2026-12-13
 ---
-# What is pushed, to whom, and when
+# One push names the mark that matters most, two seconds after a session is first marked
 
 An agent asking (`needs_you`), a turn completed or failed (refused and max-token ends count as
 failed, a cancel pushes nothing), a limit (`limit`) and a switch because of one (`switched`)

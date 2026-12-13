@@ -3,25 +3,23 @@ import { fromBase64Url, toBase64Url, toHex } from "../wire/bytes.ts";
 import { printable } from "../wire/text.ts";
 import type { RemoteConfig } from "./config.ts";
 import type { DeviceStore, PushSub } from "./devices.ts";
-import { WispError } from "./session.ts";
-import { encryptPush, vapidAuthorization, vapidKey, type VapidKey } from "./webpush.ts";
 import { endpointProblem, failure, readCapped } from "./push-check.ts";
+import { WispError } from "./session.ts";
+import { encryptPush, type VapidKey, vapidAuthorization, vapidKey } from "./webpush.ts";
 
 export { endpointProblem, PUSH_HOSTS, readCapped } from "./push-check.ts";
 
 export const MAX_SUBSCRIPTIONS = 4;
 export const DEFAULT_KINDS: PushKinds = { needs_you: true, completed: true, failed: true, limits: true };
-/** `coalesceMs`: a session's events within this time make one push. Then the post's deadline and the most of its answer read. */
+/** `coalesceMs`: a session's events within this time make one push. `maxResponse`: bytes of an answer read. */
 export type PushTiming = { coalesceMs: number; timeoutMs: number; maxResponse: number };
 export const PUSH_TIMING: PushTiming = { coalesceMs: 2000, timeoutMs: 10_000, maxResponse: 4096 };
-/**
- * Every push's record is padded to this many bytes, so its length says nothing of the title or the
- * kind. The longest payload, an 80 code point title of 4-byte characters, fits. The body is then
- * 614 bytes, far under the 4096 every push service takes (RFC 8030).
- */
+/** Every record is padded to this, so the length says nothing. An 80 code point title of 4-byte characters fits. */
 export const PUSH_RECORD = 512;
-/** What a push may say of a session, asked when it is sent: `title` only when it is not a prompt's first line. */
-/** `owner`: the device whose worker the session runs on, the only `own` device told of it. */
+/**
+ * `describe` is asked when the push is sent: `title` only when it is not a prompt's first line.
+ * `owner`: the device whose worker the session runs on, the only `own` device told of it.
+ */
 export type PushSession = { id: SessionId; describe(): { title?: string; cwd: string }; owner?: string };
 
 /** The title a push shows. Never a prompt's words: without a title given or summarised, the folder. */
@@ -36,19 +34,22 @@ export function pushTitle(session: { title?: string; cwd: string }, titles: bool
 type Kind = PushPayload["kind"];
 /** When several things happened in one window, the push says the one that matters most. */
 const PRIORITY: Kind[] = ["needs_you", "switched", "limit", "failed", "completed"];
-const SETTING: Record<Kind, keyof PushKinds | undefined> = { needs_you: "needs_you", switched: "limits", limit: "limits", failed: "failed", completed: "completed", test: undefined };
+const SETTING: Record<Kind, keyof PushKinds | undefined> = {
+  needs_you: "needs_you",
+  switched: "limits",
+  limit: "limits",
+  failed: "failed",
+  completed: "completed",
+  test: undefined,
+};
 
-/**
- * Web Push from the core, straight to each browser's push service: the device's own subscriptions,
- * the kinds it wants, and pushes for what happens in sessions it is not looking at.
- */
+/** Web Push from the core, straight to each browser's push service. */
 export function pushService(o: {
   data: string;
   store: () => DeviceStore | undefined;
   coreKey: () => Uint8Array | undefined;
   config: () => RemoteConfig;
   note(line: string): void;
-  /** Whether the device has a live connection attached to the session now. */
   attached(device: string, session: SessionId): boolean;
   timing?: Partial<PushTiming>;
   /** Tests only: host:port of a fake push service, allowed over http. */
@@ -57,13 +58,13 @@ export function pushService(o: {
   const timing = { ...PUSH_TIMING, ...o.timing };
   let key: Promise<VapidKey> | undefined;
   const asks = new Map<SessionId, Set<string>>();
-  const pending = new Map<SessionId, { kinds: Set<Kind>; session: PushSession; timer: ReturnType<typeof setTimeout> }>();
+  const pending = new Map<
+    SessionId,
+    { kinds: Set<Kind>; session: PushSession; timer: ReturnType<typeof setTimeout> }
+  >();
   let failures = { since: 0, count: 0 };
   let stopped = false;
-  /**
-   * Push only while remote access is on: with neither a listener nor a relay no device could reach
-   * the core, so none is told anything. Subscriptions stay stored and work again once it is back.
-   */
+  // With neither a listener nor a relay no device could reach the core, so none is told anything.
   const on = () => !stopped && Boolean(o.config().listen || o.config().relay);
 
   /** Who push services may contact, never an email: the relay's https address, or `pushContact`. */
@@ -75,9 +76,13 @@ export function pushService(o: {
 
   async function ready(): Promise<{ key: VapidKey; sub: string } | { reason: string }> {
     const sub = contact();
-    if (!sub) return { reason: "push needs an https address the push services may contact: set [remote] relay, or [remote] pushContact" };
+    if (!sub) {
+      const needs = "push needs an https address the push services may contact";
+      return { reason: `${needs}: set [remote] relay, or [remote] pushContact` };
+    }
     try {
-      return { key: await (key ??= vapidKey(o.data)), sub };
+      key ??= vapidKey(o.data);
+      return { key: await key, sub };
     } catch (error) {
       key = undefined;
       return { reason: (error as Error).message };
@@ -104,12 +109,18 @@ export function pushService(o: {
 
   function subscribe(device: string, input: PushSubscriptionInput): Promise<Result> {
     const endpoint = input?.endpoint;
-    const p256dh = typeof input?.keys?.p256dh === "string" ? fromBase64Url(input.keys.p256dh.replace(/=+$/, "")) : undefined;
-    const auth = typeof input?.keys?.auth === "string" ? fromBase64Url(input.keys.auth.replace(/=+$/, "")) : undefined;
-    if (typeof endpoint !== "string" || endpoint.length > 2048) throw new WispError("bad_request", "a subscription needs an endpoint");
+    const decode = (text: unknown) => (typeof text === "string" ? fromBase64Url(text.replace(/=+$/, "")) : undefined);
+    const p256dh = decode(input?.keys?.p256dh);
+    const auth = decode(input?.keys?.auth);
+    if (typeof endpoint !== "string" || endpoint.length > 2048) {
+      throw new WispError("bad_request", "a subscription needs an endpoint");
+    }
     const problem = endpointProblem(endpoint, o.config().pushHosts, o.testHosts);
     if (problem) throw new WispError("bad_request", problem);
-    if (p256dh?.length !== 65 || p256dh[0] !== 4 || auth?.length !== 16) throw new WispError("bad_request", "a subscription needs keys.p256dh (a P-256 point) and keys.auth (16 bytes), in base64url");
+    if (p256dh?.length !== 65 || p256dh[0] !== 4 || auth?.length !== 16) {
+      const needs = "a subscription needs keys.p256dh (a P-256 point) and keys.auth (16 bytes), in base64url";
+      throw new WispError("bad_request", needs);
+    }
     const push = own(device);
     const subs = push.subs.filter((s) => s.endpoint !== endpoint);
     subs.push({ endpoint, p256dh: toBase64Url(p256dh), auth: toBase64Url(auth), added: Date.now() });
@@ -119,7 +130,8 @@ export function pushService(o: {
 
   function unsubscribe(device: string, endpoint?: string): Promise<Result> {
     const push = own(device);
-    o.store()!.setPush(device, { ...push, subs: endpoint === undefined ? [] : push.subs.filter((s) => s.endpoint !== endpoint) });
+    const subs = endpoint === undefined ? [] : push.subs.filter((s) => s.endpoint !== endpoint);
+    o.store()!.setPush(device, { ...push, subs });
     return info(device);
   }
 
@@ -127,7 +139,9 @@ export function pushService(o: {
     if (!kinds || typeof kinds !== "object") throw new WispError("bad_request", "push_kinds needs kinds");
     const change: Partial<PushKinds> = {};
     for (const [k, v] of Object.entries(kinds)) {
-      if (!Object.hasOwn(DEFAULT_KINDS, k) || typeof v !== "boolean") throw new WispError("bad_request", `${printable(k, 20)} is not a push kind to turn on or off`);
+      if (!Object.hasOwn(DEFAULT_KINDS, k) || typeof v !== "boolean") {
+        throw new WispError("bad_request", `${printable(k, 20)} is not a push kind to turn on or off`);
+      }
       change[k as keyof PushKinds] = v;
     }
     const push = own(device);
@@ -139,11 +153,12 @@ export function pushService(o: {
   function failed(line: string) {
     const now = Date.now();
     if (now - failures.since > 60_000) failures = { since: now, count: 0 };
-    if (++failures.count <= 5) o.note(line);
+    failures.count++;
+    if (failures.count <= 5) o.note(line);
     else if (failures.count === 6) o.note("push: more failures this minute are not logged");
   }
 
-  /** Posts one push. True when the service took it. A subscription the service says is gone is removed. */
+  /** True when the service took it. A subscription the service says is gone is removed. */
   async function deliver(device: string, sub: PushSub, payload: PushPayload, urgency: string): Promise<boolean> {
     const r = await ready();
     if (!("key" in r) || !on()) return false;
@@ -152,12 +167,18 @@ export function pushService(o: {
     try {
       const url = new URL(sub.endpoint);
       where = url.origin;
-      if (endpointProblem(sub.endpoint, o.config().pushHosts, o.testHosts)) return (failed(`push: ${printable(where)} is not an allowed push service now, for device ${device}`), false);
+      if (endpointProblem(sub.endpoint, o.config().pushHosts, o.testHosts)) {
+        failed(`push: ${printable(where)} is not an allowed push service now, for device ${device}`);
+        return false;
+      }
       const keys = { p256dh: fromBase64Url(sub.p256dh)!, auth: fromBase64Url(sub.auth)! };
       const body = await encryptPush(new TextEncoder().encode(JSON.stringify(payload)), keys, { padTo: PUSH_RECORD });
-      // Keyed with the subscription's own secret: the same session gives another topic on each
-      // subscription, and none means anything to the service beyond "same as before".
-      const topic = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", Buffer.concat([keys.auth, new TextEncoder().encode(payload.tag)])))).slice(0, 32);
+      // Keyed with the subscription's own secret, so the topic differs between subscriptions.
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        Buffer.concat([keys.auth, new TextEncoder().encode(payload.tag)]),
+      );
+      const topic = toHex(new Uint8Array(digest)).slice(0, 32);
       const response = await fetch(url, {
         method: "POST",
         redirect: "manual",
@@ -176,7 +197,9 @@ export function pushService(o: {
       if (response.status >= 200 && response.status < 300) return true;
       if (response.status === 404 || response.status === 410) {
         const push = o.store()?.push(device);
-        if (push) o.store()!.setPush(device, { ...push, subs: push.subs.filter((s) => s.endpoint !== sub.endpoint) });
+        if (push) {
+          o.store()!.setPush(device, { ...push, subs: push.subs.filter((s) => s.endpoint !== sub.endpoint) });
+        }
         failed(`push: ${where} says a subscription of device ${device} is gone: removed`);
         return false;
       }
@@ -194,10 +217,13 @@ export function pushService(o: {
     const core = toHex(o.coreKey() ?? new Uint8Array(4)).slice(0, 8);
     const payload: PushPayload = { v: 1, kind: "test", title: "test", core, tag: `wisp-${core}-test` };
     const results = await Promise.all(push.subs.map((s) => deliver(device, s, payload, "normal")));
-    return { type: "push_tested", delivered: results.filter(Boolean).length, failed: results.filter((ok) => !ok).length };
+    return {
+      type: "push_tested",
+      delivered: results.filter(Boolean).length,
+      failed: results.filter((ok) => !ok).length,
+    };
   }
 
-  /** Sends what a session's window gathered, to every device that wants it and is not looking. */
   function flush(session: SessionId) {
     const p = pending.get(session);
     pending.delete(session);
@@ -213,7 +239,8 @@ export function pushService(o: {
     for (const { id, push } of store.pushing()) {
       if (!{ ...DEFAULT_KINDS, ...push.kinds }[SETTING[kind]!] || o.attached(id, session)) continue;
       if (store.byId(id)?.reach === "own" && p.session.owner !== id) continue;
-      for (const sub of push.subs) void deliver(id, sub, payload, kind === "needs_you" ? "high" : "normal");
+      const urgency = kind === "needs_you" ? "high" : "normal";
+      for (const sub of push.subs) void deliver(id, sub, payload, urgency);
     }
   }
 
@@ -225,15 +252,21 @@ export function pushService(o: {
       p.session = session;
       return;
     }
-    pending.set(session.id, { kinds: new Set([kind]), session, timer: setTimeout(() => flush(session.id), timing.coalesceMs) });
+    pending.set(session.id, {
+      kinds: new Set([kind]),
+      session,
+      timer: setTimeout(() => flush(session.id), timing.coalesceMs),
+    });
   }
 
-  /** An event recorded in a session: what may become a push. Cheap for every other event. */
   function event(session: PushSession, e: Event) {
     const id = session.id;
     if (e.type === "asked") {
       let open = asks.get(id);
-      if (!open) asks.set(id, (open = new Set()));
+      if (!open) {
+        open = new Set();
+        asks.set(id, open);
+      }
       open.add(e.ask);
       return mark(session, "needs_you");
     }
@@ -242,8 +275,9 @@ export function pushService(o: {
       if (!asks.get(id)?.size) asks.delete(id);
       return;
     }
-    // Refused and max-token ends are failures too: the turn did not do what was asked.
-    if (e.type === "turn_ended" && e.reason !== "cancelled") return mark(session, e.reason === "completed" ? "completed" : "failed");
+    if (e.type === "turn_ended" && e.reason !== "cancelled") {
+      return mark(session, e.reason === "completed" ? "completed" : "failed");
+    }
     if (e.type === "agent_profile" && e.reason) return mark(session, "switched");
   }
 
@@ -254,7 +288,6 @@ export function pushService(o: {
     setKinds,
     test,
     event,
-    /** An account of a session's agent reached its limit during a turn. */
     limit: (session: PushSession) => mark(session, "limit"),
     stop() {
       stopped = true;
@@ -263,6 +296,5 @@ export function pushService(o: {
     },
   };
 }
-
 
 export type PushService = ReturnType<typeof pushService>;

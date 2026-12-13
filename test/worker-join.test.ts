@@ -8,7 +8,7 @@ import { remoteLayer } from "../src/core/remote.ts";
 import { REPLACED } from "../src/core/workers.ts";
 import { joinCommand, uniqueName } from "../src/worker/join.ts";
 import { realRoot } from "../src/worker/paths.ts";
-import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -50,7 +50,13 @@ function run(argv: string[], folder: string, cwd: string) {
   const stop = new AbortController();
   stops.push(stop);
   const lines: string[] = [];
-  const done = joinCommand(argv, { out: (l) => lines.push(l), err: (l) => lines.push(l), folder, cwd, signal: stop.signal });
+  const done = joinCommand(argv, {
+    out: (l) => lines.push(l),
+    err: (l) => lines.push(l),
+    folder,
+    cwd,
+    signal: stop.signal,
+  });
   return { lines, done, stop, offered: () => until(() => lines.some((l) => l.includes(" is shared as "))) };
 }
 
@@ -64,12 +70,16 @@ async function said(owner: Watched, n: number) {
 test("wisp join with a ticket pairs, keeps the core under its own name made unique, offers this folder and serves it", async () => {
   const { owner, folder, project } = await setup();
   rememberCore(folder, { name: hostname(), key: "ab".repeat(32), addresses: ["ws://192.0.2.1:1/"], added: 0 });
-  const { ticket } = (await owner.request({ type: "create_ticket", approver: false, worker: true })) as unknown as { ticket: string };
+  const { ticket } = (await owner.request({ type: "create_ticket", approver: false, worker: true })) as unknown as {
+    ticket: string;
+  };
   const root = project("proj");
   const joined = run([ticket, "--name", "box"], folder, root);
   await joined.offered();
   expect(knownCores(folder).map((c) => c.name)).toEqual([hostname(), `${hostname()}-2`]);
-  expect(joined.lines.some((l) => l === `sharing ${root} with ${hostname()}-2 while this runs. ctrl+c - stop`)).toBe(true);
+  expect(joined.lines.some((l) => l === `sharing ${root} with ${hostname()}-2 while this runs. ctrl+c - stop`)).toBe(
+    true,
+  );
   const workers = await until(async () => (await owner.request({ type: "core_info" })).workers);
   expect(workers).toMatchObject([{ name: "box", root }]);
   const { session } = await owner.request({ type: "create_session", cwd: root, worker: "box" });
@@ -83,21 +93,27 @@ test("wisp join with a ticket pairs, keeps the core under its own name made uniq
   const other = project("elsewhere");
   const again = run(["--core", `${hostname()}-2`], folder, other);
   await again.offered();
-  expect(await until(async () => (await owner.request({ type: "core_info" })).workers?.find((w) => w.root === other))).toMatchObject({ name: "box" });
+  expect(
+    await until(async () => (await owner.request({ type: "core_info" })).workers?.find((w) => w.root === other)),
+  ).toMatchObject({ name: "box" });
   await owner.request({ type: "prompt", session: session.id, text: 'work read {"file_path":"a.txt"}' });
   expect((await said(owner, 2)).text).toContain("outside the shared folder");
 });
 
 test("a second join of the same device takes over, and the first says why and stops", async () => {
   const { owner, folder, project } = await setup();
-  const { ticket } = (await owner.request({ type: "create_ticket", approver: false, worker: true })) as unknown as { ticket: string };
+  const { ticket } = (await owner.request({ type: "create_ticket", approver: false, worker: true })) as unknown as {
+    ticket: string;
+  };
   const first = run([ticket], folder, project("one"));
   await first.offered();
   const second = run([], folder, project("two"));
   await second.offered();
   expect(await first.done).toBe(1);
   expect(first.lines.at(-1)).toBe(`wisp join stops: ${REPLACED}`);
-  expect((await owner.request({ type: "core_info" })).workers).toMatchObject([{ root: join(realRoot(dir.path), "two") }]);
+  expect((await owner.request({ type: "core_info" })).workers).toMatchObject([
+    { root: join(realRoot(dir.path), "two") },
+  ]);
 });
 
 test("join without a ticket names what it needs, and Windows keeps the pairing in AppData", async () => {
@@ -110,7 +126,13 @@ test("join without a ticket names what it needs, and Windows keeps the pairing i
     "Ask the person who runs it for an invite: they type /invite in wisp and send it to you.",
     "Then run, in your project folder: wisp join <invite>",
   ]);
-  for (const name of ["a", "b"]) rememberCore(folder, { name, key: (name === "a" ? "aa" : "bb").repeat(32), addresses: ["ws://192.0.2.1:1/"], added: 0 });
+  for (const name of ["a", "b"])
+    rememberCore(folder, {
+      name,
+      key: (name === "a" ? "aa" : "bb").repeat(32),
+      addresses: ["ws://192.0.2.1:1/"],
+      added: 0,
+    });
   const two = run([], folder, root);
   expect(await two.done).toBe(1);
   expect(two.lines[0]).toBe("wisp join: paired with more than one computer: give one with --core NAME (a, b)");
@@ -119,5 +141,7 @@ test("join without a ticket names what it needs, and Windows keeps the pairing i
   expect(missing.lines[0]).toBe("wisp join: no computer named c. Paired with: a, b");
   expect(await run(["--dir", join(root, "nope")], folder, root).done).toBe(2);
   expect(uniqueName("box", ["box", "box-2"])).toBe("box-3");
-  expect(clientFolder({ APPDATA: "C:\\Users\\Ann\\AppData\\Roaming" }, "win32")).toBe("C:\\Users\\Ann\\AppData\\Roaming\\wisp");
+  expect(clientFolder({ APPDATA: "C:\\Users\\Ann\\AppData\\Roaming" }, "win32")).toBe(
+    "C:\\Users\\Ann\\AppData\\Roaming\\wisp",
+  );
 });

@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { connect, type Connection, type Status, type Update } from "../../src/client/connection.ts";
-import { startCore, type Core, type CoreOptions } from "../../src/core/server.ts";
+import { type Connection, connect, type Status, type Update } from "../../src/client/connection.ts";
+import { type Core, type CoreOptions, startCore } from "../../src/core/server.ts";
 import type { Event } from "../../src/protocol.ts";
 import { fakeFactory } from "./fake.ts";
 
@@ -43,7 +43,9 @@ export async function watch(connecting: Promise<Connection>): Promise<Watched> {
   void (async () => {
     for await (const update of conn.updates) {
       seen.push(update);
-      for (const w of waiters.splice(0)) if (w.match(update)) w.resolve(update); else waiters.push(w);
+      for (const w of waiters.splice(0))
+        if (w.match(update)) w.resolve(update);
+        else waiters.push(w);
     }
   })();
   return Object.assign(conn, {

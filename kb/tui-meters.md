@@ -1,8 +1,8 @@
 ---
 anchors: [src/tui/views/parts.ts#meter, src/tui/views/parts.ts#resetTime, src/tui/views/parts.ts#windowLabel]
-date: 2026-12-10
+date: 2026-12-13
 ---
-# Meters: used in grey on the left, what is left in its status colour
+# Meters show the used part in grey on the left and what is left in its status colour
 
 Ten cells of the same `━`: the used part in `meterSpent` (grey), the rest in `success` at half
 or more left, `warn` from 20%, `error` below. Used grows from the left for context and limits

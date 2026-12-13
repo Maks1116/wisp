@@ -1,8 +1,8 @@
 ---
 anchors: [src/web/push.ts#startPush, src/web/push.ts#blocker, src/web/push-browser.ts#browserPlatform, src/web/push-view.ts#pushSection, src/web/push-shapes.ts]
-date: 2026-12-12
+date: 2026-12-13
 ---
-# Notifications: off until a tap, one worker registration and subscription per core
+# Notifications stay off until a tap, with one worker registration and subscription per core
 
 Each core signs with its own VAPID key and a registration holds one subscription, so each core
 gets `sw.js` registered under `push/<8 hex>/`. A tap calls `requestPermission` before any await,

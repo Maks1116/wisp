@@ -22,18 +22,36 @@ function project(dir: string) {
 test("read numbers lines from an offset, write makes folders, edit follows the built-in's rules", async () => {
   using dir = tempDir();
   const { root, cwd } = project(dir.path);
-  expect(await runTool(root, cwd, "read", { file_path: "a.txt", offset: 2, limit: 1 })).toEqual({ ok: true, text: "     2\ttwo" });
-  expect((await runTool(root, cwd, "read", { file_path: join(cwd, "a.txt") })).text).toBe("     1\tone\n     2\ttwo\n     3\tthree");
-  expect(await runTool(root, cwd, "read", { file_path: "src" })).toEqual({ ok: false, text: "src is a folder: use glob to list it" });
+  expect(await runTool(root, cwd, "read", { file_path: "a.txt", offset: 2, limit: 1 })).toEqual({
+    ok: true,
+    text: "     2\ttwo",
+  });
+  expect((await runTool(root, cwd, "read", { file_path: join(cwd, "a.txt") })).text).toBe(
+    "     1\tone\n     2\ttwo\n     3\tthree",
+  );
+  expect(await runTool(root, cwd, "read", { file_path: "src" })).toEqual({
+    ok: false,
+    text: "src is a folder: use glob to list it",
+  });
   expect((await runTool(root, cwd, "write", { file_path: "new/deep/b.txt", content: "hi" })).ok).toBe(true);
   expect(readFileSync(join(cwd, "new/deep/b.txt"), "utf8")).toBe("hi");
   writeFileSync(join(cwd, "c.txt"), "x y x");
-  expect((await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "x", new_string: "z" })).text).toContain("occurs 2 times");
-  expect((await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "q", new_string: "z" })).text).toContain("not found");
+  expect((await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "x", new_string: "z" })).text).toContain(
+    "occurs 2 times",
+  );
+  expect((await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "q", new_string: "z" })).text).toContain(
+    "not found",
+  );
   expect((await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "x", new_string: "x" })).ok).toBe(false);
-  expect(await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "y", new_string: "$&$&" })).toMatchObject({ ok: true, text: "Edited c.txt: one place." });
+  expect(await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "y", new_string: "$&$&" })).toMatchObject({
+    ok: true,
+    text: "Edited c.txt: one place.",
+  });
   expect(readFileSync(join(cwd, "c.txt"), "utf8")).toBe("x $&$& x");
-  expect((await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "x", new_string: "w", replace_all: true })).text).toBe("Edited c.txt: 2 places.");
+  expect(
+    (await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "x", new_string: "w", replace_all: true }))
+      .text,
+  ).toBe("Edited c.txt: 2 places.");
   expect(readFileSync(join(cwd, "c.txt"), "utf8")).toBe("w $&$& w");
 });
 
@@ -63,7 +81,9 @@ test("no path leads out of the root: .., absolute, a link to a file or folder ou
   expect(() => readFileSync(join(dir.path, "planted.txt"))).toThrow();
   expect(() => readFileSync(join(dir.path, "missing.txt"))).toThrow();
   // A session folder outside the root is refused before any tool runs.
-  expect((await runTool(root, dir.path, "read", { file_path: "secret.txt" })).text).toContain("outside the shared folder");
+  expect((await runTool(root, dir.path, "read", { file_path: "secret.txt" })).text).toContain(
+    "outside the shared folder",
+  );
   // glob and grep list nothing reached through a link.
   expect((await runTool(root, cwd, "glob", { pattern: "**/*.txt" })).text).toBe("a.txt");
   expect((await runTool(root, cwd, "grep", { pattern: "secret" })).text).toBe("No matches.");
@@ -86,7 +106,10 @@ test("glob lists files by pattern, grep finds them by ripgrep or by a plain walk
 test("run uses the user's shell in the session's folder, reports failure, and is stopped at its timeout", async () => {
   using dir = tempDir();
   const { root, cwd } = project(dir.path);
-  expect(await runTool(root, cwd, "run", { command: "pwd; echo oops >&2" })).toEqual({ ok: true, text: `${cwd}\n[stderr]\noops` });
+  expect(await runTool(root, cwd, "run", { command: "pwd; echo oops >&2" })).toEqual({
+    ok: true,
+    text: `${cwd}\n[stderr]\noops`,
+  });
   expect(await runTool(root, cwd, "run", { command: "exit 3" })).toEqual({ ok: false, text: "[exit code 3]" });
   const started = Date.now();
   const slow = await runTool(root, cwd, "run", { command: "sleep 5; echo never", timeout: 200 });
@@ -98,7 +121,9 @@ test("run uses the user's shell in the session's folder, reports failure, and is
   expect(flood.text.length).toBeLessThan(51_000);
   // A timeout ends what the command started, not only its shell.
   const before = Date.now();
-  expect((await runTool(root, cwd, "run", { command: "sh -c 'sleep 30' & sleep 30", timeout: 200 })).text).toBe("[stopped after 200 ms]");
+  expect((await runTool(root, cwd, "run", { command: "sh -c 'sleep 30' & sleep 30", timeout: 200 })).text).toBe(
+    "[stopped after 200 ms]",
+  );
   expect(Date.now() - before).toBeLessThan(3000);
   expect(shellFor("ls", "linux", {})).toEqual(["/bin/sh", "-c", "ls"]);
 });
@@ -106,8 +131,14 @@ test("run uses the user's shell in the session's folder, reports failure, and is
 test("a call that is not a tool, or has the wrong input, fails as text", async () => {
   using dir = tempDir();
   const { root, cwd } = project(dir.path);
-  expect(await runTool(root, cwd, "delete" as never, {})).toEqual({ ok: false, text: "this computer has no tool delete" });
+  expect(await runTool(root, cwd, "delete" as never, {})).toEqual({
+    ok: false,
+    text: "this computer has no tool delete",
+  });
   expect(await runTool(root, cwd, "read", {})).toEqual({ ok: false, text: "a path is needed" });
-  expect(await runTool(root, cwd, "read", { file_path: "a.txt", offset: -1 })).toEqual({ ok: false, text: "offset must be a whole number" });
+  expect(await runTool(root, cwd, "read", { file_path: "a.txt", offset: -1 })).toEqual({
+    ok: false,
+    text: "offset must be a whole number",
+  });
   expect(await runTool(root, cwd, "grep", { pattern: "(" })).toMatchObject({ ok: false });
 });

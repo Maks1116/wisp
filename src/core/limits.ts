@@ -1,6 +1,6 @@
 import type { CoreMessage, LimitWindow } from "../protocol.ts";
 import type { UsageAnswer } from "./claude-usage.ts";
-import { limitsRefresher, type Clock } from "./limits-refresh.ts";
+import { type Clock, limitsRefresher } from "./limits-refresh.ts";
 import { limitsStore } from "./limits-store.ts";
 import type { ProfileSpec } from "./profiles.ts";
 
@@ -20,9 +20,8 @@ export type CoreLimitsOptions = {
 };
 
 /**
- * The core's plan limits: kept on disk, learned from turns and asked of Claude Code on a schedule
- * or on request, and sent to every client with when they were learned. An asked answer is newer
- * and whole, so it replaces what a turn reported. A turn's report replaces only the windows it names.
+ * The core's plan limits: kept on disk, learned from turns and asked of Claude Code, and sent to
+ * every client with when they were learned (kb/limits-asked.md).
  */
 export function coreLimits(o: CoreLimitsOptions) {
   const store = limitsStore(o.data, o.clock?.now);
@@ -30,31 +29,38 @@ export function coreLimits(o: CoreLimitsOptions) {
     if (!store.set(backend, profile, windows, at)) return;
     o.broadcast({ type: "limits", ...store.get(backend, profile)! });
   };
-  const refresher = o.usage
-    ? limitsRefresher({
-        profiles: o.profiles,
-        needsLogin: o.needsLogin,
-        everyMinutes: o.everyMinutes,
-        ask: o.usage,
-        learned: (profile, windows, at) => take(ASKED_BACKEND, profile, windows, at),
-        note: o.note,
-        ...(o.clock ? { clock: o.clock } : {}),
-      })
-    : undefined;
+  let refresher: ReturnType<typeof limitsRefresher> | undefined;
+  if (o.usage) {
+    refresher = limitsRefresher({
+      profiles: o.profiles,
+      needsLogin: o.needsLogin,
+      everyMinutes: o.everyMinutes,
+      ask: o.usage,
+      learned: (profile, windows, at) => take(ASKED_BACKEND, profile, windows, at),
+      note: o.note,
+      ...(o.clock ? { clock: o.clock } : {}),
+    });
+  }
   return {
     /** A turn reported a profile's limits. */
     reported(backend: string, profile: string, windows: LimitWindow[]) {
       if (backend === ASKED_BACKEND) refresher?.reported(profile);
-      // A turn names only some windows. One it does not name, such as a model's own week, stays as asked until it resets.
+      // A window the turn does not name, such as a model's own week, stays as asked until it resets.
       const now = (o.clock?.now ?? Date.now)();
-      const others = (store.get(backend, profile)?.windows ?? []).filter((w) => !windows.some((n) => n.name === w.name) && (w.resetsAt === undefined || w.resetsAt > now));
+      const named = (w: LimitWindow) => windows.some((n) => n.name === w.name);
+      const others = (store.get(backend, profile)?.windows ?? []).filter(
+        (w) => !named(w) && (w.resetsAt === undefined || w.resetsAt > now),
+      );
       take(backend, profile, [...windows, ...others]);
     },
     /** Every kept list, as `limits` messages for a client that just connected. */
     messages: (): CoreMessage[] => store.all().map((k) => ({ type: "limits", ...k })),
     all: () => store.all(),
     /** A client asked for fresh limits. False for a profile the config does not name. */
-    request: (profile?: string) => refresher?.request(profile) ?? (profile === undefined || o.profiles().some((p) => p.id === profile)),
+    request: (profile?: string) => {
+      if (refresher) return refresher.request(profile);
+      return profile === undefined || o.profiles().some((p) => p.id === profile);
+    },
     stop: () => refresher?.stop(),
   };
 }

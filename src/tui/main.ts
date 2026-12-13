@@ -1,20 +1,20 @@
-import { claudeHere, uiTarget } from "./platform.ts";
 import { homedir } from "node:os";
 import { channel } from "../client/channel.ts";
-import { connect, connectOrStart, type Connection } from "../client/connection.ts";
-import { refusal } from "./refusal.ts";
-import { knownCores, rememberCore, storedCores, type KnownCore } from "../client/cores.ts";
-import { cardOf, keptFrom } from "../client/kept.ts";
+import { type Connection, connect, connectOrStart } from "../client/connection.ts";
+import { type KnownCore, knownCores, rememberCore, storedCores } from "../client/cores.ts";
 import { clientFolder, deviceKey } from "../client/identity.ts";
-import { runApp, type AppOptions } from "./app.ts";
+import { cardOf, keptFrom } from "../client/kept.ts";
+import type { IntroducedCore, Profile } from "../protocol.ts";
+import { type AppOptions, runApp } from "./app.ts";
+import type { Grid } from "./grid.ts";
 import type { OtherCore } from "./links.ts";
-import { Grid } from "./grid.ts";
 import { ansiLines } from "./paint.ts";
+import { claudeHere, uiTarget } from "./platform.ts";
+import { refusal } from "./refusal.ts";
 import { configPath, defaultsToml, load } from "./settings.ts";
+import { infoArrived } from "./settings-screen.ts";
 import { applyUpdate, initialState } from "./state.ts";
 import { frame } from "./views/frame.ts";
-import { infoArrived } from "./settings-screen.ts";
-import type { IntroducedCore, Profile } from "../protocol.ts";
 
 /** Takes the UI's own flags out of argv. The rest are the shared ones `main.ts` parses. */
 export function uiFlags(argv: string[]): {
@@ -42,26 +42,48 @@ export function uiFlags(argv: string[]): {
     } else if (arg === "--core") {
       core = argv[++i];
       if (!core) throw new Error("--core takes the name of a paired computer: wisp cores lists them");
-    } else if (arg === "--ansi") ansi = true;
-    else if (arg === "--print-defaults") printDefaults = true;
-    else if (arg === "--settings") settings = true;
-    else if (arg === "--local") local = true;
-    else rest.push(arg);
+    } else if (arg === "--ansi") {
+      ansi = true;
+    } else if (arg === "--print-defaults") {
+      printDefaults = true;
+    } else if (arg === "--settings") {
+      settings = true;
+    } else if (arg === "--local") {
+      local = true;
+    } else {
+      rest.push(arg);
+    }
   }
   if (core && local) throw new Error("--core and --local each pick the computers: give one of them");
   return { frame: size, ansi, printDefaults, settings, ...(core ? { core } : {}), local, rest };
 }
 
 /** `fresh`: bare `wisp` on a machine with no core data and no socket yet. */
-export type UiArgs = ReturnType<typeof uiFlags> & { socket: string; data: string; session?: string; coreCommand: string[]; fresh?: boolean };
+export type UiArgs = ReturnType<typeof uiFlags> & {
+  socket: string;
+  data: string;
+  session?: string;
+  coreCommand: string[];
+  fresh?: boolean;
+};
 
 export async function ui(args: UiArgs): Promise<void> {
-  if (args.printDefaults) return void process.stdout.write(defaultsToml());
+  if (args.printDefaults) {
+    process.stdout.write(defaultsToml());
+    return;
+  }
   if (args.frame) return printFrame(args, args.frame);
   if (args.core && args.frame) throw new Error("--frame prints this computer only");
-  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("wisp ui needs a terminal. Use --frame WxH to print one frame.");
+  if (!process.stdin.isTTY || !process.stdout.isTTY)
+    throw new Error("wisp ui needs a terminal. Use --frame WxH to print one frame.");
   // Each way in ends, or answers "local": Claude on this machine, chosen on a first-run screen.
-  const target = args.core ? { core: args.core, others: [] } : uiTarget(knownCores(clientFolder()).map((c) => c.name), process.platform, args.fresh);
+  const target = args.core
+    ? { core: args.core, others: [] }
+    : uiTarget(
+        knownCores(clientFolder()).map((c) => c.name),
+        process.platform,
+        args.fresh,
+      );
   if ("core" in target && (await remoteUi(target.core, args.session, undefined, target.others)) !== "local") return;
   if ("firstRun" in target && (await (await import("./join.ts")).firstRun(target.local)) !== "local") return;
   let first = true;
@@ -102,10 +124,7 @@ function dialled(core: KnownCore, keys: ReturnType<typeof deviceKey>): OtherCore
 
 export { cardOf };
 
-/**
- * Keeps an introduced core as a ticket would, its key pinned, and dials it. The store refuses one
- * whose name or key is kept otherwise, so an introduction never replaces a pinned key.
- */
+/** Keeps an introduced core as a ticket would, its key pinned, and dials it. */
 export function remember(folder: string): (core: IntroducedCore) => OtherCore {
   return (core) => {
     const known = keptFrom(core);
@@ -114,14 +133,17 @@ export function remember(folder: string): (core: IntroducedCore) => OtherCore {
   };
 }
 
-/**
- * The UI on a paired core elsewhere. The first dial happens before the screen is taken, so a
- * changed key or a revoked device is said plainly in the terminal.
- */
-export async function remoteUi(name: string, session?: string, started?: AppOptions["started"], others: string[] = []): Promise<"local" | void> {
+/** The first dial happens before the screen is taken, so a changed key is said plainly in the terminal. */
+export async function remoteUi(
+  name: string,
+  session?: string,
+  started?: AppOptions["started"],
+  others: string[] = [],
+): Promise<"local" | undefined> {
   const folder = clientFolder();
   const core = knownCores(folder).find((c) => c.name === name);
-  if (!core) throw new Error(`no computer named ${name}: wisp cores lists them, and an invite pasted into wisp adds one`);
+  if (!core)
+    throw new Error(`no computer named ${name}: wisp cores lists them, and an invite pasted into wisp adds one`);
   const dial = channel(core, deviceKey(folder), "wisp ui");
   let first: Promise<Connection> | undefined = connect(dial, "wisp ui");
   // A computer that removed this device is shown inside the client, where it can be forgotten.
@@ -143,6 +165,7 @@ export async function remoteUi(name: string, session?: string, started?: AppOpti
   });
   // Forgetting the last computer starts over, as a fresh start does: "local" asks the caller for Claude here.
   if (how === "firstRun" && (await (await import("./join.ts")).firstRun(claudeHere())) === "local") return "local";
+  return undefined;
 }
 
 /** One frame of the current state as text: how scripts and tests look at the real thing. */
@@ -159,7 +182,8 @@ async function printFrame(args: UiArgs, size: { width: number; height: number })
   for (let waited = 0; !Object.keys(conn.agentDefaults).length && waited < 500; waited += 20) await Bun.sleep(20);
   state.agentDefaults = { ...conn.agentDefaults };
   state.profiles = (conn.welcome.profiles ?? []).map(withoutEmail);
-  state.open = args.session ?? state.sessions.filter((s) => s.cwd === state.cwd).sort((a, b) => b.updatedAt - a.updatedAt)[0]?.id;
+  const here = state.sessions.filter((s) => s.cwd === state.cwd).sort((a, b) => b.updatedAt - a.updatedAt);
+  state.open = args.session ?? here[0]?.id;
   if (args.settings) {
     state.settingsView = { top: 0 };
     infoArrived(state, await conn.request({ type: "core_info" }));
@@ -172,9 +196,11 @@ async function printFrame(args: UiArgs, size: { width: number; height: number })
     await Bun.sleep(0);
     conn.close();
     await reading;
-  } else conn.close();
+  } else {
+    conn.close();
+  }
   const { grid } = frame(state);
-  process.stdout.write((args.ansi ? ansiLines(grid, settings.colors) : plainLines(grid)) + "\n");
+  process.stdout.write(`${args.ansi ? ansiLines(grid, settings.colors) : plainLines(grid)}\n`);
 }
 
 /** A printed frame shows an email only when it is the settings screen. */
@@ -185,5 +211,8 @@ export function withoutEmail(profile: Profile): Profile {
 }
 
 function plainLines(grid: Grid): string {
-  return grid.rows().map((r) => r.replace(/\u{10eeee}[̀-\u{1d244}]*/gu, " ").trimEnd()).join("\n");
+  return grid
+    .rows()
+    .map((r) => r.replace(/\u{10eeee}[̀-\u{1d244}]*/gu, " ").trimEnd())
+    .join("\n");
 }

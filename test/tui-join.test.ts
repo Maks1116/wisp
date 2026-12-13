@@ -5,16 +5,23 @@ import { connect } from "../src/client/connection.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import { deviceRequest } from "../src/tui/device-link.ts";
 import { handle } from "../src/tui/input.ts";
-import { elsewhere } from "../src/tui/refusal.ts";
 import { startLinks } from "../src/tui/links.ts";
+import { elsewhere } from "../src/tui/refusal.ts";
 import { initialState, type State } from "../src/tui/state.ts";
 import { workerPushed, workersArrived } from "../src/tui/workers.ts";
-import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
-import { device, type Device } from "./support/remote.ts";
-import { fakeBackend, press, send, typeText } from "./support/tui-pickers.ts";
+import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
+import { type Device, device } from "./support/remote.ts";
 import { NOW, shot, testSettings, testState } from "./support/tui.ts";
+import { fakeBackend, press, send, typeText } from "./support/tui-pickers.ts";
 
-const joined = (name: string, root: string, first = true, device = "d4e5f6") => ({ type: "worker_joined" as const, name, os: "win32", root, device, first });
+const joined = (name: string, root: string, first = true, device = "d4e5f6") => ({
+  type: "worker_joined" as const,
+  name,
+  os: "win32",
+  root,
+  device,
+  first,
+});
 
 function owner() {
   const state = testState(110, 20);
@@ -32,7 +39,15 @@ test("a computer joining appears in the sidebar with a short notice, comes back 
   expect(state.newWorker).toBeUndefined();
   workerPushed(state, joined("box", "C:\\proj", false));
   expect(state.notice).toMatchObject({ text: "box is back", role: "textMute" });
-  state.sessions.push({ id: "s1", cwd: "C:\\proj", title: "fix", createdAt: NOW, updatedAt: NOW, agents: [], worker: "box" });
+  state.sessions.push({
+    id: "s1",
+    cwd: "C:\\proj",
+    title: "fix",
+    createdAt: NOW,
+    updatedAt: NOW,
+    agents: [],
+    worker: "box",
+  });
   state.open = "s1";
   workerPushed(state, { type: "worker_left", name: "box", device: "d4e5f6" });
   expect(state.notice?.text).toBe("box is away");
@@ -52,8 +67,15 @@ test("/invite at the core's machine asks for a worker ticket, copied as one line
     { kind: "device", request: { type: "list_devices" } },
     { kind: "device", request: { type: "create_ticket", worker: true } },
   ]);
-  const ticket = "wisp1:" + "x".repeat(60);
-  const conn = { request: async (r: { type: string }) => (r.type === "core_info" ? { profiles: [] } : r.type === "list_devices" ? { type: "devices", devices: [], pending: [] } : { type: "ticket", ticket, expiresAt: state.now + 300_000 }) };
+  const ticket = `wisp1:${"x".repeat(60)}`;
+  const conn = {
+    request: async (r: { type: string }) =>
+      r.type === "core_info"
+        ? { profiles: [] }
+        : r.type === "list_devices"
+          ? { type: "devices", devices: [], pending: [] }
+          : { type: "ticket", ticket, expiresAt: state.now + 300_000 },
+  };
   await deviceRequest(state, conn as never, { type: "create_ticket", worker: true });
   expect(state.toCopy).toBe(ticket);
   expect(shot(state).text).toMatchSnapshot();
@@ -70,13 +92,19 @@ test("under wisp join the UI's new session goes to its own worker once the core 
   state.device = { id: "me1", name: "anns-laptop" };
   state.lending = { root: "C:\\proj" };
   state.open = "s0";
-  workersArrived(state, { profiles: [], workers: [{ name: "other", os: "linux", root: "C:\\proj", device: "x" }] } as never);
+  workersArrived(state, {
+    profiles: [],
+    workers: [{ name: "other", os: "linux", root: "C:\\proj", device: "x" }],
+  } as never);
   expect(state.newWorker).toBeUndefined();
   workerPushed(state, joined("anns-laptop", "C:\\proj", true, "me1"));
   expect([state.open, state.newWorker, state.newCwd]).toEqual([undefined, "anns-laptop", "C:\\proj"]);
   expect(state.notice).toMatchObject({ text: "folder shared", role: "textMute" });
   state.newWorker = undefined;
-  workersArrived(state, { profiles: [], workers: [{ name: "anns-laptop", os: "win32", root: "C:\\proj", device: "me1" }] } as never);
+  workersArrived(state, {
+    profiles: [],
+    workers: [{ name: "anns-laptop", os: "win32", root: "C:\\proj", device: "me1" }],
+  } as never);
   expect(state.newWorker).toBeUndefined();
 });
 
@@ -86,7 +114,10 @@ test("the lent folder stays the new session's place when the core's welcome is h
   state.cwd = state.newCwd = "C:\\proj";
   state.device = { id: "me1", name: "anns-laptop" };
   state.lending = { root: "C:\\proj" };
-  workersArrived(state, { profiles: [], workers: [{ name: "anns-laptop", os: "win32", root: "C:\\proj", device: "me1" }] } as never);
+  workersArrived(state, {
+    profiles: [],
+    workers: [{ name: "anns-laptop", os: "win32", root: "C:\\proj", device: "me1" }],
+  } as never);
   elsewhere(state, { cwd: "/home/bob", home: "/home/bob" } as never);
   expect([state.newWorker, state.newCwd, state.cwd]).toEqual(["anns-laptop", "C:\\proj", "/home/bob"]);
 });
@@ -107,7 +138,11 @@ async function until(check: () => boolean, ms = 6000) {
 
 test("from a real core the terminal hears a worker join and leave on its status stream", async () => {
   dir = tempDir();
-  fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 300 }), workerGraceMs: 200 });
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { listen: "127.0.0.1:0" },
+    remoteLayer: remoteLayer({ handshakeMs: 300 }),
+    workerGraceMs: 200,
+  });
   mkdirSync(join(dir.path, "here"));
   const state: State = initialState(testSettings(), { width: 100, height: 30 }, join(dir.path, "here"), dir.path);
   const links = startLinks(state, { connect: () => connect(fake!.socket, "test ui"), changed: () => {} });

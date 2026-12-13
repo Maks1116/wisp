@@ -8,10 +8,10 @@ import { DeviceStore } from "../src/core/devices.ts";
 import { endpointProblem, pushService, readCapped } from "../src/core/push.ts";
 import { vapidKey } from "../src/core/webpush.ts";
 import type { Event } from "../src/protocol.ts";
+import { toHex } from "../src/wire/bytes.ts";
 import { generateKeyPair } from "../src/wire/noise.ts";
 import { deviceId } from "../src/wire/pairing.ts";
 import { hideEmails } from "../src/wire/text.ts";
-import { toHex } from "../src/wire/bytes.ts";
 import { browserSubscription, fakePushService, pushCore } from "./support/push.ts";
 
 // No `expect(...).rejects` on a pending promise here: in one process it loses frames (kb/remote-tests.md).
@@ -20,7 +20,11 @@ afterEach(async () => {
   await core?.stop();
   core = undefined;
 });
-const failing = (p: Promise<unknown>) => p.then(() => new Error("it was not refused"), (e: unknown) => e);
+const failing = (p: Promise<unknown>) =>
+  p.then(
+    () => new Error("it was not refused"),
+    (e: unknown) => e,
+  );
 const temp = () => mkdtempSync(join(tmpdir(), "wisp-push-"));
 
 test("the host check takes known services only, however the name is dressed", () => {
@@ -44,8 +48,17 @@ test("the host check takes known services only, however the name is dressed", ()
 });
 
 test("pushHosts takes names only, lowercased, and never an address", () => {
-  for (const ok of [["push.example.org"], [".example.net"], ["xn--bcher-kva.example"]]) expect(remoteProblem("pushHosts", ok)).toBeUndefined();
-  for (const bad of [["1.2.3.4"], [".1.2"], ["123.456"], ["[::1]"], ["push.example.org:443"], ["https://push.example.org"], "push.example.org"])
+  for (const ok of [["push.example.org"], [".example.net"], ["xn--bcher-kva.example"]])
+    expect(remoteProblem("pushHosts", ok)).toBeUndefined();
+  for (const bad of [
+    ["1.2.3.4"],
+    [".1.2"],
+    ["123.456"],
+    ["[::1]"],
+    ["push.example.org:443"],
+    ["https://push.example.org"],
+    "push.example.org",
+  ])
     expect(remoteProblem("pushHosts", bad)).toBeString();
 });
 
@@ -68,7 +81,12 @@ test("push state in the device list that is not one is dropped, and the device s
   const key = generateKeyPair().publicKey;
   const base = { id: deviceId(key), key: toHex(key), name: "phone", added: 1, approver: false };
   const good = { endpoint: "https://fcm.googleapis.com/x", p256dh: "a", auth: "b", added: 1 };
-  for (const [push, subs] of [["nonsense", 0], [{ subs: "x" }, 0], [{ subs: [good, { endpoint: 3 }, null] }, 1], [{ subs: [good], kinds: { needs_you: "yes", completed: false } }, 1]] as const) {
+  for (const [push, subs] of [
+    ["nonsense", 0],
+    [{ subs: "x" }, 0],
+    [{ subs: [good, { endpoint: 3 }, null] }, 1],
+    [{ subs: [good], kinds: { needs_you: "yes", completed: false } }, 1],
+  ] as const) {
     writeFileSync(join(dir, "devices.json"), JSON.stringify({ devices: [{ ...base, push }] }), { mode: 0o600 });
     const store = new DeviceStore(dir);
     expect(store.list().map((d) => d.name)).toEqual(["phone"]);
@@ -81,16 +99,37 @@ test("push state in the device list that is not one is dropped, and the device s
 test("push_kinds takes the four kinds as booleans only, nothing from an object's prototype", async () => {
   core = await pushCore();
   const d = await core.phone();
-  for (const kinds of [{ constructor: true }, { toString: false }, { hasOwnProperty: true }, { needs_you: "yes" }, { other: true }])
-    expect(await failing(core.ask(d, { type: "push_kinds", kinds: JSON.parse(JSON.stringify(kinds)) }))).toMatchObject({ code: "bad_request" });
-  expect(await failing(core.ask(d, { type: "push_kinds", kinds: JSON.parse('{"__proto__":{"needs_you":false}}') }))).toMatchObject({ code: "bad_request" });
-  expect((await core.ask(d, { type: "push_kinds", kinds: { needs_you: false } })).kinds).toEqual({ needs_you: false, completed: true, failed: true, limits: true });
+  for (const kinds of [
+    { constructor: true },
+    { toString: false },
+    { hasOwnProperty: true },
+    { needs_you: "yes" },
+    { other: true },
+  ])
+    expect(await failing(core.ask(d, { type: "push_kinds", kinds: JSON.parse(JSON.stringify(kinds)) }))).toMatchObject({
+      code: "bad_request",
+    });
+  expect(
+    await failing(core.ask(d, { type: "push_kinds", kinds: JSON.parse('{"__proto__":{"needs_you":false}}') })),
+  ).toMatchObject({ code: "bad_request" });
+  expect((await core.ask(d, { type: "push_kinds", kinds: { needs_you: false } })).kinds).toEqual({
+    needs_you: false,
+    completed: true,
+    failed: true,
+    limits: true,
+  });
 });
 
 test("every push request from the core's own machine is refused", async () => {
   core = await pushCore();
   const sub = (await browserSubscription(core.service.endpoint("x"))).json;
-  for (const body of [{ type: "push_info" }, { type: "push_subscribe", subscription: sub }, { type: "push_unsubscribe" }, { type: "push_kinds", kinds: {} }, { type: "push_test" }])
+  for (const body of [
+    { type: "push_info" },
+    { type: "push_subscribe", subscription: sub },
+    { type: "push_unsubscribe" },
+    { type: "push_kinds", kinds: {} },
+    { type: "push_test" },
+  ])
     expect(await failing(core.ask(core.owner, body))).toMatchObject({ code: "forbidden" });
 });
 
@@ -120,9 +159,20 @@ test("an answer is read only up to its cap, and the rest is left unread", async 
 test("once stopped, nothing more is marked or sent", async () => {
   const service = fakePushService();
   const sub = await browserSubscription(service.endpoint("after-stop"));
-  const push = { subs: [{ endpoint: sub.json.endpoint, p256dh: sub.json.keys.p256dh, auth: sub.json.keys.auth, added: 1 }] };
+  const push = {
+    subs: [{ endpoint: sub.json.endpoint, p256dh: sub.json.keys.p256dh, auth: sub.json.keys.auth, added: 1 }],
+  };
   const store = { pushing: () => [{ id: "d", push }], push: () => push, setPush: () => true } as unknown as DeviceStore;
-  const s = pushService({ data: temp(), store: () => store, coreKey: () => new Uint8Array(32), config: () => ({ listen: "127.0.0.1:0", pushContact: "https://x.example" }), note: () => {}, attached: () => false, timing: { coalesceMs: 30 }, testHosts: [service.host] });
+  const s = pushService({
+    data: temp(),
+    store: () => store,
+    coreKey: () => new Uint8Array(32),
+    config: () => ({ listen: "127.0.0.1:0", pushContact: "https://x.example" }),
+    note: () => {},
+    attached: () => false,
+    timing: { coalesceMs: 30 },
+    testHosts: [service.host],
+  });
   const session = { id: "s1", describe: () => ({ cwd: "/tmp/x" }) };
   const ended = { type: "turn_ended", reason: "completed", agent: "a1" } as unknown as Event;
   s.event(session, ended);
@@ -135,19 +185,42 @@ test("once stopped, nothing more is marked or sent", async () => {
 });
 
 test("an address in a backend's message is hidden from the log, and from devices unless emails are allowed", () => {
-  expect(hideEmails("API error for owner.name+x@example.co.uk: quota (see <a@b.io>)")).toBe("API error for (an email): quota (see <(an email)>)");
+  expect(hideEmails("API error for owner.name+x@example.co.uk: quota (see <a@b.io>)")).toBe(
+    "API error for (an email): quota (see <(an email)>)",
+  );
   expect(hideEmails("no address here @ all, a@b")).toBe("no address here @ all, a@b");
-  const event = { type: "event", session: "s", event: { type: "turn_ended", agent: "a1", reason: "failed", message: "denied for me@example.org", seq: 1, at: 1, by: { kind: "core" } } } as const;
+  const event = {
+    type: "event",
+    session: "s",
+    event: {
+      type: "turn_ended",
+      agent: "a1",
+      reason: "failed",
+      message: "denied for me@example.org",
+      seq: 1,
+      at: 1,
+      by: { kind: "core" },
+    },
+  } as const;
   expect(JSON.stringify(withoutEmails(event as never))).not.toContain("me@example.org");
   expect(withoutEmails({ type: "pong" })).toEqual({ type: "pong" });
-  expect(withoutEmails({ type: "introduced", by: "me@example.org's phone", cores: [{ name: "a@b.io", key: "k" }] })).toEqual({ type: "introduced", by: "(an email)'s phone", cores: [{ name: "(an email)", key: "k" }] });
+  expect(
+    withoutEmails({ type: "introduced", by: "me@example.org's phone", cores: [{ name: "a@b.io", key: "k" }] }),
+  ).toEqual({ type: "introduced", by: "(an email)'s phone", cores: [{ name: "(an email)", key: "k" }] });
 });
 
 test("names from a peer or the command line never match what an object inherits", async () => {
   core = await pushCore();
   const id = (await core.ask(core.owner, { type: "create_session", cwd: core.dir.path })).session.id;
   for (const mime of ["constructor", "toString", "__proto__"])
-    expect(await failing(core.ask(core.owner, { type: "prompt", session: id, text: "hello", images: [{ mime, data: "AAAA" }] }))).toMatchObject({ code: "bad_request" });
-  const cli = Bun.spawnSync(["bun", "src/main.ts", "relay", "--limit", "constructor=1"], { stderr: "pipe", env: { ...process.env } });
+    expect(
+      await failing(
+        core.ask(core.owner, { type: "prompt", session: id, text: "hello", images: [{ mime, data: "AAAA" }] }),
+      ),
+    ).toMatchObject({ code: "bad_request" });
+  const cli = Bun.spawnSync(["bun", "src/main.ts", "relay", "--limit", "constructor=1"], {
+    stderr: "pipe",
+    env: { ...process.env },
+  });
   expect(cli.exitCode).toBe(2);
 });

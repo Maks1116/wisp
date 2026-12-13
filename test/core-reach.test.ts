@@ -6,9 +6,9 @@ import { OWN_RULES } from "../src/core/reach.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import type { CoreMessage, RequestBody } from "../src/protocol.ts";
 import { deviceId } from "../src/wire/pairing.ts";
-import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
 import { browserSubscription, fakePushService } from "./support/push.ts";
-import { device, type Device } from "./support/remote.ts";
+import { type Device, device } from "./support/remote.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -24,7 +24,11 @@ afterEach(async () => {
 });
 
 const ask = (c: Watched | Device, body: RequestBody) => c.request(body) as Promise<any>;
-const code = (p: Promise<unknown>) => p.then(() => "no error", (e: { code?: string }) => e.code);
+const code = (p: Promise<unknown>) =>
+  p.then(
+    () => "no error",
+    (e: { code?: string }) => e.code,
+  );
 const ROOT = "C:\\proj";
 
 async function until(check: () => boolean, ms = 3000) {
@@ -64,7 +68,11 @@ test("a worker ticket makes an own device, told so in its welcome, and the reach
   const welcome = box.seen.find((m) => m.type === "welcome") as Extract<CoreMessage, { type: "welcome" }>;
   expect(welcome).toMatchObject({ reach: "own", user: "", home: "", cwd: "" });
   const devices = (await ask(owner, { type: "list_devices" })).devices;
-  expect(devices.find((d: { id: string }) => d.id === id)).toMatchObject({ reach: "own", approver: false, worker: true });
+  expect(devices.find((d: { id: string }) => d.id === id)).toMatchObject({
+    reach: "own",
+    approver: false,
+    worker: true,
+  });
   const second = await paired(owner, "my-laptop", { worker: true, reach: "all", approver: false });
   expect((second.seen.find((m) => m.type === "welcome") as { reach?: string }).reach).toBe("all");
   const phone = await paired(owner, "phone", { approver: true });
@@ -73,7 +81,9 @@ test("a worker ticket makes an own device, told so in its welcome, and the reach
   expect(await code(ask(phone, { type: "create_ticket", reach: "own" }))).toBe("forbidden");
   expect(await code(ask(phone, { type: "set_device", device: id, reach: "all" }))).toBe("forbidden");
   expect(await code(ask(owner, { type: "set_device", device: id, approver: true }))).toBe("bad_request");
-  expect(await code(ask(owner, { type: "set_device", device: deviceId(phone.keyPair.publicKey), reach: "own" }))).toBe("bad_request");
+  expect(await code(ask(owner, { type: "set_device", device: deviceId(phone.keyPair.publicKey), reach: "own" }))).toBe(
+    "bad_request",
+  );
   await ask(owner, { type: "set_device", device: id, reach: "all" });
   expect(await ask(box, { type: "list_sessions" }).then((r) => r.sessions.length)).toBe(2);
 });
@@ -113,7 +123,9 @@ test("an own device sees, opens and drives only the sessions on its own worker",
   await ask(box, { type: "prompt", session: theirs, text: "hello" });
   expect(await until(() => box.events().some((e) => e.type === "message"))).toBe(true);
   // The owner's own session stays untouched.
-  expect((await ask(owner, { type: "list_sessions" })).sessions.find((s: { id: string }) => s.id === mine).agents[0].state).toBe("idle");
+  expect(
+    (await ask(owner, { type: "list_sessions" })).sessions.find((s: { id: string }) => s.id === mine).agents[0].state,
+  ).toBe("idle");
 });
 
 test("an own device is told only of its own sessions, its profiles' limits, and no paths, emails or other workers", async () => {
@@ -123,18 +135,27 @@ test("an own device is told only of its own sessions, its profiles' limits, and 
   // Its own computer and no other: a second guest's computer never shows.
   const other = await paired(owner, "den", { worker: true });
   await ask(other, { type: "offer_worker", name: "den", os: "linux", root: "/srv/den" });
-  expect((await ask(owner, { type: "core_info" })).workers.map((w: { name: string }) => w.name).sort()).toEqual(["box", "den"]);
-  expect((await ask(box, { type: "core_info" })).workers).toEqual([expect.objectContaining({ name: "box", root: ROOT })]);
+  expect((await ask(owner, { type: "core_info" })).workers.map((w: { name: string }) => w.name).sort()).toEqual([
+    "box",
+    "den",
+  ]);
+  expect((await ask(box, { type: "core_info" })).workers).toEqual([
+    expect.objectContaining({ name: "box", root: ROOT }),
+  ]);
   expect((await ask(other, { type: "core_info" })).workers.map((w: { name: string }) => w.name)).toEqual(["den"]);
   expect(info.workers).toEqual([expect.objectContaining({ name: "box" })]);
   expect(info.config).toBeUndefined();
   expect(info.remote.address).toBeUndefined();
-  expect(info.profiles.every((p: { dir?: string; account?: { email?: string } }) => !p.dir && !p.account?.email)).toBe(true);
+  expect(info.profiles.every((p: { dir?: string; account?: { email?: string } }) => !p.dir && !p.account?.email)).toBe(
+    true,
+  );
   const before = box.seen.length;
   await ask(owner, { type: "set_title", session: mine, title: "secret plans" });
   await ask(box, { type: "set_title", session: theirs, title: "lent" });
   await ask(owner, { type: "prompt", session: mine, text: "limits" });
-  expect(await until(() => box.seen.slice(before).some((m) => m.type === "session" && m.session.id === theirs))).toBe(true);
+  expect(await until(() => box.seen.slice(before).some((m) => m.type === "session" && m.session.id === theirs))).toBe(
+    true,
+  );
   expect(await until(() => box.seen.slice(before).some((m) => m.type === "limits"))).toBe(true);
   expect(box.seen.slice(before).some((m) => m.type === "session" && m.session.id === mine)).toBe(false);
   await ask(owner, { type: "delete_session", session: mine });
@@ -147,7 +168,11 @@ test("an own device is told only of its own sessions, its profiles' limits, and 
 test("web push tells an own device of its own sessions only", async () => {
   const { owner, box, mine, theirs } = await setup();
   const phone = await paired(owner, "phone", {});
-  for (const [d, secret] of [[box, "box"], [phone, "phone"]] as const) await ask(d, { type: "push_subscribe", subscription: (await browserSubscription(service.endpoint(secret))).json });
+  for (const [d, secret] of [
+    [box, "box"],
+    [phone, "phone"],
+  ] as const)
+    await ask(d, { type: "push_subscribe", subscription: (await browserSubscription(service.endpoint(secret))).json });
   await ask(owner, { type: "prompt", session: mine, text: "hello" });
   expect(await until(() => service.received.some((r) => r.path === "/push/phone"))).toBe(true);
   await Bun.sleep(200);
@@ -158,7 +183,10 @@ test("web push tells an own device of its own sessions only", async () => {
 
 test("every request type has a decision for own devices, and closed is the default", () => {
   const protocol = readFileSync(join(import.meta.dir, "..", "src", "protocol.ts"), "utf8");
-  const body = protocol.slice(protocol.indexOf("export type RequestBody ="), protocol.indexOf("export type PushSubscriptionInput"));
+  const body = protocol.slice(
+    protocol.indexOf("export type RequestBody ="),
+    protocol.indexOf("export type PushSubscriptionInput"),
+  );
   const types = [...new Set([...body.matchAll(/\| \{\s*type: "([a-z_]+)"/g)].map((m) => m[1]!))].sort();
   expect(Object.keys(OWN_RULES).sort()).toEqual(types);
 });
@@ -167,7 +195,14 @@ test("devices stored before reach existed reach all, and own is kept", () => {
   using folder = tempDir();
   const key = (n: number) => "0".repeat(63) + n;
   const id = (n: number) => deviceId(Uint8Array.from(Buffer.from(key(n), "hex")));
-  const devices = [1, 2].map((n) => ({ id: id(n), key: key(n), name: `d${n}`, added: 1, approver: false, ...(n === 2 ? { reach: "own", worker: true } : {}) }));
+  const devices = [1, 2].map((n) => ({
+    id: id(n),
+    key: key(n),
+    name: `d${n}`,
+    added: 1,
+    approver: false,
+    ...(n === 2 ? { reach: "own", worker: true } : {}),
+  }));
   writeFileSync(join(folder.path, "devices.json"), JSON.stringify({ devices }));
   const store = new DeviceStore(folder.path);
   expect(store.byId(id(1))?.reach).toBeUndefined();

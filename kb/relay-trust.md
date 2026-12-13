@@ -1,8 +1,8 @@
 ---
 anchors: [src/relay/server.ts#startRelay, src/relay/static.ts#serveStatic]
-date: 2026-12-12
+date: 2026-12-13
 ---
-# What a relay's operator can see and do
+# A relay sees addresses, timing and sizes, and a browser client also trusts it for its code
 
 A relay can see addresses, core public keys, timing and sizes. It can refuse service. It cannot
 read or alter the channel, since both ends check each other's keys inside it. For browser clients

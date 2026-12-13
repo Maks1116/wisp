@@ -1,9 +1,9 @@
-import type { Grid, Span } from "../grid.ts";
 import { shownDescription } from "../backend.ts";
+import type { Grid, Span } from "../grid.ts";
 import { effortsOf, panelWindow } from "../panel.ts";
-import { drawOverview } from "./overview.ts";
 import type { PanelKind, State } from "../state.ts";
 import { truncate, width } from "../text.ts";
+import { drawOverview } from "./overview.ts";
 
 const EMPTY: Partial<Record<PanelKind, string>> = {
   slash: "no command matches   enter - send as text",
@@ -11,11 +11,7 @@ const EMPTY: Partial<Record<PanelKind, string>> = {
   changes: "no changes yet",
 };
 
-/**
- * The picker: a title row (with the effort levels on the model picker, and how many rows the
- * filter left), then the rows. The current row is marked, the selected one drawn like the
- * menu's, descriptions dim, details at the right.
- */
+/** The picker: a title row with the effort levels and how many rows the filter left, then the rows. */
 export function drawPanel(state: State, grid: Grid, area: { x: number; y: number; width: number; height: number }) {
   const panel = state.panel!;
   if (panel.kind === "subagents") return drawOverview(state, grid, area);
@@ -35,35 +31,58 @@ export function drawPanel(state: State, grid: Grid, area: { x: number; y: number
     x = grid.put(x, area.y, `   ${keys.left[0] ?? ""} ${keys.right[0] ?? ""}`, { fg: "textMute" }, end);
   }
   const total = panel.rows?.length ?? 0;
-  const count = !panel.rows ? "loading" : panel.kind !== "files" && state.editor.text.replace(/^\//, "") ? `${rows.length} of ${total}` : "";
+  let count = "";
+  if (!panel.rows) count = "loading";
+  else if (panel.kind !== "files" && state.editor.text.replace(/^\//, "")) count = `${rows.length} of ${total}`;
   if (count && x + width(count) + 3 <= end) grid.put(end - width(count), area.y, count, { fg: "textMute" });
   if (!rows.length) {
-    const empty = !panel.rows ? "" : (panel.kind === "changes" && total ? undefined : EMPTY[panel.kind]) ?? (total ? "nothing matches the filter" : "there are none");
+    let empty = "";
+    if (panel.rows) {
+      const own = panel.kind === "changes" && total ? undefined : EMPTY[panel.kind];
+      empty = own ?? (total ? "nothing matches the filter" : "there are none");
+    }
     grid.put(area.x + 2, area.y + 1, truncate(empty, area.width - 2, glyphs.ellipsis), { fg: "textMute" }, end);
     return;
   }
   const mark = Math.max(width(glyphs.current), 1);
-  const labelWidth = Math.min(Math.max(...rows.filter((r) => !r.heading).map((r) => width(r.label))), Math.floor(area.width / 2));
+  const widest = Math.max(...rows.filter((r) => !r.heading).map((r) => width(r.label)));
+  const labelWidth = Math.min(widest, Math.floor(area.width / 2));
   rows.slice(top, top + visible).forEach((row, i) => {
     const y = area.y + 1 + i;
-    if (row.heading) return void grid.put(area.x + mark + 1, y, truncate(row.label, area.width - mark - 1, glyphs.ellipsis), { fg: "textMute" }, end);
+    if (row.heading) {
+      grid.put(
+        area.x + mark + 1,
+        y,
+        truncate(row.label, area.width - mark - 1, glyphs.ellipsis),
+        { fg: "textMute" },
+        end,
+      );
+      return;
+    }
     const selected = top + i === panel.selected;
     const bg = selected ? "accent" : "none";
     const fg = (role: string) => (selected ? "onAccent" : role);
     if (selected) grid.fill(area.x, y, area.width, 1, { fg: "onAccent", bg });
+    const label = ` ${truncate(row.label, labelWidth, glyphs.ellipsis)}`;
     const spans: Span[] = [
       { text: row.current ? glyphs.current : " ".repeat(mark), style: { fg: fg("success"), bg } },
-      { text: " " + truncate(row.label, labelWidth, glyphs.ellipsis), style: { fg: fg(row.unavailable ? "textMute" : "text"), bg, bold: selected } },
+      { text: label, style: { fg: fg(row.unavailable ? "textMute" : "text"), bg, bold: selected } },
     ];
     const used = width(spans.map((s) => s.text).join(""));
     const detail = row.detail ? `  ${row.detail}` : "";
     const room = area.width - mark - 1 - labelWidth - 3 - width(detail);
     const tags = row.tags?.join("   ") ?? "";
     const left = room - (tags ? width(tags) + 3 : 0);
-    const description = row.description && left > 4 ? truncate(shownDescription(row.description), left, glyphs.ellipsis) : "";
-    if ((description || tags) && room > 4) spans.push({ text: " ".repeat(mark + 1 + labelWidth - used + 3), style: { bg } });
+    let description = "";
+    if (row.description && left > 4) description = truncate(shownDescription(row.description), left, glyphs.ellipsis);
+    if ((description || tags) && room > 4) {
+      spans.push({ text: " ".repeat(mark + 1 + labelWidth - used + 3), style: { bg } });
+    }
     if (description && room > 4) spans.push({ text: description, style: { fg: fg("textMute"), bg } });
-    if (tags && room > 4) spans.push({ text: (description ? "   " : "") + truncate(tags, room, glyphs.ellipsis), style: { fg: fg("textDim"), bg } });
+    if (tags && room > 4) {
+      const text = (description ? "   " : "") + truncate(tags, room, glyphs.ellipsis);
+      spans.push({ text, style: { fg: fg("textDim"), bg } });
+    }
     grid.line(area.x, y, spans, end);
     if (detail) grid.put(end - width(detail), y, detail, { fg: fg("textMute"), bg }, end);
   });

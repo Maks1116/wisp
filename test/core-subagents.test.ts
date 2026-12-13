@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Event } from "../src/protocol.ts";
-import { isEvent, startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, isEvent, startFake, tempDir, type Watched } from "./support/harness.ts";
 import { pushCore } from "./support/push.ts";
 
 let dir: ReturnType<typeof tempDir> | undefined;
@@ -50,14 +50,21 @@ test("parallel subagents: each event names its subagent, and the log rebuilds in
   const ended = events.find((e) => e.type === "subagent_ended")!;
   expect(ended).toMatchObject({ by: { kind: "agent", agent: "a1" }, model: "fake-1", usage: { tokens: 1200 } });
   // A client that ignores the new fields still sees every message in order.
-  expect(events.filter((e) => e.type === "message").map((e) => (e as { text: string }).text)).toEqual(["part 0 says 0", "part 1 says 0", "All 2 parts done."]);
+  expect(events.filter((e) => e.type === "message").map((e) => (e as { text: string }).text)).toEqual([
+    "part 0 says 0",
+    "part 1 says 0",
+    "All 2 parts done.",
+  ]);
 });
 
 test("a nested subagent names its parent, and its call is the outer subagent's", async () => {
   const { c, id } = await session();
   await turn(c, id, "agents-nested");
   const events = c.events();
-  expect(events.find((e) => e.type === "subagent_started" && e.subagent === "sa1.inner")).toMatchObject({ parent: "sa1.outer", call: "a1.inner" });
+  expect(events.find((e) => e.type === "subagent_started" && e.subagent === "sa1.inner")).toMatchObject({
+    parent: "sa1.outer",
+    call: "a1.inner",
+  });
   expect(events.find((e) => e.type === "tool_call" && e.call === "a1.inner")).toMatchObject({ subagent: "sa1.outer" });
   expect(Object.keys(tree(events))).toEqual(["sa1.outer", "sa1.inner"]);
 });
@@ -69,7 +76,10 @@ test("a subagent's question waits for a person and says which subagent asks", as
   expect(asked.event.subagent).toBe("sa1.w");
   await c.request({ type: "answer", session: id, ask: asked.event.ask, choice: "allow" });
   await c.waitFor(isEvent("turn_ended", (e) => e.seq > seq));
-  expect(c.events().find((e) => e.type === "tool_result" && e.call === "sa1.w.w")).toMatchObject({ ok: true, subagent: "sa1.w" });
+  expect(c.events().find((e) => e.type === "tool_result" && e.call === "sa1.w.w")).toMatchObject({
+    ok: true,
+    subagent: "sa1.w",
+  });
 });
 
 test("a failing subagent, one cut by a cancel, and one in the background each end once", async () => {
@@ -80,12 +90,23 @@ test("a failing subagent, one cut by a cancel, and one in the background each en
   await c.request({ type: "cancel", session: id });
   await c.waitFor(isEvent("turn_ended", (e) => e.seq > seq));
   await c.request({ type: "prompt", session: id, text: "agents-background" });
-  const woke = (await c.waitFor(isEvent("prompt", (e) => e.by.kind === "agent"), 5000)) as { event: Event };
-  await c.waitFor(isEvent("turn_ended", (e) => e.seq > woke.event.seq), 5000);
-  const ends = c.events().filter((e) => e.type === "subagent_ended").map((e) => `${(e as { subagent: string }).subagent} ${(e as { outcome: string }).outcome}`);
+  const woke = (await c.waitFor(
+    isEvent("prompt", (e) => e.by.kind === "agent"),
+    5000,
+  )) as { event: Event };
+  await c.waitFor(
+    isEvent("turn_ended", (e) => e.seq > woke.event.seq),
+    5000,
+  );
+  const ends = c
+    .events()
+    .filter((e) => e.type === "subagent_ended")
+    .map((e) => `${(e as { subagent: string }).subagent} ${(e as { outcome: string }).outcome}`);
   expect(ends).toEqual(["sa1.f failed", "sa2.h stopped", "sa3.b completed"]);
   const types = c.events().map((e) => e.type);
-  expect(types.indexOf("subagent_ended", types.lastIndexOf("subagent_started"))).toBeGreaterThan(types.indexOf("turn_ended", types.lastIndexOf("subagent_started")));
+  expect(types.indexOf("subagent_ended", types.lastIndexOf("subagent_started"))).toBeGreaterThan(
+    types.indexOf("turn_ended", types.lastIndexOf("subagent_started")),
+  );
 });
 
 test("a subagent still running when the core stops ends as lost, by the core, and the log loads again", async () => {
@@ -93,7 +114,10 @@ test("a subagent still running when the core stops ends as lost, by the core, an
   const { seq } = await c.request({ type: "prompt", session: id, text: "agents-hang" });
   await c.waitFor(isEvent("subagent_started", (e) => e.seq > seq));
   await fake!.core.stop();
-  const log = readFileSync(join(fake!.data, "sessions", `${id}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l) as Event);
+  const log = readFileSync(join(fake!.data, "sessions", `${id}.jsonl`), "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as Event);
   const lost = log.find((e) => e.type === "subagent_ended");
   expect(lost).toMatchObject({ subagent: "sa1.h", outcome: "lost", by: { kind: "core" } });
   fake = await startFake(dir!.path);
@@ -109,9 +133,15 @@ test("many subagents talking at once: a client attaching midway gets every event
   await c.waitFor(isEvent("message", (e) => e.seq > seq + 100));
   const late = await fake!.client();
   await late.request({ type: "attach", session: id, from: 0 });
-  await c.waitFor(isEvent("turn_ended", (e) => e.seq > seq), 10_000);
+  await c.waitFor(
+    isEvent("turn_ended", (e) => e.seq > seq),
+    10_000,
+  );
   const total = c.events().length;
-  await late.waitFor(isEvent("turn_ended", (e) => e.seq > seq), 10_000);
+  await late.waitFor(
+    isEvent("turn_ended", (e) => e.seq > seq),
+    10_000,
+  );
   expect(late.events().map((e) => e.seq)).toEqual(Array.from({ length: total }, (_, i) => i));
   expect(late.events().filter((e) => e.type === "subagent_ended")).toHaveLength(12);
 });

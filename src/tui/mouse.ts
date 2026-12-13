@@ -1,32 +1,33 @@
-import { pickPlace } from "./places.ts";
 import { chipClicked } from "./attach.ts";
-import { queueRows, runQueue, takeBack } from "./queue.ts";
+import { openOn, switchCore } from "./cores.ts";
+import type { Action } from "./defaults.ts";
+import { devicesMouse } from "./devices.ts";
 import { act } from "./input.ts";
-import { scroll, scrollHelp, toggle } from "./navigate.ts";
 import type { Input } from "./keys.ts";
 import { menuMouse, openMenu } from "./menu.ts";
+import { scroll, scrollHelp, toggle } from "./navigate.ts";
 import { openPanel, panelMouse } from "./panel.ts";
-import { current } from "./targets.ts";
-import { statusLayout } from "./views/status.ts";
-import { devicesMouse } from "./devices.ts";
+import { pickPlace } from "./places.ts";
+import { queueRows, runQueue, takeBack } from "./queue.ts";
 import { settingsMouse } from "./settings-screen.ts";
-import { openView, type Effect, type State } from "./state.ts";
+import { type Effect, openView, type State } from "./state.ts";
 import type { Target } from "./targets.ts";
+import { current } from "./targets.ts";
 import { width } from "./text.ts";
 import { geometry, transcriptWindow } from "./views/frame.ts";
 import { sidebarRows, sidebarTop } from "./views/sidebar.ts";
-import { openOn, switchCore } from "./cores.ts";
+import { statusLayout } from "./views/status.ts";
 
 type Mouse = Extract<Input, { type: "mouse" }>;
 
-/**
- * A click, wheel or right-click. An open menu or the keys overlay takes every mouse event, so
- * nothing under it is clicked through.
- */
+/** An open menu or the keys overlay takes every mouse event, so nothing under it is clicked through. */
 export function onMouse(state: State, m: Mouse): Effect[] {
   if (!m.release && m.button !== "wheelUp" && m.button !== "wheelDown") state.barFocus = undefined;
   if (state.menu) return menuMouse(state, m, act);
-  if (state.panel) return panelMouse(state, m, geometry(state).panel!, (action, out) => act(state, action, current(state, action), out));
+  if (state.panel) {
+    const run = (action: Action, out: Effect[]) => act(state, action, current(state, action), out);
+    return panelMouse(state, m, geometry(state).panel!, run);
+  }
   const wheel = m.button === "wheelUp" || m.button === "wheelDown";
   const by = (m.button === "wheelUp" ? -1 : 1) * state.settings.layout.wheelLines;
   if (state.offers?.length) return [];
@@ -54,7 +55,12 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     const row = paneRow();
     if (!row?.menu) return undefined;
     if (row.menu.kind !== "message" && row.menu.kind !== "prompt") return row.menu;
-    const extent = width(row.line.map((s) => s.text).join("").trimEnd());
+    const extent = width(
+      row.line
+        .map((s) => s.text)
+        .join("")
+        .trimEnd(),
+    );
     return m.x - g.pane.x < extent + 2 ? row.menu : undefined;
   };
   if (wheel) {
@@ -62,14 +68,17 @@ export function onMouse(state: State, m: Mouse): Effect[] {
       const rows = sidebarRows(state, g.sidebar!.width - 3);
       const top = state.sidebarTop ?? sidebarTop(rows, state, g.sidebar!.height);
       state.sidebarTop = Math.max(0, Math.min(rows.length - g.sidebar!.height, top + by));
-    } else scroll(state, by);
+    } else {
+      scroll(state, by);
+    }
     return [];
   }
   if (m.release) return [];
   const effects: Effect[] = [];
   if (g.queue && m.y >= g.queue.y && m.y < g.queue.y + g.queue.height && m.x >= g.queue.x - 1 && !inSidebar) {
     const target = queueRows(state, g.queue.width)[m.y - g.queue.y]?.target;
-    if (m.button === "right" && target?.kind === "queued") openMenu(state, { kind: "queued", queued: target.queued, text: target.text }, m.x, m.y);
+    if (m.button === "right" && target?.kind === "queued")
+      openMenu(state, { kind: "queued", queued: target.queued, text: target.text }, m.x, m.y);
     else if (m.button === "left" && target?.kind === "queued") takeBack(state, target, effects);
     else if (m.button === "left" && target?.kind === "run") runQueue(state, effects);
     else if (m.button === "left" && target?.kind === "chips") chipClicked(state, m.x - g.queue.x, g.queue.width);
@@ -79,14 +88,19 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     const row = inSidebar ? sidebarRow() : undefined;
     if (row?.session && row.core !== undefined && row.core !== state.at) openOn(state, row.core, row.session, effects);
     const session = row?.session;
-    const target: Target = session ? { kind: "session", session } : inSidebar ? { kind: "elsewhere" } : (paneTarget() ?? { kind: "elsewhere" });
+    let target: Target;
+    if (session) target = { kind: "session", session };
+    else if (inSidebar) target = { kind: "elsewhere" };
+    else target = paneTarget() ?? { kind: "elsewhere" };
     openMenu(state, target, m.x, m.y);
     return effects;
   }
   if (m.button !== "left") return effects;
   if (m.y === g.status.y && !inSidebar) {
-    const hit = statusLayout(state, g.status.width).at.find((a) => m.x - g.status.x >= a.from && m.x - g.status.x < a.to);
-    if (hit?.segment === "model" || hit?.segment === "mode" || hit?.segment === "profile") openPanel(state, hit.segment, effects);
+    const x = m.x - g.status.x;
+    const hit = statusLayout(state, g.status.width).at.find((a) => x >= a.from && x < a.to);
+    if (hit?.segment === "model" || hit?.segment === "mode" || hit?.segment === "profile")
+      openPanel(state, hit.segment, effects);
     if (hit?.segment === "changes") openPanel(state, "changes", effects);
     return effects;
   }

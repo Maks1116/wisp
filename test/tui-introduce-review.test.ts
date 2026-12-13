@@ -6,29 +6,44 @@ import { deviceKey } from "../src/client/identity.ts";
 import type { Connection } from "../src/client/lines.ts";
 import { addCore, scoped, switchCore } from "../src/tui/cores.ts";
 import { openDevices } from "../src/tui/devices.ts";
-import { startLinks, type OtherCore } from "../src/tui/links.ts";
+import { type OtherCore, startLinks } from "../src/tui/links.ts";
 import { cardOf, remember } from "../src/tui/main.ts";
 import { runPicker } from "../src/tui/pickers.ts";
-import { initialState, type Effect, type State } from "../src/tui/state.ts";
+import { type Effect, initialState, type State } from "../src/tui/state.ts";
 import { device } from "./support/remote.ts";
 import { testSettings } from "./support/tui.ts";
 import { useCores } from "./support/tui-cores.ts";
 
 const { setup, until, k, connected } = useCores();
 const ask = (c: { request(body: never): Promise<unknown> }, body: unknown) => c.request(body as never) as Promise<any>;
-const urlOf = async (owner: { request(body: never): Promise<unknown> }) => `ws://${(await ask(owner, { type: "core_info" })).remote.address}/`;
+const urlOf = async (owner: { request(body: never): Promise<unknown> }) =>
+  `ws://${(await ask(owner, { type: "core_info" })).remote.address}/`;
 const runAll = async (links: { run(e: Effect): unknown }, effects: Effect[]) => {
   for (const effect of effects) await links.run(effect);
 };
-const meOn = async (owner: { request(body: never): Promise<unknown> }) => (await ask(owner, { type: "list_devices" })).devices[0].id as string;
+const meOn = async (owner: { request(body: never): Promise<unknown> }) =>
+  (await ask(owner, { type: "list_devices" })).devices[0].id as string;
 
 /** A core that takes the connection and then answers only what `answers` gives, the rest never. */
 function silent(name: string, answers: Record<string, unknown> = {}, pushes: unknown[] = []): OtherCore {
-  const never = { async *[Symbol.asyncIterator]() { await new Promise(() => {}); } };
-  const pushed = { async *[Symbol.asyncIterator]() { for (const p of pushes) (await Bun.sleep(5), yield p); await new Promise(() => {}); } };
+  const never = {
+    async *[Symbol.asyncIterator]() {
+      await new Promise(() => {});
+    },
+  };
+  const pushed = {
+    async *[Symbol.asyncIterator]() {
+      for (const p of pushes) {
+        await Bun.sleep(5);
+        yield p;
+      }
+      await new Promise(() => {});
+    },
+  };
   const conn = {
     welcome: { type: "welcome", user: "me", local: false },
-    request: (body: { type: string }) => (body.type in answers ? Promise.resolve(answers[body.type]) : new Promise(() => {})),
+    request: (body: { type: string }) =>
+      body.type in answers ? Promise.resolve(answers[body.type]) : new Promise(() => {}),
     updates: never,
     status: pushed,
     limits: {},
@@ -45,15 +60,26 @@ test("under --core, an introduced core kept here with another key is a conflict,
   const home = knownCores(folder).find((c) => c.name === "home")!;
   const lab = knownCores(folder).find((c) => c.name === "lab")!;
   const state = initialState(testSettings(), { width: 90, height: 24 }, folder, folder);
-  const links = startLinks(state, { connect: () => connect(channel(home, deviceKey(folder), "test ui"), "test ui"), changed: () => {}, core: "home" }, [], { card: cardOf(home), remember: remember(folder), stored: () => knownCores(folder) });
+  const links = startLinks(
+    state,
+    { connect: () => connect(channel(home, deviceKey(folder), "test ui"), "test ui"), changed: () => {}, core: "home" },
+    [],
+    { card: cardOf(home), remember: remember(folder), stored: () => knownCores(folder) },
+  );
   try {
     await until(() => state.connection.state === "connected");
-    await ask(cores.home!.owner, { type: "introduce", device: await meOn(cores.home!.owner), cores: [{ name: "lab", key: "cd".repeat(32) }] });
+    await ask(cores.home!.owner, {
+      type: "introduce",
+      device: await meOn(cores.home!.owner),
+      cores: [{ name: "lab", key: "cd".repeat(32) }],
+    });
     await until(() => !!state.offers?.length);
     expect(state.offers![0]!.cores.map((c) => c.standing)).toEqual(["conflict"]);
     await runAll(links, k(state, "y"));
     expect(knownCores(folder).find((c) => c.name === "lab")!.key).toBe(lab.key);
-    expect(() => rememberCore(folder, { ...lab, key: "cd".repeat(32) })).toThrow("lab is kept already with another key");
+    expect(() => rememberCore(folder, { ...lab, key: "cd".repeat(32) })).toThrow(
+      "lab is kept already with another key",
+    );
   } finally {
     links.stop();
   }
@@ -63,12 +89,21 @@ test("only the newest introduction through a core waits, and one naming a core t
   const pushes = [
     { type: "introduced", by: "first", cores: [{ name: "first", key: "12".repeat(32) }] },
     { type: "introduced", by: "second", cores: [{ name: "second", key: "34".repeat(32) }] },
-    { type: "introduced", by: "bad", cores: [{ name: "twice", key: "56".repeat(32) }, { name: "Twice ", key: "78".repeat(32) }] },
+    {
+      type: "introduced",
+      by: "bad",
+      cores: [
+        { name: "twice", key: "56".repeat(32) },
+        { name: "Twice ", key: "78".repeat(32) },
+      ],
+    },
     { type: "introduced", by: "bad", cores: [{ name: "far", key: "not hex", addresses: ["file:///etc"] }] },
   ];
   const { state, folder } = await setup([], [silent("carrier", { list_sessions: { sessions: [] } }, pushes)]);
   await until(() => state.notice?.text.includes("dropped") === true && state.offers?.length === 1);
-  expect(state.offers!.map((o) => [o.via, o.by, o.cores.map((c) => c.core.name)])).toEqual([["carrier", "second", ["second"]]]);
+  expect(state.offers!.map((o) => [o.via, o.by, o.cores.map((c) => c.core.name)])).toEqual([
+    ["carrier", "second", ["second"]],
+  ]);
   expect(state.notice!.text).toStartWith("an introduction through carrier was dropped: ");
   expect(knownCores(folder)).toEqual([]);
   expect([...state.cores.keys()].sort()).toEqual(["", "carrier"]);
@@ -77,7 +112,11 @@ test("only the newest introduction through a core waits, and one naming a core t
 test("an introduced core that answers with another key than introduced is refused once kept", async () => {
   const { state, cores, folder, links } = await setup(["home", "lab"]);
   await until(() => connected(state, "") && connected(state, "home"));
-  await ask(cores.home!.owner, { type: "introduce", device: await meOn(cores.home!.owner), cores: [{ name: "posing", key: "56".repeat(32), addresses: [await urlOf(cores.lab!.owner)] }] });
+  await ask(cores.home!.owner, {
+    type: "introduce",
+    device: await meOn(cores.home!.owner),
+    cores: [{ name: "posing", key: "56".repeat(32), addresses: [await urlOf(cores.lab!.owner)] }],
+  });
   await until(() => !!state.offers?.length);
   expect(state.cores.has("posing")).toBe(false);
   await runAll(links, k(state, "y"));
@@ -86,7 +125,12 @@ test("an introduced core that answers with another key than introduced is refuse
 });
 
 test("a core that connects and then never answers ends its probe and its approval with a deadline, and the rest is still introduced", async () => {
-  const { state, links, cores, localOwner } = await setup(["home"], [silent("mute", { core_info: {}, list_devices: { devices: [] }, list_sessions: { sessions: [] } }), silent("deaf")], ["home"], { askMs: 300 });
+  const { state, links, cores, localOwner } = await setup(
+    ["home"],
+    [silent("mute", { core_info: {}, list_devices: { devices: [] }, list_sessions: { sessions: [] } }), silent("deaf")],
+    ["home"],
+    { askMs: 300 },
+  );
   await until(() => connected(state, "") && connected(state, "home"));
   const { ticket } = await ask(cores.home!.owner, { type: "create_ticket" });
   const tablet = await device({ ticket, name: "tablet", url: await urlOf(cores.home!.owner) });
@@ -141,8 +185,15 @@ test("on a core elsewhere the approval really runs, and a core that already lets
   await runAll(links, k(state, "enter"));
   await until(() => !!intro.result);
   expect(intro.rows.map((r) => r.outcome?.text)).toEqual(["already lets it in", "approved"]);
-  expect((await ask(localOwner, { type: "list_devices" })).devices.map((d: { name: string; approver: boolean }) => [d.name, d.approver])).toEqual([["old tablet", true]]);
-  expect((await ask(cores.lab!.owner, { type: "list_devices" })).devices.find((d: { key: string }) => d.key === target.key)).toMatchObject({ name: "tablet", approver: false });
+  expect(
+    (await ask(localOwner, { type: "list_devices" })).devices.map((d: { name: string; approver: boolean }) => [
+      d.name,
+      d.approver,
+    ]),
+  ).toEqual([["old tablet", true]]);
+  expect(
+    (await ask(cores.lab!.owner, { type: "list_devices" })).devices.find((d: { key: string }) => d.key === target.key),
+  ).toMatchObject({ name: "tablet", approver: false });
   const said = (await tablet.next((m) => m.type === "introduced")) as unknown as { cores: { name: string }[] };
   expect(said.cores.length).toBe(2);
   tablet.close();
@@ -159,7 +210,7 @@ test("a picker's list that comes back after switching cores is not put into the 
   answer({ models: [{ id: "elsewhere", name: "Elsewhere", description: "", efforts: [] }], modes: [] });
   await run;
   expect(state.panel!.rows).toBeUndefined();
-  expect(scoped(state, "home").choices.get("s1")?.models[0]!.id).toBe("elsewhere");
+  expect(scoped(state, "home").choices.get("s1")?.models[0]?.id).toBe("elsewhere");
 });
 
 test("a prompt that fails after switching cores is not put into the other core's box, and its text is said instead", async () => {

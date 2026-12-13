@@ -1,7 +1,4 @@
-/**
- * Markdown flattened to one line of plain words, for a place too small to draw it: a collapsed
- * subagent's report. Marks go, the words inside them stay, and a code block keeps its text.
- */
+/** Markdown flattened to one line of plain words. A code block keeps its text. */
 export function plainLine(markdown: string): string {
   return markdown
     .replace(/^\s*```[^\n]*$/gm, " ")

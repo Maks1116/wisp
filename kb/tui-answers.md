@@ -1,8 +1,8 @@
 ---
 anchors: [src/tui/views/tool.ts#toolRows, src/tui/views/tool.ts#questionBlock]
-date: 2026-12-10
+date: 2026-12-13
 ---
-# A question lives with its tool call
+# An open question is drawn under the tool call it asks about
 
 An open question is the `warn` block directly under the call it asks about (matched by
 `call`). Once answered it takes no line: a rejected call reads `rejected by you` in `warn`

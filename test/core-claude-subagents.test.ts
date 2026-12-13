@@ -5,13 +5,45 @@ import { ClaudeSubagents } from "../src/core/claude-subagents.ts";
 import type { DriverOutput } from "../src/core/driver.ts";
 import { tempDir } from "./support/harness.ts";
 
-// Messages shaped as sdk.d.ts types them (SDKTaskStartedMessage and so on), cut to the fields read.
+// Messages shaped as sdk.d.ts types them, cut to the fields read.
 const S = { uuid: "u", session_id: "cs" };
-const started = (task: string, call: string, extra: Record<string, unknown> = {}) => ({ type: "system", subtype: "task_started", task_id: task, tool_use_id: call, description: `do ${task}`, task_type: "local_agent", subagent_type: "general-purpose", ...S, ...extra });
-const notified = (task: string, status: string, extra: Record<string, unknown> = {}) => ({ type: "system", subtype: "task_notification", task_id: task, status, output_file: "", summary: `${task} ${status}`, usage: { total_tokens: 900, tool_uses: 2, duration_ms: 30 }, ...S, ...extra });
-const assistant = (id: string, parent: string | null, content: unknown[], extra: Record<string, unknown> = {}) => ({ type: "assistant", parent_tool_use_id: parent, message: { id, model: parent ? "claude-haiku" : "claude-main", content, usage: undefined }, ...S, ...extra });
+const started = (task: string, call: string, extra: Record<string, unknown> = {}) => ({
+  type: "system",
+  subtype: "task_started",
+  task_id: task,
+  tool_use_id: call,
+  description: `do ${task}`,
+  task_type: "local_agent",
+  subagent_type: "general-purpose",
+  ...S,
+  ...extra,
+});
+const notified = (task: string, status: string, extra: Record<string, unknown> = {}) => ({
+  type: "system",
+  subtype: "task_notification",
+  task_id: task,
+  status,
+  output_file: "",
+  summary: `${task} ${status}`,
+  usage: { total_tokens: 900, tool_uses: 2, duration_ms: 30 },
+  ...S,
+  ...extra,
+});
+const assistant = (id: string, parent: string | null, content: unknown[], extra: Record<string, unknown> = {}) => ({
+  type: "assistant",
+  parent_tool_use_id: parent,
+  message: { id, model: parent ? "claude-haiku" : "claude-main", content, usage: undefined },
+  ...S,
+  ...extra,
+});
 const toolUse = (id: string, name: string, input: unknown = {}) => ({ type: "tool_use", id, name, input });
-const toolResult = (call: string, parent: string | null, text: string, extra: Record<string, unknown> = {}) => ({ type: "user", parent_tool_use_id: parent, message: { role: "user", content: [{ type: "tool_result", tool_use_id: call, content: text }] }, ...S, ...extra });
+const toolResult = (call: string, parent: string | null, text: string, extra: Record<string, unknown> = {}) => ({
+  type: "user",
+  parent_tool_use_id: parent,
+  message: { role: "user", content: [{ type: "tool_result", tool_use_id: call, content: text }] },
+  ...S,
+  ...extra,
+});
 
 function mapper() {
   const out: DriverOutput[] = [];
@@ -26,8 +58,22 @@ test("a local_agent task is a subagent, other tasks are not, and nesting names t
   expect(subs.started(started("t2", "c4", { parent_task_id: "t1", is_backgrounded: true }) as never)).toBe(true);
   expect(subs.started(started("t3", "c5", { parent_task_id: "unknown" }) as never)).toBe(true);
   expect(out).toEqual([
-    { type: "subagent_started", subagent: "t1", call: "c1", description: `${"x".repeat(199)}…`, kind: "general-purpose" },
-    { type: "subagent_started", subagent: "t2", call: "c4", parent: "t1", description: "do t2", kind: "general-purpose", background: true },
+    {
+      type: "subagent_started",
+      subagent: "t1",
+      call: "c1",
+      description: `${"x".repeat(199)}…`,
+      kind: "general-purpose",
+    },
+    {
+      type: "subagent_started",
+      subagent: "t2",
+      call: "c4",
+      parent: "t1",
+      description: "do t2",
+      kind: "general-purpose",
+      background: true,
+    },
     { type: "subagent_started", subagent: "t3", call: "c5", description: "do t3", kind: "general-purpose" },
   ]);
   expect(subs.of({ agent_id: "t2", parent_tool_use_id: "c1" })).toBe("t2");
@@ -37,7 +83,12 @@ test("a local_agent task is a subagent, other tasks are not, and nesting names t
 
 test("each subagent ends once: by its notification, by the turn's end, or with its process", () => {
   const { out, subs } = mapper();
-  for (const [t, c] of [["fg", "c1"], ["done", "c2"], ["quiet", "c3"]]) subs.started(started(t!, c!) as never);
+  for (const [t, c] of [
+    ["fg", "c1"],
+    ["done", "c2"],
+    ["quiet", "c3"],
+  ])
+    subs.started(started(t!, c!) as never);
   subs.started(started("bg", "c4", { is_backgrounded: true }) as never);
   subs.model("done", "claude-haiku");
   expect(subs.notified(notified("done", "completed") as never)).toEqual({ background: false });
@@ -47,7 +98,14 @@ test("each subagent ends once: by its notification, by the turn's end, or with i
   subs.turnEnded(false);
   subs.processEnded("the agent's process ended");
   expect(out.filter((o) => o.type === "subagent_ended")).toEqual([
-    { type: "subagent_ended", subagent: "done", outcome: "completed", summary: "done completed", usage: { tokens: 900, toolUses: 2, durationMs: 30 }, model: "claude-haiku" },
+    {
+      type: "subagent_ended",
+      subagent: "done",
+      outcome: "completed",
+      summary: "done completed",
+      usage: { tokens: 900, toolUses: 2, durationMs: 30 },
+      model: "claude-haiku",
+    },
     { type: "subagent_ended", subagent: "fg", outcome: "failed" },
     { type: "subagent_ended", subagent: "quiet", outcome: "lost", message: "the turn ended without word of it" },
     { type: "subagent_ended", subagent: "bg", outcome: "lost", message: "the agent's process ended" },
@@ -56,12 +114,19 @@ test("each subagent ends once: by its notification, by the turn's end, or with i
   cancelled.subs.started(started("fg", "c1") as never);
   cancelled.subs.started(started("bg", "c2", { is_backgrounded: true }) as never);
   cancelled.subs.turnEnded(true);
-  expect(cancelled.out.at(-1)).toEqual({ type: "subagent_ended", subagent: "fg", outcome: "stopped", message: "the turn was cancelled" });
+  expect(cancelled.out.at(-1)).toEqual({
+    type: "subagent_ended",
+    subagent: "fg",
+    outcome: "stopped",
+    message: "the turn was cancelled",
+  });
 });
 
+type CanUseTool = (...args: any[]) => any;
+
 /** A Claude Code that plays `messages` after the first prompt, then waits to be closed. */
-function recorded(messages: unknown[], seen: { canUseTool?: Function }) {
-  return ((params: { options: { canUseTool?: Function } }) => {
+function recorded(messages: unknown[], seen: { canUseTool?: CanUseTool }) {
+  return ((params: { options: { canUseTool?: CanUseTool } }) => {
     seen.canUseTool = params.options.canUseTool;
     let closed = false;
     const gen = (async function* () {
@@ -72,7 +137,9 @@ function recorded(messages: unknown[], seen: { canUseTool?: Function }) {
       while (!closed) await Bun.sleep(5);
     })();
     return Object.assign(gen, {
-      close: () => void (closed = true),
+      close: () => {
+        closed = true;
+      },
       interrupt: async () => {},
       getContextUsage: async () => Promise.reject(new Error("not in tests")),
     });
@@ -82,26 +149,63 @@ function recorded(messages: unknown[], seen: { canUseTool?: Function }) {
 test("the Claude driver gives each subagent's text, calls, results and questions to it, and ends it once", async () => {
   using dir = tempDir();
   const out: DriverOutput[] = [];
-  const seen: { canUseTool?: Function } = {};
+  const seen: { canUseTool?: CanUseTool } = {};
   let asked: Promise<unknown> | undefined;
   const messages = [
-    assistant("m1", null, [toolUse("A1", "Agent", { description: "look" }), toolUse("A2", "Agent", { description: "fix" })]),
+    assistant("m1", null, [
+      toolUse("A1", "Agent", { description: "look" }),
+      toolUse("A2", "Agent", { description: "fix" }),
+    ]),
     started("t1", "A1"),
     started("t2", "A2"),
     assistant("m2", "A1", [{ type: "text", text: "looking" }], { agent_id: "t1" }),
-    assistant("m3", "A2", [{ type: "thinking", thinking: "hmm" }, toolUse("W1", "Write", { file_path: `${dir.path}/x.txt` })]),
+    assistant("m3", "A2", [
+      { type: "thinking", thinking: "hmm" },
+      toolUse("W1", "Write", { file_path: `${dir.path}/x.txt` }),
+    ]),
     async () => {
-      asked = seen.canUseTool!("Write", { file_path: "x.txt" }, { signal: new AbortController().signal, toolUseID: "W1", agentID: "t2" });
+      asked = seen.canUseTool!(
+        "Write",
+        { file_path: "x.txt" },
+        { signal: new AbortController().signal, toolUseID: "W1", agentID: "t2" },
+      );
       await Bun.sleep(5);
     },
     toolResult("W1", "A2", "written", { agent_id: "t2" }),
     started("t3", "N1", { parent_task_id: "t1" }),
     toolResult("A2", null, "fixed"),
     notified("t2", "completed"),
-    { type: "system", subtype: "task_notification", task_id: "t1", status: "stopped", output_file: "", summary: "", ...S },
-    { type: "result", subtype: "success", is_error: false, result: "", stop_reason: "end_turn", total_cost_usd: 0, duration_ms: 5, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, modelUsage: {}, ...S },
+    {
+      type: "system",
+      subtype: "task_notification",
+      task_id: "t1",
+      status: "stopped",
+      output_file: "",
+      summary: "",
+      ...S,
+    },
+    {
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      result: "",
+      stop_reason: "end_turn",
+      total_cost_usd: 0,
+      duration_ms: 5,
+      usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+      modelUsage: {},
+      ...S,
+    },
   ];
-  const ctx = { session: "s", agent: "a1", cwd: dir.path, blobs: dir.path, chosen: {}, remember() {}, emit: (o: DriverOutput) => void out.push(o) };
+  const ctx = {
+    session: "s",
+    agent: "a1",
+    cwd: dir.path,
+    blobs: dir.path,
+    chosen: {},
+    remember() {},
+    emit: (o: DriverOutput) => void out.push(o),
+  };
   const driver = claudeDriver(ctx, { keepApiKey: false, query: recorded(messages, seen) });
   driver.prompt("go");
   const end = Date.now() + 3000;
@@ -109,7 +213,9 @@ test("the Claude driver gives each subagent's text, calls, results and questions
   const pick = (o: DriverOutput) => {
     const { type } = o;
     const r = o as Record<string, unknown>;
-    return [type, r.call ?? r.id ?? r.subagent, r.subagent, r.parent, r.outcome].filter((x) => x !== undefined).join(" ");
+    return [type, r.call ?? r.id ?? r.subagent, r.subagent, r.parent, r.outcome]
+      .filter((x) => x !== undefined)
+      .join(" ");
   };
   expect(out.filter((o) => o.type !== "agent_state" && o.type !== "delta").map(pick)).toEqual([
     "tool_call A1",
@@ -128,8 +234,14 @@ test("the Claude driver gives each subagent's text, calls, results and questions
     "subagent_ended t3 t3 lost",
     "turn_ended",
   ]);
-  expect(out.find((o) => o.type === "subagent_started" && o.subagent === "t3")).toMatchObject({ parent: "t1", call: "N1" });
-  expect(out.find((o) => o.type === "subagent_ended" && o.subagent === "t2")).toMatchObject({ model: "claude-haiku", usage: { tokens: 900 } });
+  expect(out.find((o) => o.type === "subagent_started" && o.subagent === "t3")).toMatchObject({
+    parent: "t1",
+    call: "N1",
+  });
+  expect(out.find((o) => o.type === "subagent_ended" && o.subagent === "t2")).toMatchObject({
+    model: "claude-haiku",
+    usage: { tokens: 900 },
+  });
   expect(asked).toBeDefined();
   await driver.stop();
 });

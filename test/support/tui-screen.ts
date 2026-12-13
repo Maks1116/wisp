@@ -1,8 +1,4 @@
-/**
- * What a terminal would show after `out`, as rows of text: cursor positioning and printable text
- * are applied, every other sequence is skipped. Enough for wisp's renderer, which places each run
- * with an absolute move, so a test can wait on the screen instead of on how a diff was encoded.
- */
+/** What a terminal would show after `out`: only cursor moves and printable text are applied. */
 export function screen(out: string, width: number, height: number): string[] {
   const rows = Array.from({ length: height }, () => Array<string>(width).fill(" "));
   let row = 0;

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { IMPOSTOR, STRANGE } from "../src/client/channel.ts";
-import { startPairing, type Deps } from "../src/web/pairing.ts";
 import type { Link } from "../src/web/link.ts";
+import { type Deps, startPairing } from "../src/web/pairing.ts";
 import { dialFailure } from "../src/web/place.ts";
 import { initialState } from "../src/web/state.ts";
 import { memoryStore } from "../src/web/store.ts";
@@ -9,7 +9,9 @@ import { generateKeyPair } from "../src/wire/noise.ts";
 import { answerer } from "./support/answerer.ts";
 
 const stops: (() => unknown)[] = [];
-afterEach(() => stops.splice(0).forEach((s) => s()));
+afterEach(() => {
+  for (const s of stops.splice(0)) s();
+});
 
 function deps(page: Deps["page"]): Deps {
   const state = initialState("http://page", []);
@@ -36,7 +38,12 @@ test("a line that is not a core's while pairing ends the pairing with a plain re
     const d = deps({ protocol: "http:", host: "127.0.0.1:1", local: true });
     d.state.pairing.address = a.address;
     await startPairing(d, "code");
-    expect(d.state.pairing).toMatchObject({ busy: false, error: dialFailure(STRANGE), code: undefined, confirm: undefined });
+    expect(d.state.pairing).toMatchObject({
+      busy: false,
+      error: dialFailure(STRANGE),
+      code: undefined,
+      confirm: undefined,
+    });
     expect(await d.store.get("cores")).toBeUndefined();
   }
 });

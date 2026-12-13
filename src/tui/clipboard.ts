@@ -1,6 +1,6 @@
 import { rm } from "node:fs/promises";
-import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
@@ -27,25 +27,41 @@ export const tool = (name: string, env: Env) => Bun.which(name, { PATH: env.PATH
  * takes. Windows: Windows PowerShell's `Get-Clipboard -Format Image` saved to a temporary PNG, since
  * pwsh dropped that format. `missing` when no tool is there, `none` when it holds no picture.
  */
-export async function clipboardPicture(env: Env = process.env, platform: string = process.platform): Promise<Uint8Array | "missing" | "none"> {
+export async function clipboardPicture(
+  env: Env = process.env,
+  platform: string = process.platform,
+): Promise<Uint8Array | "missing" | "none"> {
   if (platform === "win32") return windowsPicture(env);
   const wl = tool("wl-paste", env);
   const x = tool("xclip", env);
-  const which = env.WAYLAND_DISPLAY && wl ? "wl" : env.DISPLAY && x ? "x" : wl ? "wl" : x ? "x" : undefined;
+  const which = pickTool(env, wl, x);
   if (!which) return "missing";
   const ask = (args: string[]) => run(which === "wl" ? [wl!, ...args] : [x!, "-selection", "clipboard", ...args, "-o"]);
-  const listed = new TextDecoder().decode((await ask(which === "wl" ? ["--list-types"] : ["-t", "TARGETS"])) ?? new Uint8Array()).split(/\s+/);
+  const listed = new TextDecoder()
+    .decode((await ask(which === "wl" ? ["--list-types"] : ["-t", "TARGETS"])) ?? new Uint8Array())
+    .split(/\s+/);
   const type = TYPES.find((t) => listed.includes(t));
   if (!type) return "none";
   const bytes = await ask(["-t", type]);
   return bytes?.length ? bytes : "none";
 }
 
+function pickTool(env: Env, wl: string | undefined, x: string | undefined): "wl" | "x" | undefined {
+  if (env.WAYLAND_DISPLAY && wl) return "wl";
+  if (env.DISPLAY && x) return "x";
+  if (wl) return "wl";
+  if (x) return "x";
+  return undefined;
+}
+
 async function windowsPicture(env: Env): Promise<Uint8Array | "missing" | "none"> {
   const shell = tool("powershell.exe", env);
   if (!shell) return "missing";
   const file = join(env.TEMP || tmpdir(), `wisp-paste-${process.pid}-${Date.now()}.png`);
-  const script = `$i = Get-Clipboard -Format Image; if ($null -eq $i) { exit 3 }; $i.Save('${file.replace(/'/g, "''")}', [System.Drawing.Imaging.ImageFormat]::Png)`;
+  const quoted = file.replace(/'/g, "''");
+  const script =
+    "$i = Get-Clipboard -Format Image; if ($null -eq $i) { exit 3 }; " +
+    `$i.Save('${quoted}', [System.Drawing.Imaging.ImageFormat]::Png)`;
   await run([shell, "-NoProfile", "-NonInteractive", "-STA", "-Command", script], undefined, 8000);
   const saved = Bun.file(file);
   const bytes = (await saved.exists()) ? new Uint8Array(await saved.arrayBuffer()) : undefined;
@@ -53,6 +69,7 @@ async function windowsPicture(env: Env): Promise<Uint8Array | "missing" | "none"
   return bytes?.length ? bytes : "none";
 }
 
-/** What to install when no clipboard tool is there. */
 export const missingTool = (platform: string = process.platform) =>
-  platform === "win32" ? "pasting a picture needs Windows PowerShell (powershell.exe) on the PATH" : "pasting a picture needs wl-paste (wl-clipboard) on Wayland or xclip on X11";
+  platform === "win32"
+    ? "pasting a picture needs Windows PowerShell (powershell.exe) on the PATH"
+    : "pasting a picture needs wl-paste (wl-clipboard) on Wayland or xclip on X11";

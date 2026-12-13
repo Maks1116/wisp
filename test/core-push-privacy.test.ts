@@ -13,7 +13,11 @@ afterEach(async () => {
   core = undefined;
 });
 
-const failing = (p: Promise<unknown>) => p.then(() => new Error("it was not refused"), (e: unknown) => e);
+const failing = (p: Promise<unknown>) =>
+  p.then(
+    () => new Error("it was not refused"),
+    (e: unknown) => e,
+  );
 async function until(check: () => boolean, ms = 5000) {
   const end = Date.now() + ms;
   while (!check()) {
@@ -33,7 +37,8 @@ test("a title a person gave or the agent wrote is pushed, a prompt's first line 
     titles.push((await sub.open(service.received.at(-1)!.body)).title);
     await Bun.sleep(200);
   };
-  const given = (await ask(owner, { type: "create_session", cwd: core.dir.path, title: "Fix the login page" })).session.id;
+  const given = (await ask(owner, { type: "create_session", cwd: core.dir.path, title: "Fix the login page" })).session
+    .id;
   await ask(owner, { type: "prompt", session: given, text: "hello" });
   await pushed();
   const summarised = (await ask(owner, { type: "create_session", cwd: core.dir.path })).session.id;
@@ -62,12 +67,20 @@ test("every push has the same length whatever it says, and the longest payload f
   const d = await core.phone();
   await core.subscribed(d, "p1");
   await ask(d, { type: "push_test" });
-  const id = (await ask(owner, { type: "create_session", cwd: core.dir.path, title: "\u{1F600}".repeat(80) })).session.id;
+  const id = (await ask(owner, { type: "create_session", cwd: core.dir.path, title: "\u{1F600}".repeat(80) })).session
+    .id;
   await ask(owner, { type: "prompt", session: id, text: "die" });
   await until(() => service.received.length === 2);
   expect(service.received.map((r) => r.body.length)).toEqual([614, 614]);
   expect(21 + 65 + PUSH_RECORD + 16).toBe(614);
-  const longest: PushPayload = { v: 1, kind: "needs_you", session: "s".repeat(36), title: '"'.repeat(40) + "\u{1F600}".repeat(40), core: "12345678", tag: `wisp-12345678-${"s".repeat(36)}` };
+  const longest: PushPayload = {
+    v: 1,
+    kind: "needs_you",
+    session: "s".repeat(36),
+    title: '"'.repeat(40) + "\u{1F600}".repeat(40),
+    core: "12345678",
+    tag: `wisp-12345678-${"s".repeat(36)}`,
+  };
   const keys = { p256dh: new Uint8Array(65), auth: new Uint8Array(16) };
   expect(new TextEncoder().encode(JSON.stringify(longest)).length).toBeLessThan(PUSH_RECORD);
   expect(await failing(encryptPush(new Uint8Array(PUSH_RECORD), keys, { padTo: PUSH_RECORD }))).toBeInstanceOf(Error);
@@ -129,7 +142,11 @@ test("the log never shows an endpoint's path, after a refused connection or a ti
   core.service.stop();
   const slow = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Promise<Response>(() => {}) });
   const slowCore = core;
-  core = await pushCore({}, {}, { pushTestHosts: [`127.0.0.1:${slow.port}`], pushTiming: { coalesceMs: 150, timeoutMs: 300 } });
+  core = await pushCore(
+    {},
+    {},
+    { pushTestHosts: [`127.0.0.1:${slow.port}`], pushTiming: { coalesceMs: 150, timeoutMs: 300 } },
+  );
   await slowCore.stop().catch(() => {});
   const e = await core.phone();
   const late = await browserSubscription(`http://127.0.0.1:${slow.port}/push/TIMEOUT-SECRET`);

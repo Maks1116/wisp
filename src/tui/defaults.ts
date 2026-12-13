@@ -79,19 +79,59 @@ export const DEFAULTS = {
     sidebarShown: true,
     subagentLines: 3,
     subagentsOpen: false,
-    /** The subagent overview: rows of its list, whether the selected one is previewed, the preview's rows, the panel width from which it sits beside the list, and the list's share of the width then. */
-    overviewRows: 8, overviewPreview: true, overviewPreviewRows: 12, overviewBeside: 110, overviewListPercent: 60,
+    /** The subagent overview. `overviewBeside`: the panel width from which the preview sits beside the list. */
+    overviewRows: 8,
+    overviewPreview: true,
+    overviewPreviewRows: 12,
+    overviewBeside: 110,
+    overviewListPercent: 60,
     allCores: true,
     statusSpan: "main",
-    status: ["model", "profile", "mode", "state", "subagents", "worker", "changes", "folder", "context", "limits", "connection", "core", "notice"],
-    statusPriority: ["connection", "core", "notice", "state", "subagents", "worker", "mode", "model", "profile", "account", "changes", "context", "limits", "folder", "cost", "tokens", "title", "help"],
+    status: [
+      "model",
+      "profile",
+      "mode",
+      "state",
+      "subagents",
+      "worker",
+      "changes",
+      "folder",
+      "context",
+      "limits",
+      "connection",
+      "core",
+      "notice",
+    ],
+    statusPriority: [
+      "connection",
+      "core",
+      "notice",
+      "state",
+      "subagents",
+      "worker",
+      "mode",
+      "model",
+      "profile",
+      "account",
+      "changes",
+      "context",
+      "limits",
+      "folder",
+      "cost",
+      "tokens",
+      "title",
+      "help",
+    ],
     promptMaxLines: 10,
     promptPadding: 0,
     promptRule: true,
-    imageMaxRows: 14, imageMaxCols: 72,
+    imageMaxRows: 14,
+    imageMaxCols: 72,
     /** A prompt's pictures in the transcript: each at most this many rows and columns. */
-    promptImageRows: 6, promptImageCols: 24,
-    imageLimit: 32, imageForgetSeconds: 120,
+    promptImageRows: 6,
+    promptImageCols: 24,
+    imageLimit: 32,
+    imageForgetSeconds: 120,
     wheelLines: 3,
     meterUsedFirst: true,
     limits: ["five_hour", "seven_day"],
@@ -126,7 +166,8 @@ export const DEFAULTS = {
     quitIfEmpty: ["ctrl+d"],
     help: ["f1", "?"],
     newSession: ["ctrl+n"],
-    invite: [], join: [],
+    invite: [],
+    join: [],
     nextCore: ["alt+n"],
     clearSession: [],
     archive: [],
@@ -182,9 +223,11 @@ export const DEFAULTS = {
     relabel: ["r"],
     removeProfile: ["d"],
     devices: [] as string[],
-    rejectDevice: ["x"], forgetCore: ["f"],
+    rejectDevice: ["x"],
+    forgetCore: ["f"],
     toggleApprover: ["a"],
-    toggleWorker: ["w"], toggleReach: ["e"],
+    toggleWorker: ["w"],
+    toggleReach: ["e"],
     newTicket: ["t"],
     introduce: ["i"],
     cycleMode: ["shift+tab"],
@@ -199,20 +242,54 @@ export const DEFAULTS = {
   },
 };
 
-export const MENU_TARGETS = ["tool", "image", "message", "prompt", "session", "queued", "setting", "elsewhere"] as const;
+export const MENU_TARGETS = [
+  "tool",
+  "image",
+  "message",
+  "prompt",
+  "session",
+  "queued",
+  "setting",
+  "elsewhere",
+] as const;
 export type MenuTarget = (typeof MENU_TARGETS)[number];
 
 export type Action = keyof typeof DEFAULTS.keys;
 export type Glyphs = typeof DEFAULTS.theme.glyphs;
 export type Strings = typeof DEFAULTS.theme.strings;
-export type Layout = Omit<typeof DEFAULTS.layout, "sidebar" | "statusSpan" | "accountLabel" | "status" | "statusPriority" | "limits"> & {
+export type Layout = Omit<
+  typeof DEFAULTS.layout,
+  "sidebar" | "statusSpan" | "accountLabel" | "status" | "statusPriority" | "limits"
+> & {
   limits: string[];
   sidebar: "left" | "right";
   /** Which account produced a response: `auto` names it only with more than one profile. */
   accountLabel: "auto" | "always" | "never";
-  statusSpan: "main" | "full"; status: Segment[]; statusPriority: Segment[] };
+  statusSpan: "main" | "full";
+  status: Segment[];
+  statusPriority: Segment[];
+};
 
-export const SEGMENTS = ["model", "profile", "account", "mode", "state", "subagents", "worker", "changes", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
+export const SEGMENTS = [
+  "model",
+  "profile",
+  "account",
+  "mode",
+  "state",
+  "subagents",
+  "worker",
+  "changes",
+  "folder",
+  "title",
+  "context",
+  "limits",
+  "cost",
+  "tokens",
+  "connection",
+  "core",
+  "notice",
+  "help",
+] as const;
 export type Segment = (typeof SEGMENTS)[number];
 
 /** What each action does, for the bindings overlay. */
@@ -231,13 +308,16 @@ export const DESCRIPTIONS: Record<Action, string> = {
   relabel: "rename",
   removeProfile: "remove, or revoke",
   devices: "computers and devices",
-  rejectDevice: "turn away a device", forgetCore: "forget a computer",
+  rejectDevice: "turn away a device",
+  forgetCore: "forget a computer",
   toggleApprover: "approver on or off",
-  toggleWorker: "sharing on or off", toggleReach: "guest or mine",
+  toggleWorker: "sharing on or off",
+  toggleReach: "guest or mine",
   newTicket: "pairing ticket",
   introduce: "introduce, or join",
   newSession: "new session here",
-  invite: "invite", join: "join with an invite",
+  invite: "invite",
+  join: "join with an invite",
   nextCore: "new session elsewhere",
   clearSession: "fresh session here",
   archive: "archive the session",

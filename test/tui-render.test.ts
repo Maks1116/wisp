@@ -113,12 +113,20 @@ test("kitty: an image goes by path in one command with its virtual placement, or
   png.writeUInt32BE(480, 20);
   writeFileSync(`${dir}/x.png`, png);
   expect(pngSize(`${dir}/x.png`)).toEqual({ width: 640, height: 480 });
-  const chunks = transmit({ ...box, path: `${dir}/x.png` }, false).split("\x1b\\").filter(Boolean);
+  const chunks = transmit({ ...box, path: `${dir}/x.png` }, false)
+    .split("\x1b\\")
+    .filter(Boolean);
   expect(chunks).toHaveLength(3);
   expect(chunks[0]).toStartWith("\x1b_Ga=T,U=1,q=2,f=100,i=42,p=1,c=10,r=4,m=1;");
   expect(chunks[2]).toStartWith("\x1b_Gq=2,m=0;");
   const g = { supported: true, cell: { width: 8, height: 16 }, files: new WeakMap<object, { stamp: string }>() };
-  expect(fit({ path: "/p.png", mime: "image/png", width: 640, height: 480 }, g, 60, 16)).toMatchObject({ cols: 43, rows: 16 });
-  expect(fit({ path: "/p.png", mime: "image/png", width: 80, height: 32 }, g, 60, 16)).toMatchObject({ cols: 10, rows: 2 });
+  expect(fit({ path: "/p.png", mime: "image/png", width: 640, height: 480 }, g, 60, 16)).toMatchObject({
+    cols: 43,
+    rows: 16,
+  });
+  expect(fit({ path: "/p.png", mime: "image/png", width: 80, height: 32 }, g, 60, 16)).toMatchObject({
+    cols: 10,
+    rows: 2,
+  });
   expect(fit({ path: "/p.jpg", mime: "image/jpeg", width: 80, height: 32 }, g, 60, 16)).toBeUndefined();
 });

@@ -1,35 +1,46 @@
-import {
-  getSessionInfo,
-  query,
-  type AccountInfo,
-  type EffortLevel,
-  type ModelInfo,
-  type PermissionMode,
-  type SlashCommand,
-  type Query,
-  type SDKMessage,
-  type SDKUserMessage,
-} from "@anthropic-ai/claude-agent-sdk";
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
+import {
+  type AccountInfo,
+  type EffortLevel,
+  getSessionInfo,
+  type ModelInfo,
+  type PermissionMode,
+  type Query,
+  query,
+  type SDKMessage,
+  type SDKUserMessage,
+  type SlashCommand,
+} from "@anthropic-ai/claude-agent-sdk";
 import type {
-  Account, AskId, CallId, Choice, Command, EndReason, Image, LimitWindow, ModelOption, Option, Usage } from "../protocol.ts";
-import type { AgentChoice, Baseline, Driver, DriverContext } from "./driver.ts";
-import { claudeConfigDir, readCatalog, type CatalogMarks } from "./catalog.ts";
-import { carryConversation, DEFAULT_PROFILE, signInCommand, type ProfileSpec } from "./profiles.ts";
+  Account,
+  AskId,
+  CallId,
+  Choice,
+  Command,
+  EndReason,
+  Image,
+  LimitWindow,
+  ModelOption,
+  Option,
+  Usage,
+} from "../protocol.ts";
+import { type CatalogMarks, claudeConfigDir, readCatalog } from "./catalog.ts";
 import { fileChange, limitWindows, resultContent, toolTitle } from "./claude-results.ts";
 import { ClaudeSubagents } from "./claude-subagents.ts";
-import { shownTool, workerDecision, workerOptions, WorkerChanges } from "./claude-worker.ts";
+import { shownTool, WorkerChanges, workerDecision, workerOptions } from "./claude-worker.ts";
+import type { AgentChoice, Baseline, Driver, DriverContext } from "./driver.ts";
+import { carryConversation, DEFAULT_PROFILE, type ProfileSpec, signInCommand } from "./profiles.ts";
 
 export { fileChange, toolTitle } from "./claude-results.ts";
 
-/** `allowBypass`: offer the mode that skips every permission check. Off unless the core was started with --allow-bypass. */
-/** `profiles`: the account profiles the core knows, by id. One not listed runs as `default`. */
-/** `query`: Claude Code itself. Tests only give their own, to play recorded messages without a model. */
 export type ClaudeOptions = {
   keepApiKey: boolean;
+  /** Offer the mode that skips every permission check. Off unless the core was started with --allow-bypass. */
   allowBypass?: boolean;
+  /** A profile not listed runs as `default`. */
   profiles?: ProfileSpec[];
+  /** Claude Code itself. Tests give their own, to play recorded messages without a model. */
   query?: typeof query;
   /** Text added after Claude Code's own system prompt, asked for each time a conversation starts. */
   append?: () => string | undefined;
@@ -39,24 +50,32 @@ const EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 
 const BYPASS = "bypassPermissions";
 
-/** The modes this core offers: the bypass mode only with --allow-bypass. */
 export function claudeModes(allowBypass: boolean): Option[] {
-  return MODES.filter((m) => m.id !== BYPASS || allowBypass).map(({ id, name, description }) => ({ id, name, description }));
+  return MODES.filter((m) => m.id !== BYPASS || allowBypass).map(({ id, name, description }) => ({
+    id,
+    name,
+    description,
+  }));
 }
 
 /** Claude Code's permission modes, in the order its own Shift+Tab cycles through the common ones. */
 export const MODES: (Option & { id: PermissionMode })[] = [
   { id: "default", name: "Ask", description: "Asks before edits and commands that are not allowed yet" },
-  { id: "acceptEdits", name: "Accept edits", description: "Edits files in the folder without asking, asks for the rest" },
+  {
+    id: "acceptEdits",
+    name: "Accept edits",
+    description: "Edits files in the folder without asking, asks for the rest",
+  },
   { id: "plan", name: "Plan", description: "Reads and plans, changes nothing until the plan is approved" },
   { id: "auto", name: "Auto", description: "A classifier approves or refuses each request" },
   { id: "dontAsk", name: "Don't ask", description: "Refuses whatever is not allowed already, never asks" },
   { id: BYPASS, name: "Bypass", description: "Skips every permission check" },
 ];
 
-/** What to tell the owner when Claude Code is not signed in under a profile. wisp never signs in itself. */
 function loginMessage(profile: ProfileSpec): string {
-  if (!profile.dir) return "Claude Code is not signed in. Run `claude` in a terminal, sign in with /login, then send the prompt again.";
+  if (!profile.dir) {
+    return "Claude Code is not signed in. Run `claude` in a terminal, sign in with /login, then send the prompt again.";
+  }
   return `Claude Code is not signed in for the profile ${profile.id}. Run \`${signInCommand(profile.dir)}\` in a terminal, sign in with /login, then send the prompt again.`;
 }
 
@@ -65,18 +84,21 @@ const running = new Map<string, Set<Query>>();
 /** The last account each config folder reported signed in. Kept in memory only, never logged. */
 const signedIn = new Map<string, Account>();
 
-/**
- * What Claude Code reports as signed in under a profile: from a process already running for its
- * folder, else the options probe's answer, else a process started only to ask (no model turn).
- * Undefined when not signed in. `tokenSource` and `apiKeySource` are not passed on.
- */
+/** What Claude Code reports as signed in under a profile, asked without a model turn. */
 export async function claudeAccount(profile: ProfileSpec, keepApiKey: boolean): Promise<Account | undefined> {
   const dir = profile.dir ?? claudeConfigDir();
   const up = running.get(dir)?.values().next().value;
   if (up) return remember(dir, await up.accountInfo());
   if (signedIn.has(dir)) return signedIn.get(dir);
   const inbox = createInbox<SDKUserMessage>();
-  const probe = query({ prompt: inbox, options: { cwd: homedir(), env: claudeEnv(keepApiKey, profile.dir), pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined } });
+  const probe = query({
+    prompt: inbox,
+    options: {
+      cwd: homedir(),
+      env: claudeEnv(keepApiKey, profile.dir),
+      pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined,
+    },
+  });
   try {
     return remember(dir, await probe.accountInfo());
   } finally {
@@ -85,7 +107,6 @@ export async function claudeAccount(profile: ProfileSpec, keepApiKey: boolean): 
   }
 }
 
-/** A Claude Code process already running for a config folder, to ask without starting another. */
 export function runningQuery(dir: string): Query | undefined {
   return running.get(dir)?.values().next().value;
 }
@@ -94,10 +115,11 @@ export function runningQuery(dir: string): Query | undefined {
 export function claudeForget(profile: ProfileSpec): void {
   const dir = profile.dir ?? claudeConfigDir();
   signedIn.delete(dir);
-  for (const key of [...probes.keys()]) if ((JSON.parse(key) as string[])[0] === dir) probes.delete(key);
+  for (const key of [...probes.keys()]) {
+    if ((JSON.parse(key) as string[])[0] === dir) probes.delete(key);
+  }
 }
 
-/** Keeps a signed-in answer for the folder and forgets one that is not. */
 function remember(dir: string, info: AccountInfo): Account | undefined {
   const account = accountOf(info);
   if (account) signedIn.set(dir, account);
@@ -110,17 +132,16 @@ export function accountOf(info: AccountInfo): Account | undefined {
   if (info.email) account.email = info.email;
   if (info.organization) account.organization = info.organization;
   if (info.subscriptionType) account.plan = info.subscriptionType;
-  const signed = Object.keys(account).length > 0 || (info.apiProvider !== undefined && info.apiProvider !== "firstParty");
+  const signed =
+    Object.keys(account).length > 0 || (info.apiProvider !== undefined && info.apiProvider !== "firstParty");
   if (info.apiProvider) account.provider = info.apiProvider;
   return signed ? account : undefined;
 }
 
-/** The environment for Claude Code under a profile folder (none for `default`). */
 export function claudeEnv(keepApiKey: boolean, dir: string | undefined) {
   const env = { ...process.env };
   if (!keepApiKey) delete env.ANTHROPIC_API_KEY;
   for (const name of NESTED) delete env[name];
-  // A profile is only this: the folder Claude Code reads its own settings and sign-in from.
   if (dir) env.CLAUDE_CONFIG_DIR = dir;
   return env;
 }
@@ -128,18 +149,32 @@ export function claudeEnv(keepApiKey: boolean, dir: string | undefined) {
 /** Model and command lists by profile folder and working folder, shared by every driver of the core. */
 const probes = new Map<string, Promise<{ models: ModelInfo[]; commands: SlashCommand[] }>>();
 
-/** The lists of a Claude Code process started only to ask: about 100 ms, no model turn. Kept per folder pair. */
-function probeLists(profile: ProfileSpec, cwd: string, keepApiKey: boolean): Promise<{ models: ModelInfo[]; commands: SlashCommand[] }> {
+/** The lists of a Claude Code process started only to ask: about 100 ms, no model turn. */
+function probeLists(
+  profile: ProfileSpec,
+  cwd: string,
+  keepApiKey: boolean,
+): Promise<{ models: ModelInfo[]; commands: SlashCommand[] }> {
   const dir = profile.dir ?? claudeConfigDir();
   const key = JSON.stringify([dir, cwd]);
   const kept = probes.get(key);
   if (kept) return kept;
   const probed = (async () => {
     const inbox = createInbox<SDKUserMessage>();
-    const probe = query({ prompt: inbox, options: { cwd, env: claudeEnv(keepApiKey, profile.dir), pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined } });
+    const probe = query({
+      prompt: inbox,
+      options: {
+        cwd,
+        env: claudeEnv(keepApiKey, profile.dir),
+        pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined,
+      },
+    });
     try {
       const lists = { models: await probe.supportedModels(), commands: await probe.supportedCommands() };
-      await probe.accountInfo().then((info) => remember(dir, info), () => undefined);
+      await probe.accountInfo().then(
+        (info) => remember(dir, info),
+        () => undefined,
+      );
       return lists;
     } finally {
       inbox.end();
@@ -152,9 +187,8 @@ function probeLists(profile: ProfileSpec, cwd: string, keepApiKey: boolean): Pro
 }
 
 /**
- * What Claude Code runs with under a profile when nothing is chosen, from a probe in the home
- * folder: its models, and its `default` entry (else the first) as the model in force. No mode:
- * Claude Code says it only when a turn starts, and wisp does not read its settings to guess.
+ * What Claude Code runs with under a profile when nothing is chosen (kb/model-in-force.md). No mode:
+ * Claude Code says it only when a turn starts.
  */
 export async function claudeBaseline(profile: ProfileSpec, keepApiKey: boolean): Promise<Baseline | undefined> {
   if (profile.dir && !isDir(profile.dir)) return undefined;
@@ -162,7 +196,11 @@ export async function claudeBaseline(profile: ProfileSpec, keepApiKey: boolean):
   const first = models.find((m) => m.value === "default") ?? models[0];
   if (!first) return undefined;
   return {
-    models: models.map((m) => ({ id: m.value, name: m.displayName, ...(m.resolvedModel && m.resolvedModel !== m.value ? { resolved: m.resolvedModel } : {}) })),
+    models: models.map((m) => ({
+      id: m.value,
+      name: m.displayName,
+      ...(m.resolvedModel && m.resolvedModel !== m.value ? { resolved: m.resolvedModel } : {}),
+    })),
     model: first.value,
   };
 }
@@ -207,29 +245,26 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const windows = new Map<string, LimitWindow>();
   const denied = new Map<CallId, string | undefined>();
   const asked = new Set<CallId>();
-  /** Tool names by call, to read each result's structured output. */
   const names = new Map<CallId, string>();
-  /** A worker session's tool inputs by call, and the file changes its worker reported (claude-worker.ts). */
   const inputs = new Map<CallId, unknown>();
   const workerChanges = new WorkerChanges();
   let claudeSession: string | undefined;
   let context: { model: string; used: number } | undefined;
   let window: number | undefined;
   let compactAt: number | undefined;
-  /** Background tasks that finished since the last turn, as Claude Code tells them. */
   const tasks = new Map<string, string>();
+  /** Background tasks that finished since the last turn, as Claude Code tells them. */
   const finished: string[] = [];
   const subagents = new ClaudeSubagents((out) => ctx.emit(out));
   const chosen: AgentChoice = { ...ctx.chosen };
   const modes = claudeModes(options.allowBypass ?? false);
   /** The conversation to resume at the next start. Cleared when it could not follow a profile change. */
   let resumeId = ctx.resume || undefined;
-  const specOf = (id: string): ProfileSpec => ctx.profileSpec?.(id) ?? options.profiles?.find((p) => p.id === id) ?? { id };
+  const specOf = (id: string): ProfileSpec =>
+    ctx.profileSpec?.(id) ?? options.profiles?.find((p) => p.id === id) ?? { id };
   const profile = (): ProfileSpec => specOf(chosen.profile ?? DEFAULT_PROFILE);
-  /** Where Claude Code keeps this profile's files: its folder, or the default one. */
   const configDir = (p = profile()) => p.dir ?? claudeConfigDir();
 
-  /** Starts Claude Code under the agent's profile. False when the profile's folder is missing. */
   function start(): boolean {
     const spec = profile();
     if (spec.dir && !isDir(spec.dir)) {
@@ -245,8 +280,11 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     costBase = resume ? undefined : 0;
     starting = true;
     ctx.emit({ type: "agent_state", state: "starting" });
-    // A worker session: its tools run on the worker, none here (claude-worker.ts).
-    const { append, ...hands } = ctx.worker ? workerOptions(ctx.worker, ctx.cwd, options.append?.(), (tool, input, change) => workerChanges.add(tool, input, change)) : { append: options.append?.() };
+    const { append, ...hands } = ctx.worker
+      ? workerOptions(ctx.worker, ctx.cwd, options.append?.(), (tool, input, change) =>
+          workerChanges.add(tool, input, change),
+        )
+      : { append: options.append?.() };
     const q = (options.query ?? query)({
       prompt: inbox,
       options: {
@@ -254,12 +292,9 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         ...hands,
         env,
         includePartialMessages: true,
-        // Subagents' own text and thinking too, not only their tool calls: shown under their call.
+        // Subagents' own text and thinking too, not only their tool calls.
         forwardSubagentText: true,
-        // Claude Code's own flag, which adds to the prompt it would use anyway. Naming the
-        // `claude_code` preset in `systemPrompt` instead swaps in a different, longer prompt
-        // (kb/prompt-append.md). Claude Code records the prompt on a conversation's first
-        // request, so a changed append reaches new conversations only.
+        // Not the `claude_code` preset, which swaps in a longer prompt (kb/prompt-append.md).
         ...(append ? { extraArgs: { "append-system-prompt": append } } : {}),
         pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined,
         resume,
@@ -267,26 +302,45 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         effort: chosen.effort ? (chosen.effort as EffortLevel) : undefined,
         permissionMode: modes.some((m) => m.id === chosen.mode) ? (chosen.mode as PermissionMode) : undefined,
         allowDangerouslySkipPermissions: options.allowBypass || undefined,
-        stderr: (data) => (stderr = (stderr + data).slice(-2000)),
+        stderr: (data) => {
+          stderr = (stderr + data).slice(-2000);
+        },
         canUseTool: (name, input, { signal, suggestions, title, toolUseID, suppressAlwaysAllowRule, agentID }) => {
           const decided = ctx.worker ? workerDecision(name, chosen.mode) : "ask";
           if (decided === "allow") return Promise.resolve({ behavior: "allow" as const });
-          if (decided === "deny") return Promise.resolve({ behavior: "deny" as const, message: "Plan mode: nothing changes on the worker until the person leaves plan mode." });
+          if (decided === "deny") {
+            return Promise.resolve({
+              behavior: "deny" as const,
+              message: "Plan mode: nothing changes on the worker until the person leaves plan mode.",
+            });
+          }
           if (ctx.worker) title = toolTitle(shownTool(name), input, ctx.cwd);
           return new Promise((resolve) => {
             const ask = crypto.randomUUID();
             asked.add(toolUseID);
             const settle = (choice: string | null) => {
               asks.delete(ask);
-              if (choice === "allow") resolve({ behavior: "allow" });
-              else if (choice === "allow_always") resolve({ behavior: "allow", updatedPermissions: suggestions });
-              else resolve({ behavior: "deny", message: choice ? "The user rejected this." : "The user cancelled." });
+              if (choice === "allow") {
+                resolve({ behavior: "allow" });
+              } else if (choice === "allow_always") {
+                resolve({ behavior: "allow", updatedPermissions: suggestions });
+              } else {
+                const message = choice ? "The user rejected this." : "The user cancelled.";
+                resolve({ behavior: "deny", message });
+              }
             };
             asks.set(ask, settle);
             signal.addEventListener("abort", () => settle(null));
             const choices = suppressAlwaysAllowRule ? CHOICES.filter((c) => c.kind !== "allow_always") : CHOICES;
             const subagent = agentID && subagents.known(agentID) ? agentID : subagents.caller(toolUseID);
-            ctx.emit({ type: "asked", ask, call: toolUseID, title: title ?? toolTitle(name, input, ctx.cwd), choices, ...(subagent ? { subagent } : {}) });
+            ctx.emit({
+              type: "asked",
+              ask,
+              call: toolUseID,
+              title: title ?? toolTitle(name, input, ctx.cwd),
+              choices,
+              ...(subagent ? { subagent } : {}),
+            });
           });
         },
       },
@@ -312,7 +366,11 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     const message = stderr.trim() ? `${why}: ${stderr.trim()}` : why;
     subagents.processEnded("the agent's process ended");
     if (turn) end("failed", message);
-    ctx.emit({ type: "agent_state", state: loggedOut ? "needs_login" : "failed", message: loggedOut ? loginMessage(profile()) : message });
+    ctx.emit({
+      type: "agent_state",
+      state: loggedOut ? "needs_login" : "failed",
+      message: loggedOut ? loginMessage(profile()) : message,
+    });
   }
 
   function end(reason: EndReason, message?: string, usage?: Usage) {
@@ -331,29 +389,42 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           ctx.remember(m.session_id);
           ctx.emit({ type: "agent_model", model: m.model });
           ctx.emit({ type: "agent_mode", mode: m.permissionMode });
-          if (starting) ctx.emit({ type: "agent_state", state: turn ? "working" : "ready" });
-          else if (!turn && !stopping) wake();
+          if (starting) {
+            ctx.emit({ type: "agent_state", state: turn ? "working" : "ready" });
+          } else if (!turn && !stopping) {
+            wake();
+          }
           starting = false;
-        } else if (m.subtype === "status" && m.permissionMode) ctx.emit({ type: "agent_mode", mode: m.permissionMode });
-        else if (m.subtype === "compact_boundary") {
+        } else if (m.subtype === "status" && m.permissionMode) {
+          ctx.emit({ type: "agent_mode", mode: m.permissionMode });
+        } else if (m.subtype === "compact_boundary") {
           const { trigger, pre_tokens, post_tokens } = m.compact_metadata;
-          // What was measured before no longer holds. The next request, or Claude Code's own count, says.
           context = undefined;
-          ctx.emit({ type: "compacted", auto: trigger === "auto", tokensBefore: pre_tokens, ...(post_tokens ? { tokensAfter: post_tokens } : {}) });
+          ctx.emit({
+            type: "compacted",
+            auto: trigger === "auto",
+            tokensBefore: pre_tokens,
+            ...(post_tokens ? { tokensAfter: post_tokens } : {}),
+          });
         } else if (m.subtype === "task_started") {
           if (!subagents.started(m)) tasks.set(m.task_id, m.description);
-        } else if (m.subtype === "task_progress") subagents.progress(m);
-        else if (m.subtype === "task_updated") subagents.updated(m);
-        else if (m.subtype === "task_notification") {
-          // A subagent in the foreground answered through its call: only background work is news at a wake.
+        } else if (m.subtype === "task_progress") {
+          subagents.progress(m);
+        } else if (m.subtype === "task_updated") {
+          subagents.updated(m);
+        } else if (m.subtype === "task_notification") {
+          // A foreground subagent answered through its call: only background work is news at a wake.
           const was = subagents.notified(m);
-          if (!was || was.background) finished.push(`Background task ${m.status}: ${tasks.get(m.task_id) ?? m.summary}`);
+          if (!was || was.background) {
+            finished.push(`Background task ${m.status}: ${tasks.get(m.task_id) ?? m.summary}`);
+          }
           tasks.delete(m.task_id);
           finished.splice(0, finished.length - 20);
-        }
-        else if (m.subtype === "model_refusal_no_fallback") refused = true;
-        else if (m.subtype === "permission_denied" && !asked.has(m.tool_use_id))
+        } else if (m.subtype === "model_refusal_no_fallback") {
+          refused = true;
+        } else if (m.subtype === "permission_denied" && !asked.has(m.tool_use_id)) {
           denied.set(m.tool_use_id, m.decision_reason || m.decision_reason_type);
+        }
         return;
       case "stream_event": {
         const e = m.event;
@@ -362,14 +433,24 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           const u = e.message.usage;
           if (!parent) {
             context = { model: e.message.model, used: requestSize(u) };
-            // Shown during the turn once the window is known. The session drops a repeat.
-            if (window) ctx.emit({ type: "agent_context", usedTokens: context.used, windowTokens: window, ...(compactAt ? { compactAt } : {}) });
+            if (window) {
+              ctx.emit({
+                type: "agent_context",
+                usedTokens: context.used,
+                windowTokens: window,
+                ...(compactAt ? { compactAt } : {}),
+              });
+            }
           }
         }
         if (e.type !== "content_block_delta") return;
         const id = `${streaming.get(parent ?? "")}:${e.index}`;
-        if (e.delta.type === "text_delta") ctx.emit({ type: "delta", id, kind: "message", text: e.delta.text, ...from });
-        if (e.delta.type === "thinking_delta" && e.delta.thinking) ctx.emit({ type: "delta", id, kind: "thinking", text: e.delta.thinking, ...from });
+        if (e.delta.type === "text_delta") {
+          ctx.emit({ type: "delta", id, kind: "message", text: e.delta.text, ...from });
+        }
+        if (e.delta.type === "thinking_delta" && e.delta.thinking) {
+          ctx.emit({ type: "delta", id, kind: "thinking", text: e.delta.thinking, ...from });
+        }
         return;
       }
       case "assistant": {
@@ -382,7 +463,14 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           const used = requestSize(m.message.usage);
           if (used !== context.used) {
             context.used = used;
-            if (window) ctx.emit({ type: "agent_context", usedTokens: used, windowTokens: window, ...(compactAt ? { compactAt } : {}) });
+            if (window) {
+              ctx.emit({
+                type: "agent_context",
+                usedTokens: used,
+                windowTokens: window,
+                ...(compactAt ? { compactAt } : {}),
+              });
+            }
           }
         }
         if (parent) subagents.model(subagent, m.message.model);
@@ -390,18 +478,22 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           const index = blocks.get(m.message.id) ?? 0;
           blocks.set(m.message.id, index + 1);
           const id = `${m.message.id}:${index}`;
-          // Claude Code answers a slash command itself, under this model name, in laid out text rather than markdown.
-          if (block.type === "text") ctx.emit({ type: "message", id, text: block.text, ...(m.message.model === "<synthetic>" ? { plain: true as const } : {}), ...from });
-          else if (block.type === "thinking" && block.thinking) ctx.emit({ type: "thinking", id, text: block.thinking, ...from });
-          else if (block.type === "tool_use") {
+          if (block.type === "text") {
+            // A slash command Claude Code answers itself comes under this model name (kb/plain-message.md).
+            const plain = m.message.model === "<synthetic>" ? { plain: true as const } : {};
+            ctx.emit({ type: "message", id, text: block.text, ...plain, ...from });
+          } else if (block.type === "thinking" && block.thinking) {
+            ctx.emit({ type: "thinking", id, text: block.thinking, ...from });
+          } else if (block.type === "tool_use") {
             names.set(block.id, block.name);
             if (ctx.worker) inputs.set(block.id, block.input);
             if (subagent) subagents.calledBy(block.id, subagent);
+            const name = ctx.worker ? shownTool(block.name) : block.name;
             ctx.emit({
               type: "tool_call",
               call: block.id,
-              name: ctx.worker ? shownTool(block.name) : block.name,
-              title: toolTitle(ctx.worker ? shownTool(block.name) : block.name, block.input, ctx.cwd),
+              name,
+              title: toolTitle(name, block.input, ctx.cwd),
               input: block.input,
               ...from,
             });
@@ -411,12 +503,21 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       }
       case "user": {
         if (typeof m.message.content === "string") return;
-        for (const block of m.message.content)
+        for (const block of m.message.content) {
           if (block.type === "tool_result") {
             const call = block.tool_use_id;
-            const marker = denied.has(call) ? { denied: denied.get(call) ? { reason: denied.get(call) } : {} } : {};
+            let marker = {};
+            if (denied.has(call)) {
+              const reason = denied.get(call);
+              marker = { denied: reason ? { reason } : {} };
+            }
             denied.delete(call);
-            const change = block.is_error ? undefined : ctx.worker ? workerChanges.take(names.get(call) ?? "", inputs.get(call), ctx.cwd) : fileChange(names.get(call) ?? "", m.tool_use_result, ctx.cwd);
+            let change: ReturnType<typeof fileChange>;
+            if (!block.is_error && ctx.worker) {
+              change = workerChanges.take(names.get(call) ?? "", inputs.get(call), ctx.cwd);
+            } else if (!block.is_error) {
+              change = fileChange(names.get(call) ?? "", m.tool_use_result, ctx.cwd);
+            }
             inputs.delete(call);
             names.delete(call);
             subagents.result(call, !block.is_error);
@@ -430,6 +531,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
               ...(subagent ? { subagent } : {}),
             });
           }
+        }
         return;
       }
       case "result": {
@@ -454,19 +556,31 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           close();
           return;
         }
-        const failure = m.subtype === "success" ? (m.is_error ? m.result : undefined) : m.errors.join("; ") || m.subtype;
-        if (cancelled) end("cancelled", undefined, usage);
-        else if (refused || m.stop_reason === "refusal") end("refused", undefined, usage);
-        else if (m.stop_reason === "max_tokens") end("max_tokens", undefined, usage);
-        else if (failure !== undefined) end("failed", failure, usage);
-        else end("completed", undefined, usage);
+        let failure: string | undefined;
+        if (m.subtype !== "success") failure = m.errors.join("; ") || m.subtype;
+        else if (m.is_error) failure = m.result;
+        if (cancelled) {
+          end("cancelled", undefined, usage);
+        } else if (refused || m.stop_reason === "refusal") {
+          end("refused", undefined, usage);
+        } else if (m.stop_reason === "max_tokens") {
+          end("max_tokens", undefined, usage);
+        } else if (failure !== undefined) {
+          end("failed", failure, usage);
+        } else {
+          end("completed", undefined, usage);
+        }
         window = (context && m.modelUsage[context.model]?.contextWindow) ?? window;
         void measure(run!.q, context?.used, window);
         return;
       }
       case "rate_limit_event": {
         const info = m.rate_limit_info;
-        ctx.emit({ type: "limit_status", rejected: info.status === "rejected", ...(info.resetsAt ? { resetsAt: info.resetsAt * 1000 } : {}) });
+        ctx.emit({
+          type: "limit_status",
+          rejected: info.status === "rejected",
+          ...(info.resetsAt ? { resetsAt: info.resetsAt * 1000 } : {}),
+        });
         for (const w of limitWindows(info)) windows.set(w.name, w);
         ctx.emit({ type: "limits", windows: [...windows.values()] });
         return;
@@ -474,25 +588,28 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     }
   }
 
-  /**
-   * Records the context after a turn, then the agent as ready. Claude Code's own count (local, a few
-   * ms) gives the size at which it compacts, and the size itself when no request measured it, as
-   * after `/compact`.
-   */
+  /** Records the context after a turn, then the agent as ready (kb/context-size.md). */
   async function measure(q: Query, used: number | undefined, windowTokens: number | undefined) {
-    const counted = await Promise.race([q.getContextUsage({ detail: "summary" }), Bun.sleep(2000).then(() => undefined)]).catch(() => undefined);
+    const counted = await Promise.race([
+      q.getContextUsage({ detail: "summary" }),
+      Bun.sleep(2000).then(() => undefined),
+    ]).catch(() => undefined);
     if (stopping) return;
     compactAt = counted?.isAutoCompactEnabled ? counted.autoCompactThreshold : undefined;
     const usedTokens = used ?? counted?.totalTokens;
     const size = windowTokens ?? counted?.rawMaxTokens;
-    if (usedTokens !== undefined && size) ctx.emit({ type: "agent_context", usedTokens, windowTokens: size, ...(compactAt ? { compactAt } : {}) });
+    if (usedTokens !== undefined && size) {
+      ctx.emit({ type: "agent_context", usedTokens, windowTokens: size, ...(compactAt ? { compactAt } : {}) });
+    }
     if (!turn && run?.q === q) ctx.emit({ type: "agent_state", state: "ready" });
   }
 
   /** Claude Code started a turn with no prompt: a background task finished and it reports back. */
   function wake() {
     turn = true;
-    cancelled = refused = loggedOut = false;
+    cancelled = false;
+    refused = false;
+    loggedOut = false;
     ctx.emit({ type: "woke", text: finished.splice(0).join("\n") || "The agent started a turn on its own" });
     ctx.emit({ type: "agent_state", state: "working" });
   }
@@ -518,37 +635,46 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
 
   async function configure(change: AgentChoice): Promise<AgentChoice> {
     const { model, effort, mode } = change;
-    if (effort != null && !EFFORTS.includes(effort as EffortLevel)) throw new Error(`effort must be one of ${EFFORTS.join(" ")}`);
-    if (mode !== undefined && !modes.some((m) => m.id === mode))
-      throw new Error(mode === BYPASS ? "the core was not started with --allow-bypass" : `mode must be one of ${modes.map((m) => m.id).join(" ")}`);
+    if (effort != null && !EFFORTS.includes(effort as EffortLevel)) {
+      throw new Error(`effort must be one of ${EFFORTS.join(" ")}`);
+    }
+    if (mode !== undefined && !modes.some((m) => m.id === mode)) {
+      if (mode === BYPASS) throw new Error("the core was not started with --allow-bypass");
+      throw new Error(`mode must be one of ${modes.map((m) => m.id).join(" ")}`);
+    }
     if (model !== undefined && !run) {
       const known = (await lists()).models;
-      if (!known.some((m) => m.value === model || m.resolvedModel === model)) throw new Error(`Claude Code does not offer the model ${model}`);
+      if (!known.some((m) => m.value === model || m.resolvedModel === model)) {
+        throw new Error(`Claude Code does not offer the model ${model}`);
+      }
     }
     const applied: AgentChoice = {};
     const q = run?.q;
     if (model !== undefined) {
       await q?.setModel(model);
-      applied.model = chosen.model = model;
+      chosen.model = model;
+      applied.model = model;
     }
     if (effort !== undefined) {
-      await q?.applyFlagSettings({ effortLevel: (effort as EffortLevel | null) });
-      applied.effort = chosen.effort = effort;
+      await q?.applyFlagSettings({ effortLevel: effort as EffortLevel | null });
+      chosen.effort = effort;
+      applied.effort = effort;
     }
     if (mode !== undefined) {
-      const now = q ? ((await q.setPermissionMode(mode as PermissionMode))?.mode ?? mode) : mode;
-      applied.mode = chosen.mode = now;
+      let now = mode;
+      if (q) now = (await q.setPermissionMode(mode as PermissionMode))?.mode ?? mode;
+      chosen.mode = now;
+      applied.mode = now;
     }
-    if (change.profile !== undefined && change.profile !== (chosen.profile ?? DEFAULT_PROFILE)) moveTo(change.profile);
-    if (change.profile !== undefined) applied.profile = chosen.profile = change.profile;
+    if (change.profile !== undefined) {
+      if (change.profile !== (chosen.profile ?? DEFAULT_PROFILE)) moveTo(change.profile);
+      chosen.profile = change.profile;
+      applied.profile = change.profile;
+    }
     return applied;
   }
 
-  /**
-   * Another profile means another Claude Code process with another config folder. The conversation
-   * goes along by copying its transcript there. When that cannot be done the next start is fresh,
-   * and the owner is told.
-   */
+  /** Carries the conversation to another profile's folder, or starts fresh and says so. */
   function moveTo(id: string) {
     const from = configDir();
     const to = configDir(specOf(id));
@@ -558,7 +684,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     if (!conversation || from === to) return;
     const failed = carryConversation(from, to, conversation);
     if (!failed) return;
-    claudeSession = resumeId = undefined;
+    claudeSession = undefined;
+    resumeId = undefined;
     ctx.remember("");
     ctx.emit({ type: "fresh", reason: `the conversation could not be carried to the profile ${id}: ${failed}` });
   }
@@ -578,10 +705,16 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     prompt(text, images) {
       turn = true;
       finished.length = 0;
-      cancelled = refused = loggedOut = false;
+      cancelled = false;
+      refused = false;
+      loggedOut = false;
       if (run) ctx.emit({ type: "agent_state", state: "working" });
       else if (!start()) return;
-      run!.inbox.push({ type: "user", message: { role: "user", content: promptContent(text, images) }, parent_tool_use_id: null });
+      run!.inbox.push({
+        type: "user",
+        message: { role: "user", content: promptContent(text, images) },
+        parent_tool_use_id: null,
+      });
     },
     answer(ask, choice) {
       asks.get(ask)?.(choice);
@@ -611,16 +744,15 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   };
 }
 
-/**
- * `overflow` is in Claude Code's answer but not in the SDK's type. `marks` come from its model
- * catalog, matched by the id the row resolves to, so an alias gets its model's badge.
- */
-/** A prompt as Claude takes it: plain text, or its pictures in base64 then the text. */
 function promptContent(text: string, images: Image[] | undefined): SDKUserMessage["message"]["content"] {
   if (!images?.length) return text;
   const blocks = images.map((image) => ({
     type: "image" as const,
-    source: { type: "base64" as const, media_type: image.mime as "image/png", data: readFileSync(image.path).toString("base64") },
+    source: {
+      type: "base64" as const,
+      media_type: image.mime as "image/png",
+      data: readFileSync(image.path).toString("base64"),
+    },
   }));
   return text ? [...blocks, { type: "text" as const, text }] : blocks;
 }
@@ -633,8 +765,14 @@ function isDir(path: string): boolean {
   }
 }
 
+/** `overflow` is in Claude Code's answer but not in the SDK's type. */
 export function modelOption(m: ModelInfo & { overflow?: boolean }, marks?: Map<string, CatalogMarks>): ModelOption {
-  const option: ModelOption = { id: m.value, name: m.displayName, description: m.description, efforts: m.supportedEffortLevels ?? [] };
+  const option: ModelOption = {
+    id: m.value,
+    name: m.displayName,
+    description: m.description,
+    efforts: m.supportedEffortLevels ?? [],
+  };
   if (m.resolvedModel && m.resolvedModel !== m.value) option.resolved = m.resolvedModel;
   if (m.overflow) option.overflow = true;
   const mark = marks?.get(m.resolvedModel ?? m.value);
@@ -645,12 +783,21 @@ export function modelOption(m: ModelInfo & { overflow?: boolean }, marks?: Map<s
 }
 
 function command(c: SlashCommand): Command {
-  return c.argumentHint ? { name: c.name, description: c.description, argumentHint: c.argumentHint } : { name: c.name, description: c.description };
+  return c.argumentHint
+    ? { name: c.name, description: c.description, argumentHint: c.argumentHint }
+    : { name: c.name, description: c.description };
 }
 
 /** The context one request filled: what it read, cached or not, and what it wrote. */
-export function requestSize(u: { input_tokens: number; output_tokens?: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }): number {
-  return u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0);
+export function requestSize(u: {
+  input_tokens: number;
+  output_tokens?: number;
+  cache_read_input_tokens?: number | null;
+  cache_creation_input_tokens?: number | null;
+}): number {
+  return (
+    u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0)
+  );
 }
 
 type Inbox<T> = AsyncIterable<T> & { push(item: T): void; end(): void };
@@ -670,9 +817,15 @@ export function createInbox<T>(): Inbox<T> {
     },
     async *[Symbol.asyncIterator]() {
       while (true) {
-        if (items.length) yield items.shift()!;
-        else if (ended) return;
-        else await new Promise<void>((r) => (wake = r));
+        if (items.length) {
+          yield items.shift()!;
+        } else if (ended) {
+          return;
+        } else {
+          await new Promise<void>((r) => {
+            wake = r;
+          });
+        }
       }
     },
   };

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Transcript } from "../src/client/transcript.ts";
 import type { Baseline } from "../src/core/server.ts";
 import type { Event } from "../src/protocol.ts";
-import { isEvent, startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { type FakeCore, isEvent, startFake, tempDir } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -45,18 +45,33 @@ test("a new session says the model and mode a prompt would run with before any t
   const c = await fake.client();
   await Bun.sleep(5);
   const { session } = await c.request({ type: "create_session", cwd: dir.path });
-  expect(session.agents[0]).toMatchObject({ model: "default", resolved: "fake-1", modelName: "Default (recommended)", mode: "default", profile: "default" });
+  expect(session.agents[0]).toMatchObject({
+    model: "default",
+    resolved: "fake-1",
+    modelName: "Default (recommended)",
+    mode: "default",
+    profile: "default",
+  });
   await c.request({ type: "attach", session: session.id, from: 0 });
   await c.waitFor(isEvent("agent_mode"));
   expect(facts(c.events())).toEqual(["agent model default fake-1 Default (recommended)", "agent mode default"]);
   const view = new Transcript();
   for (const event of c.events()) view.apply({ type: "event", session: session.id, event });
-  expect(view.agents.a1).toMatchObject({ model: "default", resolved: "fake-1", modelName: "Default (recommended)", mode: "default", profile: "default" });
+  expect(view.agents.a1).toMatchObject({
+    model: "default",
+    resolved: "fake-1",
+    modelName: "Default (recommended)",
+    mode: "default",
+    profile: "default",
+  });
 });
 
 test("a chosen model stays the one shown, with what it resolves to and its name beside it", async () => {
   dir = tempDir();
-  fake = await startFake(join(dir.path, "core"), { baseline: async () => BASELINE, defaults: { model: "fast", mode: "plan" } });
+  fake = await startFake(join(dir.path, "core"), {
+    baseline: async () => BASELINE,
+    defaults: { model: "fast", mode: "plan" },
+  });
   const c = await fake.client();
   await Bun.sleep(5);
   const { session } = await c.request({ type: "create_session", cwd: dir.path });

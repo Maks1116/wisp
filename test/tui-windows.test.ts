@@ -8,11 +8,19 @@ import { configPath } from "../src/tui/settings.ts";
 import { tinyPng } from "./support/fake.ts";
 
 const dirs: string[] = [];
-const temp = () => (dirs.push(mkdtempSync(join(tmpdir(), "wisp-windows-"))), dirs.at(-1)!);
-afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
+const temp = () => {
+  const d = mkdtempSync(join(tmpdir(), "wisp-windows-"));
+  dirs.push(d);
+  return d;
+};
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 test("on Windows the UI's settings file sits with the device key in %APPDATA%\\wisp", () => {
-  expect(configPath({ APPDATA: "C:\\Users\\ann\\AppData\\Roaming" }, "win32")).toBe("C:\\Users\\ann\\AppData\\Roaming\\wisp\\config.toml");
+  expect(configPath({ APPDATA: "C:\\Users\\ann\\AppData\\Roaming" }, "win32")).toBe(
+    "C:\\Users\\ann\\AppData\\Roaming\\wisp\\config.toml",
+  );
   expect(configPath({ APPDATA: "C:\\x", XDG_CONFIG_HOME: "/cfg" }, "win32")).toBe("\\cfg\\wisp\\config.toml");
   expect(configPath({ XDG_CONFIG_HOME: "/cfg" }, "linux")).toBe("/cfg/wisp/config.toml");
 });
@@ -46,7 +54,10 @@ test("on Windows the clipboard's picture comes from Windows PowerShell through a
   chmodSync(join(bin, "wl-paste"), 0o755);
   expect(await clipboardPicture({ PATH: bin, TEMP: tmp }, "win32")).toBe("missing");
   expect(missingTool("win32")).toBe("pasting a picture needs Windows PowerShell (powershell.exe) on the PATH");
-  writeFileSync(shell, `#!/bin/sh\nfor a; do s="$a"; done\ncase "$s" in *"Get-Clipboard -Format Image"*) ;; *) exit 9 ;; esac\nto=$(printf '%s' "$s" | sed "s/.*Save('\\([^']*\\)'.*/\\1/")\ncp '${png}' "$to"\n`);
+  writeFileSync(
+    shell,
+    `#!/bin/sh\nfor a; do s="$a"; done\ncase "$s" in *"Get-Clipboard -Format Image"*) ;; *) exit 9 ;; esac\nto=$(printf '%s' "$s" | sed "s/.*Save('\\([^']*\\)'.*/\\1/")\ncp '${png}' "$to"\n`,
+  );
   chmodSync(shell, 0o755);
   expect(await clipboardPicture({ PATH: bin, TEMP: tmp }, "win32")).toEqual(new Uint8Array(tinyPng()));
   expect(readdirSync(tmp)).toEqual([]);

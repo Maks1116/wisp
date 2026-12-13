@@ -1,4 +1,3 @@
-// Attaching pictures on the page: the file picker (camera and gallery on a phone), paste and drop.
 import { byteSize, limitProblem, pictureSize, sniffMime, toBase64 } from "../client/picture.ts";
 import type { ImageInput } from "../protocol.ts";
 import { MAX_IMAGE_BYTES } from "../protocol.ts";
@@ -17,14 +16,14 @@ async function redraw(file: Blob, width: number, height: number, quality: number
   return new Uint8Array(await blob!.arrayBuffer());
 }
 
-/** A file as a picture to send, shrunk when it needs to be, or a notice saying why not. */
 async function picture(state: WebState, file: File): Promise<WebPicture | undefined> {
   let bytes: Uint8Array = new Uint8Array(await file.arrayBuffer());
   let mime = sniffMime(bytes) ?? file.type;
   let size = pictureSize(bytes);
   if (!size) {
     const bitmap = await createImageBitmap(file).catch(() => undefined);
-    if (!bitmap) return void notice(state, `${file.name || "that file"} is not a picture this browser can read`, "warn");
+    if (!bitmap)
+      return void notice(state, `${file.name || "that file"} is not a picture this browser can read`, "warn");
     size = { width: bitmap.width, height: bitmap.height };
     bitmap.close();
   }
@@ -37,14 +36,24 @@ async function picture(state: WebState, file: File): Promise<WebPicture | undefi
     } catch {
       return void notice(state, `${file.name || "that picture"} could not be shrunk in this browser`, "warn");
     }
-    if (bytes.length > MAX_IMAGE_BYTES) return void notice(state, `${file.name || "that picture"} is still ${byteSize(bytes.length)} once shrunk, over the limit`, "warn");
+    if (bytes.length > MAX_IMAGE_BYTES)
+      return void notice(
+        state,
+        `${file.name || "that picture"} is still ${byteSize(bytes.length)} once shrunk, over the limit`,
+        "warn",
+      );
     mime = "image/jpeg";
     size = pictureSize(bytes) ?? { width: plan.width, height: plan.height };
   }
-  return { mime, data: toBase64(bytes), bytes: bytes.length, ...size, url: URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime })) };
+  return {
+    mime,
+    data: toBase64(bytes),
+    bytes: bytes.length,
+    ...size,
+    url: URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime })),
+  };
 }
 
-/** Listens for pictures from the picker, a paste into the prompt and a drop on the page. */
 export function startAttach(state: WebState, changed: () => void) {
   const input = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
   document.body.append(input);
@@ -85,8 +94,15 @@ export function startAttach(state: WebState, changed: () => void) {
   return {
     /** The pictures as the prompt sends them, or undefined after saying which to drop. */
     ready(text: string): ImageInput[] | undefined {
-      const problem = limitProblem(text, state.attached.map((p, i) => ({ name: `picture ${i + 1}`, bytes: p.bytes })));
-      if (problem) return void (notice(state, problem, "warn"), changed());
+      const problem = limitProblem(
+        text,
+        state.attached.map((p, i) => ({ name: `picture ${i + 1}`, bytes: p.bytes })),
+      );
+      if (problem) {
+        notice(state, problem, "warn");
+        changed();
+        return undefined;
+      }
       return state.attached.map((p) => ({ mime: p.mime, data: p.data }));
     },
     clear() {
@@ -96,14 +112,21 @@ export function startAttach(state: WebState, changed: () => void) {
   };
 }
 
-/** The thumbnails waiting above the composer, each with a button that takes it off. */
 export const attachedEls = (state: WebState) =>
   state.attached.map((p, i) =>
     h(
       "div",
       { class: "attached" },
       h("img", { src: p.url, alt: `picture ${i + 1}` }),
-      h("span", { class: "attached-size", text: `${p.width && p.height ? `${p.width}x${p.height}  ` : ""}${byteSize(p.bytes)}` }),
-      h("button", { class: "quiet", "data-unattach": String(i), "aria-label": `remove picture ${i + 1}`, text: "remove" }),
+      h("span", {
+        class: "attached-size",
+        text: `${p.width && p.height ? `${p.width}x${p.height}  ` : ""}${byteSize(p.bytes)}`,
+      }),
+      h("button", {
+        class: "quiet",
+        "data-unattach": String(i),
+        "aria-label": `remove picture ${i + 1}`,
+        text: "remove",
+      }),
     ),
   );

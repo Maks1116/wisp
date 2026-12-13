@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -24,11 +24,17 @@ test("an attach cut short by a later one, or by a detach, is answered cancelled,
   }
   const reader = await fake.client();
   // Both requests are read in one go, so the first replay is still running when the second comes.
-  const first = reader.request({ type: "attach", session: session.id, from: 0 }).then(() => "done", (e: { code?: string }) => e.code);
+  const first = reader.request({ type: "attach", session: session.id, from: 0 }).then(
+    () => "done",
+    (e: { code?: string }) => e.code,
+  );
   const second = reader.request({ type: "attach", session: session.id, from: 0 });
   expect(await first).toBe("cancelled");
   await second;
-  const third = reader.request({ type: "attach", session: session.id, from: 0 }).then(() => "done", (e: { code?: string }) => e.code);
+  const third = reader.request({ type: "attach", session: session.id, from: 0 }).then(
+    () => "done",
+    (e: { code?: string }) => e.code,
+  );
   await reader.request({ type: "detach", session: session.id });
   expect(await third).toBe("cancelled");
 });

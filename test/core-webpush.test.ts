@@ -23,7 +23,9 @@ const RFC = {
 
 test("encryption gives the RFC 8291 example byte for byte, and the browser's side reads it back", async () => {
   const to = { p256dh: RFC.browserPublic, auth: RFC.auth };
-  const body = await encryptPush(new TextEncoder().encode(RFC.plaintext), to, { fixed: { salt: RFC.salt, senderPrivate: RFC.senderPrivate, senderPublic: RFC.senderPublic } });
+  const body = await encryptPush(new TextEncoder().encode(RFC.plaintext), to, {
+    fixed: { salt: RFC.salt, senderPrivate: RFC.senderPrivate, senderPublic: RFC.senderPublic },
+  });
   expect(toBase64Url(body)).toBe(RFC.body);
   expect(new TextDecoder().decode(await decryptPush(body, RFC.browserPrivate, to))).toBe(RFC.plaintext);
   // A fresh sender key and salt each time: two pushes of the same text differ, and both read back.
@@ -39,14 +41,39 @@ test("the VAPID key is made once with mode 0600, and its token verifies with the
   expect(statSync(join(dir, "push-key.json")).mode & 0o777).toBe(0o600);
   expect((await vapidKey(dir)).publicKey).toEqual(key.publicKey);
   const now = Date.UTC(2026, 11, 12, 12);
-  const header = await vapidAuthorization("https://fcm.googleapis.com/fcm/send/secret-path", "https://relay.example.org", key, now);
+  const header = await vapidAuthorization(
+    "https://fcm.googleapis.com/fcm/send/secret-path",
+    "https://relay.example.org",
+    key,
+    now,
+  );
   const [, token, k] = /^vapid t=([^,]+), k=(.+)$/.exec(header)!;
   expect(k).toBe(toBase64Url(key.publicKey));
   const [h, c, s] = token!.split(".");
   expect(JSON.parse(new TextDecoder().decode(b(h!)))).toEqual({ typ: "JWT", alg: "ES256" });
   const claims = JSON.parse(new TextDecoder().decode(b(c!)));
-  expect(claims).toEqual({ aud: "https://fcm.googleapis.com", exp: now / 1000 + 12 * 3600, sub: "https://relay.example.org" });
-  const verifier = await crypto.subtle.importKey("raw", b(k!), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-  expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, verifier, b(s!), new TextEncoder().encode(`${h}.${c}`))).toBe(true);
-  expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, verifier, b(s!), new TextEncoder().encode(`${h}.${c}x`))).toBe(false);
+  expect(claims).toEqual({
+    aud: "https://fcm.googleapis.com",
+    exp: now / 1000 + 12 * 3600,
+    sub: "https://relay.example.org",
+  });
+  const verifier = await crypto.subtle.importKey("raw", b(k!), { name: "ECDSA", namedCurve: "P-256" }, false, [
+    "verify",
+  ]);
+  expect(
+    await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      verifier,
+      b(s!),
+      new TextEncoder().encode(`${h}.${c}`),
+    ),
+  ).toBe(true);
+  expect(
+    await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      verifier,
+      b(s!),
+      new TextEncoder().encode(`${h}.${c}x`),
+    ),
+  ).toBe(false);
 });

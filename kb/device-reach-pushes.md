@@ -2,7 +2,7 @@
 anchors: [src/core/reach.ts#forOwn, src/core/reach.ts#ownCoreInfo, src/core/server.ts#startCore, src/core/push.ts#pushService]
 date: 2026-12-13
 ---
-# What an own device is told
+# A guest device is told only about its own sessions, denied by default
 
 `forOwn` decides each push for a device of `own` reach, deny by default: `session` and
 `session_deleted` of its own sessions, `limits` of the profiles its own sessions run on so its bar

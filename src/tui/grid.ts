@@ -1,7 +1,14 @@
 import { cellWidth, graphemes } from "./text.ts";
 
 /** Colours are role names from the theme. `bg` "none" leaves the terminal's background. */
-export type Style = { fg?: string; bg?: string; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean };
+export type Style = {
+  fg?: string;
+  bg?: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+};
 export type Span = { text: string; style?: Style };
 export type Line = Span[];
 
@@ -12,7 +19,12 @@ export const STRIKE = 8;
 
 export function attrsOf(style: Style | undefined): number {
   if (!style) return 0;
-  return (style.bold ? BOLD : 0) | (style.italic ? ITALIC : 0) | (style.underline ? UNDERLINE : 0) | (style.strike ? STRIKE : 0);
+  return (
+    (style.bold ? BOLD : 0) |
+    (style.italic ? ITALIC : 0) |
+    (style.underline ? UNDERLINE : 0) |
+    (style.strike ? STRIKE : 0)
+  );
 }
 
 /** A screen's worth of cells. A wide grapheme's second cell holds "". */
@@ -80,7 +92,11 @@ export class Grid {
   }
 
   fill(x: number, y: number, w: number, h: number, style?: Style, char = " ") {
-    for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) this.set(col, row, char, 1, style?.fg ?? "text", style?.bg ?? "none", attrsOf(style));
+    for (let row = y; row < y + h; row++) {
+      for (let col = x; col < x + w; col++) {
+        this.set(col, row, char, 1, style?.fg ?? "text", style?.bg ?? "none", attrsOf(style));
+      }
+    }
   }
 
   /** The frame as plain text, one string per row, trailing spaces kept. */
@@ -91,7 +107,9 @@ export class Grid {
   }
 
   text(): string {
-    return this.rows().map((r) => r.trimEnd()).join("\n");
+    return this.rows()
+      .map((r) => r.trimEnd())
+      .join("\n");
   }
 
   /** Each row as runs of `fg/bg@column`, skipping blank cells: what a test asserts styles on. */

@@ -1,21 +1,20 @@
+import { type ConfigEdit, writeEdits } from "../config-edit.ts";
 import { relayUrlProblem } from "../wire/relay.ts";
 import { profileLabel } from "./accounts.ts";
-import { writeEdits, type ConfigEdit } from "../config-edit.ts";
 import { configWrites } from "./config-owner.ts";
-import { openDevices } from "./devices.ts";
-import { LISTEN_DEFAULT } from "./views/settings-remote.ts";
 import type { Action } from "./defaults.ts";
+import { openDevices } from "./devices.ts";
 import type { Key } from "./keys.ts";
 import { copy } from "./menu.ts";
 import { openPanel } from "./panel.ts";
 import { editLine } from "./rename.ts";
 import { load } from "./settings.ts";
-import { applySettings, notice, type Effect, type State } from "./state.ts";
+import { applySettings, type Effect, notice, type State } from "./state.ts";
 import type { SettingRow } from "./views/settings.ts";
+import { LISTEN_DEFAULT } from "./views/settings-remote.ts";
 
 const NAME = /^[A-Za-z0-9-]+$/;
 
-/** Enter on a row: what it does depends on what the row holds. */
 export function choose(state: State, row: SettingRow, effects: Effect[]) {
   const view = state.settingsView!;
   const act = row.act!;
@@ -28,13 +27,19 @@ export function choose(state: State, row: SettingRow, effects: Effect[]) {
       return;
     case "copy":
       return copy(state, "copyText", { kind: "setting", text: act.text }, effects);
-    case "set":
-      return void write({ table: act.table, key: act.key, value: act.values[(act.values.indexOf(act.now) + 1) % act.values.length]! });
+    case "set": {
+      const value = act.values[(act.values.indexOf(act.now) + 1) % act.values.length]!;
+      write({ table: act.table, key: act.key, value });
+      return;
+    }
     case "segment": {
       const status = state.settings.layout.status;
       const after = Math.max(status.indexOf("profile"), status.indexOf("model"));
-      const next = status.includes("account") ? status.filter((s) => s !== "account") : [...status.slice(0, after + 1), "account", ...status.slice(after + 1)];
-      return void write({ table: "layout", key: "status", value: next });
+      const next = status.includes("account")
+        ? status.filter((s) => s !== "account")
+        : [...status.slice(0, after + 1), "account", ...status.slice(after + 1)];
+      write({ table: "layout", key: "status", value: next });
+      return;
     }
     case "number":
       return startNumber(state, act.key, String(act.now));
@@ -43,7 +48,10 @@ export function choose(state: State, row: SettingRow, effects: Effect[]) {
     case "picker":
       return openPanel(state, act.panel, effects, true);
     case "listen": {
-      if (act.on) return void write({ table: "remote", key: "listen", unset: true });
+      if (act.on) {
+        write({ table: "remote", key: "listen", unset: true });
+        return;
+      }
       const text = view.info?.remote?.listen ?? LISTEN_DEFAULT;
       view.input = { id: "remote.listen", kind: "listen", editor: { text, cursor: text.length } };
       view.selected = "remote.listen";
@@ -63,13 +71,15 @@ export function choose(state: State, row: SettingRow, effects: Effect[]) {
       return;
     case "signIn":
       view.offer = undefined;
-      return void effects.push({ kind: "signIn", profile: act.profile, ...(act.dir ? { dir: act.dir } : {}) });
+      effects.push({ kind: "signIn", profile: act.profile, ...(act.dir ? { dir: act.dir } : {}) });
+      return;
     case "profile": {
       const profile = state.profiles.find((p) => p.id === act.id);
       if (!profile) return;
       const label = profileLabel(state.profiles, profile.id);
       if (!profile.available) return notice(state, `${label} is not available`, "warn", 8000, profile.reason);
-      return void effects.push({ kind: "configure", change: { profile: profile.id }, label: `profile: ${label}` });
+      effects.push({ kind: "configure", change: { profile: profile.id }, label: `profile: ${label}` });
+      return;
     }
   }
 }
@@ -78,7 +88,7 @@ export function startNumber(state: State, key: string, text: string) {
   state.settingsView!.input = { id: `layout.${key}`, kind: "number", editor: { text, cursor: text.length } };
 }
 
-export function stepNumber(state: State, key: string, now: number, by: number, effects: Effect[]) {
+export function stepNumber(_state: State, key: string, now: number, by: number, effects: Effect[]) {
   effects.push({ kind: "writeConfig", edits: [{ table: "layout", key, value: Math.max(0, now + by) }] });
 }
 
@@ -88,7 +98,9 @@ export function moveOrder(state: State, id: string, by: number, effects: Effect[
   const at = order.indexOf(id);
   const to = at + by;
   if (at === -1 || to < 0 || to >= order.length) return;
-  [order[at], order[to]] = [order[to]!, order[at]!];
+  const moved = order[at]!;
+  order[at] = order[to]!;
+  order[to] = moved;
   state.settingsView!.selected = `order.${id}`;
   effects.push({ kind: "setConfig", edits: [{ table: "agent", key: "switchOrder", value: order }] });
 }
@@ -97,7 +109,10 @@ export function moveOrder(state: State, id: string, by: number, effects: Effect[
 export function inputKey(state: State, key: Key, actions: Action[], effects: Effect[]) {
   const view = state.settingsView!;
   const input = view.input!;
-  if (actions.includes("cancel")) return void (view.input = undefined);
+  if (actions.includes("cancel")) {
+    view.input = undefined;
+    return;
+  }
   if (!actions.includes("send")) {
     const next = editLine(input.editor, key, actions);
     if (next) input.editor = next;
@@ -107,26 +122,37 @@ export function inputKey(state: State, key: Key, actions: Action[], effects: Eff
   if (input.kind === "number") {
     view.input = undefined;
     if (!/^\d+$/.test(text)) return notice(state, "a whole number, 0 or more", "warn");
-    return void effects.push({ kind: "writeConfig", edits: [{ table: "layout", key: input.id.slice("layout.".length), value: Number(text) }] });
+    const key = input.id.slice("layout.".length);
+    effects.push({ kind: "writeConfig", edits: [{ table: "layout", key, value: Number(text) }] });
+    return;
   }
   if (input.kind === "listen") {
     view.input = undefined;
     view.selected = "remote.access";
-    if (!/^(\[[0-9a-fA-F:.]+\]|[^:\s[\]]+):\d{1,5}$/.test(text)) return notice(state, "an address is host:port, as 0.0.0.0:7420", "warn");
-    return void effects.push({ kind: "setConfig", edits: [{ table: "remote", key: "listen", value: text }] });
+    if (!/^(\[[0-9a-fA-F:.]+\]|[^:\s[\]]+):\d{1,5}$/.test(text)) {
+      return notice(state, "an address is host:port, as 0.0.0.0:7420", "warn");
+    }
+    effects.push({ kind: "setConfig", edits: [{ table: "remote", key: "listen", value: text }] });
+    return;
   }
   if (input.kind === "relay") {
     view.input = undefined;
     view.selected = "remote.relay";
-    if (!text || text === "wss://") return void effects.push({ kind: "setConfig", edits: [{ table: "remote", key: "relay", unset: true }] });
+    if (!text || text === "wss://") {
+      effects.push({ kind: "setConfig", edits: [{ table: "remote", key: "relay", unset: true }] });
+      return;
+    }
     const problem = relayUrlProblem(text);
     if (problem) return notice(state, problem, "warn");
-    return void effects.push({ kind: "setConfig", edits: [{ table: "remote", key: "relay", value: text }] });
+    effects.push({ kind: "setConfig", edits: [{ table: "remote", key: "relay", value: text }] });
+    return;
   }
   if (input.kind === "label") {
     view.input = undefined;
     const table = `profiles.${input.id.slice("profile.".length)}`;
-    return void effects.push({ kind: "setConfig", edits: [text ? { table, key: "label", value: text } : { table, key: "label", unset: true }] });
+    const edit: ConfigEdit = text ? { table, key: "label", value: text } : { table, key: "label", unset: true };
+    effects.push({ kind: "setConfig", edits: [edit] });
+    return;
   }
   if (!NAME.test(text)) return notice(state, "a name takes letters, digits and dashes", "warn");
   if (state.profiles.some((p) => p.id === text)) return notice(state, `there is a profile named ${text}`, "warn");
@@ -149,10 +175,7 @@ export function runWrite(state: State, effect: Extract<Effect, { kind: "writeCon
   applySettings(state, load(path).settings);
 }
 
-/**
- * The core took an edit to its tables: shown at once, until the pushes that follow its reload
- * replace it with what the core read.
- */
+/** The core took an edit to its tables: shown at once, until the pushes after its reload replace it. */
 export function configTaken(state: State, edit: ConfigEdit) {
   const info = state.settingsView?.info;
   if (edit.table === "agent" && info && "key" in edit) {
@@ -166,11 +189,12 @@ export function configTaken(state: State, edit: ConfigEdit) {
   if ("drop" in edit) {
     state.profiles = state.profiles.filter((p) => p.id !== id);
     if (info) info.defaults.switchOrder = info.defaults.switchOrder.filter((p) => p !== id);
-  } else if (at === -1 && "value" in edit && edit.key === "dir") state.profiles = [...state.profiles, { id, dir: String(edit.value), available: false }];
-  else if (at !== -1 && edit.key === "label") {
+  } else if (at === -1 && "value" in edit && edit.key === "dir") {
+    state.profiles = [...state.profiles, { id, dir: String(edit.value), available: false }];
+  } else if (at !== -1 && edit.key === "label") {
     const { label: _, ...rest } = state.profiles[at]!;
-    state.profiles = state.profiles.map((p, i) => (i === at ? ("value" in edit ? { ...rest, label: String(edit.value) } : rest) : p));
+    const relabelled = "value" in edit ? { ...rest, label: String(edit.value) } : rest;
+    state.profiles = state.profiles.map((p, i) => (i === at ? relabelled : p));
   }
   if (info) info.profiles = state.profiles;
 }
-

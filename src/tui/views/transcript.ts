@@ -1,4 +1,4 @@
-import type { Item, Transcript, Turn } from "../../client/transcript.ts";
+import type { Item, Subagent, Transcript, Turn } from "../../client/transcript.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import type { Box } from "../kitty.ts";
@@ -6,12 +6,12 @@ import { codeLines, markdown, preformatted } from "../markdown.ts";
 import type { Settings } from "../settings.ts";
 import type { Graphics, Landmark } from "../state.ts";
 import type { Target } from "../targets.ts";
-import { clean, truncate, width as textWidth } from "../text.ts";
+import { clean, width as textWidth, truncate } from "../text.ts";
 import { cost, pill, seconds, spinner, tokens } from "./parts.ts";
-import { gap, kindOf, type Kind } from "./spacing.ts";
-import { questionBlock, toolRows, type Question } from "./tool.ts";
-import { subagentOpen, subagentRows } from "./subagent.ts";
 import { promptPictures } from "./prompt-pictures.ts";
+import { gap, type Kind, kindOf } from "./spacing.ts";
+import { subagentOpen, subagentRows } from "./subagent.ts";
+import { type Question, questionBlock, toolRows } from "./tool.ts";
 
 /** `target` is what a left click toggles. `menu` is what a right click offers actions for. */
 export type Row = { line: Line; target?: string; menu?: Target; image?: Box & { row: number } };
@@ -42,10 +42,7 @@ export type Push = (line: Line, extra?: Partial<Row>) => void;
 
 const cache = new WeakMap<object, { key: string; settings: Settings; rows: Row[] }>();
 
-/**
- * An item's rows, laid out again only when `key` or the settings change. Streaming text grows
- * in place, so a key names everything the rows depend on: width, length, open, answer.
- */
+/** An item's rows, laid out again only when `key` or the settings change. Streaming text grows in place. */
 export function memo(item: object, key: string, settings: Settings, make: () => Row[]): Row[] {
   const hit = cache.get(item);
   if (hit && hit.key === key && hit.settings === settings) return hit.rows;
@@ -63,9 +60,10 @@ export function transcriptRows(t: Transcript, ctx: Ctx, width: number): Row[] {
   });
   for (const [id, agent] of Object.entries(t.agents)) {
     if ((agent.state === "failed" || agent.state === "needs_login") && agent.message) {
-      const role = agent.state === "failed" ? "error" : "warn";
+      const failed = agent.state === "failed";
+      const text = `${id} ${failed ? "failed" : "needs login"}: ${clean(agent.message)}`;
       rows.push({ line: [] });
-      for (const line of wrap([{ text: `${id} ${agent.state === "failed" ? "failed" : "needs login"}: ${clean(agent.message)}`, style: { fg: role } }], width)) rows.push({ line });
+      for (const line of wrap([{ text, style: { fg: failed ? "error" : "warn" } }], width)) rows.push({ line });
     }
   }
   return rows;
@@ -73,7 +71,10 @@ export function transcriptRows(t: Transcript, ctx: Ctx, width: number): Row[] {
 
 function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   const { glyphs } = ctx.settings;
-  rows.push(...memo(turn, `${width}`, ctx.settings, () => promptRows(turn, width, glyphs)), ...promptPictures(turn, ctx, width));
+  rows.push(
+    ...memo(turn, `${width}`, ctx.settings, () => promptRows(turn, width, glyphs)),
+    ...promptPictures(turn, ctx, width),
+  );
   const questions = new Map<string, Question>();
   const calls = new Set<string>();
   const subagentNames = new Map<string, string>();
@@ -93,31 +94,37 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   if (!turn.ended) {
     const what = turn.cancelRequested ? "cancelling" : "working";
     const by = ctx.account?.(turn);
-    rows.push({ line: [] }, { line: [{ text: spinner(glyphs, ctx.now), style: { fg: "accent" } }, { text: ` ${what}`, style: { fg: "textMute" } }, ...(by ? [{ text: `   ${by}`, style: { fg: "textMute" } }] : [])] });
+    const line: Line = [
+      { text: spinner(glyphs, ctx.now), style: { fg: "accent" } },
+      { text: ` ${what}`, style: { fg: "textMute" } },
+    ];
+    if (by) line.push({ text: `   ${by}`, style: { fg: "textMute" } });
+    rows.push({ line: [] }, { line });
     return;
   }
   const end = endLine(turn, width, glyphs, ctx.account?.(turn));
   if (end.length) rows.push({ line: [] }, { line: end });
 }
 
-/** A person's prompt under their name, and the device it came from when not the core's machine. A turn the agent started itself shows why, quietly. */
+/** A person's prompt under their name and device. A turn the agent started itself shows why, quietly. */
 function promptRows(turn: Turn, width: number, glyphs: Settings["glyphs"]): Row[] {
   const menu = { kind: "prompt" as const, seq: turn.seq };
-  if (turn.by.kind === "agent") return wrap([{ text: clean(turn.prompt), style: { fg: "textMute" } }], width).map((line) => ({ line, menu }));
+  if (turn.by.kind === "agent") {
+    return wrap([{ text: clean(turn.prompt), style: { fg: "textMute" } }], width).map((line) => ({ line, menu }));
+  }
   const device = turn.by.kind === "user" ? turn.by.device : undefined;
-  const head = [...pill(turn.by.kind === "user" ? turn.by.name : "wisp", "accent2", glyphs), ...(device ? [{ text: ` from ${device.name}`, style: { fg: "textMute" } }] : [])];
+  const head = [
+    ...pill(turn.by.kind === "user" ? turn.by.name : "wisp", "accent2", glyphs),
+    ...(device ? [{ text: ` from ${device.name}`, style: { fg: "textMute" } }] : []),
+  ];
   const indent = textWidth(head.map((s) => s.text).join("")) + 1;
-  return wrap([{ text: clean(turn.prompt) }], width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]).map((line) => ({ line, menu }));
+  const lines = wrap([{ text: clean(turn.prompt) }], width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]);
+  return lines.map((line) => ({ line, menu }));
 }
 
-/**
- * A rule with what happened in it: a compaction's trigger and sizes, a profile the core moved to and
- * why, or (in `warn`) why the conversation's context was not carried over.
- */
+/** A rule with what happened in it: a compaction, a profile the core moved to, or lost context. */
 function markLine(c: Landmark, width: number, glyphs: Settings["glyphs"]): Line {
-  const sizes = c.kind === "compacted" ? (c.tokensAfter ? `${tokens(c.tokensBefore)} to ${tokens(c.tokensAfter)}` : `from ${tokens(c.tokensBefore)}`) : "";
-  const said =
-    c.kind === "compacted" ? `compacted ${c.auto ? "automatically" : "on request"}  ${sizes}` : c.kind === "profile" ? `profile ${c.profile}   ${clean(c.reason)}` : `context not carried over   ${clean(c.reason)}`;
+  const said = markText(c);
   const text = truncate(` ${said} `, Math.max(1, width - 4), glyphs.ellipsis);
   return [
     { text: glyphs.rule.repeat(2), style: { fg: "border" } },
@@ -126,11 +133,29 @@ function markLine(c: Landmark, width: number, glyphs: Settings["glyphs"]): Line 
   ];
 }
 
+function markText(c: Landmark): string {
+  if (c.kind === "compacted") {
+    const sizes = c.tokensAfter
+      ? `${tokens(c.tokensBefore)} to ${tokens(c.tokensAfter)}`
+      : `from ${tokens(c.tokensBefore)}`;
+    return `compacted ${c.auto ? "automatically" : "on request"}  ${sizes}`;
+  }
+  if (c.kind === "profile") return `profile ${c.profile}   ${clean(c.reason)}`;
+  return `context not carried over   ${clean(c.reason)}`;
+}
+
 /**
  * The turn's questions by call, and the calls drawn with their question. A call inside a collapsed
- * subagent is not drawn, so its question stands at the top of the turn, saying which subagent asks.
+ * subagent is not drawn, so its question stands at the top of the turn.
  */
-function collect(items: Item[], questions: Map<string, Question>, calls: Set<string>, names: Map<string, string>, ctx: Ctx, shown = true) {
+function collect(
+  items: Item[],
+  questions: Map<string, Question>,
+  calls: Set<string>,
+  names: Map<string, string>,
+  ctx: Ctx,
+  shown = true,
+) {
   for (const item of items) {
     if (item.kind === "question") questions.set(item.call, item);
     if (item.kind === "tool") {
@@ -145,10 +170,19 @@ function collect(items: Item[], questions: Map<string, Question>, calls: Set<str
 }
 
 /** Items in order, with the blank rows `gap` asks for between neighbours. */
-export function itemsRows(items: Item[], ctx: Ctx, width: number, prefix: Span[], rows: Row[], before: Kind = "step"): Kind {
+export function itemsRows(
+  items: Item[],
+  ctx: Ctx,
+  width: number,
+  prefix: Span[],
+  rows: Row[],
+  before: Kind = "step",
+): Kind {
   let previous = before;
   for (const item of items) {
-    const subagents = item.kind === "subagent" ? [item] : item.kind === "tool" ? item.children.filter((c) => c.kind === "subagent") : [];
+    let subagents: Subagent[] = [];
+    if (item.kind === "subagent") subagents = [item];
+    else if (item.kind === "tool") subagents = item.children.filter((c) => c.kind === "subagent");
     if (subagents.length) {
       if (gap(previous, "block")) rows.push({ line: prefix.length ? [...prefix] : [] });
       const rest = item.kind === "tool" ? item.children.filter((c) => c.kind !== "subagent") : [];
@@ -162,16 +196,20 @@ export function itemsRows(items: Item[], ctx: Ctx, width: number, prefix: Span[]
     const own = memo(item, keyOf(item, ctx, width, prefix), ctx.settings, () => {
       const out: Row[] = [];
       itemRows(item, ctx, width, prefix, out);
-      if (item.kind === "tool") for (const row of out) row.menu ??= { kind: "tool", call: item.call };
+      if (item.kind === "tool") {
+        for (const row of out) row.menu ??= { kind: "tool", call: item.call };
+      }
       return out;
     });
     for (const row of own) rows.push(row);
     if (item.kind === "tool" && item.children.length) {
-      const nest: Span[] = [...prefix, { text: ctx.settings.glyphs.nestRule + " ", style: { fg: "border" } }];
-      if (!ctx.folded.has(item.call)) itemsRows(item.children, ctx, width, nest, rows, "start");
-      else {
+      const nest: Span[] = [...prefix, { text: `${ctx.settings.glyphs.nestRule} `, style: { fg: "border" } }];
+      if (!ctx.folded.has(item.call)) {
+        itemsRows(item.children, ctx, width, nest, rows, "start");
+      } else {
         const n = item.children.length;
-        rows.push({ line: [...nest, { text: `${ctx.settings.glyphs.collapsed} ${n} step${n === 1 ? "" : "s"}`, style: { fg: "textMute" } }], target: `fold:${item.call}` });
+        const steps = `${ctx.settings.glyphs.collapsed} ${n} step${n === 1 ? "" : "s"}`;
+        rows.push({ line: [...nest, { text: steps, style: { fg: "textMute" } }], target: `fold:${item.call}` });
       }
     }
     previous = kind;
@@ -183,12 +221,16 @@ export function itemsRows(items: Item[], ctx: Ctx, width: number, prefix: Span[]
 function endLine(turn: Turn, width: number, glyphs: Settings["glyphs"], account?: string): Line {
   const end = turn.ended!;
   const parts: Span[] = [];
-  if (end.reason !== "completed") parts.push({ text: end.reason + (end.message ? `: ${clean(end.message)}` : ""), style: { fg: end.reason === "failed" ? "error" : "textDim" } });
+  if (end.reason !== "completed") {
+    const text = end.reason + (end.message ? `: ${clean(end.message)}` : "");
+    parts.push({ text, style: { fg: end.reason === "failed" ? "error" : "textDim" } });
+  }
   const u = end.usage;
   const spent = u && (u.input || u.output || u.cacheRead || u.cacheWrite || u.costUsd);
   if (u && spent) {
     parts.push({ text: seconds(u.durationMs), style: { fg: "textMute" } });
-    parts.push({ text: `${tokens(u.input + u.cacheRead + u.cacheWrite)} in  ${tokens(u.output)} out`, style: { fg: "textMute" } });
+    const text = `${tokens(u.input + u.cacheRead + u.cacheWrite)} in  ${tokens(u.output)} out`;
+    parts.push({ text, style: { fg: "textMute" } });
     if (u.costUsd !== undefined) parts.push({ text: cost(u.costUsd), style: { fg: "textMute" } });
   }
   if (account) parts.push({ text: account, style: { fg: "textMute" } });
@@ -220,7 +262,9 @@ function keyOf(item: Item, ctx: Ctx, width: number, prefix: Span[]): string {
       const g = ctx.graphics;
       const images = r?.images?.map((i) => g.files.get(i)?.stamp).join() ?? "";
       const state = r ? `${r.ok}|${r.text.length}|${r.denied?.reason}|${images}` : `${Math.floor(ctx.now / 80)}`;
-      return `${base}|${state}|${ctx.expanded.has(item.call)}|${ctx.full?.has(item.call)}|${q ? `${q.answer}` : "-"}|${g.supported}|${g.cell.width}x${g.cell.height}`;
+      const open = `${ctx.expanded.has(item.call)}|${ctx.full?.has(item.call)}`;
+      const answer = q ? `${q.answer}` : "-";
+      return `${base}|${state}|${open}|${answer}|${g.supported}|${g.cell.width}x${g.cell.height}`;
     }
   }
 }
@@ -230,13 +274,15 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
   const inner = width - textWidth(prefix.map((s) => s.text).join(""));
   const push: Push = (line, extra = {}) => rows.push({ line: [...prefix, ...line], ...extra });
   switch (item.kind) {
-    case "message":
-      for (const line of item.plain ? preformatted(item.text, inner) : markdown(item.text, inner, glyphs)) {
+    case "message": {
+      const lines = item.plain ? preformatted(item.text, inner) : markdown(item.text, inner, glyphs);
+      for (const line of lines) {
         const code = codeLines.get(line);
         if (!line.some((s) => s.text.trim())) push(line);
         else push(line, { menu: { kind: "message", id: item.id, ...(code === undefined ? {} : { code }) } });
       }
       return;
+    }
     case "thinking": {
       const open = ctx.expanded.has(item.id);
       let count = 1;
@@ -248,17 +294,27 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
         ],
         { target: item.id },
       );
-      if (open) for (const line of markdown(item.text, inner - 2, glyphs, { fg: "textMute" })) push([{ text: "  " }, ...line]);
+      if (open) {
+        for (const line of markdown(item.text, inner - 2, glyphs, { fg: "textMute" })) push([{ text: "  " }, ...line]);
+      }
       return;
     }
     case "tool":
       return toolRows(item, ctx, width, prefix, rows);
     case "question": {
       if (item.answer === undefined) return questionBlock(item, ctx, inner, push);
-      const label = item.answer === null ? "withdrawn" : (item.choices.find((c) => c.id === item.answer)?.label ?? item.answer);
-      push([{ text: truncate(`${glyphs.question} ${clean(item.title)}`, Math.max(1, inner - textWidth(label) - 3), glyphs.ellipsis), style: { fg: "textDim" } }, { text: `   ${label}`, style: { fg: "textMute" } }]);
+      let label = "withdrawn";
+      if (item.answer !== null) label = item.choices.find((c) => c.id === item.answer)?.label ?? item.answer;
+      const title = truncate(
+        `${glyphs.question} ${clean(item.title)}`,
+        Math.max(1, inner - textWidth(label) - 3),
+        glyphs.ellipsis,
+      );
+      push([
+        { text: title, style: { fg: "textDim" } },
+        { text: `   ${label}`, style: { fg: "textMute" } },
+      ]);
       return;
     }
   }
 }
-

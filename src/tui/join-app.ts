@@ -1,18 +1,27 @@
 import { switchCore } from "./cores.ts";
 import { joinFailed } from "./join-view.ts";
 import { lendHere } from "./lend.ts";
-import { notice, type Effect, type State } from "./state.ts";
+import { type Effect, notice, type State } from "./state.ts";
 
 /**
  * Runs /join's pairing in the client: the new computer is added beside the others and shown, and
  * this folder is made available to it as on opening wisp. A failure stays on the view.
  */
-export async function runJoinEffect(state: State, effect: Extract<Effect, { kind: "pairInvite" }>, changed: () => void, add: (name: string) => void) {
+export async function runJoinEffect(
+  state: State,
+  effect: Extract<Effect, { kind: "pairInvite" }>,
+  changed: () => void,
+  add: (name: string) => void,
+) {
   const view = state.joinView;
   if (!view) return;
   const { pairInvite } = await import("./join.ts");
   const got = await pairInvite(effect.ticket, view.cwd);
-  if ("problem" in got) return joinFailed(view, got.problem), changed();
+  if ("problem" in got) {
+    joinFailed(view, got.problem);
+    changed();
+    return;
+  }
   got.first?.close();
   state.joinView = undefined;
   const name = got.core.name;

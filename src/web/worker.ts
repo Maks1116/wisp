@@ -1,7 +1,13 @@
 import { keyOfScope, notificationFor, openTarget, parsePayload } from "./push-shapes.ts";
 
 type Note = { tag: string; data?: unknown; close(): void };
-type WindowClient = { url: string; visibilityState: string; focused?: boolean; focus(): Promise<unknown>; postMessage(message: unknown): void };
+type WindowClient = {
+  url: string;
+  visibilityState: string;
+  focused?: boolean;
+  focus(): Promise<unknown>;
+  postMessage(message: unknown): void;
+};
 type Sub = { options?: { applicationServerKey?: ArrayBuffer | null } };
 type Waitable = { waitUntil(p: Promise<unknown>): void };
 
@@ -10,21 +16,25 @@ export type WorkerSelf = {
   location: { href: string };
   registration: {
     scope: string;
-    showNotification(title: string, options: { body: string; tag?: string; data: unknown; icon: string }): Promise<void>;
+    showNotification(
+      title: string,
+      options: { body: string; tag?: string; data: unknown; icon: string },
+    ): Promise<void>;
     getNotifications(filter?: { tag?: string }): Promise<Note[]>;
     pushManager: { subscribe(options: { userVisibleOnly: true; applicationServerKey: ArrayBuffer }): Promise<unknown> };
   };
-  clients: { matchAll(options: { type: "window"; includeUncontrolled: true }): Promise<WindowClient[]>; openWindow(url: string): Promise<unknown>; claim(): Promise<void> };
+  clients: {
+    matchAll(options: { type: "window"; includeUncontrolled: true }): Promise<WindowClient[]>;
+    openWindow(url: string): Promise<unknown>;
+    claim(): Promise<void>;
+  };
   skipWaiting(): Promise<void>;
   addEventListener(type: string, listener: (event: never) => void): void;
 };
 
 export type OpenMessage = { type: "wisp-open"; core: string; session?: string };
 
-/**
- * The service worker: shows each push and opens the page on a tap. It caches nothing and takes no
- * fetches. `nameOf` finds what this device calls a core from its short key, if it can.
- */
+/** `nameOf` finds what this device calls a core from its short key, if it can. */
 export function serveWorker(self: WorkerSelf, nameOf: (short: string) => Promise<string | undefined>) {
   const at = (path: string) => new URL(path, self.location.href).href;
   const windows = () => self.clients.matchAll({ type: "window", includeUncontrolled: true });
@@ -37,7 +47,12 @@ export function serveWorker(self: WorkerSelf, nameOf: (short: string) => Promise
     const payload = parsePayload(text);
     const name = payload ? await nameOf(payload.core).catch(() => undefined) : undefined;
     const n = notificationFor(payload, name);
-    await self.registration.showNotification(n.title, { body: n.body, ...(n.tag ? { tag: n.tag } : {}), data: n.data, icon: at("icon-192.png") });
+    await self.registration.showNotification(n.title, {
+      body: n.body,
+      ...(n.tag ? { tag: n.tag } : {}),
+      data: n.data,
+      icon: at("icon-192.png"),
+    });
     if (!payload?.session || !n.tag) return;
     if (!(await windows()).some((c) => onSession(c, payload.core, payload.session!))) return;
     for (const note of await self.registration.getNotifications({ tag: n.tag })) note.close();
@@ -58,16 +73,27 @@ export function serveWorker(self: WorkerSelf, nameOf: (short: string) => Promise
 
   async function renewed(event: { oldSubscription?: Sub | null; newSubscription?: unknown }) {
     const key = event.oldSubscription?.options?.applicationServerKey;
-    if (!event.newSubscription && key) await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }).catch(() => undefined);
+    if (!event.newSubscription && key)
+      await self.registration.pushManager
+        .subscribe({ userVisibleOnly: true, applicationServerKey: key })
+        .catch(() => undefined);
     for (const c of await windows()) c.postMessage({ type: "wisp-resubscribed" });
   }
 
   self.addEventListener("install", (e: Waitable) => e.waitUntil(self.skipWaiting()));
   self.addEventListener("activate", (e: Waitable) => e.waitUntil(self.clients.claim()));
-  self.addEventListener("push", (e: Waitable & { data?: { text(): string } | null }) => e.waitUntil(shown(e.data?.text())));
-  self.addEventListener("notificationclick", (e: Waitable & { notification: { data?: { core?: unknown; session?: unknown }; close(): void } }) => {
-    e.notification.close();
-    e.waitUntil(open(e.notification.data));
-  });
-  self.addEventListener("pushsubscriptionchange", (e: Waitable & { oldSubscription?: Sub | null; newSubscription?: unknown }) => e.waitUntil(renewed(e)));
+  self.addEventListener("push", (e: Waitable & { data?: { text(): string } | null }) =>
+    e.waitUntil(shown(e.data?.text())),
+  );
+  self.addEventListener(
+    "notificationclick",
+    (e: Waitable & { notification: { data?: { core?: unknown; session?: unknown }; close(): void } }) => {
+      e.notification.close();
+      e.waitUntil(open(e.notification.data));
+    },
+  );
+  self.addEventListener(
+    "pushsubscriptionchange",
+    (e: Waitable & { oldSubscription?: Sub | null; newSubscription?: unknown }) => e.waitUntil(renewed(e)),
+  );
 }

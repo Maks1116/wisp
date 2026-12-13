@@ -1,14 +1,15 @@
 ---
-anchors: [src/tui/join.ts#runJoined, src/tui/join.ts#joinEntry, src/worker/join.ts#joinTarget, src/tui/workers.ts#placeLent]
+anchors: [src/tui/join.ts#runJoined, src/tui/join.ts#joinEntry, src/worker/join.ts#joinTarget, src/worker/join.ts#joinCommand, src/worker/join.ts#startWorker, src/worker/join.ts#paired, src/tui/workers.ts#placeLent]
 date: 2026-12-13
 ---
 # wisp join pairs, then opens the client with the folder shared
 
-`wisp join <ticket>` on a terminal pairs (`joinTarget`), then `runJoined` opens the client on
-that computer and shares the folder through `lendHere`, the pairing's connection serving it
-first. Once the computer lists the folder, `placeLent` sets the new session there, so the first
-prompt runs here. A worker replaced or revoked says why in a notice. Quitting the client stops
-sharing. `wisp join` with no invite and nothing paired opens the first-run screen (see
-tui-first-run). `--headless` or no terminal serves the folder alone.
-**Why:** the guest sees Claude's work and can use it too.
-**Rules out:** a worker as a child process.
+`joinTarget` pairs (the device named after the host unless `--name`) and keeps the computer
+under `welcome.name`, a number added when another stored one has it, a stored key keeping its
+name. Without an invite it uses the one stored computer, or `--core`. `runJoined` opens the client
+there and shares `--dir` or the current folder through `lendHere`. Once the computer lists the
+folder, `placeLent` sets the new session there. Quitting stops sharing. With no invite and nothing
+paired the first-run screen opens. `--headless` or no terminal runs `joinCommand` alone.
+`startWorker` is a function in the process, so the client runs it beside itself.
+**Why:** the guest runs one command in the project folder, then sees Claude's work and uses it.
+**Rules out:** a worker as a child process, and a question about the computer's name.

@@ -4,7 +4,7 @@ import { key } from "../src/tui/keys.ts";
 import { resolve } from "../src/tui/settings.ts";
 import { applySettings } from "../src/tui/state.ts";
 import { resetTime, windowLabel } from "../src/tui/views/parts.ts";
-import { HOME, NOW, feed, opened, session, shot, testState } from "./support/tui.ts";
+import { feed, HOME, NOW, opened, session, shot, testState } from "./support/tui.ts";
 
 const LIMITS = [
   { name: "five_hour", usedPercent: 28, resetsAt: NOW + 2 * 3600_000 },
@@ -42,7 +42,7 @@ test("the sidebar's rule runs to the last row and meets the prompt rule with a t
 
 test("with the status across the width, a rule above it closes the sidebar's with ┴", () => {
   const rows = shot(layoutState({ layout: { statusSpan: "full" } })).grid.rows();
-  expect(rows[8]).toBe("─".repeat(27) + "┴" + "─".repeat(44));
+  expect(rows[8]).toBe(`${"─".repeat(27)}┴${"─".repeat(44)}`);
   expect(rows[6]![27]).toBe("├");
   expect(rows[9]).toContain("~/Projects/wisp");
   const hidden = shot(layoutState({ layout: { sidebarShown: false, statusSpan: "full" } })).text;
@@ -164,7 +164,17 @@ test("limit windows: only the listed ones show, with their labels or a short for
   expect(shown.line(9)).toMatchSnapshot();
   expect(shown.line(9)).not.toContain("overage");
   expect(shown.line(9)).not.toContain("87%");
-  const all = layoutState({ layout: { sidebarShown: false, limits: ["five_hour", "seven_day", "seven_day_overage_included"], limitLabels: { seven_day_overage_included: "7d+" } } }, 160, 10);
+  const all = layoutState(
+    {
+      layout: {
+        sidebarShown: false,
+        limits: ["five_hour", "seven_day", "seven_day_overage_included"],
+        limitLabels: { seven_day_overage_included: "7d+" },
+      },
+    },
+    160,
+    10,
+  );
   all.limits = { claude: three };
   expect(shot(all).line(9)).toMatchSnapshot();
   expect(shot(all).line(9)).toContain("7d+ ━━━━━━━━━━ 87%");

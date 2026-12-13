@@ -15,10 +15,7 @@ export function mentionAt(editor: Editor): { start: number; end: number; query: 
 
 const keyOf = (m: { start: number; query: string }) => `${m.start}:${m.query}`;
 
-/**
- * Opens the file list while the cursor is in an `@` word, asks the core for the word's query, and
- * closes the list once it is not. A list closed with escape stays closed until the word changes.
- */
+/** Keeps the file list open while the cursor is in an `@` word. Escape closes it until the word changes. */
 export function syncMention(state: State, effects: Effect[]) {
   if (state.panel && state.panel.kind !== "files") return;
   const m = mentionAt(state.editor);
@@ -36,7 +33,11 @@ export function syncMention(state: State, effects: Effect[]) {
 export function filesListed(state: State, query: string, files: FileEntry[]) {
   const panel = state.panel;
   if (panel?.kind !== "files" || panel.query !== query) return;
-  panel.rows = files.map((f) => ({ id: f.path, label: f.dir ? `${f.path}/` : f.path, ...(f.dir ? { dir: true } : {}) }));
+  panel.rows = files.map((f) => ({
+    id: f.path,
+    label: f.dir ? `${f.path}/` : f.path,
+    ...(f.dir ? { dir: true } : {}),
+  }));
   panel.selected = 0;
   panel.top = 0;
 }

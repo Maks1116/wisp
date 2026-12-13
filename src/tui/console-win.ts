@@ -16,7 +16,8 @@ async function setMode(which: number, flag: number): Promise<boolean> {
     });
     const handle = k.symbols.GetStdHandle(which);
     const mode = new Uint32Array(1);
-    const ok = !!handle && k.symbols.GetConsoleMode(handle, ptr(mode)) && k.symbols.SetConsoleMode(handle, mode[0]! | flag);
+    const ok =
+      !!handle && k.symbols.GetConsoleMode(handle, ptr(mode)) && k.symbols.SetConsoleMode(handle, mode[0]! | flag);
     k.close();
     return ok;
   } catch {
@@ -25,7 +26,9 @@ async function setMode(which: number, flag: number): Promise<boolean> {
 }
 
 /** Whether the console draws escape sequences, turning that on when it can. Always true off Windows. */
-export const vtOutput = (platform = process.platform) => (platform === "win32" ? setMode(STD_OUTPUT, VT_PROCESSING) : Promise.resolve(true));
+export const vtOutput = (platform = process.platform) =>
+  platform === "win32" ? setMode(STD_OUTPUT, VT_PROCESSING) : Promise.resolve(true);
 
 /** Keys as escape sequences, after raw mode is set. Nothing off Windows. */
-export const vtInput = (platform = process.platform) => (platform === "win32" ? setMode(STD_INPUT, VT_INPUT) : Promise.resolve(true));
+export const vtInput = (platform = process.platform) =>
+  platform === "win32" ? setMode(STD_INPUT, VT_INPUT) : Promise.resolve(true);

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { Transcript } from "../src/client/transcript.ts";
 import type { SessionInfo } from "../src/protocol.ts";
 import { LIMITS } from "./support/fake.ts";
-import { isEvent, startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, isEvent, startFake, tempDir, type Watched } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore;
@@ -24,7 +24,9 @@ async function turn(c: Watched, session: string, text: string) {
 }
 
 const shapes = (c: Watched) =>
-  c.statuses.flatMap((s) => (s.type === "session" ? [s.session.agents.map((a) => `${a.state}${a.waiting ? "?" : ""}`).join(",")] : []));
+  c.statuses.flatMap((s) =>
+    s.type === "session" ? [s.session.agents.map((a) => `${a.state}${a.waiting ? "?" : ""}`).join(",")] : [],
+  );
 
 test("every client is told when a session is created and when its state or waiting changes", async () => {
   await setup();
@@ -82,7 +84,9 @@ test("limits go to every client when they change, and to a new client right afte
   await turn(a, session.id, "limits");
   await Bun.sleep(5);
   expect(a.limits).toEqual({ claude: LIMITS });
-  expect(a.statuses.filter((s) => s.type === "limits")).toEqual([{ type: "limits", backend: "claude", profile: "default", windows: LIMITS, at: expect.any(Number) }]);
+  expect(a.statuses.filter((s) => s.type === "limits")).toEqual([
+    { type: "limits", backend: "claude", profile: "default", windows: LIMITS, at: expect.any(Number) },
+  ]);
   const b = await fake.client();
   await b.request({ type: "list_sessions" });
   expect(b.limits).toEqual({ claude: LIMITS });
@@ -99,7 +103,11 @@ test("a tool result can carry an image stored beside the log", async () => {
   expect(image).toMatchObject({ mime: "image/png", width: 2, height: 2 });
   expect(image!.path.startsWith(fake.data)).toBe(true);
   expect(existsSync(image!.path)).toBe(true);
-  expect(Buffer.from(await Bun.file(image!.path).bytes()).subarray(1, 4).toString()).toBe("PNG");
+  expect(
+    Buffer.from(await Bun.file(image!.path).bytes())
+      .subarray(1, 4)
+      .toString(),
+  ).toBe("PNG");
 });
 
 test("a call refused by a rule carries denied, and the transcript shows it", async () => {
@@ -110,7 +118,10 @@ test("a call refused by a rule carries denied, and the transcript shows it", asy
   await turn(c, session.id, "denied");
   const t = new Transcript();
   for (const u of c.seen) t.apply(u);
-  expect(t.turns[0]!.items[0]).toMatchObject({ kind: "tool", result: { ok: false, denied: { reason: "Bash(rm:*) is denied" } } });
+  expect(t.turns[0]!.items[0]).toMatchObject({
+    kind: "tool",
+    result: { ok: false, denied: { reason: "Bash(rm:*) is denied" } },
+  });
 });
 
 test("context use is recorded during a turn each time it changes, not only at its end", async () => {
@@ -119,7 +130,11 @@ test("context use is recorded during a turn each time it changes, not only at it
   const { session } = await c.request({ type: "create_session", cwd: dir.path });
   await c.request({ type: "attach", session: session.id, from: 0 });
   await turn(c, session.id, "growing");
-  const sizes = c.events().flatMap((e): (number | string)[] => (e.type === "agent_context" ? [e.usedTokens] : e.type === "turn_ended" ? ["end"] : []));
+  const sizes = c.events().flatMap((e): (number | string)[] => {
+    if (e.type === "agent_context") return [e.usedTokens];
+    if (e.type === "turn_ended") return ["end"];
+    return [];
+  });
   expect(sizes).toEqual([21000, 23500, "end"]);
   const view = new Transcript();
   const shown: number[] = [];

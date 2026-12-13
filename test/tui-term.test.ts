@@ -5,7 +5,9 @@ import { resumeBytes, suspendBytes } from "../src/tui/term.ts";
 const E = "\x1b[";
 
 test("suspending pops the keyboard flags, deletes images, then turns off mouse, paste and the alternate screen with the cursor shown", () => {
-  expect(suspendBytes(true, "<images>")).toBe(`${E}<u<images>${E}?1006l${E}?1000l${E}?2004l${E}?7h${E}0m${E}?25h${E}?1049l`);
+  expect(suspendBytes(true, "<images>")).toBe(
+    `${E}<u<images>${E}?1006l${E}?1000l${E}?2004l${E}?7h${E}0m${E}?25h${E}?1049l`,
+  );
   expect(suspendBytes(false, "")).toBe(`${E}?1006l${E}?1000l${E}?2004l${E}?7h${E}0m${E}?25h${E}?1049l`);
 });
 

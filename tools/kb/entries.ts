@@ -34,21 +34,24 @@ export function parseEntry(id: string, text: string): Entry {
 }
 
 function readFrontmatter(entry: Entry, text: string) {
-  let data: any;
+  let data: unknown;
   try {
     data = Bun.YAML.parse(text);
   } catch (e) {
     entry.problems.push(`frontmatter does not parse: ${(e as Error).message}`);
     return;
   }
-  const { anchors, date } = data ?? {};
+  const { anchors, date } = (data ?? {}) as { anchors?: unknown; date?: unknown };
   if (Array.isArray(anchors) && anchors.length > 0 && anchors.every((a) => typeof a === "string")) {
     entry.anchors = anchors;
   } else {
     entry.problems.push("anchors must be a non-empty list of strings");
   }
-  if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) entry.date = date;
-  else entry.problems.push("date must be YYYY-MM-DD");
+  if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    entry.date = date;
+  } else {
+    entry.problems.push("date must be YYYY-MM-DD");
+  }
 }
 
 function readBody(entry: Entry, rest: string) {
@@ -56,15 +59,21 @@ function readBody(entry: Entry, rest: string) {
   const titles: number[] = [];
   let fenced = false;
   lines.forEach((line, i) => {
-    if (line.startsWith("```")) fenced = !fenced;
-    else if (!fenced && line.startsWith("# ")) titles.push(i);
+    if (line.startsWith("```")) {
+      fenced = !fenced;
+    } else if (!fenced && line.startsWith("# ")) {
+      titles.push(i);
+    }
   });
   if (titles.length !== 1) entry.problems.push(`expected exactly one "# " title, found ${titles.length}`);
   if (titles.length > 0) entry.title = lines[titles[0]!]!.slice(2).trim();
   if (lines.length > maxBodyLines) {
     entry.problems.push(`body is ${lines.length} lines, at most ${maxBodyLines}`);
   }
-  entry.body = lines.filter((_, i) => i !== titles[0]).join("\n").trim();
+  entry.body = lines
+    .filter((_, i) => i !== titles[0])
+    .join("\n")
+    .trim();
 }
 
 export function splitAnchor(anchor: string): { file: string; name?: string } {

@@ -1,12 +1,15 @@
-import type { Attachment } from "./attach.ts";
 import type { ConfigEdit } from "../config-edit.ts";
-import type { Change } from "./backend.ts";
-import type { Target } from "./targets.ts";
-import type { Action } from "./defaults.ts";
 import type { AskId, CoreInfo, Device, IntroducedCore, PendingDevice, RequestBody, SessionId } from "../protocol.ts";
-
-export type DeviceRequest = Extract<RequestBody, { type: "list_devices" | "approve_device" | "reject_device" | "revoke_device" | "set_device" | "create_ticket" }>;
+import type { Attachment } from "./attach.ts";
+import type { Change } from "./backend.ts";
+import type { Action } from "./defaults.ts";
 import type { Editor } from "./editor.ts";
+import type { Target } from "./targets.ts";
+
+export type DeviceRequest = Extract<
+  RequestBody,
+  { type: "list_devices" | "approve_device" | "reject_device" | "revoke_device" | "set_device" | "create_ticket" }
+>;
 
 export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes" | "subagents" | "invite";
 
@@ -18,7 +21,6 @@ export type PanelRow = {
   detail?: string;
   current?: boolean;
   action?: Action;
-  /** A model's effort levels. */
   efforts?: string[];
   /** Short quiet words after the description, such as a model's badge and note. */
   tags?: string[];
@@ -26,7 +28,6 @@ export type PanelRow = {
   overflow?: boolean;
   /** Shown dimmed, and not chosen: enter says why. */
   unavailable?: string;
-  /** A folder in the file list. */
   dir?: boolean;
   /** A heading between rows: never selected or chosen. */
   heading?: boolean;
@@ -51,7 +52,13 @@ export type Panel = {
   pick?: string;
 };
 
-export type Menu = { x: number; y: number; target: Target; items: { action: Action; label: string }[]; selected: number };
+export type Menu = {
+  x: number;
+  y: number;
+  target: Target;
+  items: { action: Action; label: string }[];
+  selected: number;
+};
 
 export type Effect =
   | { kind: "prompt"; session?: SessionId; cwd: string; text: string; images?: Attachment[]; worker?: string }
@@ -85,7 +92,6 @@ export type Effect =
   | { kind: "pairInvite"; ticket: string }
   | { kind: "addCore"; name: string }
   | { kind: "forgetCore"; name: string }
-  /** A request of the devices screen: listing, approving, rejecting, revoking, changing, or a ticket. */
   | { kind: "device"; request: DeviceRequest }
   /** Asks each other core whether this client may approve there, for the introduce list. */
   | { kind: "probeCores" }
@@ -96,13 +102,30 @@ export type Effect =
   | { kind: "quit" };
 
 /** A core in the introduce list: `ready`, `checking`, or why it is not available. `outcome` once sent. */
-export type IntroduceRow = { key: string; name: string; status: string; picked: boolean; already?: boolean; outcome?: { text: string; ok: boolean } };
+export type IntroduceRow = {
+  key: string;
+  name: string;
+  status: string;
+  picked: boolean;
+  already?: boolean;
+  outcome?: { text: string; ok: boolean };
+};
 
 /** The introduce list over the devices screen, for `device`. `result` is the introduction's own outcome. */
-export type IntroduceView = { device: Device; rows: IntroduceRow[]; selected: number; sending?: boolean; result?: { text: string; ok: boolean } };
+export type IntroduceView = {
+  device: Device;
+  rows: IntroduceRow[];
+  selected: number;
+  sending?: boolean;
+  result?: { text: string; ok: boolean };
+};
 
 /** An introduction that came: `via` the key of the core it came through. Each core's `standing` here. */
-export type Offer = { via: string; by: string; cores: { core: IntroducedCore; standing: "new" | "known" | "conflict" | "local" }[] };
+export type Offer = {
+  via: string;
+  by: string;
+  cores: { core: IntroducedCore; standing: "new" | "known" | "conflict" | "local" }[];
+};
 
 export type DevicesView = {
   /** The core's list, absent until it answers. */

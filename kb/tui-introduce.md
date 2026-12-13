@@ -1,8 +1,8 @@
 ---
 anchors: [src/tui/introduce.ts#startIntroducing, src/tui/links.ts#startLinks, src/tui/offer.ts#offerArrived, src/tui/main.ts#remember]
-date: 2026-12-12
+date: 2026-12-13
 ---
-# The devices screen lets a device into my other cores, and an introduction asks before keeping
+# The devices screen lets a device into my other computers, and an introduction asks before keeping
 
 On a device, `i` lists this client's other cores, each checked: not connected, `forbidden` on
 `list_devices`, no answer in time, or "already lets it in" when the device's key is in that list.

@@ -1,6 +1,6 @@
 import type { Connection, Update } from "../client/connection.ts";
 import type { Image, SessionId } from "../protocol.ts";
-import { imageBytes, imageFile, type ImageFile } from "./kitty.ts";
+import { type ImageFile, imageBytes, imageFile } from "./kitty.ts";
 import type { State } from "./state.ts";
 
 /** The pictures an update brings: a tool's, or those sent with a prompt. */
@@ -11,10 +11,7 @@ export function picturesOf(update: Update): Image[] {
   return [];
 }
 
-/**
- * Learns each PNG's size and version so the transcript can place it. On the core's machine that is
- * its file. Elsewhere its bytes are asked for with `read_image`, once per path, and kept.
- */
+/** Learns each PNG's size and version so the transcript can place it. */
 export function pictureFetcher(state: State, changed: () => void) {
   const known = new Map<string, Promise<ImageFile | undefined>>();
   return {
@@ -33,7 +30,11 @@ export function pictureFetcher(state: State, changed: () => void) {
             () => undefined,
           );
           known.set(image.path, asked);
-          void asked.then((file) => file && (state.graphics.fetched ??= new Map()).set(image.path, file));
+          void asked.then((file) => {
+            if (!file) return;
+            state.graphics.fetched ??= new Map();
+            state.graphics.fetched.set(image.path, file);
+          });
         }
         void asked.then((file) => {
           if (!file) return;

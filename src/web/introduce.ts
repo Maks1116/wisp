@@ -2,30 +2,41 @@ import { byOf, cardOf, checkOffer, deadline, keptFrom, standing } from "../clien
 import type { Device, IntroducedCore } from "../protocol.ts";
 import { keepCore, storedCores } from "./identity.ts";
 import type { Deps } from "./pairing.ts";
-import { notice, type DevicesView, type IntroRow, type WebOffer, type WebState } from "./state.ts";
+import { type DevicesView, type IntroRow, notice, type WebOffer, type WebState } from "./state.ts";
 
 const NOT_APPROVER = "Only the computer that runs Claude, and devices allowed to approve others, see this list.";
-const why = (error: unknown) => (error as { code?: string }).code === "forbidden" ? "this device may not approve others there" : (error as Error).message;
+const why = (error: unknown) => {
+  if ((error as { code?: string }).code === "forbidden") return "this device may not approve others there";
+  return (error as Error).message;
+};
 
-/** The devices screen of a core: its list, asked of it now. */
 export async function openDevices(d: Deps, core: string) {
-  const view: DevicesView = (d.state.devices = { core });
+  const view: DevicesView = { core };
+  d.state.devices = view;
   d.state.screen = "devices";
   d.changed();
   try {
     view.list = ((await deadline(d.link.ask({ type: "list_devices" }, core))) as { devices: Device[] }).devices;
   } catch (error) {
-    view.error = (error as { code?: string }).code === "forbidden" ? NOT_APPROVER : `could not list the devices: ${(error as Error).message}`;
+    view.error =
+      (error as { code?: string }).code === "forbidden"
+        ? NOT_APPROVER
+        : `could not list the devices: ${(error as Error).message}`;
   }
   d.changed();
 }
 
-/** The other cores, each checked: connected, this device an approver there, and whether the device is in already. */
 export async function startIntroducing(d: Deps, id: string) {
   const view = d.state.devices!;
   const device = view.list?.find((x) => x.id === id);
   if (!device) return;
-  const intro = (view.introduce = { device, rows: d.state.cores.filter((c) => c.name !== view.core).map((c): IntroRow => ({ name: c.name, status: "checking", picked: false })) });
+  const intro = {
+    device,
+    rows: d.state.cores
+      .filter((c) => c.name !== view.core)
+      .map((c): IntroRow => ({ name: c.name, status: "checking", picked: false })),
+  };
+  view.introduce = intro;
   d.changed();
   await Promise.all(
     intro.rows.map(async (row) => {
@@ -48,7 +59,6 @@ export function pickCore(d: Deps, name: string) {
 
 export { cardOf };
 
-/** Approves the device on each core picked that does not have it yet, side by side, then introduces them all. */
 export async function introduce(d: Deps) {
   const view = d.state.devices!;
   const intro = view.introduce!;
@@ -60,8 +70,18 @@ export async function introduce(d: Deps) {
       const core = d.state.cores.find((c) => c.name === row.name);
       try {
         if (!core) throw new Error("it is no longer kept here");
-        const said = row.already ? { type: "already_paired" } : await deadline(d.link.ask({ type: "approve_device", key: intro.device.key, name: intro.device.name, approver: false }, row.name));
-        row.outcome = { text: (said as { type?: string }).type === "already_paired" ? "already lets it in" : "approved", ok: true };
+        const said = row.already
+          ? { type: "already_paired" }
+          : await deadline(
+              d.link.ask(
+                { type: "approve_device", key: intro.device.key, name: intro.device.name, approver: false },
+                row.name,
+              ),
+            );
+        row.outcome = {
+          text: (said as { type?: string }).type === "already_paired" ? "already lets it in" : "approved",
+          ok: true,
+        };
         return cardOf(core);
       } catch (error) {
         row.outcome = { text: `not approved: ${(error as Error).message}`, ok: false };
@@ -75,7 +95,9 @@ export async function introduce(d: Deps) {
   if (!taken.length) intro.result = { text: "No computer let it in.", ok: false };
   else
     try {
-      const { delivered } = (await deadline(d.link.ask({ type: "introduce", device: intro.device.id, cores: taken }, view.core))) as { delivered: boolean };
+      const { delivered } = (await deadline(
+        d.link.ask({ type: "introduce", device: intro.device.id, cores: taken }, view.core),
+      )) as { delivered: boolean };
       intro.result = delivered
         ? { text: `${intro.device.name} was told.`, ok: true }
         : { text: `${intro.device.name} is told when it connects.`, ok: true };
@@ -86,15 +108,23 @@ export async function introduce(d: Deps) {
   d.changed();
 }
 
-/** An introduction that came: checked first, kept in memory only, the newest per carrying core, shown until the person answers. */
+/** An introduction that came, kept in memory only, the newest per carrying core. */
 export function offered(state: WebState, via: string, by: unknown, cores: unknown) {
   const checked = checkOffer(cores);
-  if ("problem" in checked) return notice(state, `An introduction through ${via} was dropped: ${checked.problem}`, "warn");
+  if ("problem" in checked)
+    return notice(state, `An introduction through ${via} was dropped: ${checked.problem}`, "warn");
   state.offers = state.offers.filter((o) => o.via !== via);
-  state.offers.push({ via, by: byOf(by), cores: checked.cores.map((core) => ({ core, standing: standing(state.cores, core) as WebOffer["cores"][number]["standing"] })) });
+  state.offers.push({
+    via,
+    by: byOf(by),
+    cores: checked.cores.map((core) => ({
+      core,
+      standing: standing(state.cores, core) as WebOffer["cores"][number]["standing"],
+    })),
+  });
 }
 
-/** Yes keeps each core that is new against what is stored at this moment, as a ticket would, and connects it. No drops it all. */
+/** Yes keeps each core that is new against what is stored at this moment. No drops it all. */
 export async function answerOffer(d: Deps, yes: boolean) {
   const offer = d.state.offers.shift();
   if (offer && yes)

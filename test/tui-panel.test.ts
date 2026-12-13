@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { CoreError } from "../src/client/connection.ts";
 import { shownRows } from "../src/tui/panel.ts";
 import { geometry } from "../src/tui/views/frame.ts";
-import { HOME, feed, opened, session, shot, testState } from "./support/tui.ts";
+import { feed, HOME, opened, session, shot, testState } from "./support/tui.ts";
 import { fakeBackend, press, send, sessionState, typeText } from "./support/tui-pickers.ts";
 
 test("/model and enter opens the model picker under the prompt, the current one marked and selected", async () => {
@@ -55,7 +55,10 @@ test("a refused change: turn_running asks to wait, any other shows the core's re
   await send(state, backend, press("p", { alt: true }));
   await send(state, backend, press("up"));
   await send(state, backend, press("enter"));
-  expect(state.notice).toMatchObject({ text: "could not change the model", detail: "Claude Code does not offer the model opus" });
+  expect(state.notice).toMatchObject({
+    text: "could not change the model",
+    detail: "Claude Code does not offer the model opus",
+  });
 });
 
 test("typing filters the list, the prompt comes back after", async () => {
@@ -82,7 +85,28 @@ test("typing / lists wisp's commands, then the backend's; enter runs ours and in
   await typeText(state, backend, "/");
   const s = shot(state);
   expect(s.text).toMatchSnapshot();
-  expect(state.panel!.rows!.map((r) => r.label)).toEqual(["/model", "/mode", "/profile", "/rename", "/new", "/join", "/invite", "/clear", "/keys", "/settings", "/devices", "/sidebar", "/quit", "/exit", "/changes", "/archive", "/archived", "/delete", "/compact", "/review"]);
+  expect(state.panel!.rows!.map((r) => r.label)).toEqual([
+    "/model",
+    "/mode",
+    "/profile",
+    "/rename",
+    "/new",
+    "/join",
+    "/invite",
+    "/clear",
+    "/keys",
+    "/settings",
+    "/devices",
+    "/sidebar",
+    "/quit",
+    "/exit",
+    "/changes",
+    "/archive",
+    "/archived",
+    "/delete",
+    "/compact",
+    "/review",
+  ]);
   await typeText(state, backend, "com");
   await send(state, backend, press("enter"));
   expect(state.panel).toBeUndefined();
@@ -162,9 +186,16 @@ test("a turn that never reached the model shows no end line", () => {
   feed(state, "s1", [
     { type: "prompt", agent: "a1", text: "/model" },
     { type: "message", agent: "a1", id: "m1", text: "Usage: /model <name>" },
-    { type: "turn_ended", agent: "a1", reason: "completed", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, durationMs: 4 } },
+    {
+      type: "turn_ended",
+      agent: "a1",
+      reason: "completed",
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, durationMs: 4 },
+    },
   ]);
-  const rows = shot(state).grid.rows().map((r) => r.trimEnd());
+  const rows = shot(state)
+    .grid.rows()
+    .map((r) => r.trimEnd());
   expect(rows.slice(0, 4)).toEqual(["  ada  /model", "", " Usage: /model <name>", ""]);
   expect(shot(state).text).not.toContain("0.0s");
 });
@@ -172,10 +203,23 @@ test("a turn that never reached the model shows no end line", () => {
 test("leaving plan mode shows the plan as Markdown and asks to approve it or keep planning", () => {
   const state = testState(80, 30, { layout: { sidebarShown: false, expandLines: 6 } });
   opened(state, session("s1", `${HOME}/x`, "x", 1));
-  const plan = ["# Plan", "", "1. **Read** the config", "2. Write the loader", ...Array.from({ length: 10 }, (_, i) => `- step ${i + 3}`)].join("\n");
+  const plan = [
+    "# Plan",
+    "",
+    "1. **Read** the config",
+    "2. Write the loader",
+    ...Array.from({ length: 10 }, (_, i) => `- step ${i + 3}`),
+  ].join("\n");
   feed(state, "s1", [
     { type: "prompt", agent: "a1", text: "plan it" },
-    { type: "tool_call", agent: "a1", call: "c1", name: "ExitPlanMode", title: "ExitPlanMode", input: { plan, planFilePath: "/p.md" } },
+    {
+      type: "tool_call",
+      agent: "a1",
+      call: "c1",
+      name: "ExitPlanMode",
+      title: "ExitPlanMode",
+      input: { plan, planFilePath: "/p.md" },
+    },
     {
       type: "asked",
       agent: "a1",

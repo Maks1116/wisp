@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { readConfig } from "../src/core/config.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import type { RequestBody } from "../src/protocol.ts";
-import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
-import { device, type Device } from "./support/remote.ts";
+import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
+import { type Device, device } from "./support/remote.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -43,7 +43,11 @@ async function setup(toml: string) {
 }
 
 const ask = (c: Watched | Device, body: RequestBody) => c.request(body) as Promise<any>;
-const failing = (p: Promise<unknown>) => p.then(() => new Error("it was not refused"), (e: unknown) => e);
+const failing = (p: Promise<unknown>) =>
+  p.then(
+    () => new Error("it was not refused"),
+    (e: unknown) => e,
+  );
 
 test("no email in pushed profiles, core_info or agent_options to a device unless showEmail is on", async () => {
   const { owner, phone } = await setup('[remote]\nlisten = "127.0.0.1:0"\n');

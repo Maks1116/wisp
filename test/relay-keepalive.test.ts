@@ -5,9 +5,9 @@ import { remoteLayer } from "../src/core/remote.ts";
 import type { RequestBody } from "../src/protocol.ts";
 import { generateKeyPair } from "../src/wire/noise.ts";
 import { RELAY_CLOSE } from "../src/wire/relay.ts";
-import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
 import { rawCore, relay } from "./support/relay.ts";
-import { device, type Device } from "./support/remote.ts";
+import { type Device, device } from "./support/remote.ts";
 
 // No `expect(...).rejects` on a pending promise here: in one process it loses frames (kb/remote-tests.md).
 let r: ReturnType<typeof relay> | undefined;
@@ -69,7 +69,14 @@ test("a core keeps its link up with pings, and drops and redials a relay that we
   r = relay({ limits: { keepaliveMs: 10_000, silenceMs: 25_000 } });
   const notes: string[] = [];
   const timing = { keepaliveMs: 50, silenceMs: 200, connectMs: 1000 };
-  const link = relayLink({ url: r.url, key: generateKeyPair(), note: (n) => notes.push(n), open: () => undefined, backoff: { minMs: 20, maxMs: 50 }, timing });
+  const link = relayLink({
+    url: r.url,
+    key: generateKeyPair(),
+    note: (n) => notes.push(n),
+    open: () => undefined,
+    backoff: { minMs: 20, maxMs: 50 },
+    timing,
+  });
   stops.push(() => link.stop());
   await until(() => notes.some((n) => n.includes("the relay went silent")));
   await until(() => link.connected());
@@ -78,7 +85,13 @@ test("a core keeps its link up with pings, and drops and redials a relay that we
   r.stop();
   r = relay({ limits: { keepaliveMs: 50, silenceMs: 1000 } });
   const steady: string[] = [];
-  const kept = relayLink({ url: r.url, key: generateKeyPair(), note: (n) => steady.push(n), open: () => undefined, timing });
+  const kept = relayLink({
+    url: r.url,
+    key: generateKeyPair(),
+    note: (n) => steady.push(n),
+    open: () => undefined,
+    timing,
+  });
   stops.push(() => kept.stop());
   await until(() => kept.connected());
   await Bun.sleep(600);
@@ -88,7 +101,14 @@ test("a core keeps its link up with pings, and drops and redials a relay that we
 
 test("a relay that takes the socket but never finishes the handshake is cut at the deadline and tried again", async () => {
   const mute = fakeRelay(() => {});
-  const link = relayLink({ url: mute.url, key: generateKeyPair(), note: () => {}, open: () => undefined, backoff: { minMs: 20, maxMs: 40 }, timing: { keepaliveMs: 50, silenceMs: 200, connectMs: 150 } });
+  const link = relayLink({
+    url: mute.url,
+    key: generateKeyPair(),
+    note: () => {},
+    open: () => undefined,
+    backoff: { minMs: 20, maxMs: 40 },
+    timing: { keepaliveMs: 50, silenceMs: 200, connectMs: 150 },
+  });
   stops.push(() => link.stop());
   await until(() => mute.times.length >= 3);
   expect(mute.times[1]! - mute.times[0]!).toBeGreaterThanOrEqual(150);
@@ -96,9 +116,19 @@ test("a relay that takes the socket but never finishes the handshake is cut at t
 });
 
 test("after 4403 or 4409 the core waits the longest backoff, after other closes the shortest", async () => {
-  for (const [close, slow] of [[RELAY_CLOSE.notAllowed, true], [RELAY_CLOSE.replaced, true], [{ code: 1011, reason: "hiccup" }, false]] as const) {
+  for (const [close, slow] of [
+    [RELAY_CLOSE.notAllowed, true],
+    [RELAY_CLOSE.replaced, true],
+    [{ code: 1011, reason: "hiccup" }, false],
+  ] as const) {
     const refusing = fakeRelay((ws) => ws.close(close.code, close.reason));
-    const link = relayLink({ url: refusing.url, key: generateKeyPair(), note: () => {}, open: () => undefined, backoff: { minMs: 20, maxMs: 400 } });
+    const link = relayLink({
+      url: refusing.url,
+      key: generateKeyPair(),
+      note: () => {},
+      open: () => undefined,
+      backoff: { minMs: 20, maxMs: 400 },
+    });
     await until(() => refusing.times.length >= 2);
     link.stop();
     const gap = refusing.times[1]! - refusing.times[0]!;
@@ -110,12 +140,28 @@ test("after 4403 or 4409 the core waits the longest backoff, after other closes 
 
 test("a device channel that pings stays up, and the core cuts one gone silent", async () => {
   dir = tempDir();
-  fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ silenceMs: 300 }) });
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { listen: "127.0.0.1:0" },
+    remoteLayer: remoteLayer({ silenceMs: 300 }),
+  });
   const owner = await fake.client();
   const url = `ws://${(await ask(owner, { type: "core_info" })).remote.address}/`;
-  const pinging = await device({ ticket: (await ask(owner, { type: "create_ticket" })).ticket, name: "a", url, keepaliveMs: 50 });
-  const quiet = await device({ ticket: (await ask(owner, { type: "create_ticket" })).ticket, name: "b", url, keepaliveMs: 60_000 });
-  stops.push(() => pinging.close(), () => quiet.close());
+  const pinging = await device({
+    ticket: (await ask(owner, { type: "create_ticket" })).ticket,
+    name: "a",
+    url,
+    keepaliveMs: 50,
+  });
+  const quiet = await device({
+    ticket: (await ask(owner, { type: "create_ticket" })).ticket,
+    name: "b",
+    url,
+    keepaliveMs: 60_000,
+  });
+  stops.push(
+    () => pinging.close(),
+    () => quiet.close(),
+  );
   await quiet.closed;
   expect(fake.notes.some((n) => /cut 127\.0\.0\.1: silent for \d+ s/.test(n))).toBe(true);
   await Bun.sleep(200);
@@ -131,7 +177,15 @@ test("the address a relay gives is taken only when it is an IP address, never cu
   const server = Bun.serve<{ hs?: InstanceType<typeof Handshake> }>({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: (req, srv) => (srv.upgrade(req, { data: new URL(req.url).pathname === "/core" ? { hs: new Handshake("responder", relayKey, { prologue: RELAY_PROLOGUE }) } : {} }) ? undefined : new Response("no")),
+    fetch: (req, srv) =>
+      srv.upgrade(req, {
+        data:
+          new URL(req.url).pathname === "/core"
+            ? { hs: new Handshake("responder", relayKey, { prologue: RELAY_PROLOGUE }) }
+            : {},
+      })
+        ? undefined
+        : new Response("no"),
     websocket: {
       message(ws, message) {
         const hs = ws.data.hs;
@@ -139,13 +193,24 @@ test("the address a relay gives is taken only when it is an IP address, never cu
         hs.read(new Uint8Array(message as Buffer));
         if (hs.writes) return void ws.send(hs.write());
         const { send } = hs.split();
-        sent.forEach((address, i) => ws.send(send.encrypt(new Uint8Array(0), new TextEncoder().encode(JSON.stringify({ type: "device", id: String(i).repeat(32), address })))));
+        sent.forEach((address, i) => {
+          const device = JSON.stringify({ type: "device", id: String(i).repeat(32), address });
+          ws.send(send.encrypt(new Uint8Array(0), new TextEncoder().encode(device)));
+        });
       },
     },
   });
   stops.push(() => server.stop(true));
   const seen: string[] = [];
-  const link = relayLink({ url: `ws://127.0.0.1:${server.port}`, key: generateKeyPair(), note: () => {}, open: (_, address) => (seen.push(address), undefined) });
+  const link = relayLink({
+    url: `ws://127.0.0.1:${server.port}`,
+    key: generateKeyPair(),
+    note: () => {},
+    open: (_, address) => {
+      seen.push(address);
+      return undefined;
+    },
+  });
   stops.push(() => link.stop());
   await until(() => seen.length === 4);
   expect(seen.sort()).toEqual(["relay:2001:db8:1:2:3:4:5:6", "relay:203.0.113.9", "relay:unknown", "relay:unknown"]);

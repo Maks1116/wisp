@@ -3,7 +3,7 @@ import { handle } from "../src/tui/input.ts";
 import { key } from "../src/tui/keys.ts";
 import { idColor, imageId, PLACEHOLDER } from "../src/tui/kitty.ts";
 import { meter } from "../src/tui/views/parts.ts";
-import { HOME, feed, opened, session, shot, testState } from "./support/tui.ts";
+import { feed, HOME, opened, session, shot, testState } from "./support/tui.ts";
 
 const USAGE = { input: 1200, output: 340, cacheRead: 5000, cacheWrite: 0, costUsd: 0.0123, durationMs: 4200 };
 
@@ -42,7 +42,14 @@ test("a finished turn: a tool call, a failed call, a nested call, and the end li
   opened(state, session("s1", `${HOME}/Projects/wisp`, "tidy up", 1), "claude-sonnet-4-5");
   feed(state, "s1", [
     { type: "prompt", agent: "a1", text: "tidy up" },
-    { type: "tool_call", agent: "a1", call: "c1", name: "Read", title: "Read src/main.ts", input: { file_path: "src/main.ts" } },
+    {
+      type: "tool_call",
+      agent: "a1",
+      call: "c1",
+      name: "Read",
+      title: "Read src/main.ts",
+      input: { file_path: "src/main.ts" },
+    },
     { type: "tool_result", agent: "a1", call: "c1", ok: true, text: "line 1\nline 2\nline 3" },
     { type: "tool_call", agent: "a1", call: "c2", name: "Bash", title: "Run make", input: { command: "make" } },
     { type: "tool_result", agent: "a1", call: "c2", ok: false, text: "make: *** No targets specified" },
@@ -69,7 +76,9 @@ test("a finished turn: a tool call, a failed call, a nested call, and the end li
   handle(state, { type: "mouse", button: "left", release: false, x: 40, y: 2 });
   const open = shot(state).text;
   expect(open).toContain("▼ Read src/main.ts");
-  expect(open).toContain("│ ▼ Read src/main.ts\n                           │   src/main.ts\n                           │   │ ts\n                           │   │ line 1");
+  expect(open).toContain(
+    "│ ▼ Read src/main.ts\n                           │   src/main.ts\n                           │   │ ts\n                           │   │ line 1",
+  );
   expect(open).toContain("line 3");
 });
 
@@ -100,7 +109,9 @@ test("an open question is a warn block with its keys, and the prompt box shows t
   expect(s.grid.roleOf("│ ? Write")).toBe("warn");
   expect(s.line(30)).toContain("? Write hello.txt   y Allow   a Always allow   n Reject");
   expect(s.grid.roleOf("waiting for you")).toBe("warn");
-  expect(handle(state, { type: "key", key: key("a", { text: "a" }) })).toEqual([{ kind: "answer", session: "s1", ask: "q1", choice: "always" }]);
+  expect(handle(state, { type: "key", key: key("a", { text: "a" }) })).toEqual([
+    { kind: "answer", session: "s1", ask: "q1", choice: "always" },
+  ]);
   expect(state.editor.text).toBe("");
 });
 
@@ -109,7 +120,12 @@ test("a narrow terminal drops the sidebar and wraps to the pane. A tiny one says
   opened(state, session("s1", `${HOME}/Projects/wisp`, "narrow", 1));
   feed(state, "s1", [
     { type: "prompt", agent: "a1", text: "explain the renderer in a few words please" },
-    { type: "message", agent: "a1", id: "m1", text: "It diffs a grid of cells and writes only what changed, inside synchronized output." },
+    {
+      type: "message",
+      agent: "a1",
+      id: "m1",
+      text: "It diffs a grid of cells and writes only what changed, inside synchronized output.",
+    },
     { type: "turn_ended", agent: "a1", reason: "cancelled", usage: USAGE },
   ]);
   const s = shot(state);
@@ -124,18 +140,36 @@ test("the sidebar: three sessions in two folders, one working, one waiting, the 
   const state = testState(110, 16);
   const wisp = `${HOME}/Projects/wisp`;
   opened(state, session("s1", wisp, "renderer", 3));
-  state.sessions.push(session("s2", wisp, "kitty images", 2, "working"), session("s3", `${HOME}/dotfiles`, "theme tweak", 1));
+  state.sessions.push(
+    session("s2", wisp, "kitty images", 2, "working"),
+    session("s3", `${HOME}/dotfiles`, "theme tweak", 1),
+  );
   feed(state, "s3", [
     { type: "session_created", cwd: `${HOME}/dotfiles`, title: "theme tweak" },
     { type: "agent_added", agent: "a1", backend: "claude" },
     { type: "prompt", agent: "a1", text: "edit" },
-    { type: "asked", agent: "a1", ask: "q", call: "c", title: "Edit theme.conf", choices: [{ id: "allow", label: "Allow", kind: "allow" }] },
+    {
+      type: "asked",
+      agent: "a1",
+      ask: "q",
+      call: "c",
+      title: "Edit theme.conf",
+      choices: [{ id: "allow", label: "Allow", kind: "allow" }],
+    },
   ]);
   const s = shot(state);
   expect(s.text).toMatchSnapshot();
   expect(s.roles).toMatchSnapshot();
   const side = s.grid.rows().map((r) => r.slice(0, 27).trimEnd());
-  expect(side.slice(0, 7)).toEqual([" this machine  (here)", "   ~/Projects/wisp", "     ▌ renderer", "     ⠋ kitty images", "   ~/dotfiles", "     ? theme tweak", ""]);
+  expect(side.slice(0, 7)).toEqual([
+    " this machine  (here)",
+    "   ~/Projects/wisp",
+    "     ▌ renderer",
+    "     ⠋ kitty images",
+    "   ~/dotfiles",
+    "     ? theme tweak",
+    "",
+  ]);
   expect(s.grid.roleOf("renderer")).toBe("accent");
   expect(s.grid.roleOf("? theme tweak")).toBe("warn");
   expect(s.grid.roleOf("⠋ kitty")).toBe("accent");
@@ -175,13 +209,19 @@ test("images: a placeholder line without graphics, Unicode placeholders with the
   expect(rows).toHaveLength(4);
   const i = s.grid.chars.findIndex((c) => c.startsWith(PLACEHOLDER));
   expect(s.grid.fg[i]).toBe(idColor(imageId("/tmp/shot.png")));
-  expect(s.grid.chars[i]).toBe(PLACEHOLDER + "̅̅");
-  expect(s.grid.chars[i + 1]).toBe(PLACEHOLDER + "̅̍");
+  expect(s.grid.chars[i]).toBe(`${PLACEHOLDER}̅̅`);
+  expect(s.grid.chars[i + 1]).toBe(`${PLACEHOLDER}̅̍`);
 });
 
 test("the meter: used cells grey on the left, what is left coloured by how much", () => {
   const { glyphs } = testState().settings;
-  expect(meter(0.73, glyphs)).toEqual({ spans: [{ text: "━━━", style: { fg: "meterSpent" } }, { text: "━━━━━━━", style: { fg: "success" } }], role: "success" });
+  expect(meter(0.73, glyphs)).toEqual({
+    spans: [
+      { text: "━━━", style: { fg: "meterSpent" } },
+      { text: "━━━━━━━", style: { fg: "success" } },
+    ],
+    role: "success",
+  });
   expect(meter(0.3, glyphs).spans.map((s) => s.style!.fg)).toEqual(["meterSpent", "warn"]);
   expect(meter(0, glyphs).spans).toEqual([{ text: "━━━━━━━━━━", style: { fg: "meterSpent" } }]);
   expect(meter(0.3, glyphs, false).spans.map((s) => s.style!.fg)).toEqual(["warn", "meterSpent"]);
@@ -199,16 +239,49 @@ function ownersTurn(rejectBash: boolean) {
   feed(state, "s1", [
     { type: "prompt", agent: "a1", text: "write hi.sh that prints hi, and run it" },
     { type: "message", agent: "a1", id: "m0", text: "I'll write the script and run it." },
-    { type: "tool_call", agent: "a1", call: "c1", name: "Write", title: "Write hi.sh", input: { file_path: "/home/ada/hi.sh", content: "echo hi\n" } },
+    {
+      type: "tool_call",
+      agent: "a1",
+      call: "c1",
+      name: "Write",
+      title: "Write hi.sh",
+      input: { file_path: "/home/ada/hi.sh", content: "echo hi\n" },
+    },
     { type: "asked", agent: "a1", ask: "q1", call: "c1", title: "Write hi.sh", choices: CHOICES },
     { type: "answered", agent: "a1", ask: "q1", choice: "allow" },
-    { type: "tool_result", agent: "a1", call: "c1", ok: true, text: "File created successfully at: /home/ada/hi.sh (file state is current in your context — no need to Read it back)" },
+    {
+      type: "tool_result",
+      agent: "a1",
+      call: "c1",
+      ok: true,
+      text: "File created successfully at: /home/ada/hi.sh (file state is current in your context — no need to Read it back)",
+    },
     { type: "tool_call", agent: "a1", call: "c2", name: "Read", title: "Read hi.sh", input: {} },
     { type: "tool_result", agent: "a1", call: "c2", ok: true, text: "1\techo hi\n2\t" },
-    { type: "tool_call", agent: "a1", call: "c3", name: "Bash", title: "Bash: chmod +x /home/ada/hi.sh && /home/ada/hi.sh", input: {} },
-    { type: "asked", agent: "a1", ask: "q3", call: "c3", title: "Bash: chmod +x /home/ada/hi.sh && /home/ada/hi.sh", choices: CHOICES },
+    {
+      type: "tool_call",
+      agent: "a1",
+      call: "c3",
+      name: "Bash",
+      title: "Bash: chmod +x /home/ada/hi.sh && /home/ada/hi.sh",
+      input: {},
+    },
+    {
+      type: "asked",
+      agent: "a1",
+      ask: "q3",
+      call: "c3",
+      title: "Bash: chmod +x /home/ada/hi.sh && /home/ada/hi.sh",
+      choices: CHOICES,
+    },
     { type: "answered", agent: "a1", ask: "q3", choice: rejectBash ? "reject" : "allow" },
-    { type: "tool_result", agent: "a1", call: "c3", ok: !rejectBash, text: rejectBash ? "The user doesn't want to proceed with this tool use." : "hi" },
+    {
+      type: "tool_result",
+      agent: "a1",
+      call: "c3",
+      ok: !rejectBash,
+      text: rejectBash ? "The user doesn't want to proceed with this tool use." : "hi",
+    },
     { type: "message", agent: "a1", id: "m1", text: "Done. The script:\n\n```sh\necho hi\n```" },
     { type: "turn_ended", agent: "a1", reason: "completed", usage: USAGE },
   ]);
@@ -248,7 +321,14 @@ test("an open question sits right under its call. A withdrawn one is a dim word 
   opened(state, session("s1", `${HOME}/x`, "q", 1));
   feed(state, "s1", [
     { type: "prompt", agent: "a1", text: "two things" },
-    { type: "tool_call", agent: "a1", call: "c1", name: "Edit", title: "Edit a.ts", input: { old_string: "a\nb", new_string: "c" } },
+    {
+      type: "tool_call",
+      agent: "a1",
+      call: "c1",
+      name: "Edit",
+      title: "Edit a.ts",
+      input: { old_string: "a\nb", new_string: "c" },
+    },
     { type: "tool_result", agent: "a1", call: "c1", ok: true, text: "The file a.ts has been updated." },
     { type: "tool_call", agent: "a1", call: "c2", name: "Bash", title: "Bash: rm -rf build", input: {} },
     { type: "asked", agent: "a1", ask: "q2", call: "c2", title: "Bash: rm -rf build", choices: CHOICES },

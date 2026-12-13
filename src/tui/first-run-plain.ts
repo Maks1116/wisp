@@ -1,18 +1,21 @@
 import type { JoinTarget } from "../worker/join.ts";
-import { ticketProblem } from "./join-view.ts";
 import type { FirstRunChoice } from "./first-run-screen.ts";
+import { ticketProblem } from "./join-view.ts";
 
-type Opts = { local: boolean; cwd: string; pair(ticket: string, cwd: string): Promise<JoinTarget | { problem: string }> };
+type Opts = {
+  local: boolean;
+  cwd: string;
+  pair(ticket: string, cwd: string): Promise<JoinTarget | { problem: string }>;
+};
 type IO = { out(text: string): void; line(): Promise<string | undefined> };
 
-/**
- * The first-run choices as numbered lines, for a console that cannot draw the screen: the same
- * ways in, read a line at a time. A failed pairing asks for the invite again.
- */
+/** The first-run choices as numbered lines, for a console that cannot draw the screen. */
 export async function plainFirstRun(opts: Opts, io: IO = stdio()): Promise<FirstRunChoice> {
   io.out("wisp: Claude, a coding agent, on this computer or on one that invites you.\n\n");
-  const ways = opts.local ? ["Join with an invite", "Use Claude on this machine", "Quit"] : ["Join with an invite", "Quit"];
-  ways.forEach((w, i) => io.out(`  ${i + 1}  ${w}\n`));
+  const ways = opts.local
+    ? ["Join with an invite", "Use Claude on this machine", "Quit"]
+    : ["Join with an invite", "Quit"];
+  for (const [i, w] of ways.entries()) io.out(`  ${i + 1}  ${w}\n`);
   for (;;) {
     io.out("Type a number and press enter: ");
     const said = (await io.line())?.trim();
@@ -36,7 +39,6 @@ export async function plainFirstRun(opts: Opts, io: IO = stdio()): Promise<First
   }
 }
 
-/** Lines from standard input, one per call, undefined once it ends. */
 function stdio(): IO {
   const lines: string[] = [];
   const waiting: ((l: string | undefined) => void)[] = [];
@@ -49,14 +51,22 @@ function stdio(): IO {
       const line = rest.slice(0, at).replace(/\r$/, "");
       rest = rest.slice(at + 1);
       const w = waiting.shift();
-      w ? w(line) : lines.push(line);
+      if (w) w(line);
+      else lines.push(line);
     }
   });
-  process.stdin.on("end", () => ((ended = true), waiting.splice(0).forEach((w) => w(undefined))));
+  process.stdin.on("end", () => {
+    ended = true;
+    for (const w of waiting.splice(0)) w(undefined);
+  });
   process.stdin.resume();
   return {
     out: (text) => void process.stdout.write(text),
-    line: () => (lines.length ? Promise.resolve(lines.shift()) : ended ? Promise.resolve(undefined) : new Promise((r) => waiting.push(r))),
+    line: () => {
+      if (lines.length) return Promise.resolve(lines.shift());
+      if (ended) return Promise.resolve(undefined);
+      return new Promise((r) => waiting.push(r));
+    },
   };
 }
 

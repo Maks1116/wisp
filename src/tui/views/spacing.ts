@@ -6,7 +6,9 @@ export type Kind = "prompt" | "step" | "text" | "block" | "start";
 /** An expanded call, or one showing images, is a block: it gets the blank rows a run of one-line calls does not. */
 export function kindOf(item: Item, expanded: Set<string>): Kind {
   if (item.kind === "tool" && (expanded.has(item.call) || item.result?.images?.length)) return "block";
-  return item.kind === "message" ? "text" : item.kind === "question" || item.kind === "subagent" ? "block" : "step";
+  if (item.kind === "message") return "text";
+  if (item.kind === "question" || item.kind === "subagent") return "block";
+  return "step";
 }
 
 /** Whether a blank row separates two neighbours: tool calls and thinking sit together, all else breathes. */

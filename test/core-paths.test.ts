@@ -5,7 +5,7 @@ import { Transcript } from "../src/client/transcript.ts";
 import { modelOption } from "../src/core/claude.ts";
 import type { Event } from "../src/protocol.ts";
 import { MODES, PLAN } from "./support/fake.ts";
-import { isEvent, startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, isEvent, startFake, tempDir, type Watched } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fakes: FakeCore[] = [];
@@ -47,7 +47,15 @@ test("cancel while text streams records the partial text, ends the turn cancelle
   await c.request({ type: "cancel", session: id });
   await ready(c, seq);
   expect(after(c, seq).map((e) => e.type)).toEqual([
-    "session_titled", "agent_state", "agent_model", "agent_mode", "agent_state", "cancel_requested", "message", "turn_ended", "agent_state",
+    "session_titled",
+    "agent_state",
+    "agent_model",
+    "agent_mode",
+    "agent_state",
+    "cancel_requested",
+    "message",
+    "turn_ended",
+    "agent_state",
   ]);
   expect(after(c, seq).find((e) => e.type === "message")).toMatchObject({ text: "thinking forever" });
   expect(after(c, seq).find((e) => e.type === "turn_ended")).toMatchObject({ reason: "cancelled" });
@@ -71,7 +79,8 @@ test("a core that dies during a turn: the next core replays the log, the agent i
   // Copy the files while the turn runs, as a crash would leave them.
   const copied = join(dir.path, "two", "data", "sessions");
   mkdirSync(copied, { recursive: true });
-  for (const name of [`${id}.jsonl`, `${id}.json`]) copyFileSync(join(first.data, "sessions", name), join(copied, name));
+  for (const name of [`${id}.jsonl`, `${id}.json`])
+    copyFileSync(join(first.data, "sessions", name), join(copied, name));
   const stored = c.events().length;
 
   const second = await start("two");
@@ -80,7 +89,12 @@ test("a core that dies during a turn: the next core replays the log, the agent i
   expect(info!.agents[0]).toMatchObject({ state: "idle", waiting: false });
   await d.request({ type: "attach", session: id, from: 0 });
   await d.waitFor(isEvent("agent_state", (e) => e.seq >= stored && e.state === "idle"));
-  expect(d.events().slice(stored).map((e) => [e.type, e.by.kind])).toEqual([
+  expect(
+    d
+      .events()
+      .slice(stored)
+      .map((e) => [e.type, e.by.kind]),
+  ).toEqual([
     ["turn_ended", "core"],
     ["agent_state", "core"],
   ]);
@@ -101,11 +115,22 @@ test("leaving plan mode is a question with the plan: approving it switches the m
   const call = after(c, seq).find((e) => e.type === "tool_call");
   expect(call).toMatchObject({ name: "ExitPlanMode", input: { plan: PLAN } });
   expect(asked).toMatchObject({ event: { call: call?.type === "tool_call" && call.call } });
-  await c.request({ type: "answer", session: id, ask: asked.type === "event" && asked.event.type === "asked" ? asked.event.ask : "", choice: "allow" });
+  await c.request({
+    type: "answer",
+    session: id,
+    ask: asked.type === "event" && asked.event.type === "asked" ? asked.event.ask : "",
+    choice: "allow",
+  });
   await ready(c, seq);
-  expect(after(c, seq).flatMap((e) => (e.type === "agent_mode" ? [[e.by.kind, e.mode]] : []))).toEqual([["agent", "default"]]);
+  expect(after(c, seq).flatMap((e) => (e.type === "agent_mode" ? [[e.by.kind, e.mode]] : []))).toEqual([
+    ["agent", "default"],
+  ]);
   expect(after(c, seq).find((e) => e.type === "tool_result")).toMatchObject({ ok: true });
-  expect(after(c, seq).filter((e) => e.type === "message").map((e) => e.type === "message" && e.text)).toEqual(["Done as planned."]);
+  expect(
+    after(c, seq)
+      .filter((e) => e.type === "message")
+      .map((e) => e.type === "message" && e.text),
+  ).toEqual(["Done as planned."]);
   expect((await c.request({ type: "list_sessions" })).sessions[0]!.agents[0]!.mode).toBe("default");
 });
 
@@ -117,7 +142,12 @@ test("keeping on planning rejects the question: the mode stays plan and the turn
   await c.request({ type: "configure_agent", session: id, mode: "plan" });
   const { seq } = await c.request({ type: "prompt", session: id, text: "planned" });
   const asked = await c.waitFor(isEvent("asked"));
-  await c.request({ type: "answer", session: id, ask: asked.type === "event" && asked.event.type === "asked" ? asked.event.ask : "", choice: "reject" });
+  await c.request({
+    type: "answer",
+    session: id,
+    ask: asked.type === "event" && asked.event.type === "asked" ? asked.event.ask : "",
+    choice: "reject",
+  });
   await ready(c, seq);
   expect(after(c, seq).some((e) => e.type === "agent_mode" && e.mode === "default")).toBe(false);
   expect(after(c, seq).find((e) => e.type === "tool_result")).toMatchObject({ ok: false });
@@ -132,8 +162,17 @@ test("a compaction is recorded with its trigger and sizes, and the context after
   const id = await created(c);
   const { seq } = await c.request({ type: "prompt", session: id, text: "compact" });
   await ready(c, seq);
-  expect(after(c, seq).find((e) => e.type === "compacted")).toMatchObject({ agent: "a1", auto: false, tokensBefore: 25652, tokensAfter: 7099 });
-  expect(after(c, seq).find((e) => e.type === "agent_context")).toMatchObject({ usedTokens: 21763, windowTokens: 1000000, compactAt: 967000 });
+  expect(after(c, seq).find((e) => e.type === "compacted")).toMatchObject({
+    agent: "a1",
+    auto: false,
+    tokensBefore: 25652,
+    tokensAfter: 7099,
+  });
+  expect(after(c, seq).find((e) => e.type === "agent_context")).toMatchObject({
+    usedTokens: 21763,
+    windowTokens: 1000000,
+    compactAt: 967000,
+  });
   expect(fold(c.events()).agents.a1!.context).toEqual({ usedTokens: 21763, windowTokens: 1000000, compactAt: 967000 });
 });
 
@@ -150,7 +189,10 @@ test("the model stays as chosen after the backend names what it resolved to", as
     ["user", "fast", undefined],
     ["agent", "fast", "fake-3"],
   ]);
-  expect((await c.request({ type: "list_sessions" })).sessions[0]!.agents[0]).toMatchObject({ model: "fast", resolved: "fake-3" });
+  expect((await c.request({ type: "list_sessions" })).sessions[0]!.agents[0]).toMatchObject({
+    model: "fast",
+    resolved: "fake-3",
+  });
   expect(fold(c.events()).agents.a1).toMatchObject({ model: "fast", resolved: "fake-3" });
 });
 
@@ -162,8 +204,19 @@ test("welcome names each backend's modes, so a face can show a mode before it op
 });
 
 test("a model the backend lists below the main ones keeps its overflow mark", () => {
-  const base = { value: "claude-opus-4-8", displayName: "Opus 4.8", description: "d", supportedEffortLevels: ["low" as const] };
-  expect(modelOption({ ...base, overflow: true } as never)).toEqual({ id: "claude-opus-4-8", name: "Opus 4.8", description: "d", efforts: ["low"], overflow: true });
+  const base = {
+    value: "claude-opus-4-8",
+    displayName: "Opus 4.8",
+    description: "d",
+    supportedEffortLevels: ["low" as const],
+  };
+  expect(modelOption({ ...base, overflow: true } as never)).toEqual({
+    id: "claude-opus-4-8",
+    name: "Opus 4.8",
+    description: "d",
+    efforts: ["low"],
+    overflow: true,
+  });
   expect(modelOption(base)).toEqual({ id: "claude-opus-4-8", name: "Opus 4.8", description: "d", efforts: ["low"] });
 });
 
@@ -177,7 +230,9 @@ test("a backend that starts a turn on its own (a background task finished) gets 
   expect(woke).toMatchObject({ event: { by: { kind: "agent", agent: "a1" }, text: "Background task done: count" } });
   await ready(c, woke.type === "event" ? woke.event.seq : 0);
   const view = fold(c.events());
-  expect(view.turns.map((t) => [t.by.kind, t.ended?.reason, t.items.map((i) => (i.kind === "message" ? i.text : i.kind))])).toEqual([
+  expect(
+    view.turns.map((t) => [t.by.kind, t.ended?.reason, t.items.map((i) => (i.kind === "message" ? i.text : i.kind))]),
+  ).toEqual([
     ["user", "completed", ["tool"]],
     ["agent", "completed", ["It counted 3."]],
   ]);

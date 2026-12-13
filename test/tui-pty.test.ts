@@ -1,7 +1,7 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { LEAVE, POP_KEYS, PUSH_KEYS } from "../src/tui/term.ts";
-import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
 import { screen } from "./support/tui-screen.ts";
 
 setDefaultTimeout(20_000);
@@ -24,15 +24,23 @@ async function pty() {
   const proc = Bun.spawn([process.execPath, MAIN, "ui", "--socket", fake.socket, "--data", fake.data], {
     cwd: dir.path,
     env: { ...process.env, XDG_CONFIG_HOME: join(dir.path, "config"), TERM: "xterm-kitty" },
-    terminal: { cols: 100, rows: 30, data: (_, d) => void (out += decoder.decode(d, { stream: true })) },
+    terminal: {
+      cols: 100,
+      rows: 30,
+      data: (_, d) => {
+        out += decoder.decode(d, { stream: true });
+      },
+    },
   });
   const until = async (needle: string, from = 0) => {
-    for (const end = Date.now() + 15_000; Date.now() < end; await Bun.sleep(10)) if (out.indexOf(needle, from) !== -1) return out.indexOf(needle, from);
+    for (const end = Date.now() + 15_000; Date.now() < end; await Bun.sleep(10))
+      if (out.indexOf(needle, from) !== -1) return out.indexOf(needle, from);
     throw new Error(`no ${JSON.stringify(needle)} in ${JSON.stringify(out.slice(-400))}`);
   };
   /** Waits until the screen, as a terminal of this size would show it, passes `check`. */
   const shows = async (check: (rows: string[]) => boolean, width: number, height: number) => {
-    for (const end = Date.now() + 15_000; Date.now() < end; await Bun.sleep(10)) if (check(screen(out, width, height))) return;
+    for (const end = Date.now() + 15_000; Date.now() < end; await Bun.sleep(10))
+      if (check(screen(out, width, height))) return;
     throw new Error(`the screen never matched:\n${screen(out, width, height).join("\n")}`);
   };
   return { proc, until, shows, out: () => out, send: (s: string) => proc.terminal!.write(s) };
@@ -132,7 +140,15 @@ test("an error after the UI took the terminal is printed after the terminal is r
   let out = "";
   const script = `import { enterTerminal } from ${JSON.stringify(join(import.meta.dir, "..", "src", "tui", "term.ts"))};
 enterTerminal(); setTimeout(() => { throw new Error("boom in a render"); }, 50); setInterval(() => {}, 1000);`;
-  const proc = Bun.spawn([process.execPath, "-e", script], { terminal: { cols: 80, rows: 24, data: (_, d) => void (out += new TextDecoder().decode(d)) } });
+  const proc = Bun.spawn([process.execPath, "-e", script], {
+    terminal: {
+      cols: 80,
+      rows: 24,
+      data: (_, d) => {
+        out += new TextDecoder().decode(d);
+      },
+    },
+  });
   expect(await proc.exited).toBe(1);
   await Bun.sleep(20);
   const restored = out.indexOf(LEAVE);

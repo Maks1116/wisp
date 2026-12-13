@@ -1,13 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { connect } from "../src/client/connection.ts";
-import { runningSubagents, type Item, type Subagent } from "../src/client/transcript.ts";
+import { type Item, runningSubagents, type Subagent } from "../src/client/transcript.ts";
 import { handle } from "../src/tui/input.ts";
 import { key } from "../src/tui/keys.ts";
 import { startLinks } from "../src/tui/links.ts";
 import { overviewRows } from "../src/tui/overview.ts";
 import { initialState, openQuestion, type State } from "../src/tui/state.ts";
-import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
 import { shot, testSettings } from "./support/tui.ts";
 
 let dir: ReturnType<typeof tempDir>;
@@ -23,7 +23,12 @@ async function until(check: () => boolean, ms = 6000) {
   for (const end = Date.now() + ms; !check(); await Bun.sleep(5)) if (Date.now() > end) throw new Error("timed out");
 }
 
-const subs = (items: Item[]): Subagent[] => items.flatMap((i) => (i.kind === "subagent" ? [i, ...subs(i.items)] : i.kind === "tool" ? subs(i.children) : []));
+const subs = (items: Item[]): Subagent[] =>
+  items.flatMap((i) => {
+    if (i.kind === "subagent") return [i, ...subs(i.items)];
+    if (i.kind === "tool") return subs(i.children);
+    return [];
+  });
 
 async function ui(changed: (state: State) => void = () => {}) {
   dir = tempDir();
@@ -45,7 +50,11 @@ test("parallel subagents from a real core each fill their own block, and end don
   await ask("agents 3 2");
   await until(() => !!view().turns[0]?.ended);
   const all = subs(view().turns[0]!.items);
-  expect(all.map((s) => [s.id, s.ended?.outcome])).toEqual([["sa1.0", "completed"], ["sa1.1", "completed"], ["sa1.2", "completed"]]);
+  expect(all.map((s) => [s.id, s.ended?.outcome])).toEqual([
+    ["sa1.0", "completed"],
+    ["sa1.1", "completed"],
+    ["sa1.2", "completed"],
+  ]);
   for (const s of all) expect(s.items.filter((i) => i.kind === "message")).toHaveLength(2);
 });
 
@@ -91,7 +100,8 @@ test("a background subagent reports into its own block after its turn ended", as
   expect(subs(view().turns.at(-1)!.items)).toEqual([]);
 });
 
-const keyed = (state: State, name: string, mods: Record<string, boolean> = {}) => handle(state, { type: "key", key: key(name, mods) });
+const keyed = (state: State, name: string, mods: Record<string, boolean> = {}) =>
+  handle(state, { type: "key", key: key(name, mods) });
 
 test("the overview lists a real core's parallel subagents, and nested ones under their parent", async () => {
   const { state, ask, view } = await ui();
@@ -100,7 +110,11 @@ test("the overview lists a real core's parallel subagents, and nested ones under
   keyed(state, "s", { alt: true });
   expect(state.panel?.kind).toBe("subagents");
   await until(() => !!view().turns[0]?.ended);
-  expect(overviewRows(state.views.get(state.open!)).map((r) => [r.sub.id, r.depth, r.sub.ended?.outcome])).toEqual([["sa1.0", 0, "completed"], ["sa1.1", 0, "completed"], ["sa1.2", 0, "completed"]]);
+  expect(overviewRows(state.views.get(state.open!)).map((r) => [r.sub.id, r.depth, r.sub.ended?.outcome])).toEqual([
+    ["sa1.0", 0, "completed"],
+    ["sa1.1", 0, "completed"],
+    ["sa1.2", 0, "completed"],
+  ]);
   keyed(state, "escape");
   await ask("agents-nested");
   await until(() => view().turns.length === 2 && !!view().turns[1]!.ended);
@@ -122,7 +136,8 @@ test("a background subagent that outlived its turn is listed while it runs", asy
   const seen: unknown[] = [];
   const { ask, view } = await ui((state) => {
     const v = state.open ? state.views.get(state.open) : undefined;
-    if (v?.transcript.turns[0]?.ended && v.transcript.turns.length === 1) seen.push(...overviewRows(v).map((r) => [r.sub.background, !!r.sub.ended, r.ended]));
+    if (v?.transcript.turns[0]?.ended && v.transcript.turns.length === 1)
+      seen.push(...overviewRows(v).map((r) => [r.sub.background, !!r.sub.ended, r.ended]));
   });
   await ask("agents-background");
   await until(() => view().turns.length >= 2 && !!view().turns.at(-1)!.ended, 8000);

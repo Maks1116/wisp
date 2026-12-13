@@ -1,17 +1,17 @@
-import { INVITE_ROWS, makeInvite } from "./invite.ts";
-import { offered } from "./reach.ts";
-import type { Action } from "./defaults.ts";
-import * as ed from "./editor.ts";
-import { chord, type Input, type Key } from "./keys.ts";
+import type { ConfigEdit } from "../config-edit.ts";
 import type { Change } from "./backend.ts";
 import { changesRows, showChange } from "./changes.ts";
-import { dismissMention, insertMention } from "./mentions.ts";
-import { profileRows } from "./pickers.ts";
-import type { ConfigEdit } from "../config-edit.ts";
 import { configWrites } from "./config-owner.ts";
+import type { Action } from "./defaults.ts";
+import * as ed from "./editor.ts";
+import { INVITE_ROWS, makeInvite } from "./invite.ts";
+import { chord, type Input, type Key } from "./keys.ts";
+import { dismissMention, insertMention } from "./mentions.ts";
 import { openOverview, overviewKey, overviewRows, showSubagent } from "./overview.ts";
+import { profileRows } from "./pickers.ts";
+import { offered } from "./reach.ts";
+import { type Effect, notice, openView, type PanelKind, type PanelRow, pickerAgent, type State } from "./state.ts";
 import { overviewLayout } from "./views/overview.ts";
-import { notice, openView, pickerAgent, type Effect, type PanelKind, type PanelRow, type State } from "./state.ts";
 
 /** The effort row's stand-in for `null`, the backend's own level. */
 export const DEFAULT_EFFORT = "default";
@@ -38,25 +38,61 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/delete", description: "delete the session", action: "deleteSession" },
 ];
 
-const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", profile: "Profile", slash: "Commands", files: "Files", changes: "Changes", subagents: "Subagents", invite: "Invite" };
+const TITLES: Record<PanelKind, string> = {
+  model: "Model",
+  mode: "Permission mode",
+  profile: "Profile",
+  slash: "Commands",
+  files: "Files",
+  changes: "Changes",
+  subagents: "Subagents",
+  invite: "Invite",
+};
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
 export function openPanel(state: State, kind: PanelKind, effects: Effect[], defaults = false) {
-  if (kind === "subagents") return void openOverview(state);
+  if (kind === "subagents") {
+    openOverview(state);
+    return;
+  }
   const saved = kind === "slash" ? undefined : state.editor;
   if (kind !== "slash") state.editor = ed.emptyEditor();
-  const rows = kind === "slash" ? slashRows(state) : kind === "changes" ? changesRows(state) : kind === "profile" ? profileRows(state) : kind === "invite" ? INVITE_ROWS : undefined;
-  state.panel = { kind, title: defaults ? `Default ${TITLES[kind].toLowerCase()}` : TITLES[kind], rows, selected: 0, top: 0, saved, ...(defaults ? { defaults } : {}) };
+  let rows: PanelRow[] | undefined;
+  if (kind === "slash") rows = slashRows(state);
+  else if (kind === "changes") rows = changesRows(state);
+  else if (kind === "profile") rows = profileRows(state);
+  else if (kind === "invite") rows = INVITE_ROWS;
+  state.panel = {
+    kind,
+    title: defaults ? `Default ${TITLES[kind].toLowerCase()}` : TITLES[kind],
+    rows,
+    selected: 0,
+    top: 0,
+    saved,
+    ...(defaults ? { defaults } : {}),
+  };
   if (kind === "profile") state.panel.rows = profileRows(state);
-  if (kind === "model" || kind === "mode" || kind === "profile" || kind === "slash") effects.push({ kind: "load", panel: kind });
-  if (kind === "profile") state.panel.selected = Math.max(0, state.panel.rows!.findIndex((r) => r.current));
+  if (kind === "model" || kind === "mode" || kind === "profile" || kind === "slash") {
+    effects.push({ kind: "load", panel: kind });
+  }
+  if (kind === "profile")
+    state.panel.selected = Math.max(
+      0,
+      state.panel.rows!.findIndex((r) => r.current),
+    );
 }
 
 export function slashRows(state: State): PanelRow[] {
-  return [
-    ...WISP_COMMANDS.filter((c) => offered(state, c.action)).map((c) => ({ id: c.name, label: c.name, description: c.description, action: c.action })),
-    ...((state.open && state.choices.get(state.open)?.commands) || []).filter((c) => !WISP_COMMANDS.some((w) => w.name === `/${c.name}`)).map((c) => ({ id: `/${c.name}`, label: `/${c.name}`, description: c.description })),
-  ];
+  const own = WISP_COMMANDS.filter((c) => offered(state, c.action)).map((c) => ({
+    id: c.name,
+    label: c.name,
+    description: c.description,
+    action: c.action,
+  }));
+  const backend = ((state.open && state.choices.get(state.open)?.commands) || [])
+    .filter((c) => !WISP_COMMANDS.some((w) => w.name === `/${c.name}`))
+    .map((c) => ({ id: `/${c.name}`, label: `/${c.name}`, description: c.description }));
+  return [...own, ...backend];
 }
 
 export function closePanel(state: State) {
@@ -66,10 +102,7 @@ export function closePanel(state: State) {
   state.panel = undefined;
 }
 
-/**
- * The rows the filter leaves: those whose label starts with it first, then those containing it.
- * Unfiltered, a dim heading comes before the rows the backend lists below its main choices.
- */
+/** The rows the filter leaves: those whose label starts with it first, then those containing it. */
 export function shownRows(state: State): PanelRow[] {
   const panel = state.panel;
   if (!panel?.rows) return [];
@@ -79,16 +112,20 @@ export function shownRows(state: State): PanelRow[] {
   if (!filter) {
     const at = panel.rows.findIndex((r) => r.overflow);
     if (at === -1) return panel.rows;
-    return [...panel.rows.slice(0, at), { id: "", label: state.settings.strings.olderModels, heading: true }, ...panel.rows.slice(at)];
+    return [
+      ...panel.rows.slice(0, at),
+      { id: "", label: state.settings.strings.olderModels, heading: true },
+      ...panel.rows.slice(at),
+    ];
   }
   const name = (r: PanelRow) => (panel.kind === "slash" ? r.label.slice(1) : r.label).toLowerCase();
   const starts = panel.rows.filter((r) => name(r).startsWith(filter));
-  const described = (r: PanelRow) => panel.kind !== "slash" && (r.id.toLowerCase().includes(filter) || !!r.description?.toLowerCase().includes(filter));
+  const described = (r: PanelRow) =>
+    panel.kind !== "slash" && (r.id.toLowerCase().includes(filter) || !!r.description?.toLowerCase().includes(filter));
   const contains = panel.rows.filter((r) => !starts.includes(r) && (name(r).includes(filter) || described(r)));
   return [...starts, ...contains];
 }
 
-/** Rows the panel shows at once, and the first one shown, keeping the selection in view. */
 export function panelWindow(state: State): { rows: PanelRow[]; top: number; visible: number } {
   const panel = state.panel!;
   if (panel.kind === "subagents") return { rows: [], top: panel.top, visible: overviewLayout(state).body };
@@ -101,11 +138,13 @@ export function panelWindow(state: State): { rows: PanelRow[]; top: number; visi
   return { rows, top: panel.top, visible };
 }
 
-/**
- * Keys while a picker is open: it moves, chooses and closes. Anything else (typing, backspace,
- * cursor keys) is left to the prompt, whose text is the filter. Returns false for those.
- */
-export function panelKey(state: State, key: Key, run: (action: Action, effects: Effect[]) => void, effects: Effect[]): boolean {
+/** Keys while a picker is open. Returns false for keys left to the prompt, whose text is the filter. */
+export function panelKey(
+  state: State,
+  key: Key,
+  run: (action: Action, effects: Effect[]) => void,
+  effects: Effect[],
+): boolean {
   const panel = state.panel!;
   if (panel.kind === "subagents") return overviewKey(state, key, effects);
   const actions = state.settings.bindings.get(chord(key)) ?? [];
@@ -117,7 +156,11 @@ export function panelKey(state: State, key: Key, run: (action: Action, effects: 
   else if (has("pageDown")) panel.selected = step(rows, panel.selected, visible);
   else if (panel.effort !== undefined && has("left", "right")) {
     const levels = effortsOf(rows[panel.selected]);
-    if (levels.length) panel.effort = levels[(Math.max(0, levels.indexOf(panel.effort)) + (has("left") ? levels.length - 1 : 1)) % levels.length]!;
+    if (levels.length) {
+      const at = Math.max(0, levels.indexOf(panel.effort));
+      const by = has("left") ? levels.length - 1 : 1;
+      panel.effort = levels[(at + by) % levels.length]!;
+    }
   } else if (has("cancel")) {
     if (panel.kind === "slash") state.slashDismissed = state.editor.text;
     if (panel.kind === "files") dismissMention(state);
@@ -128,7 +171,9 @@ export function panelKey(state: State, key: Key, run: (action: Action, effects: 
       return false;
     }
     choose(state, panel.selected, run, effects);
-  } else return false;
+  } else {
+    return false;
+  }
   return true;
 }
 
@@ -138,12 +183,18 @@ function step(rows: PanelRow[], from: number, by: number): number {
   let at = Math.max(0, Math.min(rows.length - 1, from + by));
   while (rows[at]?.heading) at += dir;
   if (at >= 0 && at < rows.length) return at;
-  for (at = from; rows[at]?.heading; at -= dir);
+  at = from;
+  while (rows[at]?.heading) at -= dir;
   return Math.max(0, at);
 }
 
 /** Runs or applies the row at `index` of the filtered list, and closes the picker. A heading does nothing. */
-export function choose(state: State, index: number, run: (action: Action, effects: Effect[]) => void, effects: Effect[]) {
+export function choose(
+  state: State,
+  index: number,
+  run: (action: Action, effects: Effect[]) => void,
+  effects: Effect[],
+) {
   const panel = state.panel!;
   const row = shownRows(state)[index];
   if (!row) return closePanel(state);
@@ -183,7 +234,10 @@ export function choose(state: State, index: number, run: (action: Action, effect
 
 /** A change to the `[agent]` table: an effort of `null` takes the key out, back to the backend's own. */
 function defaultEdits(change: Change): ConfigEdit[] {
-  return Object.entries(change).map(([key, value]) => (value === null ? { table: "agent", key, unset: true as const } : { table: "agent", key, value: value as string }));
+  return Object.entries(change).map(([key, value]): ConfigEdit => {
+    if (value === null) return { table: "agent", key, unset: true as const };
+    return { table: "agent", key, value: value as string };
+  });
 }
 
 /** The effort levels a model row offers, `default` first. Empty when it has none. */
@@ -201,8 +255,12 @@ export function syncSlash(state: State, effects: Effect[]) {
   else if (!command && state.panel) state.panel = undefined;
 }
 
-/** A click or the wheel over the picker; a click elsewhere closes it. */
-export function panelMouse(state: State, m: Extract<Input, { type: "mouse" }>, area: { x: number; y: number; width: number; height: number }, run: (action: Action, effects: Effect[]) => void): Effect[] {
+export function panelMouse(
+  state: State,
+  m: Extract<Input, { type: "mouse" }>,
+  area: { x: number; y: number; width: number; height: number },
+  run: (action: Action, effects: Effect[]) => void,
+): Effect[] {
   const effects: Effect[] = [];
   const panel = state.panel!;
   const inside = m.x >= area.x && m.x < area.x + area.width && m.y >= area.y && m.y < area.y + area.height;

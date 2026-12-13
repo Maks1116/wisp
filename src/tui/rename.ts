@@ -1,7 +1,7 @@
 import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
 import { chord, type Key } from "./keys.ts";
-import { notice, titleOf, type Effect, type State } from "./state.ts";
+import { type Effect, notice, type State, titleOf } from "./state.ts";
 import { geometry } from "./views/frame.ts";
 
 /** Opens the title of a session for editing in its sidebar row, showing the sidebar if hidden. */
@@ -44,7 +44,8 @@ export function renameKey(state: State, key: Key): Effect[] {
     state.renaming = undefined;
     const title = renaming.editor.text.replace(/\s+/g, " ").trim();
     const info = state.sessions.find((s) => s.id === renaming.session);
-    return title && info && title !== titleOf(state, info) ? [{ kind: "rename", session: renaming.session, title }] : [];
+    if (title && info && title !== titleOf(state, info)) return [{ kind: "rename", session: renaming.session, title }];
+    return [];
   }
   if (actions.includes("cancel")) {
     state.renaming = undefined;

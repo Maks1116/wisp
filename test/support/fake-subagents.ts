@@ -26,15 +26,41 @@ const CHOICES = [
  */
 export async function subagentScript(word: string, args: string[], n: number, io: ScriptIo): Promise<boolean> {
   const { emit, tick } = io;
-  const start = (i: number | string, description: string, extra: { parent?: string; background?: boolean; by?: string } = {}) => {
+  const start = (
+    i: number | string,
+    description: string,
+    extra: { parent?: string; background?: boolean; by?: string } = {},
+  ) => {
     const call = `a${n}.${i}`;
     const subagent = `sa${n}.${i}`;
-    emit({ type: "tool_call", call, name: "Agent", title: `Agent: ${description}`, input: { description, prompt: `Do ${description}` }, ...(extra.by ? { subagent: extra.by } : {}) });
-    emit({ type: "subagent_started", subagent, call, description, kind: "general-purpose", ...(extra.parent ? { parent: extra.parent } : {}), ...(extra.background ? { background: true } : {}) });
+    emit({
+      type: "tool_call",
+      call,
+      name: "Agent",
+      title: `Agent: ${description}`,
+      input: { description, prompt: `Do ${description}` },
+      ...(extra.by ? { subagent: extra.by } : {}),
+    });
+    emit({
+      type: "subagent_started",
+      subagent,
+      call,
+      description,
+      kind: "general-purpose",
+      ...(extra.parent ? { parent: extra.parent } : {}),
+      ...(extra.background ? { background: true } : {}),
+    });
     return { call, subagent, from: { parent: call, subagent } };
   };
   const finish = (s: { call: string; subagent: string }, ok: boolean, text: string, by?: string) => {
-    emit({ type: "subagent_ended", subagent: s.subagent, outcome: ok ? "completed" : "failed", summary: text, model: "fake-1", usage: SUBAGENT_USAGE });
+    emit({
+      type: "subagent_ended",
+      subagent: s.subagent,
+      outcome: ok ? "completed" : "failed",
+      summary: text,
+      model: "fake-1",
+      usage: SUBAGENT_USAGE,
+    });
     emit({ type: "tool_result", call: s.call, ok, text, ...(by ? { subagent: by } : {}) });
   };
   switch (word) {
@@ -50,8 +76,21 @@ export async function subagentScript(word: string, args: string[], n: number, io
         await tick();
       }
       for (const [i, s] of all.entries()) {
-        emit({ type: "tool_call", call: `${s.subagent}.r`, name: "Read", title: `Read part${i}.txt`, input: { file_path: `part${i}.txt` }, ...s.from });
-        emit({ type: "tool_result", call: `${s.subagent}.r`, ok: true, text: `contents of part ${i}`, subagent: s.subagent });
+        emit({
+          type: "tool_call",
+          call: `${s.subagent}.r`,
+          name: "Read",
+          title: `Read part${i}.txt`,
+          input: { file_path: `part${i}.txt` },
+          ...s.from,
+        });
+        emit({
+          type: "tool_result",
+          call: `${s.subagent}.r`,
+          ok: true,
+          text: `contents of part ${i}`,
+          subagent: s.subagent,
+        });
       }
       await tick();
       for (const [i, s] of all.entries()) finish(s, true, `part ${i} done`);
@@ -73,7 +112,14 @@ export async function subagentScript(word: string, args: string[], n: number, io
     case "agents-ask": {
       const s = start("w", "write a file");
       const call = `${s.subagent}.w`;
-      emit({ type: "tool_call", call, name: "Write", title: "Write sub.txt", input: { file_path: "sub.txt" }, ...s.from });
+      emit({
+        type: "tool_call",
+        call,
+        name: "Write",
+        title: "Write sub.txt",
+        input: { file_path: "sub.txt" },
+        ...s.from,
+      });
       io.onAnswer((choice) => {
         io.onAnswer(undefined);
         const ok = choice !== "reject";
@@ -109,7 +155,14 @@ export async function subagentScript(word: string, args: string[], n: number, io
       await tick();
       emit({ type: "message", id: `${s.subagent}.m`, text: "3", ...s.from });
       await tick();
-      emit({ type: "subagent_ended", subagent: s.subagent, outcome: "completed", summary: "counted 3", model: "fake-1", usage: SUBAGENT_USAGE });
+      emit({
+        type: "subagent_ended",
+        subagent: s.subagent,
+        outcome: "completed",
+        summary: "counted 3",
+        model: "fake-1",
+        usage: SUBAGENT_USAGE,
+      });
       emit({ type: "woke", text: "Background task completed: count" });
       emit({ type: "agent_state", state: "working" });
       emit({ type: "message", id: `w${n}`, text: "It counted 3." });

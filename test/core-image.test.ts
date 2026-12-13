@@ -11,14 +11,28 @@ const le24 = (n: number) => [n & 0xff, (n >> 8) & 0xff, n >> 16];
 const gif = bytes("GIF89a", le16(300), le16(20), [0, 0, 0], ";");
 const jpeg = bytes(
   [0xff, 0xd8],
-  [0xff, 0xe0], be16(16), "JFIF", [0, 1, 1, 0, 0, 1, 0, 1, 0, 0],
-  [0xff, 0xc4], be16(5), [0, 0, 0],
-  [0xff, 0xff, 0xc2], be16(11), [8], be16(480), be16(640), [1, 1, 0x11, 0],
+  [0xff, 0xe0],
+  be16(16),
+  "JFIF",
+  [0, 1, 1, 0, 0, 1, 0, 1, 0, 0],
+  [0xff, 0xc4],
+  be16(5),
+  [0, 0, 0],
+  [0xff, 0xff, 0xc2],
+  be16(11),
+  [8],
+  be16(480),
+  be16(640),
+  [1, 1, 0x11, 0],
   [0xff, 0xd9],
 );
-const riff = (chunk: string, body: number[]) => bytes("RIFF", [0, 0, 0, 0], "WEBP", chunk, [body.length, 0, 0, 0], body);
+const riff = (chunk: string, body: number[]) =>
+  bytes("RIFF", [0, 0, 0, 0], "WEBP", chunk, [body.length, 0, 0, 0], body);
 const webpLossy = riff("VP8 ", [0, 0, 0, 0x9d, 0x01, 0x2a, ...le16(1920), ...le16(1080), 0, 0]);
-const lossless = (w: number, h: number) => { const bits = (w - 1) | ((h - 1) << 14); return [0x2f, bits & 0xff, (bits >> 8) & 0xff, (bits >> 16) & 0xff, (bits >>> 24) & 0xff]; };
+const lossless = (w: number, h: number) => {
+  const bits = (w - 1) | ((h - 1) << 14);
+  return [0x2f, bits & 0xff, (bits >> 8) & 0xff, (bits >> 16) & 0xff, (bits >>> 24) & 0xff];
+};
 const webpLossless = riff("VP8L", lossless(5, 7));
 const webpExtended = riff("VP8X", [0x10, 0, 0, 0, ...le24(4095), ...le24(2999)]);
 

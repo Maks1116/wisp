@@ -1,10 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Status } from "../src/client/connection.ts";
 import { readConfig } from "../src/core/config.ts";
 import type { Baseline } from "../src/core/server.ts";
-import type { Status } from "../src/client/connection.ts";
-import { isEvent, startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, isEvent, startFake, tempDir, type Watched } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -15,7 +15,13 @@ afterEach(async () => {
   dir[Symbol.dispose]();
 });
 
-const BASELINE: Baseline = { models: [{ id: "default", name: "Default", resolved: "fake-1" }, { id: "fake-2", name: "Two" }], model: "default" };
+const BASELINE: Baseline = {
+  models: [
+    { id: "default", name: "Default", resolved: "fake-1" },
+    { id: "fake-2", name: "Two" },
+  ],
+  model: "default",
+};
 
 /** A core reading `config.toml` in the temp folder, watching it every 10 ms. */
 async function setup(toml: string, extra: Parameters<typeof startFake>[1] = {}) {
@@ -42,7 +48,8 @@ async function until(check: () => boolean, ms = 2000) {
   }
 }
 
-const last = <T extends Status["type"]>(c: Watched, type: T) => c.statuses.findLast((s): s is Extract<Status, { type: T }> => s.type === type);
+const last = <T extends Status["type"]>(c: Watched, type: T) =>
+  c.statuses.findLast((s): s is Extract<Status, { type: T }> => s.type === type);
 
 test("an edited config applies [agent] and [profiles] without a restart, pushed to every client", async () => {
   dir = tempDir();
@@ -50,8 +57,16 @@ test("an edited config applies [agent] and [profiles] without a restart, pushed 
   const { path, c } = await setup("");
   const before = await c.request({ type: "create_session", cwd: dir.path });
   const pushes = c.statuses.length;
-  writeFileSync(path, `[agent]\nmodel = "fake-2"\nprofile = "work"\n[profiles.work]\ndir = "${join(dir.path, "work")}"\nlabel = "Work"\n`);
-  await until(() => last(c, "profiles")?.profiles.length === 2 && c.statuses.length > pushes && last(c, "core_info")?.defaults.model === "fake-2");
+  writeFileSync(
+    path,
+    `[agent]\nmodel = "fake-2"\nprofile = "work"\n[profiles.work]\ndir = "${join(dir.path, "work")}"\nlabel = "Work"\n`,
+  );
+  await until(
+    () =>
+      last(c, "profiles")?.profiles.length === 2 &&
+      c.statuses.length > pushes &&
+      last(c, "core_info")?.defaults.model === "fake-2",
+  );
   expect(last(c, "profiles")!.profiles[1]).toMatchObject({ id: "work", label: "Work", available: true });
   expect(last(c, "core_info")!.defaults).toMatchObject({ model: "fake-2", profile: "work" });
   await until(() => last(c, "agent_defaults")?.model === "fake-2");
@@ -87,7 +102,9 @@ test("a removed profile is no longer offered, yet a session on it keeps running 
   await c.waitFor(isEvent("message", (e) => e.seq > seq && e.text === "Done on work"));
   expect(fake!.factory.drivers[0]!.spec?.dir).toBe(join(dir.path, "work"));
   const other = await c.request({ type: "create_session", cwd: dir.path });
-  await expect(c.request({ type: "configure_agent", session: other.session.id, profile: "work" })).rejects.toMatchObject({ code: "bad_request" });
+  await expect(
+    c.request({ type: "configure_agent", session: other.session.id, profile: "work" }),
+  ).rejects.toMatchObject({ code: "bad_request" });
 });
 
 test("refresh_profile asks a profile again after the owner signed in, and pushes what it found", async () => {

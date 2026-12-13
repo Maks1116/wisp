@@ -2,11 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-/**
- * What Claude Code's model catalog says about a model beyond the SDK's list. `badge`: the program
- * badge ("CVP: Defense Access"). `note`: the short selector badge when it says something else
- * ("Leaves Dec 17"). `program`: offered only through a program (its id is masked).
- */
+/** What Claude Code's model catalog says about a model beyond the SDK's list (kb/model-catalog.md). */
 export type CatalogMarks = { badge?: string; note?: string; program?: boolean };
 
 /** Claude Code's own folder. */
@@ -14,11 +10,7 @@ export function claudeConfigDir(env: Record<string, string | undefined> = proces
   return env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), ".claude");
 }
 
-/**
- * Marks by model id from `<config>/cache/model-catalog/`, an undocumented cache Claude Code keeps.
- * Read only and best effort: whatever is missing or unexpected gives no marks, never an error.
- * Only that folder is read.
- */
+/** Marks by model id from `<config>/cache/model-catalog/`. Whatever is missing or unexpected gives none. */
 export function readCatalog(configDir: string): Map<string, CatalogMarks> {
   const marks = new Map<string, CatalogMarks>();
   const folder = join(configDir, "cache", "model-catalog");
@@ -37,7 +29,7 @@ export function readCatalog(configDir: string): Map<string, CatalogMarks> {
   return marks;
 }
 
-/** The newest full catalog (`*-cc.json`), else the newest badges file. Which one Claude Code uses is a guess. */
+/** The newest full catalog (`*-cc.json`), else the newest badges file. */
 function catalogModels(folder: string): Record<string, unknown>[] {
   const newest = (suffix: string, not?: string) =>
     files(folder)
@@ -77,6 +69,7 @@ function mtime(path: string): number {
   }
 }
 
+// biome-ignore lint/suspicious/noExplicitAny: an unknown file shape, probed field by field by the callers
 function json(path: string): any {
   try {
     const doc = JSON.parse(readFileSync(path, "utf8"));

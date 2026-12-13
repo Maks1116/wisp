@@ -10,14 +10,23 @@ export function readTrayConfig(path: string): TrayConfig {
   const out: TrayConfig = { tray: true, problems: [] };
   let table: Record<string, unknown> = {};
   try {
-    if (existsSync(path)) table = ((Bun.TOML.parse(readFileSync(path, "utf8")) as { core?: Record<string, unknown> }).core ?? {}) as Record<string, unknown>;
+    if (existsSync(path)) {
+      const parsed = Bun.TOML.parse(readFileSync(path, "utf8")) as { core?: Record<string, unknown> };
+      table = parsed.core ?? {};
+    }
   } catch {
     return out;
   }
   for (const [key, value] of Object.entries(table)) {
-    if (key === "tray") typeof value === "boolean" ? (out.tray = value) : out.problems.push("core.tray should be true or false");
-    else if (key === "terminal") typeof value === "string" && value.trim() ? (out.terminal = value.trim()) : out.problems.push("core.terminal should be a program name or path");
-    else out.problems.push(`unknown key core.${key}`);
+    if (key === "tray") {
+      if (typeof value === "boolean") out.tray = value;
+      else out.problems.push("core.tray should be true or false");
+    } else if (key === "terminal") {
+      if (typeof value === "string" && value.trim()) out.terminal = value.trim();
+      else out.problems.push("core.terminal should be a program name or path");
+    } else {
+      out.problems.push(`unknown key core.${key}`);
+    }
   }
   return out;
 }

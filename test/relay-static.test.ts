@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { relayKey } from "../src/relay/key.ts";
-import { relayUrlProblem, relayDeviceUrl } from "../src/wire/relay.ts";
+import { relayDeviceUrl, relayUrlProblem } from "../src/wire/relay.ts";
 import { relay } from "./support/relay.ts";
 
 let r: ReturnType<typeof relay> | undefined;
@@ -35,7 +35,9 @@ async function raw(port: number, path: string, method = "GET") {
       port,
       socket: {
         open: (s) => void s.write(`${method} ${path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`),
-        data: (_, chunk) => void (text += chunk.toString()),
+        data: (_, chunk) => {
+          text += chunk.toString();
+        },
         close: () => done(),
         error: () => done(),
       },
@@ -46,7 +48,7 @@ async function raw(port: number, path: string, method = "GET") {
 
 test("files are served with their types and strict headers, a folder gives its index and never a listing", async () => {
   r = relay({ files: site() });
-  const index = await fetch(r.url.replace("ws", "http") + "/");
+  const index = await fetch(`${r.url.replace("ws", "http")}/`);
   expect(index.status).toBe(200);
   expect(index.headers.get("content-type")).toStartWith("text/html");
   expect(await index.text()).toContain("wisp");
@@ -58,21 +60,31 @@ test("files are served with their types and strict headers, a folder gives its i
   expect(index.headers.get("referrer-policy")).toBe("no-referrer");
   expect(index.headers.get("x-frame-options")).toBe("DENY");
   expect(index.headers.get("x-content-type-options")).toBe("nosniff");
-  const js = await fetch(r.url.replace("ws", "http") + "/app/main.js");
+  const js = await fetch(`${r.url.replace("ws", "http")}/app/main.js`);
   expect(js.headers.get("content-type")).toStartWith("text/javascript");
-  expect((await fetch(r.url.replace("ws", "http") + "/style.css")).headers.get("content-type")).toStartWith("text/css");
-  expect((await fetch(r.url.replace("ws", "http") + "/app/")).status).toBe(404);
-  expect((await fetch(r.url.replace("ws", "http") + "/empty")).status).toBe(404);
-  expect((await fetch(r.url.replace("ws", "http") + "/", { method: "POST" })).status).toBe(405);
-  const health = await fetch(r.url.replace("ws", "http") + "/health");
+  expect((await fetch(`${r.url.replace("ws", "http")}/style.css`)).headers.get("content-type")).toStartWith("text/css");
+  expect((await fetch(`${r.url.replace("ws", "http")}/app/`)).status).toBe(404);
+  expect((await fetch(`${r.url.replace("ws", "http")}/empty`)).status).toBe(404);
+  expect((await fetch(`${r.url.replace("ws", "http")}/`, { method: "POST" })).status).toBe(405);
+  const health = await fetch(`${r.url.replace("ws", "http")}/health`);
   expect(await health.text()).toBe("ok\n");
   expect(health.headers.get("x-content-type-options")).toBe("nosniff");
-  expect((await fetch(r.url.replace("ws", "http") + "/core")).status).toBe(426);
+  expect((await fetch(`${r.url.replace("ws", "http")}/core`)).status).toBe(426);
 });
 
 test("no path reaches outside the folder, by dots, encodings, backslashes or links", async () => {
   r = relay({ files: site() });
-  for (const path of ["/../secret.txt", "/app/../../secret.txt", "/%2e%2e/secret.txt", "/%2E%2E%2Fsecret.txt", "/..%5csecret.txt", "/app/..%2f..%2fsecret.txt", "/link.txt", "/index.html%00.js", "/%ff"]) {
+  for (const path of [
+    "/../secret.txt",
+    "/app/../../secret.txt",
+    "/%2e%2e/secret.txt",
+    "/%2E%2E%2Fsecret.txt",
+    "/..%5csecret.txt",
+    "/app/..%2f..%2fsecret.txt",
+    "/link.txt",
+    "/index.html%00.js",
+    "/%ff",
+  ]) {
     const answer = await raw(r.port, path);
     expect(answer.body).not.toContain("SECRET");
     expect(answer.status).not.toContain("200");
@@ -82,8 +94,8 @@ test("no path reaches outside the folder, by dots, encodings, backslashes or lin
 
 test("without a folder only the health check and the WebSocket paths answer", async () => {
   r = relay();
-  expect((await fetch(r.url.replace("ws", "http") + "/")).status).toBe(404);
-  expect((await fetch(r.url.replace("ws", "http") + "/health")).status).toBe(200);
+  expect((await fetch(`${r.url.replace("ws", "http")}/`)).status).toBe(404);
+  expect((await fetch(`${r.url.replace("ws", "http")}/health`)).status).toBe(200);
 });
 
 test("the relay's key is made once, kept private, and a key file others can read is refused", () => {
@@ -102,8 +114,16 @@ test("the relay's key is made once, kept private, and a key file others can read
 test("relay addresses: a ws or wss host only, and the device URL names the core's key", () => {
   expect(relayUrlProblem("wss://wisp.example.org")).toBeUndefined();
   expect(relayUrlProblem("ws://127.0.0.1:7811")).toBeUndefined();
-  for (const bad of ["https://wisp.example.org", "wss://wisp.example.org/path", "wss://user@wisp.example.org", "nonsense"]) expect(relayUrlProblem(bad)).toBeString();
-  expect(relayDeviceUrl("wss://wisp.example.org", new Uint8Array(32).fill(0xab))).toBe(`wss://wisp.example.org/c/${"ab".repeat(32)}`);
+  for (const bad of [
+    "https://wisp.example.org",
+    "wss://wisp.example.org/path",
+    "wss://user@wisp.example.org",
+    "nonsense",
+  ])
+    expect(relayUrlProblem(bad)).toBeString();
+  expect(relayDeviceUrl("wss://wisp.example.org", new Uint8Array(32).fill(0xab))).toBe(
+    `wss://wisp.example.org/c/${"ab".repeat(32)}`,
+  );
 });
 
 test("wisp relay runs in the foreground, answers its health check, and stops on SIGTERM", async () => {
@@ -113,7 +133,10 @@ test("wisp relay runs in the foreground, answers its health check, and stops on 
   const help = Bun.spawnSync(["bun", "src/main.ts", "relay", "--help"], { stdout: "pipe" });
   expect(help.exitCode).toBe(0);
   expect(help.stdout.toString()).toContain("pickupMs=10000");
-  const child = Bun.spawn(["bun", "src/main.ts", "relay", "--listen", "127.0.0.1:0", "--data", data, "--limit", "pickupMs=5000"], { stderr: "pipe" });
+  const child = Bun.spawn(
+    ["bun", "src/main.ts", "relay", "--listen", "127.0.0.1:0", "--data", data, "--limit", "pickupMs=5000"],
+    { stderr: "pipe" },
+  );
   let log = "";
   const reader = child.stderr.getReader();
   while (!/listening on 127\.0\.0\.1:(\d+)/.test(log)) {

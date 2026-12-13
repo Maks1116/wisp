@@ -1,22 +1,31 @@
+import type { Span } from "../tui/grid.ts";
 import { highlight } from "../tui/highlight.ts";
 import { inline } from "../tui/inline.ts";
-import { parse, type Block } from "../tui/markdown.ts";
-import type { Span } from "../tui/grid.ts";
+import { type Block, parse } from "../tui/markdown.ts";
 import { clean } from "../tui/text.ts";
 import { h } from "./dom.ts";
 
-/** Spans as the terminal styles them, with the palette's roles as classes. */
 export function spans(list: Span[]): HTMLElement[] {
   return list.map((s) => {
     const st = s.style ?? {};
-    const cls = [st.fg && `c-${st.fg}`, st.bold && "b", st.italic && "i", st.strike && "s", st.underline && "u"].filter(Boolean).join(" ");
+    const cls = [st.fg && `c-${st.fg}`, st.bold && "b", st.italic && "i", st.strike && "s", st.underline && "u"]
+      .filter(Boolean)
+      .join(" ");
     return h("span", { class: cls || undefined, text: s.text });
   });
 }
 
 function code(lines: string[], lang: string): HTMLElement {
   const lit = highlight(lines, lang) ?? lines.map((l) => [{ text: l }]);
-  return h("pre", { class: "code" }, h("code", {}, lit.map((line) => [...spans(line), "\n"])));
+  return h(
+    "pre",
+    { class: "code" },
+    h(
+      "code",
+      {},
+      lit.map((line) => [...spans(line), "\n"]),
+    ),
+  );
 }
 
 function block(b: Block): HTMLElement {
@@ -31,10 +40,28 @@ function block(b: Block): HTMLElement {
       return h("blockquote", {}, b.blocks.map(block));
     case "list": {
       const ordered = b.items.some((i) => i.marker);
-      return h(ordered ? "ol" : "ul", {}, b.items.map((i) => h("li", {}, i.blocks.map(block))));
+      return h(
+        ordered ? "ol" : "ul",
+        {},
+        b.items.map((i) => h("li", {}, i.blocks.map(block))),
+      );
     }
     case "table":
-      return h("div", { class: "table" }, h("table", {}, b.rows.map((row, r) => h("tr", {}, row.map((cell) => h(r ? "td" : "th", {}, spans(inline(cell))))))));
+      return h(
+        "div",
+        { class: "table" },
+        h(
+          "table",
+          {},
+          b.rows.map((row, r) =>
+            h(
+              "tr",
+              {},
+              row.map((cell) => h(r ? "td" : "th", {}, spans(inline(cell)))),
+            ),
+          ),
+        ),
+      );
     case "hr":
       return h("hr");
   }

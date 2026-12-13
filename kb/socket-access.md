@@ -1,8 +1,8 @@
 ---
 anchors: [src/core/server.ts#startCore, src/core/socket.ts#claimSocket]
-date: 2026-12-10
+date: 2026-12-13
 ---
-# Who may connect: the socket's file modes, nothing else
+# The socket's file modes decide who may connect, and nothing else does
 
 Bun's socket API exposes no peer credentials (no `SO_PEERCRED`: Bun-types 1.4.5 has only
 `remoteAddress`). So access control is the file system: the socket is bound under `umask 077`

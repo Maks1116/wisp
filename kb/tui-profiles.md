@@ -1,8 +1,8 @@
 ---
 anchors: [src/client/accounts.ts#profileLabel, src/tui/pickers.ts#profileRows, src/tui/panel.ts#choose, src/tui/views/status.ts#limitWindows]
-date: 2026-12-11
+date: 2026-12-13
 ---
-# Profiles: named by label, a picker that only names them, limits per profile
+# A profile is shown by its label, and its picker only names the profiles
 
 A profile is named by its `label`, else a first name from an "Ann's Organization", else "acc 1"
 by position, never the email. `/profile`, `alt+a` and the pill open the picker from

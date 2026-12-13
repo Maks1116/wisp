@@ -1,8 +1,8 @@
 ---
 anchors: [src/tui/term.ts#ENTER, src/tui/mouse.ts#onMouse]
-date: 2026-12-10
+date: 2026-12-13
 ---
-# Mouse: wheel and clicks only, and text selection with Shift held
+# The UI asks the terminal for wheel and clicks only, and Shift still selects text
 
 Modes 1000 and 1006 (SGR) report presses and the wheel, not motion. Wheel scrolls the
 transcript, the sidebar or the keys overlay, whichever is under the pointer. A click picks a

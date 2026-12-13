@@ -1,7 +1,17 @@
-import { NoiseError, Handshake, type CipherState, type KeyPair } from "../wire/noise.ts";
-import { CONNECT_MS, type DeviceNotice, CONTROL_PATH, DATA_PATH, KEEPALIVE_MS, RELAY_CLOSE, RELAY_PROLOGUE, SILENCE_MS, type RelayNotice } from "../wire/relay.ts";
+import { type CipherState, Handshake, type KeyPair, NoiseError } from "../wire/noise.ts";
+import {
+  CONNECT_MS,
+  CONTROL_PATH,
+  DATA_PATH,
+  type DeviceNotice,
+  KEEPALIVE_MS,
+  RELAY_CLOSE,
+  RELAY_PROLOGUE,
+  type RelayNotice,
+  SILENCE_MS,
+} from "../wire/relay.ts";
 import { printable } from "../wire/text.ts";
-import { WINDOW, type Channel, type FrameSocket } from "./channel.ts";
+import { type Channel, type FrameSocket, WINDOW } from "./channel.ts";
 
 /** Waits between reconnects to the relay: doubling from `minMs` to `maxMs`, with jitter. */
 export type Backoff = { minMs: number; maxMs: number };
@@ -9,9 +19,8 @@ export const BACKOFF: Backoff = { minMs: 500, maxMs: 30_000 };
 const EMPTY = new Uint8Array(0);
 
 /**
- * The core's side of a relay: one control connection that proves the core's key with a Noise XX
- * handshake under the relay prologue, then a fresh data connection for each device the relay says
- * waits. Each data connection is handed to `open` as a channel, exactly like a direct one.
+ * The core's side of a relay: a control connection that proves the core's key, then a data
+ * connection per waiting device, handed to `open` like a direct one.
  */
 export function relayLink(options: {
   url: string;
@@ -43,14 +52,12 @@ export function relayLink(options: {
     const hs = new Handshake("initiator", options.key, { prologue: RELAY_PROLOGUE });
     let receive: CipherState | undefined;
     let heard = Date.now();
-    // A socket that never opens or never finishes the handshake, as after sleep or a network
-    // change, is cut: the close then schedules the next try.
+    // A socket that never finishes the handshake is cut, and the close schedules the next try.
     const cut = (why: string) => {
       problem = why;
       ws.terminate();
     };
     const deadline = setTimeout(() => cut("the relay did not answer in time"), timing.connectMs);
-    // Each side pings every keepalive and gives up after the silence: a dead socket can look open.
     let alive: ReturnType<typeof setInterval> | undefined;
     ws.onopen = () => ws.send(hs.write());
     ws.onmessage = (event) => {
@@ -93,7 +100,9 @@ export function relayLink(options: {
       if (event.code === RELAY_CLOSE.notAllowed.code || event.code === RELAY_CLOSE.replaced.code) {
         problem = event.reason;
         wait = backoff.maxMs;
-      } else if (!problem && event.code !== 1000) problem = event.reason || "the relay cannot be reached";
+      } else if (!problem && event.code !== 1000) {
+        problem = event.reason || "the relay cannot be reached";
+      }
       schedule();
       options.changed?.();
     };
@@ -124,18 +133,24 @@ export function relayLink(options: {
       },
       buffered: () => ws.bufferedAmount,
       // A client may close only with 1000 or 3000 to 4999.
-      close: (code, reason) => ws.close(code === 1000 || (code >= 3000 && code < 5000) ? code : 4000 + (code % 1000), reason),
+      close: (code, reason) => {
+        const allowed = code === 1000 || (code >= 3000 && code < 5000);
+        ws.close(allowed ? code : 4000 + (code % 1000), reason);
+      },
       terminate: () => ws.terminate(),
     };
     ws.onopen = () => {
       // The relay's word only: anything but an IP address is taken as unknown.
-      channel = options.open(sock, `relay:${/^[0-9a-fA-F:.]{2,45}$/.test(notice.address) ? notice.address : "unknown"}`);
+      const address = /^[0-9a-fA-F:.]{2,45}$/.test(notice.address) ? notice.address : "unknown";
+      channel = options.open(sock, `relay:${address}`);
       // A client WebSocket has no drain event: the channel is offered more as its buffer empties.
       poll = setInterval(() => {
         if (ws.bufferedAmount < WINDOW) channel?.drain();
       }, 20);
     };
-    ws.onmessage = (event) => channel?.frame(typeof event.data === "string" ? event.data : new Uint8Array(event.data as ArrayBuffer));
+    ws.onmessage = (event) => {
+      channel?.frame(typeof event.data === "string" ? event.data : new Uint8Array(event.data as ArrayBuffer));
+    };
     ws.onclose = () => {
       clearInterval(poll);
       data.delete(ws);

@@ -1,24 +1,22 @@
-import { OWN_FORBIDDEN, replyText } from "../client/reach.ts";
-import { workerPushed } from "./where-to.ts";
-import { workersNow } from "../client/workers.ts";
 import { KeyMismatch } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
-import { connectOver, CoreError, Unpaired, type Connection, type Dial } from "../client/lines.ts";
-import type { IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
 import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
+import { type Connection, CoreError, connectOver, type Dial, Unpaired } from "../client/lines.ts";
+import { OWN_FORBIDDEN, replyText } from "../client/reach.ts";
+import { workersNow } from "../client/workers.ts";
+import type { IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
 import { ownCore, scoped } from "./cores.ts";
 import { applySession, applyUpdate, notice, viewOf, type WebState } from "./state.ts";
+import { workerPushed } from "./where-to.ts";
 
 export type LinkDeps = {
   dial(core: KnownCore): Dial;
   changed(): void;
   /** Seconds to wait before each retry, the last repeated. */
   delays?: number[];
-  /** How long a check after coming back from the background may take before the channel counts as dead. */
+  /** How long a check after coming back may take before the channel counts as dead. */
   probeMs?: number;
-  /** Called each time a core is connected and its sessions are listed. */
   connected?(core: KnownCore): void;
-  /** An introduction came through the core `via`. */
   introduced?(via: string, by: string, cores: IntroducedCore[]): void;
 };
 
@@ -29,10 +27,7 @@ const DELAYS = [1, 2, 4, 8, 15];
 /** How long a computer that removed this device is left before it is dialled again. */
 export const REMOVED_MS = 60_000;
 
-/**
- * Keeps every paired core connected, each on its own, and shows one: `attachCore` picks which.
- * What the page asks goes to the core shown. A core that cannot be reached holds up no other.
- */
+/** Every paired core stays connected on its own, so one that cannot be reached holds up no other. */
 export function startLink(state: WebState, deps: LinkDeps) {
   const links = new Map<string, CoreLink>();
   const shown = () => (state.core === undefined ? undefined : links.get(state.core));
@@ -44,14 +39,12 @@ export function startLink(state: WebState, deps: LinkDeps) {
   }
 
   return {
-    /** Shows the named core, connecting it if it is not yet. The others stay connected. */
     attachCore(name: string) {
       if (!state.cores.some((c) => c.name === name)) return;
       state.core = name;
       ensure(name);
       deps.changed();
     },
-    /** Connects every paired core not connected yet. */
     connectAll() {
       for (const core of state.cores) ensure(core.name);
     },
@@ -70,7 +63,6 @@ export function startLink(state: WebState, deps: LinkDeps) {
     async wake() {
       await Promise.all([...links.values()].map((l) => l.wake()));
     },
-    /** Opens a session of the core shown, or of the core named, which is then shown. */
     async open(session: SessionId, name = state.core) {
       if (name !== undefined && name !== state.core) this.attachCore(name);
       await shown()?.open(session);
@@ -84,12 +76,12 @@ export function startLink(state: WebState, deps: LinkDeps) {
       return undefined;
     },
     connected: (name = state.core) => !!(name !== undefined && links.get(name)?.connected()),
-    /** A request that rejects on a refusal, for callers that say it their own way. To the core shown unless named. */
-    ask: (body: object, name = state.core): Promise<unknown> => links.get(name ?? "")?.ask(body) ?? Promise.reject(new Error("not connected")),
+    /** A request that rejects on a refusal, for callers that say it their own way. */
+    ask: (body: object, name = state.core): Promise<unknown> =>
+      links.get(name ?? "")?.ask(body) ?? Promise.reject(new Error("not connected")),
   };
 }
 
-/** One core: dials, re-attaches its open session after the last event seen, and retries with backoff. */
 function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
   let conn: Connection | undefined;
   let stopped = false;
@@ -102,7 +94,10 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
     try {
       await c.request({ type: "attach", session, from: view.lastSeq + 1 });
     } catch (error) {
-      if (c === conn && !(error instanceof CoreError && error.code === "cancelled")) notice(state, ownCore(state) && (error as CoreError).code === "forbidden" ? OWN_FORBIDDEN : `could not open the session: ${(error as Error).message}`, "error");
+      if (c === conn && !(error instanceof CoreError && error.code === "cancelled")) {
+        const forbidden = ownCore(state) && (error as CoreError).code === "forbidden";
+        notice(state, forbidden ? OWN_FORBIDDEN : `could not open the session: ${(error as Error).message}`, "error");
+      }
     }
   }
 
@@ -122,16 +117,26 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         if (p.type === "session") applySession(state, p.session);
         else if (p.type === "session_deleted") state.sessions = state.sessions.filter((s) => s.id !== p.session);
         else if (p.type === "profiles") state.profiles = p.profiles;
-        else if (p.type === "worker_joined" || p.type === "worker_left" || p.type === "worker_replaced") workerPushed(state, p);
+        else if (p.type === "worker_joined" || p.type === "worker_left" || p.type === "worker_replaced")
+          workerPushed(state, p);
         else if (p.type === "core_info") state.workers = workersNow(state.workers, p.workers);
         else if (p.type === "error") notice(state, p.message, "warn");
         else if (p.type === "introduced") deps.introduced?.(core.name, p.by, p.cores);
         deps.changed();
       }
     })();
-    void c.request({ type: "core_info" }).then((info) => (c === conn ? ((state.workers = workersNow(state.workers, info.workers)), deps.changed()) : undefined), () => {});
+    void c.request({ type: "core_info" }).then(
+      (info) => {
+        if (c !== conn) return;
+        state.workers = workersNow(state.workers, info.workers);
+        deps.changed();
+      },
+      () => {},
+    );
     // Abandoning works from the start: a channel gone silent before the list came would hang here.
-    const abandoned = new Promise<void>((r) => (abandon = r));
+    const abandoned = new Promise<void>((r) => {
+      abandon = r;
+    });
     const setup = (async () => {
       const { sessions } = await c.request({ type: "list_sessions" });
       state.sessions = sessions;
@@ -140,7 +145,10 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
       deps.connected?.(core);
     })();
     setup.catch(() => {});
-    await Promise.race([setup.then(() => Promise.race([Promise.all([updates, pushes, c.closed]), abandoned])), abandoned]);
+    await Promise.race([
+      setup.then(() => Promise.race([Promise.all([updates, pushes, c.closed]), abandoned])),
+      abandoned,
+    ]);
     abandon = undefined;
   }
 
@@ -162,11 +170,14 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         state.conn = { state: "lost", reason: dropped?.text ?? "the connection dropped", retryAt: Date.now() + wait };
         deps.changed();
         await pause(wait);
-        continue;
       } catch (error) {
         if (stopped) return;
         if (error instanceof Unpaired) {
-          state.conn = { state: "removed", reason: `${core.name} removed this device`, retryAt: Date.now() + REMOVED_MS };
+          state.conn = {
+            state: "removed",
+            reason: `${core.name} removed this device`,
+            retryAt: Date.now() + REMOVED_MS,
+          };
           deps.changed();
           await pause(REMOVED_MS);
           continue;
@@ -188,11 +199,13 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
     }
   }
 
-  /** Waits before the next dial. Waking the page dials at once. */
   async function pause(ms: number) {
     await new Promise<void>((r) => {
       const timer = setTimeout(r, ms);
-      wakeUp = () => (clearTimeout(timer), r());
+      wakeUp = () => {
+        clearTimeout(timer);
+        r();
+      };
     });
     wakeUp = undefined;
   }
@@ -210,8 +223,14 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
       if (wakeUp) return wakeUp();
       const c = conn;
       if (!c) return;
-      const probe = c.request({ type: "core_info" }).then(() => true, () => false);
-      const alive = await Promise.race([probe, new Promise<boolean>((r) => setTimeout(() => r(false), deps.probeMs ?? 4000))]);
+      const probe = c.request({ type: "core_info" }).then(
+        () => true,
+        () => false,
+      );
+      const alive = await Promise.race([
+        probe,
+        new Promise<boolean>((r) => setTimeout(() => r(false), deps.probeMs ?? 4000)),
+      ]);
       if (!alive && c === conn) {
         conn = undefined;
         c.close();
@@ -246,6 +265,7 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
       }
     },
     connected: () => conn !== undefined,
-    ask: (body: object): Promise<unknown> => (conn ? conn.request(body as RequestBody) : Promise.reject(new Error("not connected"))),
+    ask: (body: object): Promise<unknown> =>
+      conn ? conn.request(body as RequestBody) : Promise.reject(new Error("not connected")),
   };
 }

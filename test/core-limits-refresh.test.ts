@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { UsageAnswer } from "../src/core/claude-usage.ts";
-import { limitsRefresher, type Clock } from "../src/core/limits-refresh.ts";
+import { type Clock, limitsRefresher } from "../src/core/limits-refresh.ts";
 
 /** A clock that moves only when told: `advance` runs what falls due, in order, and lets asks settle. */
 function manualClock() {
@@ -11,7 +11,11 @@ function manualClock() {
     later(f, ms) {
       const t = { at: now + ms, f, live: true };
       timers.push(t);
-      return { cancel: () => void (t.live = false) };
+      return {
+        cancel: () => {
+          t.live = false;
+        },
+      };
     },
   };
   async function advance(ms: number) {
@@ -34,7 +38,9 @@ const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 
-function setup(o: { every?: number; profiles?: string[]; signedOut?: string[]; answer?: (id: string) => Promise<UsageAnswer> } = {}) {
+function setup(
+  o: { every?: number; profiles?: string[]; signedOut?: string[]; answer?: (id: string) => Promise<UsageAnswer> } = {},
+) {
   const { clock, advance } = manualClock();
   const asked: string[] = [];
   const learned: string[] = [];
@@ -110,7 +116,11 @@ test("never two at once, even when asks are slow and a client asks meanwhile", a
 
 test("a failure streak is logged once per profile, and again after a success", async () => {
   let fail = true;
-  const s = setup({ profiles: ["work"], every: 1, answer: async () => (fail ? Promise.reject(new Error("token for ann@example.org")) : { nothing: true }) });
+  const s = setup({
+    profiles: ["work"],
+    every: 1,
+    answer: async () => (fail ? Promise.reject(new Error("token for ann@example.org")) : { nothing: true }),
+  });
   await s.advance(5_000 + 3 * 60_000);
   expect(s.asked).toHaveLength(4);
   expect(s.notes).toEqual(["limits: the usage limits of work could not be read"]);
@@ -142,5 +152,7 @@ test("a turn's fresh report skips the scheduled ask, requests are spaced 30 s, a
   old.r.request();
   await old.advance(1);
   expect(old.asked).toEqual(["default"]);
-  expect(old.notes).toEqual(["limits: this Claude Code cannot be asked for its usage limits, they are shown from turns only"]);
+  expect(old.notes).toEqual([
+    "limits: this Claude Code cannot be asked for its usage limits, they are shown from turns only",
+  ]);
 });

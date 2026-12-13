@@ -5,11 +5,15 @@ import { remoteLayer } from "../src/core/remote.ts";
 import type { IntroducedCore } from "../src/protocol.ts";
 import { fromHex } from "../src/wire/bytes.ts";
 import { generateKeyPair, type KeyPair } from "../src/wire/noise.ts";
-import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
-import { device, type Device } from "./support/remote.ts";
+import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
+import { type Device, device } from "./support/remote.ts";
 
 // No `expect(...).rejects` on a pending promise here: in one process it loses frames (kb/remote-tests.md).
-const failing = (p: Promise<unknown>) => p.then(() => new Error("it was not refused"), (e: unknown) => e);
+const failing = (p: Promise<unknown>) =>
+  p.then(
+    () => new Error("it was not refused"),
+    (e: unknown) => e,
+  );
 const ask = (c: { request(body: never): Promise<unknown> }, body: unknown) => c.request(body as never) as Promise<any>;
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
@@ -19,8 +23,14 @@ afterEach(async () => {
 type Core = { fake: FakeCore; owner: Awaited<ReturnType<FakeCore["client"]>>; url: string; key: string };
 async function core(introductions?: Partial<IntroLimits>): Promise<Core> {
   const dir = tempDir();
-  const fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ introductions: { ...INTRO_LIMITS, spacingMs: 0, ...introductions } }) });
-  cleanup.push(() => dir[Symbol.dispose](), () => fake.core.stop());
+  const fake = await startFake(join(dir.path, "core"), {
+    remote: { listen: "127.0.0.1:0" },
+    remoteLayer: remoteLayer({ introductions: { ...INTRO_LIMITS, spacingMs: 0, ...introductions } }),
+  });
+  cleanup.push(
+    () => dir[Symbol.dispose](),
+    () => fake.core.stop(),
+  );
   const owner = await fake.client();
   const info = (await ask(owner, { type: "core_info" })).remote;
   return { fake, owner, url: `ws://${info.address}/`, key: info.key };
@@ -38,19 +48,36 @@ async function again(c: Core, keyPair: KeyPair): Promise<Device> {
   await d.next((m) => m.type === "welcome");
   return d;
 }
-const idOf = async (c: Core, name: string) => (await ask(c.owner, { type: "list_devices" })).devices.find((d: { name: string }) => d.name === name).id as string;
-const other: IntroducedCore = { name: "Desk", key: "ab".repeat(32), addresses: ["ws://192.168.1.20:7420/"], relay: "wss://relay.example.org/" };
+const idOf = async (c: Core, name: string) =>
+  (await ask(c.owner, { type: "list_devices" })).devices.find((d: { name: string }) => d.name === name).id as string;
+const other: IntroducedCore = {
+  name: "Desk",
+  key: "ab".repeat(32),
+  addresses: ["ws://192.168.1.20:7420/"],
+  relay: "wss://relay.example.org/",
+};
 
 test("an approver or the core's machine introduces, a plain device may not, and the log names no key", async () => {
   const a = await core();
   const phone = await paired(a, "phone", true);
   const tablet = await paired(a, "tablet", false);
   const tabletId = await idOf(a, "tablet");
-  expect(await failing(ask(tablet, { type: "introduce", device: tabletId, cores: [other] }))).toMatchObject({ code: "forbidden" });
-  expect(await ask(phone, { type: "introduce", device: tabletId, cores: [other] })).toEqual({ type: "introduction", delivered: true });
-  expect(await tablet.next((m) => m.type === "introduced")).toEqual({ type: "introduced", by: "phone", cores: [other] });
+  expect(await failing(ask(tablet, { type: "introduce", device: tabletId, cores: [other] }))).toMatchObject({
+    code: "forbidden",
+  });
+  expect(await ask(phone, { type: "introduce", device: tabletId, cores: [other] })).toEqual({
+    type: "introduction",
+    delivered: true,
+  });
+  expect(await tablet.next((m) => m.type === "introduced")).toEqual({
+    type: "introduced",
+    by: "phone",
+    cores: [other],
+  });
   tablet.seen.length = 0;
-  expect(await ask(a.owner, { type: "introduce", device: tabletId, cores: [{ name: "Laptop", key: "cd".repeat(32) }] })).toEqual({ type: "introduction", delivered: true });
+  expect(
+    await ask(a.owner, { type: "introduce", device: tabletId, cores: [{ name: "Laptop", key: "cd".repeat(32) }] }),
+  ).toEqual({ type: "introduction", delivered: true });
   expect(await tablet.next((m) => m.type === "introduced")).toMatchObject({ by: "this machine" });
   const log = a.fake.notes.filter((n) => n.includes("introduced"));
   expect(log).toHaveLength(2);
@@ -62,16 +89,38 @@ test("each field of an introduction is checked", async () => {
   const a = await core();
   await paired(a, "tablet", false);
   const id = await idOf(a, "tablet");
-  const refused = async (cores: unknown, device = id) => expect(await failing(ask(a.owner, { type: "introduce", device, cores }))).toMatchObject({ code: "bad_request" });
+  const refused = async (cores: unknown, device = id) =>
+    expect(await failing(ask(a.owner, { type: "introduce", device, cores }))).toMatchObject({ code: "bad_request" });
   await refused([other], "nosuchdevice");
   await refused([]);
   await refused("Desk");
   await refused(Array.from({ length: 9 }, (_, i) => ({ ...other, name: `core ${i}` })));
-  for (const key of ["AB".repeat(32), "ab".repeat(31), "ab".repeat(33), "zz".repeat(32), 7]) await refused([{ ...other, key }]);
+  for (const key of ["AB".repeat(32), "ab".repeat(31), "ab".repeat(33), "zz".repeat(32), 7])
+    await refused([{ ...other, key }]);
   for (const name of ["", "  ", "x".repeat(41), "a\nb", "a‮b", 3]) await refused([{ ...other, name }]);
-  for (const addresses of [Array(5).fill("ws://h:1/"), ["http://h:1/"], ["ws://u:p@h:1/"], ["ws://h:1/#x"], [`ws://${"h".repeat(260)}:1/`], "ws://h:1/", [1]]) await refused([{ ...other, addresses }]);
-  for (const relay of ["https://relay.example.org", "wss://relay.example.org/path", "wss://u@relay.example.org", 5]) await refused([{ ...other, relay }]);
-  expect(await ask(a.owner, { type: "introduce", device: id, cores: Array.from({ length: 8 }, (_, i) => ({ name: `${i}${"é".repeat(39)}`, key: `${i}`.padStart(64, "a"), addresses: Array(4).fill(`ws://h${i}:1/`) })) })).toMatchObject({ delivered: true });
+  for (const addresses of [
+    Array(5).fill("ws://h:1/"),
+    ["http://h:1/"],
+    ["ws://u:p@h:1/"],
+    ["ws://h:1/#x"],
+    [`ws://${"h".repeat(260)}:1/`],
+    "ws://h:1/",
+    [1],
+  ])
+    await refused([{ ...other, addresses }]);
+  for (const relay of ["https://relay.example.org", "wss://relay.example.org/path", "wss://u@relay.example.org", 5])
+    await refused([{ ...other, relay }]);
+  expect(
+    await ask(a.owner, {
+      type: "introduce",
+      device: id,
+      cores: Array.from({ length: 8 }, (_, i) => ({
+        name: `${i}${"é".repeat(39)}`,
+        key: `${i}`.padStart(64, "a"),
+        addresses: Array(4).fill(`ws://h${i}:1/`),
+      })),
+    }),
+  ).toMatchObject({ delivered: true });
 });
 
 test("an introduction waits for a device that is away, the newest one only, and is not on disk", async () => {
@@ -82,13 +131,25 @@ test("an introduction waits for a device that is away, the newest one only, and 
   tablet.close();
   await tablet.closed;
   await Bun.sleep(50);
-  expect(await ask(a.owner, { type: "introduce", device: id, cores: [other] })).toEqual({ type: "introduction", delivered: false });
+  expect(await ask(a.owner, { type: "introduce", device: id, cores: [other] })).toEqual({
+    type: "introduction",
+    delivered: false,
+  });
   const newest = { name: "Newest", key: "ef".repeat(32) };
-  expect(await ask(a.owner, { type: "introduce", device: id, cores: [newest] })).toEqual({ type: "introduction", delivered: false });
-  const raw = await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: a.fake.data, onlyFiles: true }), (f) => Bun.file(join(a.fake.data, f)).text());
+  expect(await ask(a.owner, { type: "introduce", device: id, cores: [newest] })).toEqual({
+    type: "introduction",
+    delivered: false,
+  });
+  const raw = await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: a.fake.data, onlyFiles: true }), (f) =>
+    Bun.file(join(a.fake.data, f)).text(),
+  );
   expect(raw.join("\n")).not.toContain("Newest");
   const back = await again(a, keys);
-  expect(await back.next((m) => m.type === "introduced")).toEqual({ type: "introduced", by: "this machine", cores: [newest] });
+  expect(await back.next((m) => m.type === "introduced")).toEqual({
+    type: "introduced",
+    by: "this machine",
+    cores: [newest],
+  });
   back.close();
   await back.closed;
   await Bun.sleep(50);
@@ -108,7 +169,8 @@ test("a held introduction expires, and past the bound the oldest is dropped", as
     await d.closed;
   }
   await Bun.sleep(50);
-  for (const id of ids) expect(await ask(a.owner, { type: "introduce", device: id, cores: [other] })).toMatchObject({ delivered: false });
+  for (const id of ids)
+    expect(await ask(a.owner, { type: "introduce", device: id, cores: [other] })).toMatchObject({ delivered: false });
   const got = async (k: KeyPair) => {
     const d = await again(a, k);
     await Bun.sleep(100);
@@ -129,11 +191,17 @@ test("the whole path: the phone lets a tablet paired with A into B, with no tick
   const tabletKeys = generateKeyPair();
   const tablet = await paired(a, "tablet", false, tabletKeys);
   // The phone learns the tablet's key from A's list, approves it on B, then introduces B through A.
-  const listed = (await ask(phoneA, { type: "list_devices" })).devices.find((d: { name: string }) => d.name === "tablet");
+  const listed = (await ask(phoneA, { type: "list_devices" })).devices.find(
+    (d: { name: string }) => d.name === "tablet",
+  );
   expect(listed).toMatchObject({ connected: true, approver: false });
   expect(await ask(phoneB, { type: "approve_device", key: listed.key, name: "tablet" })).toEqual({ type: "done" });
-  expect((await ask(b.owner, { type: "list_devices" })).devices.find((d: { name: string }) => d.name === "tablet")).toMatchObject({ approver: false });
-  expect(await ask(phoneA, { type: "introduce", device: listed.id, cores: [{ name: "B", key: b.key, addresses: [b.url] }] })).toMatchObject({ delivered: true });
+  expect(
+    (await ask(b.owner, { type: "list_devices" })).devices.find((d: { name: string }) => d.name === "tablet"),
+  ).toMatchObject({ approver: false });
+  expect(
+    await ask(phoneA, { type: "introduce", device: listed.id, cores: [{ name: "B", key: b.key, addresses: [b.url] }] }),
+  ).toMatchObject({ delivered: true });
   const told = await tablet.next((m) => m.type === "introduced");
   if (told.type !== "introduced") throw new Error("not an introduction");
   const [intro] = told.cores;
@@ -160,11 +228,15 @@ test("the approver flag is granted or changed only on the core's machine, a remo
   await forbidden({ type: "set_device", device: laptop, approver: false });
   await forbidden({ type: "set_device", device: laptop, name: "x", approver: true });
   expect(await ask(phone, { type: "approve_device", key: "34".repeat(32), name: "plain" })).toEqual({ type: "done" });
-  expect(await ask(phone, { type: "approve_device", key: "56".repeat(32), name: "plain too", approver: false })).toEqual({ type: "done" });
+  expect(
+    await ask(phone, { type: "approve_device", key: "56".repeat(32), name: "plain too", approver: false }),
+  ).toEqual({ type: "done" });
   expect(await ask(phone, { type: "create_ticket" })).toMatchObject({ type: "ticket" });
   expect(await ask(phone, { type: "set_device", device: laptop, name: "Laptop" })).toEqual({ type: "done" });
   const listed = (await ask(a.owner, { type: "list_devices" })).devices;
-  expect(listed.filter((d: { approver: boolean }) => d.approver).map((d: { name: string }) => d.name)).toEqual(["phone"]);
+  expect(listed.filter((d: { approver: boolean }) => d.approver).map((d: { name: string }) => d.name)).toEqual([
+    "phone",
+  ]);
   expect(await ask(a.owner, { type: "set_device", device: laptop, approver: true })).toEqual({ type: "done" });
   expect(await ask(phone, { type: "revoke_device", device: laptop })).toEqual({ type: "done" });
 });
@@ -174,7 +246,9 @@ test("approving a key or a device that is already paired changes nothing, from a
   const phone = await paired(a, "phone", true);
   const laptopKeys = generateKeyPair();
   const laptop = await paired(a, "laptop", true, laptopKeys);
-  const key = (await ask(a.owner, { type: "list_devices" })).devices.find((d: { name: string }) => d.name === "laptop").key;
+  const key = (await ask(a.owner, { type: "list_devices" })).devices.find(
+    (d: { name: string }) => d.name === "laptop",
+  ).key;
   const id = await idOf(a, "laptop");
   const same = { type: "already_paired", device: { id, name: "laptop", approver: true } };
   expect(await ask(phone, { type: "approve_device", key, name: "renamed" })).toEqual(same);
@@ -187,7 +261,9 @@ test("approving a key or a device that is already paired changes nothing, from a
   const back = await device({ ticket, name: "other name", url: a.url }, laptopKeys);
   cleanup.push(() => back.close());
   await back.next((m) => m.type === "welcome");
-  expect((await ask(a.owner, { type: "list_devices" })).devices.find((d: { id: string }) => d.id === id)).toMatchObject({ name: "laptop", approver: true });
+  expect((await ask(a.owner, { type: "list_devices" })).devices.find((d: { id: string }) => d.id === id)).toMatchObject(
+    { name: "laptop", approver: true },
+  );
 });
 
 test("a held introduction is dropped when its device is revoked, and introductions to one device are spaced", async () => {
@@ -202,7 +278,10 @@ test("a held introduction is dropped when its device is revoked, and introductio
   await tablet.closed;
   await Bun.sleep(50);
   expect(await ask(a.owner, { type: "introduce", device: id, cores: [other] })).toMatchObject({ delivered: false });
-  expect(await failing(ask(a.owner, { type: "introduce", device: id, cores: [other] }))).toMatchObject({ code: "bad_request", message: expect.stringContaining("wait a few seconds") });
+  expect(await failing(ask(a.owner, { type: "introduce", device: id, cores: [other] }))).toMatchObject({
+    code: "bad_request",
+    message: expect.stringContaining("wait a few seconds"),
+  });
   expect(await ask(a.owner, { type: "introduce", device: otherId, cores: [other] })).toMatchObject({ delivered: true });
   await ask(a.owner, { type: "revoke_device", device: id });
   await ask(a.owner, { type: "approve_device", key, name: "tablet" });
@@ -220,7 +299,10 @@ test("core_info gives the addresses a device dials, as a ticket does, to the cor
   expect(decodeTicket((await ask(a.owner, { type: "create_ticket" })).ticket)!.addresses).toEqual(info.addresses);
   const phone = await paired(a, "phone", true);
   const tablet = await paired(a, "tablet", false);
-  expect((await ask(phone, { type: "core_info" })).remote).toMatchObject({ address: info.address, addresses: info.addresses });
+  expect((await ask(phone, { type: "core_info" })).remote).toMatchObject({
+    address: info.address,
+    addresses: info.addresses,
+  });
   const plain = (await ask(tablet, { type: "core_info" })).remote;
   expect(plain).toMatchObject({ listening: true, key: info.key });
   expect(plain.address).toBeUndefined();

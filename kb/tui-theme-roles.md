@@ -1,8 +1,8 @@
 ---
 anchors: [src/tui/views/parts.ts#modelRole, src/tui/views/parts.ts#pill]
-date: 2026-12-10
+date: 2026-12-13
 ---
-# Roles beyond CLAUDE.md's list: onAccent and one per model family
+# The theme adds onAccent and one role per model family to CLAUDE.md's roles
 
 `onAccent` is text on a filled role (pills). `modelOpus`, `modelSonnet`, `modelHaiku` and
 `modelOther` colour the model pill, as in the owner's Claude status line (Cinder's rose,

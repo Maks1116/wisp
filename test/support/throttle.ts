@@ -1,15 +1,16 @@
 import type { Socket } from "bun";
 
-/**
- * A TCP relay in front of `target` that passes bytes from the server to the client at
- * `bytesPerTick` every 5 ms, and stops reading from the server while it holds more than it may
- * pass on. So the server sees a slow reader, as over a poor link. `rate(0)` stops it entirely.
- */
+/** A TCP relay that passes the server's bytes at `bytesPerTick` every 5 ms, so the server sees a slow reader. */
 export async function throttle(target: { hostname: string; port: number }, bytesPerTick: number) {
   let perTick = bytesPerTick;
   const timers = new Set<ReturnType<typeof setInterval>>();
   const pairs = new Set<{ client: Socket<unknown>; upstream?: Socket<unknown> }>();
-  const listener = Bun.listen<{ upstream?: Socket<unknown>; held: Uint8Array[]; early: Uint8Array[]; flushUp?: () => void }>({
+  const listener = Bun.listen<{
+    upstream?: Socket<unknown>;
+    held: Uint8Array[];
+    early: Uint8Array[];
+    flushUp?: () => void;
+  }>({
     hostname: "127.0.0.1",
     port: 0,
     socket: {

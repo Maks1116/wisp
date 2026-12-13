@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildId, buildIdOf } from "../src/build.ts";
 import { connect } from "../src/client/connection.ts";
-import { isEvent, startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { type FakeCore, isEvent, startFake, tempDir } from "./support/harness.ts";
 
 const MAIN = join(import.meta.dir, "..", "src", "main.ts");
 let dir: ReturnType<typeof tempDir>;
@@ -22,8 +22,16 @@ afterEach(async () => {
 });
 
 function wisp(...args: string[]) {
-  const proc = Bun.spawn([process.execPath, MAIN, ...args], { stdout: "pipe", stderr: "pipe", env: { ...process.env } });
-  return proc.exited.then(async (code) => ({ code, out: await new Response(proc.stdout).text(), err: await new Response(proc.stderr).text() }));
+  const proc = Bun.spawn([process.execPath, MAIN, ...args], {
+    stdout: "pipe",
+    stderr: "pipe",
+    env: { ...process.env },
+  });
+  return proc.exited.then(async (code) => ({
+    code,
+    out: await new Response(proc.stdout).text(),
+    err: await new Response(proc.stderr).text(),
+  }));
 }
 
 test("the build id follows the core's sources and ignores the faces", () => {

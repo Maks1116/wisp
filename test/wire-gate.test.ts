@@ -1,5 +1,5 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { Gate, addressKey } from "../src/wire/gate.ts";
+import { addressKey, Gate } from "../src/wire/gate.ts";
 import { Refusals } from "../src/wire/text.ts";
 
 afterEach(() => void setSystemTime());
@@ -40,5 +40,9 @@ test("the log limiter counts a /64 as one source", () => {
   const lines: string[] = [];
   const refusals = new Refusals((l) => lines.push(l), 2);
   for (let i = 1; i <= 4; i++) refusals.log(`2001:db8::${i}`, `line ${i}`);
-  expect(lines).toEqual(["line 1", "line 2", "remote: more refusals from 2001:db8:0:0::/64 this minute are not logged"]);
+  expect(lines).toEqual([
+    "line 1",
+    "line 2",
+    "remote: more refusals from 2001:db8:0:0::/64 this minute are not logged",
+  ]);
 });

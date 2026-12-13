@@ -1,8 +1,8 @@
 ---
 anchors: [src/tui/views/settings-account.ts#accountRows, src/tui/signin.ts#launchEnv, src/tui/signin.ts#signInPlan, src/tui/app.ts#runApp]
-date: 2026-12-11
+date: 2026-12-13
 ---
-# Adding an account: a name in place, a `[profiles]` table, then Claude Code's own sign-in
+# Adding an account names it in place, writes a `[profiles]` table, then runs Claude Code's sign-in
 
 "add an account" asks for a name (letters, digits, dashes) and writes `[profiles.<name>] dir =
 "~/.claude-<name>"`. Then it offers Claude Code there: wisp gives back the terminal, runs the

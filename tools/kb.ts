@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { check, find, list, why, type Context, type Result } from "./kb/commands.ts";
+import { type Context, check, find, list, type Result, why } from "./kb/commands.ts";
 
 export function findRoot(from: string): string | undefined {
   for (let dir = resolve(from); ; dir = dirname(dir)) {

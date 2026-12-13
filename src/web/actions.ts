@@ -1,4 +1,3 @@
-import type { KnownCore } from "../client/cores.ts";
 import type { ImageInput } from "../protocol.ts";
 import { keepCore } from "./identity.ts";
 import type { Deps } from "./pairing.ts";
@@ -8,11 +7,15 @@ import { notice, type Sheet } from "./state.ts";
 export type { Deps } from "./pairing.ts";
 export { confirmed, startPairing } from "./pairing.ts";
 
-/** Sends what is typed. While a turn runs the core queues it. */
 export async function send(d: Deps, text: string, images: ImageInput[] = []): Promise<boolean> {
   const { state } = d;
   if (!state.open || (!text.trim() && !images.length)) return false;
-  const sent = await d.link.request({ type: "prompt", session: state.open, text, ...(images.length ? { images } : {}) });
+  const sent = await d.link.request({
+    type: "prompt",
+    session: state.open,
+    text,
+    ...(images.length ? { images } : {}),
+  });
   return sent !== undefined;
 }
 
@@ -20,7 +23,11 @@ export async function openSheet(d: Deps, kind: Sheet["kind"], model?: string) {
   const { state } = d;
   const { open, core } = state;
   if (!open) return;
-  if (kind === "subagents") return void ((state.sheet = subagentSheet(state)), d.changed());
+  if (kind === "subagents") {
+    state.sheet = subagentSheet(state);
+    d.changed();
+    return;
+  }
   let options = state.options;
   if (!options) {
     const got = await d.link.request({ type: "agent_options", session: open });
@@ -31,26 +38,38 @@ export async function openSheet(d: Deps, kind: Sheet["kind"], model?: string) {
   d.changed();
 }
 
-/** A pick from a sheet. A model with efforts asks for the effort next. */
+/** A model with efforts asks for the effort next. */
 export async function picked(d: Deps, id: string) {
   const { state } = d;
   const { sheet, open, core, options } = state;
   if (!sheet || !open) return;
   state.sheet = undefined;
-  if (sheet.kind === "model" && options?.models.find((m) => m.id === id)?.efforts.length) return openSheet(d, "effort", id);
-  const change = sheet.kind === "model" ? { model: id } : sheet.kind === "effort" ? { model: sheet.model, effort: id } : sheet.kind === "mode" ? { mode: id } : { profile: id };
+  if (sheet.kind === "model" && options?.models.find((m) => m.id === id)?.efforts.length)
+    return openSheet(d, "effort", id);
+  const change = configureChange(sheet, id);
   await d.link.request({ type: "configure_agent", session: open, ...change }, core);
   if (state.open === open && state.core === core) state.options = undefined;
   d.changed();
 }
 
-/** Renames a stored core. The key stays what identifies it, so its pinning is untouched. */
+function configureChange(sheet: Sheet, id: string) {
+  if (sheet.kind === "model") return { model: id };
+  if (sheet.kind === "effort") return { model: sheet.model, effort: id };
+  if (sheet.kind === "mode") return { mode: id };
+  return { profile: id };
+}
+
+/** The key stays what identifies a core, so renaming leaves its pinning untouched. */
 export async function renameCore(d: Deps, from: string, to: string) {
   const { state } = d;
   const name = to.trim();
   const core = state.cores.find((c) => c.name === from);
   if (!core || !name || name === from) return;
-  if (state.cores.some((c) => c.name === name)) return notice(state, `there is a computer named ${name}`, "warn"), d.changed();
+  if (state.cores.some((c) => c.name === name)) {
+    notice(state, `there is a computer named ${name}`, "warn");
+    d.changed();
+    return;
+  }
   const shown = state.core === from;
   state.cores = await keepCore(d.store, { ...core, name }, true);
   d.link.detachCore(from);

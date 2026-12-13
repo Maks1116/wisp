@@ -1,13 +1,14 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 
 setDefaultTimeout(20_000);
+
 import { join } from "node:path";
 import { channel, pair } from "../src/client/channel.ts";
 import { remoteLayer } from "../src/core/remote.ts";
-import { generateKeyPair } from "../src/wire/noise.ts";
 import { startLink } from "../src/web/link.ts";
 import { connText, initialState, type WebState } from "../src/web/state.ts";
-import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { generateKeyPair } from "../src/wire/noise.ts";
+import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
 import { relay } from "./support/relay.ts";
 import { tcpProxy } from "./support/tcp-proxy.ts";
 
@@ -29,7 +30,10 @@ async function until(check: () => boolean, ms = 6000) {
 /** A real core on loopback, a browser-like device paired by ticket, reached through a cuttable proxy. */
 async function paired() {
   dir = tempDir();
-  fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 2000 }) });
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { listen: "127.0.0.1:0" },
+    remoteLayer: remoteLayer({ handshakeMs: 2000 }),
+  });
   const owner = await fake.client();
   const info = await owner.request({ type: "core_info" });
   const { ticket } = (await owner.request({ type: "create_ticket" })) as unknown as { ticket: string };
@@ -38,9 +42,16 @@ async function paired() {
   if (!done.ok) throw new Error(done.reason);
   const proxy = await tcpProxy(Number(info.remote!.address!.split(":").at(-1)));
   stops.push(proxy.stop);
-  const state = initialState("http://127.0.0.1", [{ name: "home", key: done.coreKey, addresses: [`ws://127.0.0.1:${proxy.port}/`], added: 1 }]);
+  const state = initialState("http://127.0.0.1", [
+    { name: "home", key: done.coreKey, addresses: [`ws://127.0.0.1:${proxy.port}/`], added: 1 },
+  ]);
   const seen: string[] = [];
-  const link = startLink(state, { dial: (core) => channel(core, keyPair, "wisp web"), changed: () => void seen.push(state.conn.state), delays: [0.05], probeMs: 300 });
+  const link = startLink(state, {
+    dial: (core) => channel(core, keyPair, "wisp web"),
+    changed: () => void seen.push(state.conn.state),
+    delays: [0.05],
+    probeMs: 300,
+  });
   stops.push(() => link.detachCore());
   link.attachCore("home");
   await until(() => state.conn.state === "connected");
@@ -58,7 +69,12 @@ test("a page opens a session, prompts, answers a permission question and sees th
   await until(() => turns(state)[0]?.items.some((i) => i.kind === "question") ?? false);
   const question = turns(state)[0]!.items.find((i) => i.kind === "question")!;
   if (question.kind !== "question") throw new Error();
-  await link.request({ type: "answer", session: state.open!, ask: question.ask, choice: question.choices.find((c) => c.kind === "allow")!.id });
+  await link.request({
+    type: "answer",
+    session: state.open!,
+    ask: question.ask,
+    choice: question.choices.find((c) => c.kind === "allow")!.id,
+  });
   await until(() => !!turns(state)[0]!.ended);
   expect(question.answer).toBe("allow");
 });
@@ -102,9 +118,15 @@ test("through a relay the core is not connected to, the page says so and keeps t
   dir = tempDir();
   const r = relay();
   stops.push(() => r.stop());
-  const state = initialState("http://127.0.0.1", [{ name: "home", key: "ab".repeat(32), addresses: [`${r.url}/c/${"ab".repeat(32)}`], added: 1 }]);
+  const state = initialState("http://127.0.0.1", [
+    { name: "home", key: "ab".repeat(32), addresses: [`${r.url}/c/${"ab".repeat(32)}`], added: 1 },
+  ]);
   const seen: string[] = [];
-  const link = startLink(state, { dial: (core) => channel(core, generateKeyPair(), "wisp web"), changed: () => void seen.push(JSON.stringify(state.conn)), delays: [0.05] });
+  const link = startLink(state, {
+    dial: (core) => channel(core, generateKeyPair(), "wisp web"),
+    changed: () => void seen.push(JSON.stringify(state.conn)),
+    delays: [0.05],
+  });
   stops.push(() => link.detachCore());
   link.attachCore("home");
   await until(() => seen.filter((s) => s.includes("it is offline or not connected to this relay")).length >= 2);

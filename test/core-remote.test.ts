@@ -1,14 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { join } from "node:path";
 import { homedir } from "node:os";
-import { remoteLayer, type RemoteLimits } from "../src/core/remote.ts";
+import { join } from "node:path";
+import { type RemoteLimits, remoteLayer } from "../src/core/remote.ts";
 import type { CoreMessage, Device as DeviceInfo, PendingDevice, RequestBody } from "../src/protocol.ts";
 import { toHex } from "../src/wire/bytes.ts";
 import { DialError } from "../src/wire/dial.ts";
 import { generateKeyPair } from "../src/wire/noise.ts";
 import { tinyPng } from "./support/fake.ts";
-import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
-import { device, type Device } from "./support/remote.ts";
+import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
+import { type Device, device } from "./support/remote.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -24,7 +24,11 @@ afterEach(async () => {
 
 async function setup(limits: Partial<RemoteLimits> = {}, extra: Parameters<typeof startFake>[1] = {}) {
   dir = tempDir();
-  fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 1000, ...limits }), ...extra });
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { listen: "127.0.0.1:0" },
+    remoteLayer: remoteLayer({ handshakeMs: 1000, ...limits }),
+    ...extra,
+  });
   const owner = await fake.client();
   const info = await owner.request({ type: "core_info" });
   expect(info.remote).toMatchObject({ listen: "127.0.0.1:0", listening: true });
@@ -33,9 +37,16 @@ async function setup(limits: Partial<RemoteLimits> = {}, extra: Parameters<typeo
 }
 
 const ask = (c: Watched | Device, body: RequestBody) => c.request(body) as Promise<any>;
-const keep = (d: Device) => (open.push(d), d);
-/** The error a request was refused with. `expect(...).rejects` loses frames here in Bun 1.4.5: see kb/remote-tests.md. */
-const failing = (p: Promise<unknown>) => p.then(() => new Error("it was not refused"), (e: unknown) => e);
+const keep = (d: Device) => {
+  open.push(d);
+  return d;
+};
+/** The error a request was refused with. See kb/remote-tests.md for why not `.rejects`. */
+const failing = (p: Promise<unknown>) =>
+  p.then(
+    () => new Error("it was not refused"),
+    (e: unknown) => e,
+  );
 
 async function until(check: () => boolean, ms = 3000) {
   const end = Date.now() + ms;
@@ -53,7 +64,12 @@ async function pairByCode(owner: Watched, name: string, approver?: boolean): Pro
   const { pending: waiting } = (await ask(owner, { type: "list_devices" })) as { pending: PendingDevice[] };
   const entry = waiting.find((w) => w.key === toHex(d.keyPair.publicKey))!;
   expect(entry).toMatchObject({ code: d.code, name: "my phone", address: "127.0.0.1" });
-  await ask(owner, { type: "approve_device", pending: entry.pending, name, ...(approver === undefined ? {} : { approver }) });
+  await ask(owner, {
+    type: "approve_device",
+    pending: entry.pending,
+    name,
+    ...(approver === undefined ? {} : { approver }),
+  });
   await d.next((m) => m.type === "welcome");
   return d;
 }
@@ -65,16 +81,23 @@ test("a device pairs by code, then prompts over the channel, and the log names t
   expect(welcome).toMatchObject({ local: false, device: { name: "phone" }, home: homedir(), cwd: process.cwd() });
   const { session } = await ask(phone, { type: "create_session", cwd: dir.path });
   await ask(phone, { type: "attach", session: session.id, from: 0 });
-  await ask(phone, { type: "prompt", session: session.id, text: "hello", images: [{ mime: "image/png", data: tinyPng().toString("base64") }] });
+  await ask(phone, {
+    type: "prompt",
+    session: session.id,
+    text: "hello",
+    images: [{ mime: "image/png", data: tinyPng().toString("base64") }],
+  });
   await phone.next((m) => m.type === "event" && m.event.type === "turn_ended");
   const prompt = phone.events().find((e) => e.type === "prompt")!;
   expect(prompt.by).toMatchObject({ kind: "user", device: { name: "phone" } });
   expect(phone.events().some((e) => e.type === "message" && e.text === "Hello")).toBe(true);
-  expect(await failing(ask(phone, { type: "prompt", session: session.id, text: "x", images: [{ path: "/etc/hostname" }] }))).toMatchObject({ code: "local_only" });
+  expect(
+    await failing(ask(phone, { type: "prompt", session: session.id, text: "x", images: [{ path: "/etc/hostname" }] })),
+  ).toMatchObject({ code: "local_only" });
   expect(await failing(ask(phone, { type: "shutdown" }))).toMatchObject({ code: "local_only" });
   const listed = (await ask(owner, { type: "list_devices" })) as { devices: DeviceInfo[] };
   expect(listed.devices).toEqual([expect.objectContaining({ name: "phone", approver: true, connected: true })]);
-  expect(fake!.notes.join("\n")).toContain('paired by code');
+  expect(fake!.notes.join("\n")).toContain("paired by code");
 });
 
 test("a ticket pairs once without codes, and is burnt by its first use", async () => {
@@ -113,7 +136,7 @@ test("the client refuses a core whose key is not the pinned one, ticket or not",
   const { fromBase64Url, toBase64Url } = await import("../src/wire/bytes.ts");
   const bytes = fromBase64Url(ticket.slice(6))!;
   bytes.set(Uint8Array.from(Buffer.from(other, "hex")), 24);
-  await expect(device({ ticket: "wisp1:" + toBase64Url(bytes) })).rejects.toBeInstanceOf(DialError);
+  await expect(device({ ticket: `wisp1:${toBase64Url(bytes)}` })).rejects.toBeInstanceOf(DialError);
   await expect(device({ url, coreKey: generateKeyPair().publicKey })).rejects.toThrow("not the one pinned");
 });
 
@@ -130,7 +153,10 @@ test("a revoked device is cut off at once and must ask again", async () => {
   back.close();
   // Connecting as a known device only, it is refused at once and never waits.
   const plain = keep(await device({ url, pair: false, coreKey: phone.coreKey }, phone.keyPair));
-  expect(await plain.next((m) => m.type === "error")).toMatchObject({ code: "forbidden", message: "this device is not paired" });
+  expect(await plain.next((m) => m.type === "error")).toMatchObject({
+    code: "forbidden",
+    message: "this device is not paired",
+  });
   expect(plain.code).toBe("");
   expect(plain.seen.some((m) => m.type === "pending")).toBe(false);
 });
@@ -140,7 +166,10 @@ test("a device may unpair itself only: its connections close, the owner hears of
   const phone = await pairByCode(owner, "phone");
   const second = keep(await device({ url, pair: false, coreKey: phone.coreKey }, phone.keyPair));
   await second.next((m) => m.type === "welcome");
-  expect(await failing(ask(owner, { type: "unpair" }))).toMatchObject({ code: "bad_request", message: "only a paired device can unpair itself" });
+  expect(await failing(ask(owner, { type: "unpair" }))).toMatchObject({
+    code: "bad_request",
+    message: "only a paired device can unpair itself",
+  });
   const laptop = await pairByCode(owner, "laptop", true);
   const pushes = laptop.seen.filter((m) => m.type === "devices").length;
   expect(await ask(phone, { type: "unpair" })).toEqual({ type: "done" });
@@ -153,7 +182,10 @@ test("a device may unpair itself only: its connections close, the owner hears of
   expect((await ask(owner, { type: "list_devices" })).devices.map((d: DeviceInfo) => d.name)).toEqual(["laptop"]);
   expect(fake!.notes.some((n) => n.endsWith("unpaired by itself"))).toBe(true);
   const back = keep(await device({ url, pair: false, coreKey: phone.coreKey }, phone.keyPair));
-  expect(await back.next((m) => m.type === "error")).toMatchObject({ code: "forbidden", message: "this device is not paired" });
+  expect(await back.next((m) => m.type === "error")).toMatchObject({
+    code: "forbidden",
+    message: "this device is not paired",
+  });
 });
 
 test("a key approved before it ever connected is simply known", async () => {

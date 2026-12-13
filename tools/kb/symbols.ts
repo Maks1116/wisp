@@ -2,6 +2,7 @@ import { parseSync } from "oxc-parser";
 
 export type Symbol = { name: string; start: number; end: number };
 
+// biome-ignore lint/suspicious/noExplicitAny: oxc's AST is walked without its types
 type Node = { type: string; start: number; end: number; [key: string]: any };
 
 export function isSourceFile(path: string): boolean {
@@ -16,8 +17,7 @@ export async function symbolsOf(path: string): Promise<Symbol[]> {
 export function symbolsInSource(path: string, source: string): Symbol[] {
   const lineOf = lineFinder(source);
   const out: Symbol[] = [];
-  const add = (name: string, node: Node) =>
-    out.push({ name, start: lineOf(node.start), end: lineOf(node.end - 1) });
+  const add = (name: string, node: Node) => out.push({ name, start: lineOf(node.start), end: lineOf(node.end - 1) });
 
   for (const statement of parseSync(path, source).program.body as Node[]) {
     const node = statement.declaration ?? statement;
@@ -74,19 +74,25 @@ function memberName(member: Node): string | undefined {
   const key = member.key ?? member.id;
   if (!key) return undefined;
   if (key.type === "PrivateIdentifier") return `#${key.name}`;
-  return key.type === "Identifier" ? key.name : typeof key.value === "string" ? key.value : undefined;
+  if (key.type === "Identifier") return key.name;
+  return typeof key.value === "string" ? key.value : undefined;
 }
 
 function lineFinder(source: string): (offset: number) => number {
   const starts = [0];
-  for (let i = 0; i < source.length; i++) if (source[i] === "\n") starts.push(i + 1);
+  for (let i = 0; i < source.length; i++) {
+    if (source[i] === "\n") starts.push(i + 1);
+  }
   return (offset) => {
     let lo = 0;
     let hi = starts.length - 1;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (starts[mid]! <= offset) lo = mid;
-      else hi = mid - 1;
+      if (starts[mid]! <= offset) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
     }
     return lo + 1;
   };

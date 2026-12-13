@@ -1,26 +1,25 @@
+import { hostname } from "node:os";
 import { KeyMismatch } from "../client/channel.ts";
-import { CoreError, Unpaired, type Connection } from "../client/connection.ts";
+import { type Connection, CoreError, Unpaired } from "../client/connection.ts";
 import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
 import type { CoreMessage, WorkTool } from "../protocol.ts";
-import { hostname } from "node:os";
 import { runTool, shellName } from "./tools.ts";
 
 type Work = Extract<CoreMessage, { type: "work" }>;
 /** `name`: the worker's name, this device's name at the core when left out. */
 type Opts = { name?: string; root: string; note?(line: string): void };
 
-/** The name the worker gives the platform: node's own, `linux`, `darwin`, `win32`. */
 export const OS = process.platform;
 
-/** The core refused this worker: dialling again would not help. */
+/** Dialling again would not help. */
 export class Refused extends Error {}
 
-/**
- * Offers this machine as a worker over `conn`, then runs each `work` the core sends inside `root`
- * and answers it, until the connection closes. Resolves with the reason it closed. Throws
- * `Refused` when the core turns the offer down.
- */
-export async function serveWorker(conn: Connection, opts: Opts, offered?: (name: string) => void): Promise<string | undefined> {
+/** Offers this machine and answers each `work` until the connection closes. Throws `Refused` when turned down. */
+export async function serveWorker(
+  conn: Connection,
+  opts: Opts,
+  offered?: (name: string) => void,
+): Promise<string | undefined> {
   const name = opts.name ?? conn.welcome.device?.name ?? hostname();
   try {
     await conn.request({ type: "offer_worker", name, os: OS, root: opts.root, shell: shellName() });
@@ -61,15 +60,15 @@ async function answer(conn: Connection, opts: Opts, m: Work) {
 
 function describe(tool: WorkTool, input: Record<string, unknown>): string {
   const main = tool === "run" ? input.command : (input.file_path ?? input.pattern);
-  return String(main ?? "").split("\n")[0]!.slice(0, 120);
+  return String(main ?? "")
+    .split("\n")[0]!
+    .slice(0, 120);
 }
 
-/**
- * Serves for as long as it may: dials, offers, serves, and on a dropped link dials again with
- * backoff, saying so in one line each time. Returns why only when the core does not know this
- * device (revoked), its key is not the one pinned, the core refused the offer, or `stop` fired.
- */
-export async function keepServing(dial: () => Promise<Connection>, opts: Opts & { core: string; sleep?(ms: number): Promise<void>; stop?: AbortSignal }): Promise<string> {
+export async function keepServing(
+  dial: () => Promise<Connection>,
+  opts: Opts & { core: string; sleep?(ms: number): Promise<void>; stop?: AbortSignal },
+): Promise<string> {
   const note = opts.note ?? (() => {});
   const sleep = opts.sleep ?? ((ms: number) => Bun.sleep(ms));
   for (let attempt = 0; !opts.stop?.aborted; attempt++) {
@@ -88,7 +87,8 @@ export async function keepServing(dial: () => Promise<Connection>, opts: Opts & 
       why = dialFailure(error instanceof Error ? error.message : String(error)).text;
     }
     if (opts.stop?.aborted) break;
-    const wait = retryAfter(dialFailure(why), Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5)));
+    const backoff = Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5));
+    const wait = retryAfter(dialFailure(why), backoff);
     note(`link to ${opts.core} lost (${why}): trying again in ${Math.round(wait / 1000)} s`);
     await sleep(wait);
   }

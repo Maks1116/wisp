@@ -1,4 +1,4 @@
-import { inner, type Item, type Turn } from "../client/transcript.ts";
+import { type Item, inner, type Turn } from "../client/transcript.ts";
 import type { SessionId } from "../protocol.ts";
 import type { Action } from "./defaults.ts";
 import { codeBlocks } from "./markdown.ts";
@@ -27,13 +27,21 @@ function walk(items: Item[], visit: (item: Item) => void) {
 
 export function findTool(view: SessionView | undefined, call: string): Tool | undefined {
   let found: Tool | undefined;
-  for (const turn of view?.transcript.turns ?? []) walk(turn.items, (i) => i.kind === "tool" && i.call === call && (found = i));
+  for (const turn of view?.transcript.turns ?? []) {
+    walk(turn.items, (i) => {
+      if (i.kind === "tool" && i.call === call) found = i;
+    });
+  }
   return found;
 }
 
 export function findMessage(view: SessionView | undefined, id: string): Message | undefined {
   let found: Message | undefined;
-  for (const turn of view?.transcript.turns ?? []) walk(turn.items, (i) => i.kind === "message" && i.id === id && (found = i));
+  for (const turn of view?.transcript.turns ?? []) {
+    walk(turn.items, (i) => {
+      if (i.kind === "message" && i.id === id) found = i;
+    });
+  }
   return found;
 }
 
@@ -44,14 +52,17 @@ export function findTurn(view: SessionView | undefined, seq: number): Turn | und
 /** What a key press acts on when there is no pointer: the last tool call, message or code block. */
 export function current(state: State, action: Action): Target {
   const view = openView(state);
-  if (action === "rename" || action === "archive" || action === "unarchive" || action === "deleteSession") return state.open ? { kind: "session", session: state.open } : { kind: "elsewhere" };
+  if (action === "rename" || action === "archive" || action === "unarchive" || action === "deleteSession") {
+    return state.open ? { kind: "session", session: state.open } : { kind: "elsewhere" };
+  }
   let tool: Tool | undefined;
   let message: Message | undefined;
-  for (const turn of view?.transcript.turns ?? [])
+  for (const turn of view?.transcript.turns ?? []) {
     walk(turn.items, (i) => {
       if (i.kind === "tool") tool = i;
       if (i.kind === "message") message = i;
     });
+  }
   if (action === "copyText" || action === "copyCode") {
     if (!message) return { kind: "elsewhere" };
     const blocks = codeBlocks(message.text).length;
@@ -60,13 +71,16 @@ export function current(state: State, action: Action): Target {
   return tool ? { kind: "tool", call: tool.call } : { kind: "elsewhere" };
 }
 
-const input = (tool: Tool) => (typeof tool.input === "object" && tool.input !== null ? (tool.input as Record<string, unknown>) : {});
+const input = (tool: Tool) =>
+  typeof tool.input === "object" && tool.input !== null ? (tool.input as Record<string, unknown>) : {};
 
 /** The command for Bash, a path for file tools, otherwise the input as JSON. */
 export function inputText(tool: Tool): { text: string; what: "command" | "path" | "input" } {
   const i = input(tool);
   if (typeof i.command === "string") return { text: i.command, what: "command" };
-  for (const key of ["file_path", "notebook_path", "path"]) if (typeof i[key] === "string") return { text: i[key] as string, what: "path" };
+  for (const key of ["file_path", "notebook_path", "path"]) {
+    if (typeof i[key] === "string") return { text: i[key] as string, what: "path" };
+  }
   return { text: JSON.stringify(tool.input, null, 2) ?? "", what: "input" };
 }
 
@@ -76,7 +90,9 @@ export function copyText(state: State, action: Action, target: Target): string |
   if (target.kind === "tool") {
     const tool = findTool(view, target.call);
     if (!tool) return undefined;
-    return action === "copyInput" ? inputText(tool).text : action === "copyOutput" ? tool.result?.text : undefined;
+    if (action === "copyInput") return inputText(tool).text;
+    if (action === "copyOutput") return tool.result?.text;
+    return undefined;
   }
   if (target.kind === "message") {
     const message = findMessage(view, target.id);

@@ -7,12 +7,15 @@ import { removeSession } from "../src/tui/sessions.ts";
 import type { State } from "../src/tui/state.ts";
 import { geometry } from "../src/tui/views/frame.ts";
 import { sidebarRows } from "../src/tui/views/sidebar.ts";
-import { HOME, feed, opened, session, shot, testState } from "./support/tui.ts";
+import { feed, HOME, opened, session, shot, testState } from "./support/tui.ts";
 
 const usage = { input: 3, output: 5, cacheRead: 0, cacheWrite: 0, costUsd: 0.001, durationMs: 900 };
-const k = (state: State, name: string, mods: Record<string, boolean> = {}) => handle(state, { type: "key", key: key(name, mods) });
-const typeText = (state: State, text: string) => text.split("").flatMap((c) => handle(state, { type: "key", key: key(c === " " ? "space" : c, { text: c }) }));
-const click = (state: State, x: number, y: number, button: "left" | "right" = "left") => handle(state, { type: "mouse", button, release: false, x, y });
+const k = (state: State, name: string, mods: Record<string, boolean> = {}) =>
+  handle(state, { type: "key", key: key(name, mods) });
+const typeText = (state: State, text: string) =>
+  text.split("").flatMap((c) => handle(state, { type: "key", key: key(c === " " ? "space" : c, { text: c }) }));
+const click = (state: State, x: number, y: number, button: "left" | "right" = "left") =>
+  handle(state, { type: "mouse", button, release: false, x, y });
 
 function busy(width = 90, height = 20) {
   const state = testState(width, height, { layout: { sidebarShown: false } });
@@ -56,7 +59,9 @@ test("a held queue says so and runs by a key or a click, and a queued row's menu
   expect(click(state, 4, g.queue!.y)).toEqual([{ kind: "runQueue", session: "s1" }]);
   click(state, 6, g.queue!.y + 1, "right");
   expect(state.menu!.items.map((i) => i.label)).toEqual(["edit", "remove"]);
-  expect(handle(state, { type: "key", key: key("down") }) && handle(state, { type: "key", key: key("enter") })).toEqual([{ kind: "unqueue", session: "s1", queued: "q1" }]);
+  expect(handle(state, { type: "key", key: key("down") }) && handle(state, { type: "key", key: key("enter") })).toEqual(
+    [{ kind: "unqueue", session: "s1", queued: "q1" }],
+  );
   expect(state.editor.text).toBe("");
   click(state, 6, g.queue!.y + 1, "right");
   expect(k(state, "enter")).toEqual([{ kind: "unqueue", session: "s1", queued: "q1" }]);
@@ -65,7 +70,11 @@ test("a held queue says so and runs by a key or a click, and a queued row's menu
 
 test("@ opens the file list at any word start, drops stale replies, and tab goes into folders", () => {
   const state = busy(90, 24);
-  feed(state, "s1", [{ type: "turn_ended", agent: "a1", reason: "completed", usage }, { type: "prompt_unqueued", agent: "a1", queued: "q1" }, { type: "prompt_unqueued", agent: "a1", queued: "q2" }]);
+  feed(state, "s1", [
+    { type: "turn_ended", agent: "a1", reason: "completed", usage },
+    { type: "prompt_unqueued", agent: "a1", queued: "q1" },
+    { type: "prompt_unqueued", agent: "a1", queued: "q2" },
+  ]);
   expect(typeText(state, "mail me@x")).toEqual([]);
   expect(state.panel).toBeUndefined();
   state.editor = { text: "look at\n", cursor: 8 };
@@ -74,7 +83,11 @@ test("@ opens the file list at any word start, drops stale replies, and tab goes
   expect(effects.at(-1)).toEqual({ kind: "listFiles", query: "sr" });
   filesListed(state, "s", [{ path: "stale.ts", dir: false }]);
   expect(state.panel!.rows).toBeUndefined();
-  filesListed(state, "sr", [{ path: "src", dir: true }, { path: "src/a.ts", dir: false }, { path: "scripts/run.sh", dir: false }]);
+  filesListed(state, "sr", [
+    { path: "src", dir: true },
+    { path: "src/a.ts", dir: false },
+    { path: "scripts/run.sh", dir: false },
+  ]);
   const s = shot(state);
   expect(s.text).toMatchSnapshot();
   expect(s.text).toContain("src/");
@@ -117,7 +130,9 @@ test("delete asks in its sidebar row, y deletes and any other key keeps the sess
   k(state, "enter");
   expect(shot(state).line(rowOf(state, "s1"))).toContain("delete? y/n");
   expect(k(state, "y")).toEqual([{ kind: "delete", session: "s1" }]);
-  expect(typeText(state, "/archive").length >= 0 && k(state, "enter")).toEqual([{ kind: "archive", session: "s1", archived: true }]);
+  expect(typeText(state, "/archive").length >= 0 && k(state, "enter")).toEqual([
+    { kind: "archive", session: "s1", archived: true },
+  ]);
 });
 
 test("archived sessions show dimmed on request with unarchive, and a deleted open session gives way to the next", () => {
@@ -203,17 +218,48 @@ test("Edit and Write use the core's hunks with real line numbers, a new file all
   const lines = Array.from({ length: 8 }, (_, i) => `+line ${i + 1}`);
   feed(state, "s1", [
     { type: "prompt", agent: "a1", text: "go" },
-    { type: "tool_call", agent: "a1", call: "c1", name: "Edit", title: "Edit b.txt", input: { file_path: "b.txt", old_string: "three", new_string: "THREE\n3" } },
+    {
+      type: "tool_call",
+      agent: "a1",
+      call: "c1",
+      name: "Edit",
+      title: "Edit b.txt",
+      input: { file_path: "b.txt", old_string: "three", new_string: "THREE\n3" },
+    },
     {
       type: "tool_result",
       agent: "a1",
       call: "c1",
       ok: true,
       text: "edited",
-      change: { path: "b.txt", added: 2, removed: 1, hunks: [{ oldStart: 41, oldLines: 3, newStart: 41, newLines: 4, lines: [" two", "-three", "+THREE", "+3"] }] },
+      change: {
+        path: "b.txt",
+        added: 2,
+        removed: 1,
+        hunks: [{ oldStart: 41, oldLines: 3, newStart: 41, newLines: 4, lines: [" two", "-three", "+THREE", "+3"] }],
+      },
     },
-    { type: "tool_call", agent: "a1", call: "c2", name: "Write", title: "Write n.txt", input: { file_path: "n.txt", content: "x" } },
-    { type: "tool_result", agent: "a1", call: "c2", ok: true, text: "written", change: { path: "n.txt", added: 8, removed: 0, hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 8, lines }] } },
+    {
+      type: "tool_call",
+      agent: "a1",
+      call: "c2",
+      name: "Write",
+      title: "Write n.txt",
+      input: { file_path: "n.txt", content: "x" },
+    },
+    {
+      type: "tool_result",
+      agent: "a1",
+      call: "c2",
+      ok: true,
+      text: "written",
+      change: {
+        path: "n.txt",
+        added: 8,
+        removed: 0,
+        hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 8, lines }],
+      },
+    },
     { type: "turn_ended", agent: "a1", reason: "completed", usage },
   ] as EventBody[]);
   const view = state.views.get("s1")!;

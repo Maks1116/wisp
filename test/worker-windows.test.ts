@@ -11,7 +11,12 @@ const none = () => null;
 const has = (cmd: string) => (cmd === "pwsh" ? "C:\\Program Files\\PowerShell\\7\\pwsh.exe" : null);
 
 test("on Windows a command goes to PowerShell without profile or prompts, pwsh when installed", () => {
-  const ps = ["-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; dir"];
+  const ps = [
+    "-NoProfile",
+    "-NonInteractive",
+    "-Command",
+    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; dir",
+  ];
   expect(shellFor("dir", "win32", {}, has)).toEqual(["pwsh", ...ps]);
   expect(shellFor("dir", "win32", { SHELL: "/bin/bash" }, none)).toEqual(["powershell.exe", ...ps]);
   expect(shellName("win32", has)).toBe("PowerShell 7 (pwsh)");
@@ -41,7 +46,9 @@ test("on Windows a path is inside the root without regard to case or slashes, an
 });
 
 test("on Windows the pairing and key live in %APPDATA%\\wisp, and the key file's mode is not held against it", () => {
-  expect(clientFolder({ APPDATA: "C:\\Users\\Ann\\AppData\\Roaming" }, "win32")).toBe("C:\\Users\\Ann\\AppData\\Roaming\\wisp");
+  expect(clientFolder({ APPDATA: "C:\\Users\\Ann\\AppData\\Roaming" }, "win32")).toBe(
+    "C:\\Users\\Ann\\AppData\\Roaming\\wisp",
+  );
   expect(clientFolder({ USERPROFILE: "C:\\Users\\Ann" }, "win32")).toBe("C:\\Users\\Ann\\AppData\\Roaming\\wisp");
   expect(clientFolder({ XDG_CONFIG_HOME: "/tmp/x" }, "linux")).toBe("/tmp/x/wisp");
   using dir = tempDir();
@@ -56,17 +63,39 @@ test("read and edit keep a CRLF file's endings, and a write or edit gives its di
   using dir = tempDir();
   const root = realRoot(dir.path);
   writeFileSync(join(root, "w.txt"), "one\r\ntwo\r\nthree\r\n");
-  expect((await runTool(root, root, "read", { file_path: "w.txt" })).text).toBe("     1\tone\n     2\ttwo\n     3\tthree");
-  const edited = await runTool(root, root, "edit", { file_path: "w.txt", old_string: "one\ntwo", new_string: "one\n2\nmore" });
+  expect((await runTool(root, root, "read", { file_path: "w.txt" })).text).toBe(
+    "     1\tone\n     2\ttwo\n     3\tthree",
+  );
+  const edited = await runTool(root, root, "edit", {
+    file_path: "w.txt",
+    old_string: "one\ntwo",
+    new_string: "one\n2\nmore",
+  });
   expect(readFileSync(join(root, "w.txt"), "utf8")).toBe("one\r\n2\r\nmore\r\nthree\r\n");
-  expect(edited.change).toEqual({ file: join(root, "w.txt"), created: false, hunks: [{ oldStart: 1, oldLines: 3, newStart: 1, newLines: 4, lines: [" one", "-two", "+2", "+more", " three"] }] });
+  expect(edited.change).toEqual({
+    file: join(root, "w.txt"),
+    created: false,
+    hunks: [{ oldStart: 1, oldLines: 3, newStart: 1, newLines: 4, lines: [" one", "-two", "+2", "+more", " three"] }],
+  });
   await runTool(root, root, "write", { file_path: "w.txt", content: "a\nb\n" });
   expect(readFileSync(join(root, "w.txt"), "utf8")).toBe("a\r\nb\r\n");
   const created = await runTool(root, root, "write", { file_path: "n.txt", content: "x\ny\n" });
-  expect(created.change).toEqual({ file: join(root, "n.txt"), created: true, hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 2, lines: ["+x", "+y"] }] });
+  expect(created.change).toEqual({
+    file: join(root, "n.txt"),
+    created: true,
+    hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 2, lines: ["+x", "+y"] }],
+  });
   expect(hunksOf("same\n", "same\n")).toEqual([]);
   const long = Array.from({ length: 20 }, (_, i) => `l${i}`);
   const changed = [...long];
   changed[10] = "X";
-  expect(hunksOf(long.join("\n"), changed.join("\n"))).toEqual([{ oldStart: 8, oldLines: 7, newStart: 8, newLines: 7, lines: [" l7", " l8", " l9", "-l10", "+X", " l11", " l12", " l13"] }]);
+  expect(hunksOf(long.join("\n"), changed.join("\n"))).toEqual([
+    {
+      oldStart: 8,
+      oldLines: 7,
+      newStart: 8,
+      newLines: 7,
+      lines: [" l7", " l8", " l9", "-l10", "+X", " l11", " l12", " l13"],
+    },
+  ]);
 });

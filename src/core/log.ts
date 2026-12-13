@@ -33,7 +33,7 @@ export function openLog(path: string): Log {
   return {
     events,
     append(event) {
-      const line = Buffer.from(JSON.stringify(event) + "\n");
+      const line = Buffer.from(`${JSON.stringify(event)}\n`);
       for (let done = 0; done < line.length; ) done += writeSync(fd, line, done);
       events.push(event);
     },

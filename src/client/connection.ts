@@ -1,12 +1,11 @@
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
-import { MAX_LINE } from "../protocol.ts";
 import { buildId } from "../build.ts";
-import { connectOver, CoreError, type Connection, type Dial } from "./lines.ts";
+import { MAX_LINE } from "../protocol.ts";
+import { type Connection, CoreError, connectOver, type Dial } from "./lines.ts";
 
 export * from "./lines.ts";
 
-/** Connects to a core: a path is its Unix socket, otherwise the given transport. */
 export function connect(to: string | Dial, client = "wisp", welcomeMs?: number): Promise<Connection> {
   return connectOver(typeof to === "string" ? unixSocket(to) : to, client, buildId(), welcomeMs);
 }
@@ -21,7 +20,10 @@ export function unixSocket(path: string): Dial {
       while (output.length) {
         const head = output[0]!;
         const written = Math.max(socket.write(head), 0);
-        if (written < head.length) return void (output[0] = head.subarray(written));
+        if (written < head.length) {
+          output[0] = head.subarray(written);
+          return;
+        }
         output.shift();
       }
     };
@@ -30,8 +32,7 @@ export function unixSocket(path: string): Dial {
       socket: {
         data(_, chunk) {
           input += decoder.decode(chunk, { stream: true });
-          let nl: number;
-          while ((nl = input.indexOf("\n")) !== -1) {
+          for (let nl = input.indexOf("\n"); nl !== -1; nl = input.indexOf("\n")) {
             const line = input.slice(0, nl);
             input = input.slice(nl + 1);
             on.line(line);
@@ -45,7 +46,7 @@ export function unixSocket(path: string): Dial {
     });
     return {
       send(line) {
-        output.push(Buffer.from(line + "\n"));
+        output.push(Buffer.from(`${line}\n`));
         if (output.length === 1) flush();
       },
       close: () => socket.end(),
@@ -54,7 +55,12 @@ export function unixSocket(path: string): Dial {
 }
 
 /** Connects, or starts a core in the background (stderr to `<data>/core.log`) and waits for it. */
-export async function connectOrStart(path: string, data: string, command: string[], client = "wisp"): Promise<Connection> {
+export async function connectOrStart(
+  path: string,
+  data: string,
+  command: string[],
+  client = "wisp",
+): Promise<Connection> {
   try {
     return await connect(path, client);
   } catch (error) {
@@ -74,4 +80,3 @@ export async function connectOrStart(path: string, data: string, command: string
     }
   }
 }
-

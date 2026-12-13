@@ -1,8 +1,7 @@
-// Shared by the core's clients, browser included: dials a core over its encrypted channel.
-import { PROTOCOL, type Hello, type PairReveal } from "../protocol.ts";
+import { type Hello, type PairReveal, PROTOCOL } from "../protocol.ts";
 import { equalBytes, fromHex, toHex } from "./bytes.ts";
-import { Handshake, MAX_MESSAGE, MAX_PAYLOAD, NoiseError, type KeyPair } from "./noise.ts";
-import { NONCE, decodeTicket, pairingCode, pairingCommit } from "./pairing.ts";
+import { Handshake, type KeyPair, MAX_MESSAGE, MAX_PAYLOAD, NoiseError } from "./noise.ts";
+import { decodeTicket, NONCE, pairingCode, pairingCommit } from "./pairing.ts";
 import { KEEPALIVE_MS, SILENCE_MS } from "./relay.ts";
 
 export type DialOptions = {
@@ -14,38 +13,24 @@ export type DialOptions = {
   coreKey?: Uint8Array;
   /** A `wisp1:` ticket: pins the core's key it holds and pairs at once. */
   ticket?: string;
-  /**
-   * What the hello says: the client program, the protocol it speaks (this build's by default) and
-   * the name this device gives itself when it pairs. `dial()` sends the only hello.
-   */
+  /** The hello's fields. `dial()` sends the only hello. */
   client: string;
   protocol?: number;
   name?: string;
-  /**
-   * False to connect as a known device only: the hello offers no pairing, so a key the core does
-   * not know (a revoked device, say) is refused at once and never waits for approval.
-   */
+  /** False to connect as a known device only: an unknown key is refused at once. */
   pair?: boolean;
   handshakeMs?: number;
-  /** Tests only: a `ping` this often and the core given up after this much silence. 30 s and 75 s. */
+  /** Tests only. */
   keepaliveMs?: number;
   silenceMs?: number;
 };
 
-/**
- * An open channel: whole JSON lines each way and the core's key to pin. `code`: the eight digits
- * to compare when pairing by code, worked out on this device. Empty until the core sent its
- * nonce, and always set before `pending` is passed on, which `dial()` checks carries the same.
- */
+/** An open channel: whole JSON lines each way and the core's key to pin. */
 export type Dialled = {
   coreKey: Uint8Array;
-  /**
-   * True when `coreKey` was checked against a pinned key or a ticket. False when pairing by code:
-   * a party in the middle could have sent the welcome itself, since the code protects only the
-   * core's side. Store the key only after the person confirms the core showed the same code and
-   * that they approved this device there.
-   */
+  /** False when pairing by code: store the key only after the person confirms the code. */
   verified: boolean;
+  /** The pairing code worked out on this device, set before `pending` is passed on. */
   code: string;
   send(line: string): void;
   lines: AsyncIterable<string>;
@@ -58,10 +43,7 @@ export class DialError extends Error {}
 
 const EMPTY = new Uint8Array(0);
 
-/**
- * Opens a WebSocket, runs the Noise XX handshake as initiator, checks the core's key against the
- * pinned one (or the ticket's), then sends the hello. The caller reads `welcome` or `pending`.
- */
+/** Runs the handshake, checks the core's key, then sends the hello. The caller reads `welcome` or `pending`. */
 export function dial(options: DialOptions): Promise<Dialled> {
   const ticket = options.ticket === undefined ? undefined : decodeTicket(options.ticket);
   if (options.ticket !== undefined && !ticket) return Promise.reject(new DialError("this is not a wisp ticket"));
@@ -91,7 +73,6 @@ export function dial(options: DialOptions): Promise<Dialled> {
   let opened: Dialled | undefined;
   let heard = Date.now();
   let alive: ReturnType<typeof setInterval> | undefined;
-  /** Ends the channel for the caller at once, without waiting for a close a dead link never sends. */
   const finish = () => {
     clearInterval(alive);
     ended = true;
@@ -108,7 +89,10 @@ export function dial(options: DialOptions): Promise<Dialled> {
       if (!opened) reject(new DialError(why));
       ws.close();
     };
-    refuse = (why) => (fail(why), false);
+    refuse = (why) => {
+      fail(why);
+      return false;
+    };
     const timer = setTimeout(() => fail("the handshake took too long"), options.handshakeMs ?? 10_000);
 
     ws.onopen = () => ws.send(hs.write());
@@ -119,12 +103,14 @@ export function dial(options: DialOptions): Promise<Dialled> {
       try {
         if (!opened) {
           if (hs.read(frame).length) return fail("the core sent a handshake payload");
-          if (pinned && !equalBytes(pinned, hs.remoteStatic!)) return fail(`the core's key is not the one pinned: ${toHex(hs.remoteStatic!)}`);
+          if (pinned && !equalBytes(pinned, hs.remoteStatic!))
+            return fail(`the core's key is not the one pinned: ${toHex(hs.remoteStatic!)}`);
           ws.send(hs.write());
           clearTimeout(timer);
           const pair = hs.split();
           send = (bytes) => {
-            for (let at = 0; at < bytes.length; at += MAX_PAYLOAD) ws.send(pair.send.encrypt(EMPTY, bytes.subarray(at, at + MAX_PAYLOAD)));
+            for (let at = 0; at < bytes.length; at += MAX_PAYLOAD)
+              ws.send(pair.send.encrypt(EMPTY, bytes.subarray(at, at + MAX_PAYLOAD)));
           };
           receive = (f) => pair.receive.decrypt(EMPTY, f);
           hash = hs.hash;
@@ -132,7 +118,7 @@ export function dial(options: DialOptions): Promise<Dialled> {
             coreKey: hs.remoteStatic!,
             verified: pinned !== undefined,
             code: "",
-            send: (line) => send!(encoder.encode(line.endsWith("\n") ? line : line + "\n")),
+            send: (line) => send!(encoder.encode(line.endsWith("\n") ? line : `${line}\n`)),
             lines: lines(),
             close: () => ws.close(1000),
             closed,
@@ -141,11 +127,11 @@ export function dial(options: DialOptions): Promise<Dialled> {
           if (options.pair !== false)
             hello.pair = {
               name: options.name ?? "",
-              ...(ticket ? { ticket: { id: toHex(ticket.id), secret: toHex(ticket.secret) } } : { commit: toHex(pairingCommit(nonce)) }),
+              ...(ticket
+                ? { ticket: { id: toHex(ticket.id), secret: toHex(ticket.secret) } }
+                : { commit: toHex(pairingCommit(nonce)) }),
             };
           opened.send(JSON.stringify(hello));
-          // A ping each keepalive, answered by `pong`. A core silent too long is given up on: a
-          // socket can look open long after the link died, as after sleep or a network change.
           alive = setInterval(() => {
             if (Date.now() - heard <= (options.silenceMs ?? SILENCE_MS)) return opened!.send('{"type":"ping"}');
             fail("the core went silent");
@@ -156,8 +142,7 @@ export function dial(options: DialOptions): Promise<Dialled> {
         if (frame.length > MAX_MESSAGE) return fail("a frame over 65535 bytes");
         heard = Date.now();
         input += decoder.decode(receive!(frame), { stream: true });
-        let nl: number;
-        while ((nl = input.indexOf("\n")) !== -1 && !dead) {
+        for (let nl = input.indexOf("\n"); nl !== -1 && !dead; nl = input.indexOf("\n")) {
           const line = input.slice(0, nl);
           input = input.slice(nl + 1);
           if (line === '{"type":"pong"}') continue;
@@ -177,10 +162,7 @@ export function dial(options: DialOptions): Promise<Dialled> {
     ws.onerror = () => fail("the connection failed");
   });
 
-  /**
-   * Code pairing, before the welcome: answers the core's nonce with the reveal and keeps that
-   * exchange to itself. False for a line not to pass on.
-   */
+  /** Code pairing before the welcome. False for a line not to pass on. */
   function pairing(line: string): boolean {
     let m: { type?: unknown; nonce?: unknown; code?: unknown };
     try {
@@ -189,7 +171,6 @@ export function dial(options: DialOptions): Promise<Dialled> {
       return true;
     }
     if (m.type === "welcome") {
-      // Without a pinned key or a ticket, a welcome counts only after a pending with our own code.
       if (!pinned && !matched) return refuse("the core welcomed this device without pairing it");
       welcomed = true;
     }
@@ -201,7 +182,8 @@ export function dial(options: DialOptions): Promise<Dialled> {
       return false;
     }
     if (m.type === "pending") {
-      if (!opened!.code || m.code !== opened!.code) return refuse("the core shows another code than this device worked out");
+      if (!opened!.code || m.code !== opened!.code)
+        return refuse("the core shows another code than this device worked out");
       matched = true;
     }
     return true;

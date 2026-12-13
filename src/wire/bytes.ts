@@ -1,5 +1,3 @@
-// Shared by the core and its clients, browser included: byte helpers without Buffer.
-
 export function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }

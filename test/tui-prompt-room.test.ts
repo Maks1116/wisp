@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
+import { DEFAULTS } from "../src/tui/defaults.ts";
 import { handle } from "../src/tui/input.ts";
 import { key } from "../src/tui/keys.ts";
 import { filesListed } from "../src/tui/mentions.ts";
-import { DEFAULTS } from "../src/tui/defaults.ts";
 import { geometry } from "../src/tui/views/frame.ts";
 import { feed, HOME, opened, session, shot, testState } from "./support/tui.ts";
 
@@ -63,9 +63,15 @@ test("queued prompts sit above the padded box and the file list below it", () =>
   const g = geometry(state);
   expect(g.queue!.y).toBe(g.promptTop - 2);
   expect(bottom(state, 8)).toMatchSnapshot();
-  feed(state, "s1", [{ type: "turn_ended", agent: "a1", reason: "completed", usage }, { type: "prompt_unqueued", agent: "a1", queued: "q1" }]);
+  feed(state, "s1", [
+    { type: "turn_ended", agent: "a1", reason: "completed", usage },
+    { type: "prompt_unqueued", agent: "a1", queued: "q1" },
+  ]);
   typeText(state, "@s");
-  filesListed(state, "s", [{ path: "src", dir: true }, { path: "styles.css", dir: false }]);
+  filesListed(state, "s", [
+    { path: "src", dir: true },
+    { path: "styles.css", dir: false },
+  ]);
   expect(bottom(state, 9)).toMatchSnapshot();
 });
 

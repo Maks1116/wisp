@@ -37,11 +37,7 @@ export type RefresherOptions = {
   clock?: Clock;
 };
 
-/**
- * Keeps every profile's plan limits fresh by asking Claude Code, one profile at a time: once
- * shortly after start, then every `limitsEvery` minutes, and when a client asks. Failures are
- * quiet: one log line per profile per streak of them.
- */
+/** Asks Claude Code for each profile's plan limits in turn: after start, every `limitsEvery`, and on request. */
 export function limitsRefresher(o: RefresherOptions) {
   const clock = o.clock ?? realClock;
   const queue: string[] = [];
@@ -68,7 +64,12 @@ export function limitsRefresher(o: RefresherOptions) {
   function round() {
     if (stopped) return;
     const every = o.everyMinutes();
-    if (every > 0 && !unsupported) enqueue(o.profiles().map((p) => p.id), true);
+    if (every > 0 && !unsupported) {
+      enqueue(
+        o.profiles().map((p) => p.id),
+        true,
+      );
+    }
     timer = clock.later(round, every > 0 ? every * 60_000 : IDLE_CHECK_MS);
   }
 
@@ -88,7 +89,9 @@ export function limitsRefresher(o: RefresherOptions) {
           if ("unsupported" in answer) {
             unsupported = true;
             o.note("limits: this Claude Code cannot be asked for its usage limits, they are shown from turns only");
-          } else if ("windows" in answer && !stopped) o.learned(id, answer.windows, clock.now());
+          } else if ("windows" in answer && !stopped) {
+            o.learned(id, answer.windows, clock.now());
+          }
         } catch {
           // Quiet: the reason may name the account, and a streak is said once.
           if (!failing.has(id)) o.note(`limits: the usage limits of ${id} could not be read`);
@@ -108,7 +111,6 @@ export function limitsRefresher(o: RefresherOptions) {
       if (!unsupported) enqueue(profile === undefined ? ids : [profile], false);
       return true;
     },
-    /** A turn reported a profile's limits. */
     reported(profile: string) {
       reported.set(profile, clock.now());
     },

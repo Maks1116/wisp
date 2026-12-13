@@ -1,40 +1,45 @@
-import { stepPlace } from "./places.ts";
-import { ownRefuses } from "./reach.ts";
-import { joinEffects } from "./join-effects.ts";
+import { backspaced, pasted } from "./attach.ts";
+import { barKey, enterBar, nextProfile } from "./bar.ts";
+import { actMore } from "./commands.ts";
+import { coreKeys, switchCore } from "./cores.ts";
 import type { Action } from "./defaults.ts";
+import { devicesKey, openDevices } from "./devices.ts";
 import * as ed from "./editor.ts";
-import { offerKey } from "./offer.ts";
-import { onScreen } from "./views/screen.ts";
-import { coreKeys, openOn, scoped, switchCore } from "./cores.ts";
-import { chord, key, type Input, type Key } from "./keys.ts";
+import { joinEffects } from "./join-effects.ts";
+import { chord, type Input, type Key, key } from "./keys.ts";
+import { syncMention } from "./mentions.ts";
 import { copy, menuKey } from "./menu.ts";
 import { onMouse } from "./mouse.ts";
-import { actMore } from "./commands.ts";
-import { barKey, enterBar, nextProfile } from "./bar.ts";
-import { backspaced, pasted } from "./attach.ts";
-import { sendPrompt } from "./send.ts";
-import { syncMention } from "./mentions.ts";
-import { openPanel, panelKey, syncSlash } from "./panel.ts";
-import { queueOf, takeBack } from "./queue.ts";
-import { deleteKey } from "./sessions.ts";
-import { devicesKey, openDevices } from "./devices.ts";
+import { edit, lastParent, lastTool, onLastLine, open, scroll, scrollHelp, toggle, vertical } from "./navigate.ts";
+import { offerKey } from "./offer.ts";
 import { forgetHere } from "./pairings.ts";
-import { openSettings, settingsKey } from "./settings-screen.ts";
+import { openPanel, panelKey, syncSlash } from "./panel.ts";
+import { stepPlace } from "./places.ts";
+import { queueOf, takeBack } from "./queue.ts";
+import { ownRefuses } from "./reach.ts";
 import { renameKey, startRename } from "./rename.ts";
-import { notice, openQuestion, openView, ordered, running, type Effect, type State } from "./state.ts";
+import { sendPrompt } from "./send.ts";
+import { deleteKey } from "./sessions.ts";
+import { openSettings, settingsKey } from "./settings-screen.ts";
+import { type Effect, notice, openQuestion, openView, running, type State } from "./state.ts";
 import { current, type Target } from "./targets.ts";
 import { geometry, helpLayout, helpPane, transcriptWindow } from "./views/frame.ts";
-import { edit, lastParent, lastTool, onLastLine, open, scroll, scrollHelp, toggle, vertical } from "./navigate.ts";
+import { onScreen } from "./views/screen.ts";
 
 /** Applies a key, paste or click to the state and says what the runtime must do. */
 export function handle(state: State, input: Input): Effect[] {
-  if (state.joinView && !state.settingsView && !state.devicesView && (input.type === "key" || input.type === "paste")) return joinEffects(state, input);
+  if (state.joinView && !state.settingsView && !state.devicesView && (input.type === "key" || input.type === "paste")) {
+    return joinEffects(state, input);
+  }
   if (input.type === "key") return onKey(state, input.key);
   if (input.type === "paste") {
     if (state.menu || onScreen(state)) return [];
     const effects: Effect[] = [];
-    if (state.renaming) state.renaming.editor = ed.insert(state.renaming.editor, input.text.replace(/[\x00-\x1f\x7f]+/g, " "));
-    else if (!openQuestion(openView(state)) && !pasted(state, input.text, effects)) state.editor = ed.insert(state.editor, input.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
+    if (state.renaming) {
+      state.renaming.editor = ed.insert(state.renaming.editor, input.text.replace(/[\x00-\x1f\x7f]+/g, " "));
+    } else if (!openQuestion(openView(state)) && !pasted(state, input.text, effects)) {
+      state.editor = ed.insert(state.editor, input.text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
+    }
     syncSlash(state, effects);
     syncMention(state, effects);
     return effects;
@@ -52,15 +57,22 @@ function onKey(state: State, key: Key): Effect[] {
     const actions = state.settings.bindings.get(chord(key)) ?? [];
     const g = geometry(state);
     const page = Math.max(1, helpLayout(state, helpPane(state, g)).visible - 1);
-    const by = actions.includes("scrollUp") || actions.includes("up") ? -1 : actions.includes("scrollDown") || actions.includes("down") ? 1 : actions.includes("pageUp") ? -page : actions.includes("pageDown") ? page : 0;
+    let by = 0;
+    if (actions.includes("scrollUp") || actions.includes("up")) by = -1;
+    else if (actions.includes("scrollDown") || actions.includes("down")) by = 1;
+    else if (actions.includes("pageUp")) by = -page;
+    else if (actions.includes("pageDown")) by = page;
     if (by) scrollHelp(state, by);
     else state.help = false;
     return [];
   }
-  if (forgetHere(state, state.settings.bindings.get(chord(key)) ?? [])) return [{ kind: "forgetCore", name: state.core! }];
+  if (forgetHere(state, state.settings.bindings.get(chord(key)) ?? [])) {
+    return [{ kind: "forgetCore", name: state.core! }];
+  }
   const effects: Effect[] = [];
   if (state.barFocus && barKey(state, key, state.settings.bindings.get(chord(key)) ?? [], effects)) return effects;
-  if (state.panel && panelKey(state, key, (action, out) => act(state, action, current(state, action), out), effects)) return effects;
+  const onTarget = (action: Action, out: Effect[]) => act(state, action, current(state, action), out);
+  if (state.panel && panelKey(state, key, onTarget, effects)) return effects;
   if (state.settingsView && !state.panel && settingsKey(state, key, effects)) return effects;
   if (state.devicesView && !state.panel && devicesKey(state, key, effects)) return effects;
   typed(state, key, effects);
@@ -70,7 +82,9 @@ function onKey(state: State, key: Key): Effect[] {
 }
 
 function typed(state: State, key: Key, effects: Effect[]) {
-  for (const action of state.settings.bindings.get(chord(key)) ?? []) if (perform(state, action, key, effects)) return;
+  for (const action of state.settings.bindings.get(chord(key)) ?? []) {
+    if (perform(state, action, key, effects)) return;
+  }
   if (key.text && !key.ctrl && !key.alt && !key.super && !openQuestion(openView(state))) {
     state.editor = ed.insert(state.editor, key.text);
     state.quitArmed = undefined;
@@ -85,9 +99,14 @@ export function act(state: State, action: Action, target: Target, effects: Effec
     case "expand":
     case "showAll":
       if (target.kind !== "tool" || !view) return;
-      if (action === "showAll") view.expanded.add(target.call), view.full.add(target.call);
-      else if (view.expanded.delete(target.call)) view.full.delete(target.call);
-      else view.expanded.add(target.call);
+      if (action === "showAll") {
+        view.expanded.add(target.call);
+        view.full.add(target.call);
+      } else if (view.expanded.delete(target.call)) {
+        view.full.delete(target.call);
+      } else {
+        view.expanded.add(target.call);
+      }
       return;
     case "copyInput":
     case "copyOutput":
@@ -119,7 +138,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "answerAlways":
     case "answerReject": {
       if (!question || state.open === undefined) return false;
-      const kind = action === "answerAllow" ? "allow" : action === "answerAlways" ? "allow_always" : "reject";
+      const kind = { answerAllow: "allow", answerAlways: "allow_always", answerReject: "reject" }[action];
       const choice = question.choices.find((c) => c.kind === kind);
       if (!choice) return typing;
       effects.push({ kind: "answer", session: state.open, ask: question.ask, choice: choice.id });
@@ -142,16 +161,21 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       state.helpTop = 0;
       return true;
     case "send":
-      return !question && sendPrompt(state, view, (action, out) => act(state, action, current(state, action), out), effects);
+      return (
+        !question && sendPrompt(state, view, (action, out) => act(state, action, current(state, action), out), effects)
+      );
     case "cancel":
       if (running(view) && state.open !== undefined) {
         effects.push({ kind: "cancel", session: state.open });
         notice(state, "cancelling");
-      } else state.editor = ed.emptyEditor();
+      } else {
+        state.editor = ed.emptyEditor();
+      }
       return true;
     case "quit":
-      if (state.quitArmed !== undefined && state.now - state.quitArmed < 1000) effects.push({ kind: "quit" });
-      else {
+      if (state.quitArmed !== undefined && state.now - state.quitArmed < 1000) {
+        effects.push({ kind: "quit" });
+      } else {
         state.quitArmed = state.now;
         notice(state, `${keys.quit[0] ?? ""} again to quit`, "textDim", 1000, "Claude keeps running");
       }
@@ -185,7 +209,11 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "modePicker":
     case "profilePicker":
       if (typing && state.editor.text) return false;
-      openPanel(state, action === "modelPicker" ? "model" : action === "modePicker" ? "mode" : "profile", effects);
+      openPanel(
+        state,
+        ({ modelPicker: "model", modePicker: "mode", profilePicker: "profile" } as const)[action],
+        effects,
+      );
       return true;
     case "cycleMode":
       if (question) return false;
@@ -225,9 +253,11 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       const last = lastTool(view.transcript.turns.flatMap((t) => t.items));
       if (!last) return true;
       const capped = transcriptWindow(state, geometry(state)).rows.some((r) => r.target === `full:${last}`);
-      if (!view.expanded.has(last)) view.expanded.add(last);
-      else if (capped) view.full.add(last);
-      else {
+      if (!view.expanded.has(last)) {
+        view.expanded.add(last);
+      } else if (capped) {
+        view.full.add(last);
+      } else {
         view.expanded.delete(last);
         view.full.delete(last);
       }
@@ -240,7 +270,9 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "top":
     case "bottom": {
       const page = Math.max(1, geometry(state).pane.height - 2);
-      const by = { scrollUp: -1, scrollDown: 1, pageUp: -page, pageDown: page, top: -Infinity, bottom: Infinity }[action];
+      const by = { scrollUp: -1, scrollDown: 1, pageUp: -page, pageDown: page, top: -Infinity, bottom: Infinity }[
+        action
+      ];
       scroll(state, by);
       return true;
     }
@@ -279,7 +311,10 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "down": {
       if (action === "down" && !view?.history && onLastLine(state) && enterBar(state)) return true;
       const newest = queueOf(state).at(-1);
-      if (action === "up" && newest && !state.editor.text) return takeBack(state, newest, effects), true;
+      if (action === "up" && newest && !state.editor.text) {
+        takeBack(state, newest, effects);
+        return true;
+      }
       return vertical(state, action === "up" ? -1 : 1);
     }
   }

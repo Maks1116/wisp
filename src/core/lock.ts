@@ -4,11 +4,15 @@ import { closeSync, ftruncateSync, openSync, readFileSync, writeSync } from "nod
 const LOCK_EX = 2;
 const LOCK_NB = 4;
 
-// Opened on first use, never at import: the same program runs on Windows as a client and a worker, where this library does not exist.
+// Opened on first use, never at import: the same program runs on Windows, where this library does not exist.
 let libc: { symbols: { flock(fd: number, how: number): number } } | undefined;
 function flock(fd: number, how: number): number {
-  if (process.platform === "win32") throw new Error("a wisp core does not run on Windows yet: use wisp join to work through a core on another machine");
-  libc ??= dlopen(process.platform === "darwin" ? "libSystem.B.dylib" : "libc.so.6", { flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 } });
+  if (process.platform === "win32") {
+    throw new Error("a wisp core does not run on Windows yet: use wisp join to work through a core on another machine");
+  }
+  libc ??= dlopen(process.platform === "darwin" ? "libSystem.B.dylib" : "libc.so.6", {
+    flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+  });
   return libc.symbols.flock(fd, how);
 }
 

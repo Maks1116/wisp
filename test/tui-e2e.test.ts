@@ -5,18 +5,18 @@ import { connect } from "../src/client/connection.ts";
 import { startCore } from "../src/core/server.ts";
 import { handle } from "../src/tui/input.ts";
 import { decode } from "../src/tui/keys.ts";
+import { idColor, imageSender, PLACEHOLDER } from "../src/tui/kitty.ts";
 import { startLink } from "../src/tui/link.ts";
 import { resolve } from "../src/tui/settings.ts";
 import { initialState, type State } from "../src/tui/state.ts";
-import { idColor, imageSender, PLACEHOLDER } from "../src/tui/kitty.ts";
 import { frame } from "../src/tui/views/frame.ts";
 import { sidebarRows } from "../src/tui/views/sidebar.ts";
-import { MODES, fakeFactory } from "./support/fake.ts";
-import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { fakeFactory, MODES } from "./support/fake.ts";
+import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore;
-let stops: (() => unknown)[] = [];
+const stops: (() => unknown)[] = [];
 
 afterEach(async () => {
   for (const stop of stops.splice(0)) await stop();
@@ -167,7 +167,11 @@ test("an image: placeholder cells at its size, sent once, kept across scrolling 
     sent.push(sender.send(f.images));
     return f;
   };
-  const cells = (g: ReturnType<typeof look>["grid"]) => g.rows().filter((r) => r.includes(PLACEHOLDER)).map((r) => r.split(PLACEHOLDER).length - 1);
+  const cells = (g: ReturnType<typeof look>["grid"]) =>
+    g
+      .rows()
+      .filter((r) => r.includes(PLACEHOLDER))
+      .map((r) => r.split(PLACEHOLDER).length - 1);
   let f = look();
   expect(f.images).toHaveLength(1);
   expect(f.images[0]).toMatchObject({ cols: 2, rows: 2 });
@@ -239,7 +243,11 @@ test("a picker closed without a choice leaves its session for the first prompt, 
   await type("\x1b");
   await type("\x0e");
   expect(state.sessions).toHaveLength(2);
-  expect(sidebarRows(state, 26).filter((r) => r.session !== undefined).map((r) => r.session)).toEqual([first!]);
+  expect(
+    sidebarRows(state, 26)
+      .filter((r) => r.session !== undefined)
+      .map((r) => r.session),
+  ).toEqual([first!]);
 });
 
 test("/clear against a real core: a fresh session with the same model and mode, opened, the old one kept", async () => {

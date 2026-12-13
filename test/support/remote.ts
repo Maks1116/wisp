@@ -1,6 +1,6 @@
 import type { CoreMessage, Event, RequestBody, Result } from "../../src/protocol.ts";
-import { dial, type DialOptions, type Dialled } from "../../src/wire/dial.ts";
-import { generateKeyPair, Handshake, type CipherState, type KeyPair } from "../../src/wire/noise.ts";
+import { type Dialled, type DialOptions, dial } from "../../src/wire/dial.ts";
+import { type CipherState, generateKeyPair, Handshake, type KeyPair } from "../../src/wire/noise.ts";
 
 /** A device's side of the channel for tests: every message kept, requests matched to replies. */
 export type Device = Dialled & {
@@ -11,7 +11,10 @@ export type Device = Dialled & {
   next(check: (m: CoreMessage) => boolean, ms?: number): Promise<CoreMessage>;
 };
 
-export async function device(options: Partial<DialOptions> & { url?: string }, keyPair = generateKeyPair()): Promise<Device> {
+export async function device(
+  options: Partial<DialOptions> & { url?: string },
+  keyPair = generateKeyPair(),
+): Promise<Device> {
   const d = await dial({ client: "test-device", keyPair, ...options });
   const seen: CoreMessage[] = [];
   const waiting = new Map<number, { resolve(r: Result): void; reject(e: Error & { code?: string }): void }>();
@@ -22,12 +25,18 @@ export async function device(options: Partial<DialOptions> & { url?: string }, k
       const m = JSON.parse(line) as CoreMessage;
       seen.push(m);
       if (m.type === "reply") waiting.get(m.id)?.resolve(m.result);
-      if (m.type === "error" && m.id !== undefined) waiting.get(m.id)?.reject(Object.assign(new Error(m.message), { code: m.code }));
-      for (const w of [...watchers]) if (w.check(m)) watchers.splice(watchers.indexOf(w), 1) && w.done(m);
+      if (m.type === "error" && m.id !== undefined)
+        waiting.get(m.id)?.reject(Object.assign(new Error(m.message), { code: m.code }));
+      for (const w of [...watchers]) {
+        if (!w.check(m)) continue;
+        watchers.splice(watchers.indexOf(w), 1);
+        w.done(m);
+      }
     }
     // A request on a closed channel fails with the reason instead of hanging the test.
     const why = await d.closed;
-    for (const w of waiting.values()) w.reject(Object.assign(new Error(`the channel closed: ${why}`), { code: "closed" }));
+    for (const w of waiting.values())
+      w.reject(Object.assign(new Error(`the channel closed: ${why}`), { code: "closed" }));
     waiting.clear();
   })();
   return Object.assign(d, {
@@ -46,7 +55,11 @@ export async function device(options: Partial<DialOptions> & { url?: string }, k
       if (found) return Promise.resolve(found);
       return new Promise<CoreMessage>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("timed out waiting for a message")), ms);
-        watchers.push({ check, done: (m) => (clearTimeout(timer), resolve(m)) });
+        const done = (m: CoreMessage) => {
+          clearTimeout(timer);
+          resolve(m);
+        };
+        watchers.push({ check, done });
       });
     },
   });
@@ -104,10 +117,11 @@ export async function rawChannel(url: string, keyPair = generateKeyPair()) {
         /** A frame holding `text` as it is, for lines a real client would never send. */
         sendRaw: (text: string) => split.send.encrypt(new Uint8Array(0), new TextEncoder().encode(text)),
         send(message: unknown) {
-          ws.send(split.send.encrypt(new Uint8Array(0), new TextEncoder().encode(JSON.stringify(message) + "\n")));
+          ws.send(split.send.encrypt(new Uint8Array(0), new TextEncoder().encode(`${JSON.stringify(message)}\n`)));
         },
         async next(): Promise<any> {
-          while (!input.includes("\n")) input += decoder.decode(split.receive.decrypt(new Uint8Array(0), await nextFrame()), { stream: true });
+          while (!input.includes("\n"))
+            input += decoder.decode(split.receive.decrypt(new Uint8Array(0), await nextFrame()), { stream: true });
           const at = input.indexOf("\n");
           const line = input.slice(0, at);
           input = input.slice(at + 1);

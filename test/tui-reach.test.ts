@@ -1,24 +1,23 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { channel } from "../src/client/channel.ts";
 import { connect } from "../src/client/connection.ts";
+import { shortPath, tooBroad } from "../src/client/places.ts";
 import { OWN_FORBIDDEN, replyText } from "../src/client/reach.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import { pairInvite } from "../src/tui/join.ts";
 import { lendHere } from "../src/tui/lend.ts";
-import { pickPlace } from "../src/tui/places.ts";
-import { shortPath, tooBroad } from "../src/client/places.ts";
-import { homedir } from "node:os";
-import { handle } from "../src/tui/input.ts";
 import { startLinks } from "../src/tui/links.ts";
+import { pickPlace } from "../src/tui/places.ts";
 import { initialState, type State } from "../src/tui/state.ts";
 import { settingsRows } from "../src/tui/views/settings.ts";
 import { workerPushed, workersArrived } from "../src/tui/workers.ts";
 import type { JoinTarget } from "../src/worker/join.ts";
-import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
-import { fakeBackend, press, send, typeText } from "./support/tui-pickers.ts";
+import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
 import { shot, testSettings, testState } from "./support/tui.ts";
+import { fakeBackend, press, send, typeText } from "./support/tui-pickers.ts";
 
 const own = (w = { name: "anns-pc", os: "win32", root: "C:\\proj", device: "me1" }) => {
   const state = testState(110, 24);
@@ -50,8 +49,22 @@ test("a guest starts every new session in its folder, sees /devices with its own
   expect(shown).toStartWith(" Computers\n");
   expect(shown).not.toContain("Devices");
   state.devicesView = undefined;
-  state.settingsView = { selected: undefined, top: 0, info: { core: "abc", data: "", socket: "", profiles: [], defaults: { switchOnLimit: false, switchOrder: ["default"] }, allowBypass: false, keepApiKey: false } } as never;
-  const text = settingsRows(state).map((r) => r.line.map((s) => s.text).join("")).join("\n");
+  state.settingsView = {
+    selected: undefined,
+    top: 0,
+    info: {
+      core: "abc",
+      data: "",
+      socket: "",
+      profiles: [],
+      defaults: { switchOnLimit: false, switchOrder: ["default"] },
+      allowBypass: false,
+      keepApiKey: false,
+    },
+  } as never;
+  const text = settingsRows(state)
+    .map((r) => r.line.map((s) => s.text).join(""))
+    .join("\n");
   expect(text).not.toContain("Account");
   expect(text).not.toContain("Agent defaults");
   expect(text).toContain("Interface");
@@ -61,7 +74,18 @@ test("a guest starts every new session in its folder, sees /devices with its own
 
 test("a guest's bar shows its folder, not its own computer's name", () => {
   const state = own({ name: "anns-pc", os: "linux", root: "/home/ann/proj", device: "me1" });
-  state.sessions = [{ id: "s1", cwd: "/home/ann/proj", title: "fix the build", createdAt: 1, updatedAt: 1, state: "idle", worker: "anns-pc", agents: [] } as never];
+  state.sessions = [
+    {
+      id: "s1",
+      cwd: "/home/ann/proj",
+      title: "fix the build",
+      createdAt: 1,
+      updatedAt: 1,
+      state: "idle",
+      worker: "anns-pc",
+      agents: [],
+    } as never,
+  ];
   state.sidebar = true;
   const s = shot(state).text;
   expect(s).not.toContain("on anns-pc");
@@ -71,11 +95,20 @@ test("a device of all reach that shares a folder starts new sessions there by de
   const state = testState(110, 24);
   state.local = false;
   state.device = { id: "me1", name: "laptop" };
-  workersArrived(state, { profiles: [], workers: [{ name: "box", os: "linux", root: "/srv", device: "x" }, { name: "laptop", os: "linux", root: "/home/me/code", device: "me1" }] } as never);
+  workersArrived(state, {
+    profiles: [],
+    workers: [
+      { name: "box", os: "linux", root: "/srv", device: "x" },
+      { name: "laptop", os: "linux", root: "/home/me/code", device: "me1" },
+    ],
+  } as never);
   expect([state.newWorker, state.newCwd]).toEqual(["laptop", "/home/me/code"]);
   pickPlace(state, state.at, { worker: "box", cwd: "/srv" });
   expect(state.newWorker).toBe("box");
-  workersArrived(state, { profiles: [], workers: [{ name: "laptop", os: "linux", root: "/home/me/code", device: "me1" }] } as never);
+  workersArrived(state, {
+    profiles: [],
+    workers: [{ name: "laptop", os: "linux", root: "/home/me/code", device: "me1" }],
+  } as never);
   expect(state.newWorker).toBe("box");
 });
 
@@ -111,9 +144,14 @@ async function until(check: () => boolean, ms = 8000) {
 
 test("against a real core a guest shares its folder with no question, works only there, and is refused the owner's sessions in words", async () => {
   dir = tempDir();
-  fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 4000 }) });
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { listen: "127.0.0.1:0" },
+    remoteLayer: remoteLayer({ handshakeMs: 4000 }),
+  });
   const owner = await fake.client();
-  const mine = (await owner.request({ type: "create_session", cwd: dir.path })) as unknown as { session: { id: string } };
+  const mine = (await owner.request({ type: "create_session", cwd: dir.path })) as unknown as {
+    session: { id: string };
+  };
   const { ticket } = (await owner.request({ type: "create_ticket", worker: true })) as unknown as { ticket: string };
   const here = join(dir.path, "here");
   mkdirSync(here);
@@ -122,7 +160,11 @@ test("against a real core a guest shares its folder with no question, works only
   target.first?.close();
   delete target.first;
   const state: State = initialState(testSettings(), { width: 100, height: 30 }, here, dir.path);
-  const links = startLinks(state, { connect: () => connect(channel(target.core, target.keyPair, "test"), "test"), changed: () => {}, core: target.core.name });
+  const links = startLinks(state, {
+    connect: () => connect(channel(target.core, target.keyPair, "test"), "test"),
+    changed: () => {},
+    core: target.core.name,
+  });
   stops.push(() => links.stop());
   // "connected" comes before the session list, and the core's folder is taken in after it.
   await until(() => state.connection.state === "connected" && state.cwd !== here);

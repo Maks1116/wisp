@@ -1,14 +1,23 @@
 import type { KnownCore } from "../client/cores.ts";
-import { landmarkOf, type Landmark } from "../client/landmarks.ts";
+import { type Landmark, landmarkOf } from "../client/landmarks.ts";
 import type { Update } from "../client/lines.ts";
 import { Transcript } from "../client/transcript.ts";
-import { initialPush, type PushView } from "./push.ts";
+import type {
+  CoreMessage,
+  Device,
+  IntroducedCore,
+  ModelOption,
+  Option,
+  Profile,
+  SessionId,
+  SessionInfo,
+  WorkerInfo,
+} from "../protocol.ts";
 import { holdSlots, type Slot } from "./cores.ts";
-import type { CoreMessage, Device, IntroducedCore, ModelOption, Option, Profile, SessionId, SessionInfo, WorkerInfo } from "../protocol.ts";
+import { initialPush, type PushView } from "./push.ts";
 
 export type Welcome = Extract<CoreMessage, { type: "welcome" }>;
 
-/** The connection to the attached core, always on screen. */
 export type Conn =
   | { state: "off" }
   | { state: "connecting" }
@@ -20,11 +29,15 @@ export type Conn =
 
 export type SessionView = { transcript: Transcript; lastSeq: number; marks: Landmark[] };
 
-/** A list to pick from, as a sheet over the bottom of the screen. */
 /** A picture attached on the page: its bytes as base64, what it weighs, and a URL for its thumbnail. */
 export type WebPicture = { mime: string; data: string; bytes: number; width?: number; height?: number; url: string };
 
-export type Sheet = { title: string; kind: "model" | "effort" | "mode" | "account" | "subagents"; options: { id: string; label: string; detail?: string; current?: boolean; disabled?: boolean }[]; model?: string };
+export type Sheet = {
+  title: string;
+  kind: "model" | "effort" | "mode" | "account" | "subagents";
+  options: { id: string; label: string; detail?: string; current?: boolean; disabled?: boolean }[];
+  model?: string;
+};
 
 export type Pairing = {
   busy?: boolean;
@@ -47,7 +60,13 @@ export type AgentOptions = { models: ModelOption[]; modes: Option[]; profiles: P
 export type Screen = "cores" | "pair" | "sessions" | "session" | "devices";
 
 /** A core in the introduce list: `ready`, `checking`, or why it is not available. `outcome` once sent. */
-export type IntroRow = { name: string; status: string; picked: boolean; already?: boolean; outcome?: { text: string; ok: boolean } };
+export type IntroRow = {
+  name: string;
+  status: string;
+  picked: boolean;
+  already?: boolean;
+  outcome?: { text: string; ok: boolean };
+};
 
 /** One core's devices, for an approver. `introduce`: letting `device` into this page's other cores. */
 export type DevicesView = {
@@ -58,7 +77,11 @@ export type DevicesView = {
 };
 
 /** An introduction that came through `via`, and how each core stands here. Nothing is kept until agreed. */
-export type WebOffer = { via: string; by: string; cores: { core: IntroducedCore; standing: "new" | "known" | "conflict" }[] };
+export type WebOffer = {
+  via: string;
+  by: string;
+  cores: { core: IntroducedCore; standing: "new" | "known" | "conflict" }[];
+};
 
 export type WebState = {
   screen: Screen;
@@ -75,7 +98,6 @@ export type WebState = {
   profiles: Profile[];
   /** The core's connected workers, from `core_info`. Undefined until it answers or when it does not tell. */
   workers?: WorkerInfo[];
-  /** Tool calls and thinking blocks unfolded, by id. */
   unfolded: Set<string>;
   notice?: { text: string; level: "info" | "warn" | "error"; until: number };
   /** The place the new-session form starts with, from a tapped notice. */
@@ -113,7 +135,10 @@ export function initialState(origin: string, cores: KnownCore[] = []): WebState 
 
 export function viewOf(state: WebState, session: SessionId): SessionView {
   let view = state.views.get(session);
-  if (!view) state.views.set(session, (view = { transcript: new Transcript(), lastSeq: 0, marks: [] }));
+  if (!view) {
+    view = { transcript: new Transcript(), lastSeq: 0, marks: [] };
+    state.views.set(session, view);
+  }
   return view;
 }
 
@@ -140,7 +165,6 @@ export function notice(state: WebState, text: string, level: "info" | "warn" | "
   state.notice = { text, level, until: Date.now() + ms };
 }
 
-/** What the connection line says. */
 export function connText(state: WebState): string {
   const name = state.core ?? "no computer";
   const c = state.conn;
@@ -153,7 +177,6 @@ export function connText(state: WebState): string {
   return `${name}: ${c.reason}, retrying ${s ? `in ${s}s` : "now"}`;
 }
 
-/** The session's working agent, if a turn runs. */
 export function running(state: WebState): boolean {
   const view = state.open ? state.views.get(state.open) : undefined;
   return !!view && Object.values(view.transcript.agents).some((a) => a.state === "working");

@@ -50,7 +50,7 @@ export async function tcpProxy(port: number) {
       }
       pairs.clear();
     },
-    /** Every open connection goes silent without closing, as one does when a phone sleeps or changes network. */
+    /** Every open connection goes silent without closing, as when a phone sleeps. */
     freeze() {
       for (const p of pairs) p.frozen = true;
     },

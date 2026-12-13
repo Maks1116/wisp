@@ -16,24 +16,30 @@ afterEach(async () => {
   dir?.[Symbol.dispose]();
 });
 
-test.skipIf(!BROWSER)("a page paired by a worker invite says how a folder is lent, and offers no devices or new session on the owner's machine", async () => {
-  dir = tempDir();
-  const { out } = await builtWeb(BROWSER!);
-  const fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 4000 }) });
-  stops.push(() => fake.core.stop());
-  const owner = await fake.client();
-  await owner.request({ type: "create_session", cwd: dir.path });
-  const { ticket } = (await owner.request({ type: "create_ticket", worker: true })) as unknown as { ticket: string };
-  const server = serveWeb(out, 0);
-  stops.push(() => server.stop(true));
-  const page = await launch(BROWSER!);
-  stops.push(() => page.close());
-  await page.goto(`http://127.0.0.1:${server.port}/?pair#${ticket}`);
-  await page.until(`document.querySelector("#pair-ticket")?.value.startsWith("wisp1:")`);
-  await page.click('[data-pair="ticket"]');
-  await page.until(`document.body.innerText.includes(${JSON.stringify(LEND_ELSEWHERE)})`);
-  expect(await page.evaluate<number>(`document.querySelectorAll("form.new, [data-open]").length`)).toBe(0);
-  await page.click('[data-go="cores"]');
-  await page.until(`document.querySelector("[data-attach]")`);
-  expect(await page.evaluate<number>(`document.querySelectorAll("[data-devices]").length`)).toBe(0);
-});
+test.skipIf(!BROWSER)(
+  "a page paired by a worker invite says how a folder is lent, and offers no devices or new session on the owner's machine",
+  async () => {
+    dir = tempDir();
+    const { out } = await builtWeb(BROWSER!);
+    const fake = await startFake(join(dir.path, "core"), {
+      remote: { listen: "127.0.0.1:0" },
+      remoteLayer: remoteLayer({ handshakeMs: 4000 }),
+    });
+    stops.push(() => fake.core.stop());
+    const owner = await fake.client();
+    await owner.request({ type: "create_session", cwd: dir.path });
+    const { ticket } = (await owner.request({ type: "create_ticket", worker: true })) as unknown as { ticket: string };
+    const server = serveWeb(out, 0);
+    stops.push(() => server.stop(true));
+    const page = await launch(BROWSER!);
+    stops.push(() => page.close());
+    await page.goto(`http://127.0.0.1:${server.port}/?pair#${ticket}`);
+    await page.until(`document.querySelector("#pair-ticket")?.value.startsWith("wisp1:")`);
+    await page.click('[data-pair="ticket"]');
+    await page.until(`document.body.innerText.includes(${JSON.stringify(LEND_ELSEWHERE)})`);
+    expect(await page.evaluate<number>(`document.querySelectorAll("form.new, [data-open]").length`)).toBe(0);
+    await page.click('[data-go="cores"]');
+    await page.until(`document.querySelector("[data-attach]")`);
+    expect(await page.evaluate<number>(`document.querySelectorAll("[data-devices]").length`)).toBe(0);
+  },
+);

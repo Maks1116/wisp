@@ -7,21 +7,25 @@ export type TrayView = { update(state: TrayState): void; stop(): void };
 /** How the tray's actions reach the world: the terminal and browser are started by the caller. */
 export type Runner = { open(session?: string): void; url(url: string): void; said(line: string): void };
 
-/** The local page `wisp web` serves, when it answers. */
 const LOCAL_WEB = "http://127.0.0.1:7430/";
 
-/**
- * Keeps the tray's state in step with the core over `conn` and draws it on `view` at each change.
- * `click` runs a row: opening is the runner's, the rest are requests to the core.
- */
-export function trayLink(conn: Connection, view: TrayView, run: Runner, probe: (url: string) => Promise<boolean> = localWeb) {
+/** Keeps the tray's state in step with the core and draws it on `view` at each change. */
+export function trayLink(
+  conn: Connection,
+  view: TrayView,
+  run: Runner,
+  probe: (url: string) => Promise<boolean> = localWeb,
+) {
   const state: TrayState = { sessions: [], workers: [] };
   const draw = () => view.update(state);
   const info = async (i: CoreInfo) => {
     state.workers = i.workers ?? [];
-    state.remote = i.remote ? { listening: i.remote.listening, ...(i.remote.listen ? { listen: i.remote.listen } : {}) } : undefined;
+    state.remote = i.remote
+      ? { listening: i.remote.listening, ...(i.remote.listen ? { listen: i.remote.listen } : {}) }
+      : undefined;
     if (i.remote?.listen) state.lastListen = i.remote.listen;
-    state.web = i.remote?.relay ? relayPage(i.remote.relay.url) : (await probe(LOCAL_WEB)) ? LOCAL_WEB : undefined;
+    if (i.remote?.relay) state.web = relayPage(i.remote.relay.url);
+    else state.web = (await probe(LOCAL_WEB)) ? LOCAL_WEB : undefined;
     draw();
   };
   const ready = (async () => {
@@ -31,12 +35,20 @@ export function trayLink(conn: Connection, view: TrayView, run: Runner, probe: (
   void (async () => {
     for await (const pushed of conn.status) {
       const p = pushed as CoreMessage;
-      if (p.type === "session") state.sessions = [...state.sessions.filter((s) => s.id !== p.session.id), p.session];
-      else if (p.type === "session_deleted") state.sessions = state.sessions.filter((s) => s.id !== p.session);
-      else if (p.type === "core_info") await info(p);
-      else if (p.type === "worker_joined") state.workers = [...state.workers.filter((w) => w.name !== p.name), { name: p.name, os: p.os, root: p.root, device: p.device }];
-      else if (p.type === "worker_left") state.workers = state.workers.filter((w) => w.name !== p.name);
-      else continue;
+      if (p.type === "session") {
+        state.sessions = [...state.sessions.filter((s) => s.id !== p.session.id), p.session];
+      } else if (p.type === "session_deleted") {
+        state.sessions = state.sessions.filter((s) => s.id !== p.session);
+      } else if (p.type === "core_info") {
+        await info(p);
+      } else if (p.type === "worker_joined") {
+        const others = state.workers.filter((w) => w.name !== p.name);
+        state.workers = [...others, { name: p.name, os: p.os, root: p.root, device: p.device }];
+      } else if (p.type === "worker_left") {
+        state.workers = state.workers.filter((w) => w.name !== p.name);
+      } else {
+        continue;
+      }
       draw();
     }
   })();

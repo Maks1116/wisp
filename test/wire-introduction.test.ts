@@ -15,7 +15,9 @@ test("one introduction names each core once, by name and by key", () => {
 
 test("addresses and the relay are printable, short, and carried as parsed", () => {
   const key = "ab".repeat(32);
-  expect(checkIntroduction([core("Desk", key, { relay: "wss://Relay.Example.org", addresses: ["ws://HOST:7420"] })])).toEqual({
+  expect(
+    checkIntroduction([core("Desk", key, { relay: "wss://Relay.Example.org", addresses: ["ws://HOST:7420"] })]),
+  ).toEqual({
     cores: [{ name: "Desk", key, relay: "wss://relay.example.org/", addresses: ["ws://host:7420/"] }],
   });
   expect(problem([core("Desk", key, { relay: "wss://relay.exa\tmple.org" })])).toContain("relay");

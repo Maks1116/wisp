@@ -1,6 +1,6 @@
-import { DESCRIPTIONS, type Action } from "./defaults.ts";
+import { type Action, DESCRIPTIONS } from "./defaults.ts";
 import type { Input, Key } from "./keys.ts";
-import { notice, openView, type Effect, type Menu, type State } from "./state.ts";
+import { type Effect, type Menu, notice, openView, type State } from "./state.ts";
 import { copyText, current, findTool, inputText, type Target } from "./targets.ts";
 import { width } from "./text.ts";
 
@@ -42,8 +42,11 @@ export function menuItems(state: State, target: Target): Menu["items"] {
     } else if (action === "archive" || action === "unarchive") {
       const archived = target.kind === "session" && state.sessions.find((s) => s.id === target.session)?.archived;
       if (target.kind !== "session" || !!archived !== (action === "unarchive")) continue;
-    } else if (action === "toggleSidebar") label = state.sidebar ? "hide sidebar" : "show sidebar";
-    else if (action.startsWith("copy") && copyText(state, action, target) === undefined) continue;
+    } else if (action === "toggleSidebar") {
+      label = state.sidebar ? "hide sidebar" : "show sidebar";
+    } else if (action.startsWith("copy") && copyText(state, action, target) === undefined) {
+      continue;
+    }
     items.push({ action, label });
   }
   return items;
@@ -54,17 +57,20 @@ export function openMenu(state: State, target: Target, x: number, y: number) {
   state.menu = items.length ? { x, y, target, items, selected: 0 } : undefined;
 }
 
-/**
- * Where the menu sits: at the pointer, moved left and up to stay on screen. As wide as its
- * widest row (label, gap, key, a cell each side), at least `menuMinWidth`, at most the screen.
- */
+/** Where the menu sits: at the pointer, moved left and up to stay on screen. */
 export function menuBox(state: State, menu: Menu) {
   const { keys } = state.settings;
   const labels = Math.max(...menu.items.map((i) => width(i.label)));
   const chords = Math.max(0, ...menu.items.map((i) => width(keys[i.action][0] ?? "")));
-  const w = Math.min(state.size.width, Math.max(state.settings.layout.menuMinWidth, labels + (chords ? chords + 3 : 0) + 2));
+  const widest = labels + (chords ? chords + 3 : 0) + 2;
+  const w = Math.min(state.size.width, Math.max(state.settings.layout.menuMinWidth, widest));
   const h = Math.min(state.size.height, menu.items.length);
-  return { x: Math.max(0, Math.min(menu.x, state.size.width - w)), y: Math.max(0, Math.min(menu.y, state.size.height - h)), width: w, height: h };
+  return {
+    x: Math.max(0, Math.min(menu.x, state.size.width - w)),
+    y: Math.max(0, Math.min(menu.y, state.size.height - h)),
+    width: w,
+    height: h,
+  };
 }
 
 /** Keys while the menu is open: arrows move, enter runs, escape closes, a letter picks by label. */
@@ -78,7 +84,9 @@ export function menuKey(state: State, key: Key, run: Run): Effect[] {
   else if (key.name === "enter" || key.name === "space") choose(state, menu.selected, run, effects);
   else if (key.text && !key.ctrl && !key.alt) {
     const letter = key.text.toLowerCase();
-    const matches = menu.items.map((item, i) => (item.label.toLowerCase().startsWith(letter) ? i : -1)).filter((i) => i !== -1);
+    const matches = menu.items
+      .map((item, i) => (item.label.toLowerCase().startsWith(letter) ? i : -1))
+      .filter((i) => i !== -1);
     if (matches.length === 1) choose(state, matches[0]!, run, effects);
     else if (matches.length) menu.selected = matches.find((i) => i > menu.selected) ?? matches[0]!;
   }

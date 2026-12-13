@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { codeAddress, coreNameFor, dialable, dialFailure, ticketFromHash } from "../src/web/place.ts";
 import { deviceKeyPair, dropCore, keepCore, storedCores } from "../src/web/identity.ts";
+import { codeAddress, coreNameFor, dialable, dialFailure, ticketFromHash } from "../src/web/place.ts";
 import { memoryStore } from "../src/web/store.ts";
 
 const KEY = "ab".repeat(32);
@@ -12,9 +12,7 @@ const addresses = ["ws://192.168.1.20:7420/", `wss://relay.example/c/${KEY}`];
 test("from a relay only that relay's own address is dialled. From this machine every ws address is", () => {
   expect(dialable(addresses, page)).toEqual({ urls: [`wss://relay.example/c/${KEY}`] });
   expect(dialable(addresses, local)).toEqual({ urls: addresses });
-  expect(dialable(addresses, relay).refusal).toBe(
-    "Open this page from relay.example, which reaches that computer.",
-  );
+  expect(dialable(addresses, relay).refusal).toBe("Open this page from relay.example, which reaches that computer.");
   expect(dialable(["ws://10.0.0.2:7420/"], page).refusal).toBe(
     "That computer has no relay: set [remote] relay there, or use the terminal client.",
   );
@@ -47,8 +45,12 @@ test("the device key is made once and kept. A core is replaced by name or key on
   const core = { name: "home", key: KEY, addresses, added: 1 };
   await keepCore(store, core);
   await expect(keepCore(store, { ...core, name: "home 2" })).rejects.toThrow("this core is kept already, as home");
-  await expect(keepCore(store, { ...core, key: "cd".repeat(32) })).rejects.toThrow("home is kept already with another key");
-  await expect(keepCore(store, { ...core, name: "twin", key: KEY.slice(0, 8) + "0".repeat(56) }, true)).rejects.toThrow(`twin's key starts as home's does (${KEY.slice(0, 8)})`);
+  await expect(keepCore(store, { ...core, key: "cd".repeat(32) })).rejects.toThrow(
+    "home is kept already with another key",
+  );
+  await expect(keepCore(store, { ...core, name: "twin", key: KEY.slice(0, 8) + "0".repeat(56) }, true)).rejects.toThrow(
+    `twin's key starts as home's does (${KEY.slice(0, 8)})`,
+  );
   expect((await storedCores(store)).map((c) => c.name)).toEqual(["home"]);
   await keepCore(store, { ...core, name: "home 2" }, true);
   expect((await storedCores(store)).map((c) => c.name)).toEqual(["home 2"]);

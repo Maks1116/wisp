@@ -1,23 +1,23 @@
-import { CoreError, type Connection } from "../client/connection.ts";
-import { elsewhere, napper, refusedNow } from "./refusal.ts";
-import { isCurrent } from "./cores.ts";
-import { forbiddenText, homePlace } from "./reach.ts";
-import { workerPushed, workersArrived } from "./workers.ts";
+import { type Connection, CoreError } from "../client/connection.ts";
+import { dialFailure, type Failure, knownFailure, retryAfter } from "../client/failures.ts";
+import type { IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
 import { attach as attachPicture } from "./attach.ts";
 import { imageInputs } from "./attach-run.ts";
-import { dialFailure, knownFailure, retryAfter, type Failure } from "../client/failures.ts";
-import type { IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
+import { type Backend, connectionBackend } from "./backend.ts";
 import { ownBuild } from "./build.ts";
-import { connectionBackend, type Backend } from "./backend.ts";
-import { filesListed } from "./mentions.ts";
-import { picturesOf, pictureFetcher } from "./pictures.ts";
-import { runPicker } from "./pickers.ts";
-import { removeSession } from "./sessions.ts";
+import { isCurrent } from "./cores.ts";
 import { deviceRequest } from "./device-link.ts";
 import { devicePaired, devicesArrived, listGuests, remoteKnown } from "./devices.ts";
+import { filesListed } from "./mentions.ts";
+import { runPicker } from "./pickers.ts";
+import { pictureFetcher, picturesOf } from "./pictures.ts";
+import { forbiddenText, homePlace } from "./reach.ts";
+import { elsewhere, napper, refusedNow } from "./refusal.ts";
+import { removeSession } from "./sessions.ts";
 import { configTaken } from "./settings-edit.ts";
 import { infoArrived, profilesArrived } from "./settings-screen.ts";
-import { applySession, applyUpdate, notice, viewOf, type Effect, type State } from "./state.ts";
+import { applySession, applyUpdate, type Effect, notice, type State, viewOf } from "./state.ts";
+import { workerPushed, workersArrived } from "./workers.ts";
 
 export type LinkOptions = {
   connect(): Promise<Connection>;
@@ -28,7 +28,7 @@ export type LinkOptions = {
   core?: string;
   /** An introduction came through this core. */
   introduced?(by: string, cores: IntroducedCore[]): void;
-  /** What the pickers ask of the core; by default whatever the connection offers. */
+  /** What the pickers ask of the core, by default whatever the connection offers. */
   backend?: (conn: Connection) => Backend;
 };
 
@@ -55,7 +55,11 @@ export function startLink(state: State, opts: LinkOptions) {
       if (c !== conn) return;
       attached.delete(session);
       if (error instanceof CoreError && error.code === "cancelled") return opts.changed();
-      notice(state, error instanceof CoreError && error.code === "forbidden" ? forbiddenText(state, error.code, error.message) : `could not open the session: ${(error as Error).message}`, "error");
+      const forbidden = error instanceof CoreError && error.code === "forbidden";
+      const text = forbidden
+        ? forbiddenText(state, error.code, error.message)
+        : `could not open the session: ${(error as Error).message}`;
+      notice(state, text, "error");
       failure = state.notice;
     }
     opts.changed();
@@ -70,7 +74,8 @@ export function startLink(state: State, opts: LinkOptions) {
     state.local = c.welcome.local !== false;
     state.core = opts.core;
     state.device = c.welcome.device;
-    [state.reach, state.machine] = [c.welcome.reach, c.welcome.name];
+    state.reach = c.welcome.reach;
+    state.machine = c.welcome.name;
     state.graphics.local = state.local;
     pictures.forget();
     state.modes = c.welcome.modes ?? {};
@@ -82,7 +87,10 @@ export function startLink(state: State, opts: LinkOptions) {
     state.profiles = c.welcome.profiles ?? [];
     const reader = read(c);
     const pushes = follow(c);
-    void c.request({ type: "core_info" }).then((info) => workersArrived(state, info), () => {});
+    void c.request({ type: "core_info" }).then(
+      (info) => workersArrived(state, info),
+      () => {},
+    );
     listGuests(state, c, opts.changed);
     const { sessions } = await c.request({ type: "list_sessions" });
     if (first) {
@@ -101,17 +109,29 @@ export function startLink(state: State, opts: LinkOptions) {
 
   async function follow(c: Connection) {
     for await (const push of c.status) {
-      if (push.type === "session") applySession(state, push.session);
-      else if (push.type === "limits") [state.limits, state.profileLimits] = [{ ...state.limits, [push.backend]: push.windows }, { ...state.profileLimits, [push.profile]: push.windows }];
-      else if (push.type === "profiles") profilesArrived(state, push.profiles);
-      else if (push.type === "error") notice(state, push.message, "warn", 8000);
-      else if (push.type === "devices") devicesArrived(state, push.devices, push.pending);
-      else if (push.type === "device_paired") devicePaired(state, push);
-      else if (push.type === "core_info") infoArrived(state, push), remoteKnown(state, push);
-      else if (push.type === "worker_joined" || push.type === "worker_left" || push.type === "worker_replaced") workerPushed(state, push);
-      else if (push.type === "introduced") opts.introduced?.(push.by, push.cores);
-      else if (push.type === "agent_defaults") state.agentDefaults = { ...state.agentDefaults, [push.backend]: push };
-      else if (push.type === "session_deleted") {
+      if (push.type === "session") {
+        applySession(state, push.session);
+      } else if (push.type === "limits") {
+        state.limits = { ...state.limits, [push.backend]: push.windows };
+        state.profileLimits = { ...state.profileLimits, [push.profile]: push.windows };
+      } else if (push.type === "profiles") {
+        profilesArrived(state, push.profiles);
+      } else if (push.type === "error") {
+        notice(state, push.message, "warn", 8000);
+      } else if (push.type === "devices") {
+        devicesArrived(state, push.devices, push.pending);
+      } else if (push.type === "device_paired") {
+        devicePaired(state, push);
+      } else if (push.type === "core_info") {
+        infoArrived(state, push);
+        remoteKnown(state, push);
+      } else if (push.type === "worker_joined" || push.type === "worker_left" || push.type === "worker_replaced") {
+        workerPushed(state, push);
+      } else if (push.type === "introduced") {
+        opts.introduced?.(push.by, push.cores);
+      } else if (push.type === "agent_defaults") {
+        state.agentDefaults = { ...state.agentDefaults, [push.backend]: push };
+      } else if (push.type === "session_deleted") {
         removeSession(state, push.session);
         attached.delete(push.session);
         if (state.open) await attach(state.open);
@@ -151,25 +171,29 @@ export function startLink(state: State, opts: LinkOptions) {
       if (stopped) return;
       const backoff = Math.min(5000, 250 * 2 ** Math.min(attempt, 5));
       const wait = failed ? retryAfter(failed, backoff) : backoff;
-      state.connection = { state: "lost", retryAt: Date.now() + wait, ...(failed && opts.core ? { reason: failed.text } : {}) };
+      state.connection = {
+        state: "lost",
+        retryAt: Date.now() + wait,
+        ...(failed && opts.core ? { reason: failed.text } : {}),
+      };
       opts.changed();
       await sleep.nap(wait);
     }
   }
 
-  /**
-   * A new session, opened. A picker opened before the first prompt creates one too: the first
-   * prompt then goes to it, and the sidebar leaves it out until it has one.
-   */
+  /** A picker opened before the first prompt creates the session too, which the first prompt then goes to. */
   let creating: Promise<SessionId> | undefined;
   function create(c: Connection, cwd: string): Promise<SessionId> {
-    creating ??= make(c, cwd).finally(() => (creating = undefined));
+    creating ??= make(c, cwd).finally(() => {
+      creating = undefined;
+    });
     return creating;
   }
 
   async function make(c: Connection, cwd: string, like?: SessionId): Promise<SessionId> {
     const worker = like ? state.views.get(like)?.transcript.worker?.name : state.newWorker;
-    const created = (await c.request({ type: "create_session", cwd, ...(like ? { like } : {}), ...(worker ? { worker } : {}) })).session;
+    const body = { type: "create_session" as const, cwd, ...(like ? { like } : {}), ...(worker ? { worker } : {}) };
+    const created = (await c.request(body)).session;
     if (worker && !like) [state.newWorker, state.newCwd] = homePlace(state);
     applySession(state, created);
     if (state.open === undefined) state.open = created.id;
@@ -182,7 +206,8 @@ export function startLink(state: State, opts: LinkOptions) {
     if (!conn && state.connection.state === "connecting") await Promise.race([ready.promise, Bun.sleep(10_000)]);
     const c = conn;
     if (!c) {
-      if (effect.kind === "prompt" && !state.editor.text && isCurrent(state)) state.editor = { text: effect.text, cursor: effect.text.length };
+      if (effect.kind === "prompt" && !state.editor.text && isCurrent(state))
+        state.editor = { text: effect.text, cursor: effect.text.length };
       return notice(state, "not connected", "warn");
     }
     try {
@@ -214,7 +239,12 @@ export function startLink(state: State, opts: LinkOptions) {
         case "load":
         case "configure":
         case "cycleMode":
-          return await runPicker(state, effect, (opts.backend ?? connectionBackend)(c), async () => state.open ?? (await create(c, state.newCwd)));
+          return await runPicker(
+            state,
+            effect,
+            (opts.backend ?? connectionBackend)(c),
+            async () => state.open ?? (await create(c, state.newCwd)),
+          );
         case "refreshProfile":
           try {
             await (opts.backend ?? connectionBackend)(c).refreshProfile(effect.profile);
@@ -257,10 +287,13 @@ export function startLink(state: State, opts: LinkOptions) {
           await c.request({ type: "archive_session", session: effect.session, archived: effect.archived });
           return;
         case "delete":
-          await c.request({ type: "delete_session", session: effect.session }).catch((error: Error) => notice(state, "could not delete the session", "warn", 6000, error.message));
+          await c
+            .request({ type: "delete_session", session: effect.session })
+            .catch((error: Error) => notice(state, "could not delete the session", "warn", 6000, error.message));
           return;
         case "listSessions":
-          for (const info of (await c.request({ type: "list_sessions", archived: effect.archived })).sessions) applySession(state, info);
+          for (const info of (await c.request({ type: "list_sessions", archived: effect.archived })).sessions)
+            applySession(state, info);
           return;
         case "copy":
         case "openFile":
@@ -269,9 +302,12 @@ export function startLink(state: State, opts: LinkOptions) {
       }
     } catch (error) {
       const kept = effect.kind === "prompt" && !state.editor.text && isCurrent(state);
-      if (kept) state.editor = { text: effect.text, cursor: effect.text.length };
-      if (kept) for (const a of effect.images ?? []) attachPicture(state, a);
-      const lost = effect.kind === "prompt" && !kept ? `not sent: ${effect.text.replace(/\s+/g, " ").slice(0, 80)}` : undefined;
+      if (kept) {
+        state.editor = { text: effect.text, cursor: effect.text.length };
+        for (const a of effect.images ?? []) attachPicture(state, a);
+      }
+      let lost: string | undefined;
+      if (effect.kind === "prompt" && !kept) lost = `not sent: ${effect.text.replace(/\s+/g, " ").slice(0, 80)}`;
       notice(state, forbiddenText(state, (error as CoreError).code, (error as Error).message), "error", 6000, lost);
     } finally {
       opts.changed();

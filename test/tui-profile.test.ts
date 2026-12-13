@@ -8,9 +8,23 @@ import { feed, shot } from "./support/tui.ts";
 import { fakeBackend, press, send, sessionState, typeText } from "./support/tui-pickers.ts";
 
 const PROFILES: Profile[] = [
-  { id: "default", available: true, account: { email: "ann@example.com", organization: "Ann's Organization", plan: "max" } },
-  { id: "work", dir: "~/.claude-work", available: true, account: { email: "ann@corp.example", organization: "Corp Example", plan: "team" } },
-  { id: "spare", dir: "~/.claude-spare", available: false, reason: "not signed in: run CLAUDE_CONFIG_DIR=~/.claude-spare claude" },
+  {
+    id: "default",
+    available: true,
+    account: { email: "ann@example.com", organization: "Ann's Organization", plan: "max" },
+  },
+  {
+    id: "work",
+    dir: "~/.claude-work",
+    available: true,
+    account: { email: "ann@corp.example", organization: "Corp Example", plan: "team" },
+  },
+  {
+    id: "spare",
+    dir: "~/.claude-spare",
+    available: false,
+    reason: "not signed in: run CLAUDE_CONFIG_DIR=~/.claude-spare claude",
+  },
 ];
 const usage = { input: 3, output: 5, cacheRead: 0, cacheWrite: 0, costUsd: 0.001, durationMs: 900 };
 
@@ -122,18 +136,38 @@ test("a collapsed Edit or Write counts from the change once the result has one, 
   const { glyphs } = sessionState().settings;
   const input = { file_path: "a.ts", old_string: "a", new_string: "b\nc" };
   expect(summary("Edit", input, "ok", glyphs)).toBe(`${glyphs.plus}2 ${glyphs.minus}1`);
-  expect(summary("Edit", input, "ok", glyphs, [], { path: "a.ts", added: 7, removed: 3 })).toBe(`${glyphs.plus}7 ${glyphs.minus}3`);
-  expect(summary("Write", { file_path: "n.ts", content: "x" }, "ok", glyphs, [], { path: "n.ts", added: 12, removed: 0 })).toBe(`${glyphs.plus}12 ${glyphs.minus}0`);
+  expect(summary("Edit", input, "ok", glyphs, [], { path: "a.ts", added: 7, removed: 3 })).toBe(
+    `${glyphs.plus}7 ${glyphs.minus}3`,
+  );
+  expect(
+    summary("Write", { file_path: "n.ts", content: "x" }, "ok", glyphs, [], { path: "n.ts", added: 12, removed: 0 }),
+  ).toBe(`${glyphs.plus}12 ${glyphs.minus}0`);
 });
 
 test("a running Edit row counts its strings, and the core's change replaces them when it is done", () => {
   const { state } = profiled();
   feed(state, "s1", [
     { type: "prompt", agent: "a1", text: "edit it" },
-    { type: "tool_call", agent: "a1", call: "c1", name: "Edit", title: "Edit a.ts", input: { file_path: "a.ts", old_string: "a", new_string: "b\nc" } },
+    {
+      type: "tool_call",
+      agent: "a1",
+      call: "c1",
+      name: "Edit",
+      title: "Edit a.ts",
+      input: { file_path: "a.ts", old_string: "a", new_string: "b\nc" },
+    },
   ] as EventBody[]);
   expect(shot(state).text).toContain("Edit a.ts   +2 −1");
-  feed(state, "s1", [{ type: "tool_result", agent: "a1", call: "c1", ok: true, text: "ok", change: { path: "a.ts", added: 5, removed: 4 } }] as EventBody[]);
+  feed(state, "s1", [
+    {
+      type: "tool_result",
+      agent: "a1",
+      call: "c1",
+      ok: true,
+      text: "ok",
+      change: { path: "a.ts", added: 5, removed: 4 },
+    },
+  ] as EventBody[]);
   expect(shot(state).text).toContain("Edit a.ts   +5 −4");
 });
 

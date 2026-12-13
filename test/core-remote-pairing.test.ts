@@ -1,13 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import { remoteLayer, type RemoteLimits } from "../src/core/remote.ts";
-import { PROTOCOL, type CoreMessage, type Device as DeviceInfo, type RequestBody } from "../src/protocol.ts";
+import { type RemoteLimits, remoteLayer } from "../src/core/remote.ts";
+import { type CoreMessage, type Device as DeviceInfo, PROTOCOL, type RequestBody } from "../src/protocol.ts";
 import { fromHex, toHex } from "../src/wire/bytes.ts";
 import { DialError } from "../src/wire/dial.ts";
-import { Handshake, generateKeyPair } from "../src/wire/noise.ts";
+import { generateKeyPair, Handshake } from "../src/wire/noise.ts";
 import { pairingCode, pairingCommit } from "../src/wire/pairing.ts";
-import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
-import { device, rawChannel, type Device } from "./support/remote.ts";
+import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
+import { type Device, device, rawChannel } from "./support/remote.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -23,16 +23,26 @@ afterEach(async () => {
 
 async function setup(limits: Partial<RemoteLimits> = {}) {
   dir = tempDir();
-  fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 1000, ...limits }) });
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { listen: "127.0.0.1:0" },
+    remoteLayer: remoteLayer({ handshakeMs: 1000, ...limits }),
+  });
   const owner = await fake.client();
   url = `ws://${(await owner.request({ type: "core_info" })).remote!.address}/`;
   return owner;
 }
 
 const ask = (c: Watched | Device, body: RequestBody) => c.request(body) as Promise<any>;
-const keep = (d: Device) => (open.push(d), d);
+const keep = (d: Device) => {
+  open.push(d);
+  return d;
+};
 /** The error a request was refused with. See kb/remote-tests.md for why not `.rejects`. */
-const failing = (p: Promise<unknown>) => p.then(() => new Error("it was not refused"), (e: unknown) => e);
+const failing = (p: Promise<unknown>) =>
+  p.then(
+    () => new Error("it was not refused"),
+    (e: unknown) => e,
+  );
 const nonce = () => crypto.getRandomValues(new Uint8Array(32));
 
 async function byTicket(from: Watched | Device, name: string, approver?: boolean): Promise<Device> {
@@ -60,12 +70,16 @@ test("a reveal that does not match its commitment is refused, and an honest one 
   middleAsCore.read(device.write());
   const deviceNonce = nonce();
   const shownOnDevice = pairingCode(device.hash, deviceNonce, nonce());
-  // The core's side. The old attack chose the last handshake message until the codes agreed. Now
-  // nothing the core sends before the reveal depends on a code, and the reveal is bound.
+  // The core's side: nothing it sends before the reveal depends on a code, and the reveal is bound.
   const middle = await rawChannel(url);
   const chan = middle.lines(await middle.handshake());
   const committed = nonce();
-  chan.send({ type: "hello", protocol: PROTOCOL, client: "middle", pair: { name: "phone", commit: toHex(pairingCommit(committed)) } });
+  chan.send({
+    type: "hello",
+    protocol: PROTOCOL,
+    client: "middle",
+    pair: { name: "phone", commit: toHex(pairingCommit(committed)) },
+  });
   const answer = await chan.next();
   expect(answer.type).toBe("pair_nonce");
   const coreNonce = fromHex(answer.nonce)!;
@@ -82,7 +96,12 @@ test("a reveal that does not match its commitment is refused, and an honest one 
   // An honest reveal gives a code the middle could not steer, which the core shows to the owner.
   const honest = await rawChannel(url);
   const line = honest.lines(await honest.handshake());
-  line.send({ type: "hello", protocol: PROTOCOL, client: "middle", pair: { name: "phone", commit: toHex(pairingCommit(committed)) } });
+  line.send({
+    type: "hello",
+    protocol: PROTOCOL,
+    client: "middle",
+    pair: { name: "phone", commit: toHex(pairingCommit(committed)) },
+  });
   const fresh = fromHex((await line.next()).nonce)!;
   line.send({ type: "pair_reveal", nonce: toHex(committed) });
   const pending = await line.next();
@@ -98,7 +117,12 @@ test("with a code small enough to search, the middle party finds a nonce that wo
   const middle = await rawChannel(url);
   const chan = middle.lines(await middle.handshake());
   const committed = nonce();
-  chan.send({ type: "hello", protocol: PROTOCOL, client: "middle", pair: { name: "phone", commit: toHex(pairingCommit(committed)) } });
+  chan.send({
+    type: "hello",
+    protocol: PROTOCOL,
+    client: "middle",
+    pair: { name: "phone", commit: toHex(pairingCommit(committed)) },
+  });
   const coreNonce = fromHex((await chan.next()).nonce)!;
   let forged: Uint8Array | undefined;
   for (let i = 0; i < 100_000 && !forged; i++) {
@@ -107,7 +131,11 @@ test("with a code small enough to search, the middle party finds a nonce that wo
   }
   expect(forged).toBeDefined();
   chan.send({ type: "pair_reveal", nonce: toHex(forged!) });
-  expect(await chan.next()).toMatchObject({ type: "error", code: "forbidden", message: "the pairing nonce does not match its commitment" });
+  expect(await chan.next()).toMatchObject({
+    type: "error",
+    code: "forbidden",
+    message: "the pairing nonce does not match its commitment",
+  });
   await middle.done;
   expect((await ask(owner, { type: "list_devices" })).pending).toEqual([]);
 });
@@ -152,7 +180,7 @@ test("a refused dial to a core with another key leaves the ticket unburnt", asyn
   const { fromBase64Url, toBase64Url } = await import("../src/wire/bytes.ts");
   const bytes = fromBase64Url(ticket.slice(6))!;
   bytes.set(generateKeyPair().publicKey, 24);
-  expect(await failing(device({ ticket: "wisp1:" + toBase64Url(bytes) }))).toBeInstanceOf(DialError);
+  expect(await failing(device({ ticket: `wisp1:${toBase64Url(bytes)}` }))).toBeInstanceOf(DialError);
   const d = keep(await device({ ticket, name: "phone" }));
   await d.next((m) => m.type === "welcome");
 });
@@ -222,7 +250,9 @@ test("reject_device turns a waiting device away, and a fifth ticket cancels the 
 test("approving a known key again changes nothing, renaming renames its live connections, and a reveal no longer owed passes quietly", async () => {
   const owner = await setup();
   const phone = await byTicket(owner, "phone");
-  expect(await ask(owner, { type: "approve_device", key: toHex(phone.keyPair.publicKey), name: "other" })).toMatchObject({ type: "already_paired", device: { name: "phone" } });
+  expect(
+    await ask(owner, { type: "approve_device", key: toHex(phone.keyPair.publicKey), name: "other" }),
+  ).toMatchObject({ type: "already_paired", device: { name: "phone" } });
   const id = (await ask(owner, { type: "list_devices" })).devices[0].id;
   await ask(owner, { type: "set_device", device: id, name: "renamed" });
   const { session } = await ask(phone, { type: "create_session", cwd: dir.path });
@@ -232,7 +262,12 @@ test("approving a known key again changes nothing, renaming renames its live con
   const raw = await rawChannel(url, keyPair);
   const chan = raw.lines(await raw.handshake());
   const committed = nonce();
-  chan.send({ type: "hello", protocol: PROTOCOL, client: "raw", pair: { name: "tab", commit: toHex(pairingCommit(committed)) } });
+  chan.send({
+    type: "hello",
+    protocol: PROTOCOL,
+    client: "raw",
+    pair: { name: "tab", commit: toHex(pairingCommit(committed)) },
+  });
   expect((await chan.next()).type).toBe("pair_nonce");
   await ask(owner, { type: "approve_device", key: toHex(keyPair.publicKey), name: "tab" });
   expect((await chan.next()).type).toBe("welcome");

@@ -1,7 +1,7 @@
-import { vtInput } from "./console-win.ts";
-import { endSignals } from "./platform.ts";
 import { writeSync } from "node:fs";
+import { vtInput } from "./console-win.ts";
 import { QUERY } from "./kitty.ts";
+import { endSignals } from "./platform.ts";
 
 const CSI = "\x1b[";
 
@@ -58,7 +58,10 @@ export function enterTerminal(): Terminal {
   let pushed = false;
   let extra = () => "";
   const stdin = process.stdin;
-  if (stdin.isTTY) stdin.setRawMode(true), void vtInput();
+  if (stdin.isTTY) {
+    stdin.setRawMode(true);
+    void vtInput();
+  }
   write(ENTER);
 
   let away = false;
@@ -69,12 +72,13 @@ export function enterTerminal(): Terminal {
     if (stdin.isTTY) stdin.setRawMode(false);
   }
 
-  for (const [signal, n] of Object.entries(endSignals()))
+  for (const [signal, n] of Object.entries(endSignals())) {
     process.on(signal, () => {
       if (away && (signal === "SIGINT" || signal === "SIGQUIT")) return;
       leave();
       process.exit(128 + n);
     });
+  }
   process.on("exit", leave);
   process.on("uncaughtException", (error) => {
     leave();
@@ -108,7 +112,10 @@ export function enterTerminal(): Terminal {
     resume() {
       if (!away || left) return;
       away = false;
-      if (stdin.isTTY) stdin.setRawMode(true), void vtInput();
+      if (stdin.isTTY) {
+        stdin.setRawMode(true);
+        void vtInput();
+      }
       stdin.resume();
       write(resumeBytes(pushed));
     },

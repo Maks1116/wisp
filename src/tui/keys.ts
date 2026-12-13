@@ -5,18 +5,61 @@ export type Key = { name: string; ctrl: boolean; alt: boolean; shift: boolean; s
 export type Input =
   | { type: "key"; key: Key }
   | { type: "paste"; text: string }
-  | { type: "mouse"; button: "left" | "middle" | "right" | "wheelUp" | "wheelDown"; release: boolean; x: number; y: number }
+  | {
+      type: "mouse";
+      button: "left" | "middle" | "right" | "wheelUp" | "wheelDown";
+      release: boolean;
+      x: number;
+      y: number;
+    }
   | { type: "keyboardFlags"; flags: number }
   | { type: "deviceAttributes" }
   | { type: "graphics"; reply: string }
   | { type: "cellSize"; width: number; height: number };
 
 const TILDE: Record<string, string> = {
-  "1": "home", "2": "insert", "3": "delete", "4": "end", "5": "pageup", "6": "pagedown", "7": "home", "8": "end",
-  "11": "f1", "12": "f2", "13": "f3", "14": "f4", "15": "f5", "17": "f6", "18": "f7", "19": "f8", "20": "f9", "21": "f10", "23": "f11", "24": "f12",
+  "1": "home",
+  "2": "insert",
+  "3": "delete",
+  "4": "end",
+  "5": "pageup",
+  "6": "pagedown",
+  "7": "home",
+  "8": "end",
+  "11": "f1",
+  "12": "f2",
+  "13": "f3",
+  "14": "f4",
+  "15": "f5",
+  "17": "f6",
+  "18": "f7",
+  "19": "f8",
+  "20": "f9",
+  "21": "f10",
+  "23": "f11",
+  "24": "f12",
 };
-const LETTER: Record<string, string> = { A: "up", B: "down", C: "right", D: "left", H: "home", F: "end", P: "f1", Q: "f2", R: "f3", S: "f4" };
-const CODE: Record<number, string> = { 9: "tab", 13: "enter", 27: "escape", 32: "space", 127: "backspace", 57414: "enter", 57399: "0" };
+const LETTER: Record<string, string> = {
+  A: "up",
+  B: "down",
+  C: "right",
+  D: "left",
+  H: "home",
+  F: "end",
+  P: "f1",
+  Q: "f2",
+  R: "f3",
+  S: "f4",
+};
+const CODE: Record<number, string> = {
+  9: "tab",
+  13: "enter",
+  27: "escape",
+  32: "space",
+  127: "backspace",
+  57414: "enter",
+  57399: "0",
+};
 
 export function key(name: string, mods: Partial<Omit<Key, "name">> = {}): Key {
   return { name, ctrl: false, alt: false, shift: false, super: false, ...mods };
@@ -32,13 +75,43 @@ export function parseChord(text: string): string | undefined {
   const parts = text.trim().split("+");
   if (parts.at(-1) === "" && parts.length > 1) parts.splice(-2, 2, "+");
   const name = parts.pop()!;
-  const mods = new Set(parts.map((p) => p.toLowerCase().replace(/^(control|ctl)$/, "ctrl").replace(/^(meta|option)$/, "alt")));
-  for (const m of mods) if (!["ctrl", "alt", "shift", "super"].includes(m)) return undefined;
+  const mods = new Set(
+    parts.map((p) =>
+      p
+        .toLowerCase()
+        .replace(/^(control|ctl)$/, "ctrl")
+        .replace(/^(meta|option)$/, "alt"),
+    ),
+  );
+  for (const m of mods) {
+    if (!["ctrl", "alt", "shift", "super"].includes(m)) return undefined;
+  }
   const lower = name.toLowerCase();
-  const known = ["enter", "escape", "tab", "backspace", "delete", "insert", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "space"];
-  const normal = lower === "esc" ? "escape" : lower === "return" ? "enter" : lower;
-  if (!known.includes(normal) && !/^f([1-9]|1[0-2])$/.test(normal) && graphemes(name).length !== 1) return undefined;
-  const k = key(graphemes(name).length === 1 ? (mods.size ? lower : name) : normal, {
+  const known = [
+    "enter",
+    "escape",
+    "tab",
+    "backspace",
+    "delete",
+    "insert",
+    "up",
+    "down",
+    "left",
+    "right",
+    "home",
+    "end",
+    "pageup",
+    "pagedown",
+    "space",
+  ];
+  let normal = lower;
+  if (lower === "esc") normal = "escape";
+  else if (lower === "return") normal = "enter";
+  const single = graphemes(name).length === 1;
+  if (!known.includes(normal) && !/^f([1-9]|1[0-2])$/.test(normal) && !single) return undefined;
+  let named = normal;
+  if (single) named = mods.size ? lower : name;
+  const k = key(named, {
     ctrl: mods.has("ctrl"),
     alt: mods.has("alt"),
     shift: mods.has("shift"),
@@ -152,8 +225,17 @@ function legacy(data: string): { key: Key; length: number } | undefined {
   return { key: key(g === " " ? "space" : g, { text: g }), length: g.length };
 }
 
+const BUTTONS: Record<number, Extract<Input, { type: "mouse" }>["button"]> = {
+  0: "left",
+  1: "middle",
+  2: "right",
+  64: "wheelUp",
+  65: "wheelDown",
+};
+
 function csi(params: string, final: string, inputs: Input[]) {
-  const push = (name: string, p?: string, text?: string) => inputs.push({ type: "key", key: { name, ...mods(p), ...(text ? { text } : {}) } });
+  const push = (name: string, p?: string, text?: string) =>
+    inputs.push({ type: "key", key: { name, ...mods(p), ...(text ? { text } : {}) } });
   if (params.startsWith("?")) {
     if (final === "u") inputs.push({ type: "keyboardFlags", flags: Number(params.slice(1)) || 0 });
     if (final === "c") inputs.push({ type: "deviceAttributes" });
@@ -162,7 +244,7 @@ function csi(params: string, final: string, inputs: Input[]) {
   if (params.startsWith("<") && (final === "M" || final === "m")) {
     const [b = 0, x = 1, y = 1] = params.slice(1).split(";").map(Number);
     const base = b & ~(4 | 8 | 16 | 32);
-    const button = base === 64 ? "wheelUp" : base === 65 ? "wheelDown" : base === 0 ? "left" : base === 1 ? "middle" : base === 2 ? "right" : undefined;
+    const button = BUTTONS[base];
     if (button && !(b & 32)) inputs.push({ type: "mouse", button, release: final === "m", x: x - 1, y: y - 1 });
     return;
   }
@@ -218,7 +300,9 @@ export function reader(cap = 32 << 20) {
             if (data.length > cap) {
               out.push({ type: "paste", text: normalize(data.slice(0, data.length - hold)) });
               rest = data.slice(data.length - hold);
-            } else rest = data;
+            } else {
+              rest = data;
+            }
             return out;
           }
           out.push({ type: "paste", text: normalize(data.slice(0, end)) });

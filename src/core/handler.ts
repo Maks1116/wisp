@@ -2,19 +2,18 @@ import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join, posix, win32 } from "node:path";
 import { writeEdits } from "../config-edit.ts";
 import type { ConfigEdit, CoreInfo, CoreMessage, Profile, Request, Result, SessionId } from "../protocol.ts";
+import { printable } from "../wire/text.ts";
 import { readStoredImage, savePromptImages } from "./attachments.ts";
 import { editsProblem } from "./config-check.ts";
 import type { AgentChoice } from "./driver.ts";
 import { feed } from "./feed.ts";
 import { listFiles } from "./files.ts";
-import { stopFeed, type Peer } from "./peer.ts";
-import { Session, WispError, logPath, removeSessionFiles, titleFrom, type SessionHooks } from "./session.ts";
+import { type Peer, stopFeed } from "./peer.ts";
+import { checkOwn, ownCoreInfo, ownProfiles } from "./reach.ts";
+import { logPath, removeSessionFiles, Session, type SessionHooks, titleFrom, WispError } from "./session.ts";
 import type { Settings } from "./settings.ts";
 import type { Workers } from "./workers.ts";
-import { printable } from "../wire/text.ts";
-import { checkOwn, ownCoreInfo, ownProfiles } from "./reach.ts";
 
-/** What the request handler works on. The same for every transport. */
 export type HandlerContext = {
   data: string;
   note(line: string): void;
@@ -30,9 +29,7 @@ export type HandlerContext = {
   devices?(peer: Peer, r: Request): Result | Promise<Result> | undefined;
   /** Asks for fresh plan limits. False for a profile the config does not name. */
   refreshLimits?(profile?: string): boolean;
-  /** Whether `peer` may manage devices: the core's machine or an approver. */
   manages?(peer: Peer): boolean;
-  /** The connected workers, for remote hands. */
   workers?: Workers;
   /** What a peer may touch (reach.ts). `all` when left out. */
   reachOf?(peer: Peer): "all" | "own";
@@ -45,16 +42,24 @@ export type HandlerContext = {
  */
 export function profilesFor(peer: Peer, profiles: Profile[], showEmail: boolean): Profile[] {
   if (peer.local || showEmail) return profiles;
-  const hidden = (k: string, v: unknown) => k === "email" || (k === "organization" && typeof v === "string" && v.includes("@"));
-  return profiles.map((p) => (p.account ? { ...p, account: Object.fromEntries(Object.entries(p.account).filter(([k, v]) => !hidden(k, v))) } : p));
+  const hidden = (k: string, v: unknown) =>
+    k === "email" || (k === "organization" && typeof v === "string" && v.includes("@"));
+  return profiles.map((p) => {
+    if (!p.account) return p;
+    return { ...p, account: Object.fromEntries(Object.entries(p.account).filter(([k, v]) => !hidden(k, v))) };
+  });
 }
 
 /**
- * What a remote device may see of `core_info`: profiles as `profilesFor` gives them, and the
- * machine's addresses only for an approver, the one kind of device that introduces it elsewhere.
- * Workers too only for an approver, except a device's own worker, which it may start sessions on.
+ * What a remote device may see of `core_info`. Addresses only for an approver, the one kind of device
+ * that introduces the core elsewhere. Workers only for an approver, except the device's own.
  */
-export function coreInfoFor(peer: Peer, info: { type: "core_info" } & CoreInfo, showEmail: boolean, manages: boolean): { type: "core_info" } & CoreInfo {
+export function coreInfoFor(
+  peer: Peer,
+  info: { type: "core_info" } & CoreInfo,
+  showEmail: boolean,
+  manages: boolean,
+): { type: "core_info" } & CoreInfo {
   if (peer.local) return info;
   const profiles = profilesFor(peer, info.profiles, showEmail);
   if (manages) return { ...info, profiles };
@@ -66,7 +71,6 @@ export function coreInfoFor(peer: Peer, info: { type: "core_info" } & CoreInfo, 
   return { ...rest, profiles, remote };
 }
 
-/** Answers one request from `peer`. Requests that make sense only on the core's machine are refused elsewhere. */
 export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Promise<Result> {
   const { sessions, settings } = ctx;
   const by = peer.by;
@@ -84,12 +88,20 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
   if (work) return work;
   switch (r.type) {
     case "list_sessions": {
-      const all = [...sessions.values()].filter((s) => !own || s.workerDevice === own).map((s) => s.info()).filter((s) => r.archived === true || !s.archived);
+      const all = [...sessions.values()]
+        .filter((s) => !own || s.workerDevice === own)
+        .map((s) => s.info())
+        .filter((s) => r.archived === true || !s.archived);
       return { type: "sessions", sessions: all.sort((a, b) => b.updatedAt - a.updatedAt) };
     }
     case "create_session": {
       const worker = r.worker === undefined ? undefined : workerFor(ctx, r.worker, r.cwd);
-      if (!worker) need(typeof r.cwd === "string" && isAbsolute(r.cwd) && isDir(r.cwd), "cwd must be an absolute path to a folder");
+      if (!worker) {
+        need(
+          typeof r.cwd === "string" && isAbsolute(r.cwd) && isDir(r.cwd),
+          "cwd must be an absolute path to a folder",
+        );
+      }
       need(r.title === undefined || typeof r.title === "string", "title must be a string");
       need(optionalString(r.like), "like must be a session id");
       const id = newId(ctx);
@@ -144,11 +156,17 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       return done;
     case "list_files": {
       need(typeof r.query === "string", "list_files needs a query");
-      need(r.limit === undefined || (Number.isInteger(r.limit) && r.limit > 0), "limit must be a positive whole number");
+      need(
+        r.limit === undefined || (Number.isInteger(r.limit) && r.limit > 0),
+        "limit must be a positive whole number",
+      );
       const session = find(ctx, r.session);
       // A worker session's folder is on the worker: the same path here is another folder.
-      if (session.info().worker) throw new WispError("unsupported", "the files of a worker session are on the worker");
-      return listFiles(session.info().cwd, r.query, Math.min(r.limit ?? 50, 1000)).then((files) => ({ type: "files", files }));
+      if (session.info().worker) {
+        throw new WispError("unsupported", "the files of a worker session are on the worker");
+      }
+      const listed = listFiles(session.info().cwd, r.query, Math.min(r.limit ?? 50, 1000));
+      return listed.then((files) => ({ type: "files", files }));
     }
     case "archive_session":
       need(typeof r.archived === "boolean", "archive_session needs archived");
@@ -184,12 +202,19 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         .options(r.agent)
         .then(async (o): Promise<Result> => {
           const profiles = await settings.profilesNow();
-          return { type: "agent_options", ...o, profiles: own ? ownProfiles(profiles) : profilesFor(peer, profiles, showEmail) };
+          return {
+            type: "agent_options",
+            ...o,
+            profiles: own ? ownProfiles(profiles) : profilesFor(peer, profiles, showEmail),
+          };
         });
     case "configure_agent": {
       need(optionalString(r.agent), "agent must be a string");
       need(r.model === undefined || (typeof r.model === "string" && r.model !== ""), "model must be a name");
-      need(r.effort === undefined || r.effort === null || (typeof r.effort === "string" && r.effort !== ""), "effort must be a level or null");
+      need(
+        r.effort === undefined || r.effort === null || (typeof r.effort === "string" && r.effort !== ""),
+        "effort must be a level or null",
+      );
       need(r.mode === undefined || (typeof r.mode === "string" && r.mode !== ""), "mode must be a name");
       need(r.profile === undefined || (typeof r.profile === "string" && r.profile !== ""), "profile must be a name");
       need(
@@ -207,12 +232,16 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
     }
     case "refresh_limits":
       need(r.profile === undefined || typeof r.profile === "string", "profile must be a name");
-      if (ctx.refreshLimits && !ctx.refreshLimits(r.profile)) throw new WispError("bad_request", `no profile ${r.profile}`);
+      if (ctx.refreshLimits && !ctx.refreshLimits(r.profile)) {
+        throw new WispError("bad_request", `no profile ${r.profile}`);
+      }
       return { type: "refreshing" };
     case "core_info":
       return settings.profilesNow().then((profiles): Result => {
         const info = settings.coreInfo(profiles);
-        return own ? ownCoreInfo({ sessions }, own, info) : coreInfoFor(peer, info, showEmail, ctx.manages?.(peer) ?? false);
+        return own
+          ? ownCoreInfo({ sessions }, own, info)
+          : coreInfoFor(peer, info, showEmail, ctx.manages?.(peer) ?? false);
       });
     case "refresh_profile": {
       need(typeof r.profile === "string" && r.profile !== "", "profile must be a name");
@@ -222,16 +251,23 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       return done;
     }
     case "set_config": {
-      need(("edit" in r) !== ("edits" in r), "set_config takes either edit or edits");
+      need("edit" in r !== "edits" in r, "set_config takes either edit or edits");
       const edits = "edit" in r ? [r.edit] : r.edits;
-      const problem = editsProblem(edits, { local: peer.local, allowBypass: ctx.allowBypass, profiles: settings.specs.map((s) => s.id) });
+      const problem = editsProblem(edits, {
+        local: peer.local,
+        allowBypass: ctx.allowBypass,
+        profiles: settings.specs.map((s) => s.id),
+      });
       if (problem) throw new WispError(problem.code, problem.message);
       if (!ctx.config) throw new WispError("unsupported", "this core has no config file");
       const written = writeEdits(ctx.config, edits);
-      if (!written.ok) throw new WispError("bad_request", `the config file could not be changed safely. By hand: ${written.byHand.join(", ")}`);
+      if (!written.ok) {
+        const byHand = written.byHand.join(", ");
+        throw new WispError("bad_request", `the config file could not be changed safely. By hand: ${byHand}`);
+      }
       const read = settings.reloadNow();
       if (!read.ok) throw new WispError("bad_request", read.problem);
-      ctx.note(`config: ${edits.map(describe).join(", ")} by ${by.kind === "user" ? by.name + (by.device ? ` from ${by.device.name}` : "") : by.kind}`);
+      ctx.note(`config: ${edits.map(describe).join(", ")} by ${actorName(by)}`);
       return done;
     }
     case "shutdown":
@@ -246,6 +282,11 @@ function describe(edit: ConfigEdit): string {
   if ("drop" in edit) return `removed [${edit.table}]`;
   if ("unset" in edit) return `removed ${edit.table}.${edit.key}`;
   return `set ${edit.table}.${edit.key}`;
+}
+
+function actorName(by: Peer["by"]): string {
+  if (by.kind !== "user") return by.kind;
+  return by.name + (by.device ? ` from ${by.device.name}` : "");
 }
 
 function blobsOf(ctx: HandlerContext, session: SessionId): string {
@@ -277,15 +318,30 @@ function optionalString(value: unknown): boolean {
  * The worker a new session runs its tools on, checked: connected now, and `cwd` an absolute path
  * inside its root by the worker's own path rules. The worker checks again, links resolved.
  */
-function workerFor(ctx: HandlerContext, name: unknown, cwd: unknown): { name: string; os: string; device: string; shell?: string; reach?: "own" } {
+function workerFor(
+  ctx: HandlerContext,
+  name: unknown,
+  cwd: unknown,
+): { name: string; os: string; device: string; shell?: string; reach?: "own" } {
   need(typeof name === "string", "worker must be a name");
   const w = ctx.workers?.byName(name);
   if (!w) throw new WispError("bad_request", `no worker named ${printable(name)} is connected`);
   const path = w.os === "win32" ? win32 : posix;
   const rel = typeof cwd === "string" ? path.relative(w.root, cwd) : "..";
-  const inside = typeof cwd === "string" && path.isAbsolute(cwd) && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+  const inside =
+    typeof cwd === "string" &&
+    path.isAbsolute(cwd) &&
+    rel !== ".." &&
+    !rel.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(rel);
   need(inside, `cwd must be an absolute path inside the worker's root, ${w.root}`);
-  return { name: w.name, os: w.os, device: w.device, ...(w.shell ? { shell: w.shell } : {}), ...(ctx.hooks.deviceReach?.(w.device) === "own" ? { reach: "own" as const } : {}) };
+  return {
+    name: w.name,
+    os: w.os,
+    device: w.device,
+    ...(w.shell ? { shell: w.shell } : {}),
+    ...(ctx.hooks.deviceReach?.(w.device) === "own" ? { reach: "own" as const } : {}),
+  };
 }
 
 function isDir(path: string): boolean {

@@ -1,5 +1,5 @@
+import { type KnownCore, standing } from "../client/kept.ts";
 import type { IntroducedCore } from "../protocol.ts";
-import { standing, type KnownCore } from "../client/kept.ts";
 import { nameOf } from "./cores.ts";
 import type { Key } from "./keys.ts";
 import type { Effect, State } from "./state.ts";
@@ -7,11 +7,23 @@ import type { Offer } from "./types.ts";
 import type { SettingRow } from "./views/settings.ts";
 
 /** An introduction that came through the core `via`, checked. Nothing is kept until the person agrees. */
-export function offerArrived(state: State, via: string, by: string, cores: IntroducedCore[], stored: KnownCore[], localKey?: string) {
-  (state.offers ??= []).push({ via, by, cores: cores.map((core) => ({ core, standing: standing(stored, core, localKey) })) });
+export function offerArrived(
+  state: State,
+  via: string,
+  by: string,
+  cores: IntroducedCore[],
+  stored: KnownCore[],
+  localKey?: string,
+) {
+  state.offers ??= [];
+  state.offers.push({
+    via,
+    by,
+    cores: cores.map((core) => ({ core, standing: standing(stored, core, localKey) })),
+  });
 }
 
-/** y keeps the new cores and dials them, n or escape declines, other keys wait. With nothing new any key puts it away. */
+/** y keeps the new cores and dials them, n or escape declines. With nothing new any key puts it away. */
 export function offerKey(state: State, key: Key, effects: Effect[]): Effect[] {
   const answer = key.text ?? key.name;
   const fresh = state.offers![0]!.cores.some((c) => c.standing === "new");
@@ -32,20 +44,23 @@ const SAID: Record<Offer["cores"][number]["standing"], () => string> = {
 
 export function offerRows(state: State): SettingRow[] {
   const offer = state.offers![0]!;
-  const fresh = offer.cores.some((c) => c.standing === "new");
   const rows: SettingRow[] = [
     { line: [{ text: "An introduction", style: { fg: "accent2", bold: true } }] },
     { line: [{ text: `  from ${offer.by}, through ${nameOf(state, offer.via)}`, style: { fg: "textDim" } }] },
     { line: [{ text: "  keep only computers you expect", style: { fg: "textMute" } }] },
     { line: [] },
   ];
-  for (const { core, standing } of offer.cores)
+  for (const { core, standing } of offer.cores) {
+    let fg = "textMute";
+    if (standing === "conflict") fg = "warn";
+    else if (standing === "new") fg = "success";
     rows.push({
       line: [
         { text: `  ${core.name.padEnd(20)}`, style: { fg: standing === "new" ? "text" : "textMute" } },
         { text: `key ${shortKey(core.key)}   `, style: { fg: "textDim" } },
-        { text: SAID[standing](), style: { fg: standing === "conflict" ? "warn" : standing === "new" ? "success" : "textMute" } },
+        { text: SAID[standing](), style: { fg } },
       ],
     });
+  }
   return rows;
 }

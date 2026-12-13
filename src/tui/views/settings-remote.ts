@@ -5,50 +5,95 @@ import { LABEL } from "./settings.ts";
 /** Said on whatever a client elsewhere cannot do, since it touches the core's machine. */
 export const AT_MACHINE = "changed only where Claude runs";
 
-/**
- * The core's listener for devices elsewhere: whether it listens and where, why not, and the key a
- * device pins. Its switches are the core machine's business, so elsewhere they are only shown.
- */
+/** The core's listener for devices elsewhere. A client elsewhere only shows its switches. */
 export function remoteRows(state: State): SettingRow[] {
   const remote = state.settingsView?.info?.remote;
   if (!remote) return [];
   const local = state.local;
   const line = (name: string, text: string, fg = "text") => [
-    { text: "  " + name.padEnd(LABEL - 2), style: { fg: "textDim" } },
+    { text: `  ${name.padEnd(LABEL - 2)}`, style: { fg: "textDim" } },
     { text, style: { fg } },
   ];
   const rows: SettingRow[] = [{ line: [] }, { line: [{ text: "Remote", style: { fg: "accent2", bold: true } }] }];
   const on = remote.listen !== undefined;
-  const state_ = remote.listening ? `on, listening on ${remote.address ?? remote.listen}` : on ? `on, but not listening on ${remote.listen}` : "off";
+  let access = "off";
+  if (remote.listening) access = `on, listening on ${remote.address ?? remote.listen}`;
+  else if (on) access = `on, but not listening on ${remote.listen}`;
+  const listen = {
+    act: { kind: "listen", on } as const,
+    hint: on ? "enter - turn off" : "enter - set the listen address",
+  };
   rows.push({
     id: "remote.access",
-    ...(local ? { act: { kind: "listen", on } as const, hint: on ? "enter - turn off" : "enter - set the listen address" } : { hint: AT_MACHINE }),
-    line: line("remote access", state_, remote.listening ? "success" : "textDim"),
+    ...(local ? listen : { hint: AT_MACHINE }),
+    line: line("remote access", access, remote.listening ? "success" : "textDim"),
   });
   rows.push({ line: line("", "a paired device runs commands here", "warn") });
   const input = state.settingsView?.input?.id === "remote.listen" ? state.settingsView.input : undefined;
-  if (input)
-    rows.push({ id: "remote.listen", act: { kind: "listen", on: false }, cursor: LABEL + input.editor.cursor, hint: "enter - listen   escape - drop", line: line("listen", input.editor.text) });
+  if (input) {
+    rows.push({
+      id: "remote.listen",
+      act: { kind: "listen", on: false },
+      cursor: LABEL + input.editor.cursor,
+      hint: "enter - listen   escape - drop",
+      line: line("listen", input.editor.text),
+    });
+  }
   const relay = remote.relay;
-  const relayText = !relay ? "none" : relay.connected ? `${relay.url}, connected` : `${relay.url}, not connected${relay.problem ? `: ${relay.problem}` : ""}`;
+  let relayText = "none";
+  let relayFg = "textDim";
+  if (relay?.connected) {
+    relayText = `${relay.url}, connected`;
+    relayFg = "success";
+  } else if (relay) {
+    relayText = `${relay.url}, not connected${relay.problem ? `: ${relay.problem}` : ""}`;
+    relayFg = "warn";
+  }
+  const setRelay = { act: { kind: "relay" } as const, hint: "enter - set the wss:// address   empty - remove" };
   rows.push({
     id: "remote.relay",
-    ...(local ? { act: { kind: "relay" } as const, hint: "enter - set the wss:// address   empty - remove" } : { hint: AT_MACHINE }),
+    ...(local ? setRelay : { hint: AT_MACHINE }),
     copy: relay?.url,
-    line: line("relay", relayText, !relay ? "textDim" : relay.connected ? "success" : "warn"),
+    line: line("relay", relayText, relayFg),
   });
   const relayInput = state.settingsView?.input?.id === "remote.relayUrl" ? state.settingsView.input : undefined;
-  if (relayInput)
-    rows.push({ id: "remote.relayUrl", act: { kind: "relay" }, cursor: LABEL + relayInput.editor.cursor, hint: "enter - keep   escape - drop", line: line("relay", relayInput.editor.text) });
+  if (relayInput) {
+    rows.push({
+      id: "remote.relayUrl",
+      act: { kind: "relay" },
+      cursor: LABEL + relayInput.editor.cursor,
+      hint: "enter - keep   escape - drop",
+      line: line("relay", relayInput.editor.text),
+    });
+  }
   if (remote.problem) rows.push({ id: "remote.problem", copy: remote.problem, line: line("", remote.problem, "warn") });
-  if (remote.key) rows.push({ id: "remote.key", about: true, act: { kind: "copy", text: remote.key }, copy: remote.key, line: line("core key", remote.key, "textDim") });
+  if (remote.key) {
+    rows.push({
+      id: "remote.key",
+      about: true,
+      act: { kind: "copy", text: remote.key },
+      copy: remote.key,
+      line: line("core key", remote.key, "textDim"),
+    });
+  }
   const email = remote.showEmail ? "on" : "off";
-  rows.push(
-    local
-      ? { id: "remote.showEmail", act: { kind: "set", table: "remote", key: "showEmail", values: [false, true], now: remote.showEmail }, copy: email, hint: "enter - change", line: line("showEmail", email) }
-      : { id: "remote.showEmail", copy: email, hint: AT_MACHINE, line: line("showEmail", email) },
-  );
-  rows.push({ id: "remote.devices", act: { kind: "devices" }, hint: "enter - open", line: line("devices", "/devices") });
+  if (local) {
+    rows.push({
+      id: "remote.showEmail",
+      act: { kind: "set", table: "remote", key: "showEmail", values: [false, true], now: remote.showEmail },
+      copy: email,
+      hint: "enter - change",
+      line: line("showEmail", email),
+    });
+  } else {
+    rows.push({ id: "remote.showEmail", copy: email, hint: AT_MACHINE, line: line("showEmail", email) });
+  }
+  rows.push({
+    id: "remote.devices",
+    act: { kind: "devices" },
+    hint: "enter - open",
+    line: line("devices", "/devices"),
+  });
   return rows;
 }
 

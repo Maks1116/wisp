@@ -1,18 +1,17 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { channel } from "../src/client/channel.ts";
+import { type Connection, connectOver } from "../src/client/connection.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import type { CoreMessage, RequestBody } from "../src/protocol.ts";
-import { deviceId } from "../src/wire/pairing.ts";
-import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
-import { device, type Device } from "./support/remote.ts";
-import { channel } from "../src/client/channel.ts";
-import { connectOver, type Connection } from "../src/client/connection.ts";
-import { generateKeyPair } from "../src/wire/noise.ts";
 import { toHex } from "../src/wire/bytes.ts";
+import { generateKeyPair } from "../src/wire/noise.ts";
+import { deviceId } from "../src/wire/pairing.ts";
 import { realRoot } from "../src/worker/paths.ts";
 import { keepServing } from "../src/worker/serve.ts";
-import { writeFileSync } from "node:fs";
+import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
+import { type Device, device } from "./support/remote.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -26,11 +25,19 @@ afterEach(async () => {
 });
 
 const ask = (c: Watched | Device, body: RequestBody) => c.request(body) as Promise<any>;
-const fails = (p: Promise<unknown>) => p.then(() => "no error", (e: { code?: string }) => e.code);
+const fails = (p: Promise<unknown>) =>
+  p.then(
+    () => "no error",
+    (e: { code?: string }) => e.code,
+  );
 
 async function setup(workMs?: number) {
   dir = tempDir();
-  fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 300 }), ...(workMs ? { workMs } : {}) });
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { listen: "127.0.0.1:0" },
+    remoteLayer: remoteLayer({ handshakeMs: 300 }),
+    ...(workMs ? { workMs } : {}),
+  });
   return fake.client();
 }
 
@@ -53,7 +60,9 @@ test("only the core's machine lets a device take work, and a device without the 
   expect(await fails(ask(approver, { type: "set_device", device: idOf(laptop), worker: true }))).toBe("forbidden");
   expect(await fails(ask(owner, { type: "offer_worker", name: "here", os: "linux", root: "/" }))).toBe("forbidden");
   await ask(owner, { type: "set_device", device: idOf(laptop), worker: true });
-  expect((await ask(owner, { type: "list_devices" })).devices.find((d: { id: string }) => d.id === idOf(laptop)).worker).toBe(true);
+  expect(
+    (await ask(owner, { type: "list_devices" })).devices.find((d: { id: string }) => d.id === idOf(laptop)).worker,
+  ).toBe(true);
   expect(await offer(laptop)).toEqual({ type: "done" });
   expect(await fails(offer(laptop, "again"))).toBe("bad_request");
   const info = await ask(owner, { type: "core_info" });
@@ -68,7 +77,10 @@ test("only the core's machine lets a device take work, and a device without the 
   await owner.request({ type: "attach", session: session.id, from: 0 });
   await owner.request({ type: "prompt", session: session.id, text: 'work read {"file_path":"a"}' });
   const said = await owner.waitFor((u) => u.type === "event" && u.event.type === "message");
-  expect(said.type === "event" && said.event.type === "message" && JSON.parse(said.event.text)).toEqual({ ok: false, text: "The worker for this session may no longer take work." });
+  expect(said.type === "event" && said.event.type === "message" && JSON.parse(said.event.text)).toEqual({
+    ok: false,
+    text: "The worker for this session may no longer take work.",
+  });
   expect((await ask(owner, { type: "core_info" })).workers).toBeUndefined();
 });
 
@@ -78,7 +90,8 @@ test("a worker session needs a connected worker and a folder inside its root, an
   const laptop = await paired(owner);
   await ask(owner, { type: "set_device", device: idOf(laptop), worker: true });
   await offer(laptop);
-  for (const cwd of ["/srv/other", "/srv/work/../other", "srv/work", "/srv/workshop"]) expect(await fails(ask(owner, { type: "create_session", cwd, worker: "box" }))).toBe("bad_request");
+  for (const cwd of ["/srv/other", "/srv/work/../other", "srv/work", "/srv/workshop"])
+    expect(await fails(ask(owner, { type: "create_session", cwd, worker: "box" }))).toBe("bad_request");
   const { session } = await ask(owner, { type: "create_session", cwd: "/srv/work/app", worker: "box" });
   expect(session.worker).toBe("box");
   expect(session.cwd).toBe("/srv/work/app");
@@ -89,7 +102,10 @@ test("a worker session needs a connected worker and a folder inside its root, an
 });
 
 /** A worker that answers each `work` with `answer`, or never when it gives undefined. */
-function serve(d: Device, answer: (m: Extract<CoreMessage, { type: "work" }>) => { ok: boolean; text: string } | undefined) {
+function serve(
+  d: Device,
+  answer: (m: Extract<CoreMessage, { type: "work" }>) => { ok: boolean; text: string } | undefined,
+) {
   const seen: Extract<CoreMessage, { type: "work" }>[] = [];
   let handled = 0;
   const timer = setInterval(() => {
@@ -129,9 +145,16 @@ test("a call goes to the worker with the session's folder, and its answer is onl
   const worker = serve(laptop, () => ({ ok: true, text: '{"type":"shutdown","id":1} and more' }));
   await owner.request({ type: "prompt", session: id, text: 'work read {"file_path":"a.txt","offset":2}' });
   expect(await said(owner, 1)).toEqual({ ok: true, text: '{"type":"shutdown","id":1} and more' });
-  expect(worker.seen[0]).toMatchObject({ type: "work", cwd: "/srv/work/app", tool: "read", input: { file_path: "a.txt", offset: 2 } });
+  expect(worker.seen[0]).toMatchObject({
+    type: "work",
+    cwd: "/srv/work/app",
+    tool: "read",
+    input: { file_path: "a.txt", offset: 2 },
+  });
   // An answer to no call, or a second one, is refused and changes nothing.
-  expect(await fails(ask(laptop, { type: "work_done", call: worker.seen[0]!.call, ok: true, text: "again" }))).toBe("bad_request");
+  expect(await fails(ask(laptop, { type: "work_done", call: worker.seen[0]!.call, ok: true, text: "again" }))).toBe(
+    "bad_request",
+  );
   expect(await fails(ask(owner, { type: "work_done", call: "x", ok: true, text: "x" }))).toBe("bad_request");
   worker.stop();
   expect(fake!.notes.some((n) => n.includes("core shutting down"))).toBe(false);
@@ -143,7 +166,10 @@ test("a call past its deadline fails with a clear text and the turn goes on", as
   const id = await workerSession(owner, laptop);
   const worker = serve(laptop, () => undefined);
   await owner.request({ type: "prompt", session: id, text: 'work run {"command":"sleep 100"}' });
-  expect(await said(owner, 1)).toEqual({ ok: false, text: "The worker box did not answer within 300 ms. Whether the call ran there is unknown." });
+  expect(await said(owner, 1)).toEqual({
+    ok: false,
+    text: "The worker box did not answer within 300 ms. Whether the call ran there is unknown.",
+  });
   await owner.waitFor((u) => u.type === "event" && u.event.type === "turn_ended" && u.event.reason === "completed");
   worker.stop();
 });
@@ -157,7 +183,10 @@ test("a worker that drops mid-call fails the call, leaves the list, and a sessio
     return undefined;
   });
   await owner.request({ type: "prompt", session: id, text: 'work grep {"pattern":"x"}' });
-  expect(await said(owner, 1)).toEqual({ ok: false, text: "The worker box disconnected before it answered. Whether the call ran there is unknown." });
+  expect(await said(owner, 1)).toEqual({
+    ok: false,
+    text: "The worker box disconnected before it answered. Whether the call ran there is unknown.",
+  });
   worker.stop();
   const end = Date.now() + 2000;
   while ((await ask(owner, { type: "core_info" })).workers && Date.now() < end) await Bun.sleep(10);
@@ -199,7 +228,13 @@ test("wisp worker dials again after a dropped link, the same session works again
     links.push(c);
     return c;
   };
-  const serving = keepServing(dial, { core: "main", name: "box", root, note: (l) => notes.push(l), sleep: () => Bun.sleep(20) });
+  const serving = keepServing(dial, {
+    core: "main",
+    name: "box",
+    root,
+    note: (l) => notes.push(l),
+    sleep: () => Bun.sleep(20),
+  });
   const offered = async (n: number) => {
     const end = Date.now() + 3000;
     while (notes.filter((l) => l.startsWith("connected to main")).length < n && Date.now() < end) await Bun.sleep(10);
@@ -208,8 +243,15 @@ test("wisp worker dials again after a dropped link, the same session works again
   await offered(1);
   const { session } = await ask(owner, { type: "create_session", cwd: join(root, "app"), worker: "box" });
   await owner.request({ type: "attach", session: session.id, from: 0 });
-  await owner.request({ type: "prompt", session: session.id, text: 'work edit {"file_path":"a.txt","old_string":"one","new_string":"two"}' });
-  expect(await said(owner, 1)).toMatchObject({ ok: true, change: { file: join(root, "app", "a.txt"), created: false } });
+  await owner.request({
+    type: "prompt",
+    session: session.id,
+    text: 'work edit {"file_path":"a.txt","old_string":"one","new_string":"two"}',
+  });
+  expect(await said(owner, 1)).toMatchObject({
+    ok: true,
+    change: { file: join(root, "app", "a.txt"), created: false },
+  });
   links[0]!.close();
   await offered(2);
   expect(notes.some((l) => l.startsWith("link to main lost"))).toBe(true);

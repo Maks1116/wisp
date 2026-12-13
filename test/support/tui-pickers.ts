@@ -2,18 +2,48 @@ import type { CoreError } from "../../src/client/connection.ts";
 import type { ModelOption } from "../../src/protocol.ts";
 import type { Backend, Change } from "../../src/tui/backend.ts";
 import { handle } from "../../src/tui/input.ts";
-import { key, type Input } from "../../src/tui/keys.ts";
+import { type Input, key } from "../../src/tui/keys.ts";
 import { runPicker } from "../../src/tui/pickers.ts";
 import type { Effect, State } from "../../src/tui/state.ts";
-import { HOME, feed, opened, session, testState } from "./tui.ts";
+import { feed, HOME, opened, session, testState } from "./tui.ts";
 
 export const MODELS: ModelOption[] = [
-  { id: "default", name: "Default", description: "Sonnet 5.5 · the default", efforts: ["low", "medium", "high"], resolved: "claude-sonnet-5-5" },
-  { id: "opus", name: "Opus", description: "Opus 5.5 · the most capable, for complex work", efforts: ["low", "medium", "high"], resolved: "claude-opus-5-5" },
-  { id: "sonnet", name: "Sonnet", description: "Sonnet 5.5 · fast and capable", efforts: ["low", "medium", "high"], resolved: "claude-sonnet-5-5" },
-  { id: "haiku", name: "Haiku", description: "Haiku 5.5 · the fastest, for quick answers", efforts: [], resolved: "claude-haiku-5-5" },
+  {
+    id: "default",
+    name: "Default",
+    description: "Sonnet 5.5 · the default",
+    efforts: ["low", "medium", "high"],
+    resolved: "claude-sonnet-5-5",
+  },
+  {
+    id: "opus",
+    name: "Opus",
+    description: "Opus 5.5 · the most capable, for complex work",
+    efforts: ["low", "medium", "high"],
+    resolved: "claude-opus-5-5",
+  },
+  {
+    id: "sonnet",
+    name: "Sonnet",
+    description: "Sonnet 5.5 · fast and capable",
+    efforts: ["low", "medium", "high"],
+    resolved: "claude-sonnet-5-5",
+  },
+  {
+    id: "haiku",
+    name: "Haiku",
+    description: "Haiku 5.5 · the fastest, for quick answers",
+    efforts: [],
+    resolved: "claude-haiku-5-5",
+  },
   { id: "claude-opus-4-1-20250805", name: "Opus 4.1", description: "an older Opus", efforts: [], overflow: true },
-  { id: "claude-sonnet-4-5-20250929", name: "Sonnet 4.5", description: "an older Sonnet", efforts: ["low", "high"], overflow: true },
+  {
+    id: "claude-sonnet-4-5-20250929",
+    name: "Sonnet 4.5",
+    description: "an older Sonnet",
+    efforts: ["low", "high"],
+    overflow: true,
+  },
 ];
 export const MODES = [
   { id: "default", name: "Ask", description: "asks before edits" },
@@ -53,7 +83,8 @@ export function fakeBackend(state: State, models = MODELS) {
 export async function send(state: State, backend: Backend, input: Input): Promise<Effect[]> {
   const effects = handle(state, input);
   for (const e of effects)
-    if (e.kind === "load" || e.kind === "configure" || e.kind === "cycleMode") await runPicker(state, e, backend, async () => state.open ?? "none");
+    if (e.kind === "load" || e.kind === "configure" || e.kind === "cycleMode")
+      await runPicker(state, e, backend, async () => state.open ?? "none");
   return effects;
 }
 export const press = (name: string, mods = {}) => ({ type: "key" as const, key: key(name, mods) });
@@ -69,7 +100,12 @@ export function sessionState(width = 100, height = 24) {
     { type: "agent_model", agent: "a1", model: "sonnet", resolved: "claude-sonnet-5-5" },
     { type: "prompt", agent: "a1", text: "hello" },
     { type: "message", agent: "a1", id: "m1", text: "Hi." },
-    { type: "turn_ended", agent: "a1", reason: "completed", usage: { input: 3, output: 5, cacheRead: 0, cacheWrite: 0, costUsd: 0.001, durationMs: 900 } },
+    {
+      type: "turn_ended",
+      agent: "a1",
+      reason: "completed",
+      usage: { input: 3, output: 5, cacheRead: 0, cacheWrite: 0, costUsd: 0.001, durationMs: 900 },
+    },
   ]);
   return state;
 }

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Handshake, keyPairFrom, MAX_NONCE, NoiseError, type CipherState } from "../src/wire/noise.ts";
+import { type CipherState, Handshake, keyPairFrom, MAX_NONCE, NoiseError } from "../src/wire/noise.ts";
 
 type Vector = {
   source: string;
@@ -18,13 +18,21 @@ type Vector = {
 
 const hex = (s: string) => Uint8Array.from(Buffer.from(s, "hex"));
 const toHex = (b: Uint8Array) => Buffer.from(b).toString("hex");
-const { vectors } = JSON.parse(readFileSync(join(import.meta.dir, "fixtures", "noise-xx-25519-chachapoly-sha256.json"), "utf8")) as { vectors: Vector[] };
+const { vectors } = JSON.parse(
+  readFileSync(join(import.meta.dir, "fixtures", "noise-xx-25519-chachapoly-sha256.json"), "utf8"),
+) as { vectors: Vector[] };
 
 test("the published test vectors for Noise_XX_25519_ChaChaPoly_SHA256 pass, byte for byte", () => {
   expect(vectors.map((v) => v.source)).toEqual(["cacophony", "snow"]);
   for (const v of vectors) {
-    const initiator = new Handshake("initiator", keyPairFrom(hex(v.init_static)), { prologue: hex(v.init_prologue), ephemeral: keyPairFrom(hex(v.init_ephemeral)) });
-    const responder = new Handshake("responder", keyPairFrom(hex(v.resp_static)), { prologue: hex(v.resp_prologue), ephemeral: keyPairFrom(hex(v.resp_ephemeral)) });
+    const initiator = new Handshake("initiator", keyPairFrom(hex(v.init_static)), {
+      prologue: hex(v.init_prologue),
+      ephemeral: keyPairFrom(hex(v.init_ephemeral)),
+    });
+    const responder = new Handshake("responder", keyPairFrom(hex(v.resp_static)), {
+      prologue: hex(v.resp_prologue),
+      ephemeral: keyPairFrom(hex(v.resp_ephemeral)),
+    });
     let i: { send: CipherState; receive: CipherState } | undefined;
     let r: { send: CipherState; receive: CipherState } | undefined;
     v.messages.forEach((m, n) => {
@@ -80,6 +88,8 @@ test("a counter past 2^32 is encoded as the spec says: four zero bytes, then 64 
   const nonce = new Uint8Array(12);
   new DataView(nonce.buffer).setBigUint64(4, BigInt(n), true);
   const plain = new TextEncoder().encode("far along");
-  expect(toHex(state.encrypt(new Uint8Array(0), plain))).toBe(toHex(chacha20poly1305(key, nonce, new Uint8Array(0)).encrypt(plain)));
+  expect(toHex(state.encrypt(new Uint8Array(0), plain))).toBe(
+    toHex(chacha20poly1305(key, nonce, new Uint8Array(0)).encrypt(plain)),
+  );
   expect((state as unknown as { n: number }).n).toBe(n + 1);
 });

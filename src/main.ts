@@ -1,18 +1,18 @@
 #!/usr/bin/env bun
-import { selfCommand } from "./tray/terminal.ts";
-import { sniffMime } from "./client/picture.ts";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { connect, connectOrStart, type Update } from "./client/connection.ts";
 import { limitsCommand } from "./client/limits-cli.ts";
-import { promptAppend } from "./core/prompt-append.ts";
+import { sniffMime } from "./client/picture.ts";
 import { claudeAccount, claudeBaseline, claudeDriver, claudeForget, claudeModes } from "./core/claude.ts";
-import { configPath, LIMITS_EVERY, readConfig, type CoreConfig } from "./core/config.ts";
 import { claudeUsage } from "./core/claude-usage.ts";
+import { type CoreConfig, configPath, LIMITS_EVERY, readConfig } from "./core/config.ts";
+import { promptAppend } from "./core/prompt-append.ts";
 import { remoteLayer } from "./core/remote.ts";
 import { AlreadyRunning, startCore } from "./core/server.ts";
 import type { AgentId, Event } from "./protocol.ts";
+import { selfCommand } from "./tray/terminal.ts";
 
 const USAGE = `usage:
   wisp [ui] [--socket PATH] [--data DIR] [--session ID] [--frame WxH [--ansi] [--settings]] [--print-defaults]   the terminal UI
@@ -34,6 +34,7 @@ const USAGE = `usage:
   wisp relay [--listen HOST:PORT] [--files DIR] ...         run a relay (wisp relay --help)`;
 
 const VALUED = new Set(["--data", "--socket", "--cwd", "--session"]);
+const SWITCHES = ["--keep-api-key", "--allow-bypass", "--force", "--json", "--refresh", "--worker", "--approver"];
 
 function parse(argv: string[]) {
   const flags: Record<string, string | true> = {};
@@ -41,15 +42,22 @@ function parse(argv: string[]) {
   const images: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
-    if (arg === "--image" && i + 1 < argv.length) images.push(resolve(argv[++i]!));
-    else if (VALUED.has(arg) && i + 1 < argv.length) flags[arg] = argv[++i]!;
-    else if (["--keep-api-key", "--allow-bypass", "--force", "--json", "--refresh", "--worker", "--approver"].includes(arg)) flags[arg] = true;
-    else if (arg.startsWith("--")) fail(`unknown option ${arg}\n${USAGE}`);
-    else rest.push(arg);
+    if (arg === "--image" && i + 1 < argv.length) {
+      images.push(resolve(argv[++i]!));
+    } else if (VALUED.has(arg) && i + 1 < argv.length) {
+      flags[arg] = argv[++i]!;
+    } else if (SWITCHES.includes(arg)) {
+      flags[arg] = true;
+    } else if (arg.startsWith("--")) {
+      fail(`unknown option ${arg}\n${USAGE}`);
+    } else {
+      rest.push(arg);
+    }
   }
   const socket = (flags["--socket"] as string | undefined) ?? defaultSocket();
   if (!isAbsolute(socket)) fail("--socket must be an absolute path");
-  const data = resolve((flags["--data"] as string | undefined) ?? join(process.env.XDG_DATA_HOME || join(homedir(), ".local/share"), "wisp"));
+  const dataHome = process.env.XDG_DATA_HOME || join(homedir(), ".local/share");
+  const data = resolve((flags["--data"] as string | undefined) ?? join(dataHome, "wisp"));
   return { flags, rest, socket, data, images };
 }
 
@@ -61,7 +69,7 @@ function defaultSocket(): string {
 }
 
 function fail(message: string, code = 2): never {
-  process.stderr.write(message + "\n");
+  process.stderr.write(`${message}\n`);
   process.exit(code);
 }
 
@@ -72,7 +80,9 @@ async function core(args: ReturnType<typeof parse>) {
   const path = configPath();
   const read = readConfig(path, allowBypass);
   if (!read.ok) note(`config: ${read.problem}, so none of it applies until it does`);
-  const config: CoreConfig = read.ok ? read.config : { defaults: {}, profiles: [], switchOnLimit: false, limitsEvery: LIMITS_EVERY, remote: {}, problems: [] };
+  const config: CoreConfig = read.ok
+    ? read.config
+    : { defaults: {}, profiles: [], switchOnLimit: false, limitsEvery: LIMITS_EVERY, remote: {}, problems: [] };
   for (const problem of config.problems) note(`config: ${problem}`);
   try {
     const running = await startCore({
@@ -113,13 +123,24 @@ async function core(args: ReturnType<typeof parse>) {
 async function say(args: ReturnType<typeof parse>) {
   const text = args.rest.join(" ");
   if (!text && !args.images.length) fail(USAGE);
-  for (const path of args.images) if (!sniffMime(new Uint8Array(await Bun.file(path).slice(0, 16).arrayBuffer().catch(() => new ArrayBuffer(0))))) fail(`wisp: ${path} is not a PNG, JPEG, GIF or WebP picture`, 1);
+  for (const path of args.images) {
+    const head = await Bun.file(path)
+      .slice(0, 16)
+      .arrayBuffer()
+      .catch(() => new ArrayBuffer(0));
+    if (!sniffMime(new Uint8Array(head))) fail(`wisp: ${path} is not a PNG, JPEG, GIF or WebP picture`, 1);
+  }
   const conn = await connectOrStart(args.socket, args.data, coreCommand(args), "wisp say");
   let session = args.flags["--session"] as string | undefined;
-  session ??= (await conn.request({ type: "create_session", cwd: resolve((args.flags["--cwd"] as string | undefined) ?? ".") })).session.id;
+  if (session === undefined) {
+    const cwd = resolve((args.flags["--cwd"] as string | undefined) ?? ".");
+    session = (await conn.request({ type: "create_session", cwd })).session.id;
+  }
   await conn.request({ type: "attach", session, from: 0 });
   const images = args.images.map((path) => ({ path }));
-  const promptSeq = conn.request({ type: "prompt", session, text, ...(images.length ? { images } : {}) }).then((r) => r.seq);
+  const promptSeq = conn
+    .request({ type: "prompt", session, text, ...(images.length ? { images } : {}) })
+    .then((r) => r.seq);
   process.on("SIGINT", () => conn.request({ type: "cancel", session }).catch(() => process.exit(130)));
 
   let mine: number | undefined;
@@ -127,10 +148,13 @@ async function say(args: ReturnType<typeof parse>) {
   const streamed = new Set<string>();
   const backlog: Update[] = [];
   let questions = Promise.resolve();
-  promptSeq.then((seq) => {
-    mine = seq;
-    for (const update of backlog.splice(0)) show(update);
-  }, (error) => fail(`wisp: ${error.message}`, 1));
+  promptSeq.then(
+    (seq) => {
+      mine = seq;
+      for (const update of backlog.splice(0)) show(update);
+    },
+    (error) => fail(`wisp: ${error.message}`, 1),
+  );
 
   function show(update: Update) {
     if (update.type === "delta") {
@@ -149,14 +173,16 @@ async function say(args: ReturnType<typeof parse>) {
     switch (e.type) {
       case "message":
         if (e.parent) return;
-        process.stdout.write(streamed.has(e.id) ? "\n" : e.text + "\n");
+        process.stdout.write(streamed.has(e.id) ? "\n" : `${e.text}\n`);
         return;
       case "tool_call":
         process.stdout.write(`- ${e.title}\n`);
         return;
-      case "tool_result":
-        process.stdout.write(`  ${e.ok ? "ok" : "failed"}${e.text ? ": " + e.text.split("\n")[0]!.slice(0, 100) : ""}\n`);
+      case "tool_result": {
+        const first = e.text ? `: ${e.text.split("\n")[0]!.slice(0, 100)}` : "";
+        process.stdout.write(`  ${e.ok ? "ok" : "failed"}${first}\n`);
         return;
+      }
       case "asked":
         questions = questions.then(async () => {
           const kinds: Record<string, string> = { y: "allow", a: "allow_always", n: "reject" };
@@ -180,8 +206,13 @@ async function say(args: ReturnType<typeof parse>) {
       case "turn_ended": {
         const u = e.usage;
         const cost = u?.costUsd === undefined ? "" : `   $${u.costUsd.toFixed(4)}`;
-        const usage = u ? ` in ${(u.durationMs / 1000).toFixed(1)}s   in ${u.input} out ${u.output} cache read ${u.cacheRead} write ${u.cacheWrite}${cost}` : "";
-        process.stdout.write(`[${e.reason}${e.message ? ": " + e.message : ""}]${usage}\n`);
+        let usage = "";
+        if (u) {
+          const tokens = `in ${u.input} out ${u.output} cache read ${u.cacheRead} write ${u.cacheWrite}`;
+          usage = ` in ${(u.durationMs / 1000).toFixed(1)}s   ${tokens}${cost}`;
+        }
+        const message = e.message ? `: ${e.message}` : "";
+        process.stdout.write(`[${e.reason}${message}]${usage}\n`);
         conn.close();
         process.exit(e.reason === "completed" ? 0 : 1);
       }
@@ -220,12 +251,16 @@ async function readLine(): Promise<string | null> {
       return line;
     }
     if (stdin.ended) return null;
-    await new Promise<void>((r) => (stdin.wake = r));
+    await new Promise<void>((r) => {
+      stdin.wake = r;
+    });
   }
 }
 
 async function sessions(args: ReturnType<typeof parse>) {
-  const conn = await connect(args.socket, "wisp sessions").catch(() => fail("wisp is not running on this computer: start it with wisp", 1));
+  const conn = await connect(args.socket, "wisp sessions").catch(() =>
+    fail("wisp is not running on this computer: start it with wisp", 1),
+  );
   const { sessions } = await conn.request({ type: "list_sessions" });
   for (const s of sessions) {
     const states = s.agents.map((a) => `${a.agent}:${a.state}`).join(",");
@@ -235,13 +270,19 @@ async function sessions(args: ReturnType<typeof parse>) {
 }
 
 async function limits(args: ReturnType<typeof parse>) {
-  const conn = await connect(args.socket, "wisp limits").catch(() => fail("wisp is not running on this computer: start it with wisp", 1));
-  process.stdout.write(await limitsCommand(conn, { json: args.flags["--json"] === true, refresh: args.flags["--refresh"] === true }));
+  const conn = await connect(args.socket, "wisp limits").catch(() =>
+    fail("wisp is not running on this computer: start it with wisp", 1),
+  );
+  process.stdout.write(
+    await limitsCommand(conn, { json: args.flags["--json"] === true, refresh: args.flags["--refresh"] === true }),
+  );
   conn.close();
 }
 
 async function stop(args: ReturnType<typeof parse>) {
-  const conn = await connect(args.socket, "wisp stop").catch(() => fail("wisp is not running on this computer: start it with wisp", 1));
+  const conn = await connect(args.socket, "wisp stop").catch(() =>
+    fail("wisp is not running on this computer: start it with wisp", 1),
+  );
   await conn.request({ type: "shutdown" });
   await conn.closed;
 }
@@ -251,9 +292,13 @@ async function restart(args: ReturnType<typeof parse>) {
   const old = await connect(args.socket, "wisp restart").catch(() => undefined);
   if (old) {
     const { sessions } = await old.request({ type: "list_sessions" });
-    const busy = sessions.filter((s) => s.agents.some((a) => a.waiting || a.state === "starting" || a.state === "working"));
-    if (busy.length && args.flags["--force"] !== true)
-      fail(`wisp: a turn is running in ${busy.map((s) => `${s.id} (${s.title || s.cwd})`).join(", ")}. wisp restart --force stops it.`, 1);
+    const busy = sessions.filter((s) =>
+      s.agents.some((a) => a.waiting || a.state === "starting" || a.state === "working"),
+    );
+    if (busy.length && args.flags["--force"] !== true) {
+      const where = busy.map((s) => `${s.id} (${s.title || s.cwd})`).join(", ");
+      fail(`wisp: a turn is running in ${where}. wisp restart --force stops it.`, 1);
+    }
     await old.request({ type: "shutdown" });
     await old.closed;
     for (let waited = 0; existsSync(args.socket); waited += 50) {
@@ -262,7 +307,8 @@ async function restart(args: ReturnType<typeof parse>) {
     }
   }
   const conn = await connectOrStart(args.socket, args.data, coreCommand(args), "wisp restart");
-  process.stdout.write(`core ${old ? `${old.welcome.core} → ` : ""}${conn.welcome.core}\n`);
+  const from = old ? `${old.welcome.core} → ` : "";
+  process.stdout.write(`core ${from}${conn.welcome.core}\n`);
   conn.close();
 }
 
@@ -276,15 +322,27 @@ async function ui(argv: string[], bare = false) {
   try {
     const flags = tui.uiFlags(argv);
     const args = parse(flags.rest);
-    await tui.ui({ ...flags, socket: args.socket, data: args.data, session: args.flags["--session"] as string | undefined, coreCommand: coreCommand(args), fresh: bare && !existsSync(args.data) && !existsSync(args.socket) });
+    await tui.ui({
+      ...flags,
+      socket: args.socket,
+      data: args.data,
+      session: args.flags["--session"] as string | undefined,
+      coreCommand: coreCommand(args),
+      fresh: bare && !existsSync(args.data) && !existsSync(args.socket),
+    });
   } catch (error) {
-    if (bare && process.platform === "win32") await (await import("./tui/first-run-plain.ts")).holdOpen(`wisp: ${(error as Error).message}`);
+    if (bare && process.platform === "win32") {
+      await (await import("./tui/first-run-plain.ts")).holdOpen(`wisp: ${(error as Error).message}`);
+    }
     fail(`wisp: ${(error as Error).message}`, 1);
   }
 }
 
 const [command, ...argv] = process.argv.slice(2);
-if (command === "relay") process.exit((await (await import("./relay/main.ts")).relayMain(argv), 0));
+if (command === "relay") {
+  await (await import("./relay/main.ts")).relayMain(argv);
+  process.exit(0);
+}
 if (command === "web") process.exit(await (await import("./web/serve.ts")).webCommand(argv));
 if (command === "tray") process.exit(await (await import("./tray/main.ts")).trayCommand(argv));
 if (command === "join") {
@@ -293,11 +351,30 @@ if (command === "join") {
   await ui([]);
 }
 if (command === "worker") process.exit(await (await import("./worker/cli.ts")).workerCommand(argv));
-if (command === "pair" || command === "cores") process.exit(await (await import("./client/cli.ts"))[command === "pair" ? "pairCommand" : "coresCommand"](argv));
-const ticket = async (a: ReturnType<typeof parse>) => process.exit(await (await import("./worker/ticket-cli.ts")).ticketCommand(a.socket, a.flags));
-const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>> = { core, say, sessions, limits, stop, restart, ticket };
+if (command === "pair" || command === "cores") {
+  const cli = await import("./client/cli.ts");
+  process.exit(await (command === "pair" ? cli.pairCommand : cli.coresCommand)(argv));
+}
+const ticket = async (a: ReturnType<typeof parse>) => {
+  process.exit(await (await import("./worker/ticket-cli.ts")).ticketCommand(a.socket, a.flags));
+};
+const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>> = {
+  core,
+  say,
+  sessions,
+  limits,
+  stop,
+  restart,
+  ticket,
+};
 const run = command === undefined ? undefined : commands[command];
-if (command === undefined && !process.stdout.isTTY) process.stdout.write(USAGE + "\n");
-else if (command === undefined || command === "ui" || command.startsWith("--")) await ui(command === undefined || command === "ui" ? argv : [command, ...argv], command === undefined);
-else if (!run) fail(USAGE);
-else await run(parse(argv));
+if (command === undefined && !process.stdout.isTTY) {
+  process.stdout.write(`${USAGE}\n`);
+} else if (command === undefined || command === "ui" || command.startsWith("--")) {
+  const uiArgs = command === undefined || command === "ui" ? argv : [command, ...argv];
+  await ui(uiArgs, command === undefined);
+} else if (!run) {
+  fail(USAGE);
+} else {
+  await run(parse(argv));
+}

@@ -1,6 +1,19 @@
+import type {
+  AgentId,
+  AskId,
+  CallId,
+  Command,
+  EventBody,
+  Image,
+  LimitWindow,
+  ModelOption,
+  Option,
+  SessionId,
+  SubagentId,
+  WorkChange,
+  WorkTool,
+} from "../protocol.ts";
 import type { ProfileSpec } from "./profiles.ts";
-import type { WorkChange, WorkTool } from "../protocol.ts";
-import type { AgentId, AskId, CallId, SubagentId, Command, EventBody, Image, LimitWindow, ModelOption, Option, SessionId } from "../protocol.ts";
 
 type WithoutAgent<T> = T extends unknown ? Omit<T, "agent"> : never;
 
@@ -39,13 +52,10 @@ export type DriverOutput =
   /** The account's usage limits as the backend reports them: every window it knows, not stored. */
   | { type: "limits"; windows: LimitWindow[] };
 
-/** What a person or the config chose for an agent. A key left out is not chosen. `effort: null` is the backend's default. */
-/**
- * What a backend says a prompt runs with when nothing is chosen, asked without a turn: its models
- * (id, name, the id it resolves to), the model id in force, and the permission mode in force.
- */
+/** What a backend says a prompt runs with when nothing is chosen, asked without a turn. */
 export type Baseline = { models: { id: string; name: string; resolved?: string }[]; model: string; mode?: string };
 
+/** What a person or the config chose. A key left out is not chosen. `effort: null` is the backend's default. */
 export type AgentChoice = { model?: string; effort?: string | null; mode?: string; profile?: string };
 
 export type DriverContext = {
@@ -62,12 +72,17 @@ export type DriverContext = {
   emit(out: DriverOutput): void;
   /** A profile's folder by id, as the config last named it, including one removed since. */
   profileSpec?(id: string): ProfileSpec | undefined;
-  /**
-   * Remote hands: every tool runs on this worker, and `cwd` is a path there. `reach`: `own` for a
-   * guest's machine, whose session loads nothing of the owner's (claude-worker.ts). `scratch` is an empty
-   * folder here for the backend's own working directory. `call` always resolves.
-   */
-  worker?: { name: string; os: string; shell?: string; scratch: string; reach: "all" | "own"; call(tool: WorkTool, input: Record<string, unknown>): Promise<{ ok: boolean; text: string; change?: WorkChange }> };
+  /** Every tool runs on this worker, and `cwd` is a path there. `call` always resolves. */
+  worker?: {
+    name: string;
+    os: string;
+    shell?: string;
+    /** An empty folder here for the backend's own working directory. */
+    scratch: string;
+    /** `own` for a guest's machine, whose session loads nothing of the owner's. */
+    reach: "all" | "own";
+    call(tool: WorkTool, input: Record<string, unknown>): Promise<{ ok: boolean; text: string; change?: WorkChange }>;
+  };
 };
 
 /** The session's view of one agent's backend. The driver starts its process on the first prompt. */
@@ -78,10 +93,7 @@ export type Driver = {
   cancel(): void;
   /** What the agent can be set to. May start something to ask, but never a model turn. */
   options(): Promise<{ models: ModelOption[]; modes: Option[]; commands: Command[] }>;
-  /**
-   * Applies a choice to the running process, if any, and to every later start. Resolves with what
-   * is in effect, which can differ from what was asked. Rejects when the backend refuses.
-   */
+  /** Applies a choice now and at every later start. Resolves with what is in effect, which can differ. */
   configure(change: AgentChoice): Promise<AgentChoice>;
   /** Ends the process. Nothing is emitted once it resolves. */
   stop(): Promise<void>;

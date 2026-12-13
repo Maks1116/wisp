@@ -1,6 +1,6 @@
-import type { Actor, AgentId, AgentState, AskId, CallId, Choice, EndReason, Event, FileChange, Image, QueuedId, SubagentId, SubagentOutcome, SubagentUsage, Usage } from "../protocol.ts";
+import type { AgentId, AskId, CallId, Event, SubagentId, Usage } from "../protocol.ts";
 import type { Update } from "./lines.ts";
-import { inner, type AgentView, type Item, type Subagent, type Turn } from "./transcript-types.ts";
+import { type AgentView, type Item, inner, type Subagent, type Turn } from "./transcript-types.ts";
 
 export * from "./transcript-types.ts";
 
@@ -8,7 +8,6 @@ export * from "./transcript-types.ts";
 export class Transcript {
   cwd = "";
   title = "";
-  /** The worker its tools run on, from `session_created`. */
   worker?: { name: string; os: string };
   turns: Turn[] = [];
   agents: Record<AgentId, AgentView> = {};
@@ -22,7 +21,10 @@ export class Transcript {
   #streaming = new Set<string>();
 
   apply(update: Update): void {
-    if (update.type === "event") return this.#event(update.event);
+    if (update.type === "event") {
+      this.#event(update.event);
+      return;
+    }
     let item = this.#partial.get(update.id);
     if (!item) {
       const turn = this.#open(update.agent) ?? this.#late(update);
@@ -47,7 +49,13 @@ export class Transcript {
         if (e.worker) this.worker = { name: e.worker.name, os: e.worker.os };
         return;
       case "agent_added":
-        this.agents[e.agent] = { backend: e.backend, state: "idle", profile: "default", usage: emptyUsage(), queue: [] };
+        this.agents[e.agent] = {
+          backend: e.backend,
+          state: "idle",
+          profile: "default",
+          usage: emptyUsage(),
+          queue: [],
+        };
         return;
       case "agent_state":
         this.agents[e.agent] = { ...this.agents[e.agent]!, state: e.state, message: e.message };
@@ -55,7 +63,11 @@ export class Transcript {
       case "agent_context":
         this.agents[e.agent] = {
           ...this.agents[e.agent]!,
-          context: { usedTokens: e.usedTokens, windowTokens: e.windowTokens, ...(e.compactAt ? { compactAt: e.compactAt } : {}) },
+          context: {
+            usedTokens: e.usedTokens,
+            windowTokens: e.windowTokens,
+            ...(e.compactAt ? { compactAt: e.compactAt } : {}),
+          },
         };
         return;
       case "agent_model":
@@ -73,11 +85,19 @@ export class Transcript {
       case "compacted":
         this.agents[e.agent] = {
           ...this.agents[e.agent]!,
-          compacted: { seq: e.seq, auto: e.auto, tokensBefore: e.tokensBefore, ...(e.tokensAfter ? { tokensAfter: e.tokensAfter } : {}) },
+          compacted: {
+            seq: e.seq,
+            auto: e.auto,
+            tokensBefore: e.tokensBefore,
+            ...(e.tokensAfter ? { tokensAfter: e.tokensAfter } : {}),
+          },
         };
         return;
       case "prompt_queued":
-        this.#queue(e.agent, (q) => [...q, { queued: e.queued, text: e.text, ...(e.images?.length ? { images: e.images } : {}) }]);
+        this.#queue(e.agent, (q) => [
+          ...q,
+          { queued: e.queued, text: e.text, ...(e.images?.length ? { images: e.images } : {}) },
+        ]);
         return;
       case "prompt_unqueued":
         this.#queue(e.agent, (q) => q.filter((p) => p.queued !== e.queued));
@@ -87,7 +107,15 @@ export class Transcript {
         return;
       case "prompt":
         if (e.queued) this.#queue(e.agent, (q) => q.filter((p) => p.queued !== e.queued));
-        this.turns.push({ seq: e.seq, agent: e.agent, by: e.by, prompt: e.text, ...(e.images?.length ? { images: e.images } : {}), items: [], cancelRequested: false });
+        this.turns.push({
+          seq: e.seq,
+          agent: e.agent,
+          by: e.by,
+          prompt: e.text,
+          ...(e.images?.length ? { images: e.images } : {}),
+          items: [],
+          cancelRequested: false,
+        });
         return;
       case "answered": {
         const question = this.#questions.get(e.ask);
@@ -107,11 +135,30 @@ export class Transcript {
         if (partial) this.#remove(turn.items, partial);
         this.#partial.delete(e.id);
         this.#streaming.delete(e.id);
-        this.#put(turn, { kind: e.type, id: e.id, text: e.text, done: true, ...(e.type === "message" && e.plain ? { plain: true as const } : {}) }, e.agent, e.parent, e.subagent);
+        this.#put(
+          turn,
+          {
+            kind: e.type,
+            id: e.id,
+            text: e.text,
+            done: true,
+            ...(e.type === "message" && e.plain ? { plain: true as const } : {}),
+          },
+          e.agent,
+          e.parent,
+          e.subagent,
+        );
         return;
       }
       case "tool_call": {
-        const tool: Item & { kind: "tool" } = { kind: "tool", call: e.call, name: e.name, title: e.title, input: e.input, children: [] };
+        const tool: Item & { kind: "tool" } = {
+          kind: "tool",
+          call: e.call,
+          name: e.name,
+          title: e.title,
+          input: e.input,
+          children: [],
+        };
         this.#tools.set(e.call, tool);
         this.#put(turn, tool, e.agent, e.parent, e.subagent);
         return;
@@ -129,7 +176,13 @@ export class Transcript {
         return;
       }
       case "asked": {
-        const question: Item & { kind: "question" } = { kind: "question", ask: e.ask, call: e.call, title: e.title, choices: e.choices };
+        const question: Item & { kind: "question" } = {
+          kind: "question",
+          ask: e.ask,
+          call: e.call,
+          title: e.title,
+          choices: e.choices,
+        };
         if (e.subagent !== undefined) {
           question.subagent = e.subagent;
           this.#subagent(turn, e.agent, e.subagent);
@@ -140,8 +193,16 @@ export class Transcript {
       }
       case "subagent_started": {
         const sub = this.#subagent(turn, e.agent, e.subagent);
-        Object.assign(sub, { known: true, started: e.at, description: e.description, ...(e.kind ? { type: e.kind } : {}), ...(e.background ? { background: true } : {}), ...(e.call ? { call: e.call } : {}) });
-        const asked = e.call ? (this.#tools.get(e.call)?.input as { prompt?: unknown } | undefined)?.prompt : undefined;
+        Object.assign(sub, {
+          known: true,
+          started: e.at,
+          description: e.description,
+          ...(e.kind ? { type: e.kind } : {}),
+          ...(e.background ? { background: true } : {}),
+          ...(e.call ? { call: e.call } : {}),
+        });
+        let asked: unknown;
+        if (e.call) asked = (this.#tools.get(e.call)?.input as { prompt?: unknown } | undefined)?.prompt;
         if (typeof asked === "string" && asked.trim()) sub.prompt = asked;
         const home = this.#home(turn, e.agent, e.call, e.parent);
         if (!home.includes(sub)) {
@@ -153,14 +214,16 @@ export class Transcript {
       case "subagent_ended": {
         const sub = this.#subagent(turn, e.agent, e.subagent);
         sub.ended = { outcome: e.outcome, ...pick(e, ["message", "summary", "model", "usage"]) };
-        for (const [id, partial] of this.#partial) if (this.#streaming.has(id) && this.#remove(sub.items, partial)) this.#partial.delete(id);
+        for (const [id, partial] of this.#partial)
+          if (this.#streaming.has(id) && this.#remove(sub.items, partial)) this.#partial.delete(id);
         return;
       }
       case "cancel_requested":
         turn.cancelRequested = true;
         return;
       case "turn_ended": {
-        for (const [id, partial] of this.#partial) if (!this.#streaming.has(id) && this.#remove(turn.items, partial)) this.#partial.delete(id);
+        for (const [id, partial] of this.#partial)
+          if (!this.#streaming.has(id) && this.#remove(turn.items, partial)) this.#partial.delete(id);
         turn.ended = { reason: e.reason, message: e.message, usage: e.usage };
         if (e.profile) turn.profile = e.profile;
         const agent = this.agents[e.agent];
@@ -181,9 +244,8 @@ export class Transcript {
   }
 
   /**
-   * The turn that holds what a late event belongs to: its subagent, or the tool it hangs under. A
-   * subagent in the background can still speak after the turn that started it has ended. One never
-   * seen before goes to the agent's last turn.
+   * The turn holding a late event's subagent or tool: a background subagent can speak after its turn
+   * ended. One never seen before goes to the agent's last turn.
    */
   #late(e: { agent?: AgentId; parent?: CallId; subagent?: SubagentId; type: string }): Turn | undefined {
     if (e.agent === undefined) return undefined;
@@ -198,9 +260,11 @@ export class Transcript {
     return items.some((i) => i === target || this.#holds(inner(i), target));
   }
 
-  /** An item goes into its subagent, else under the tool it names, else into the turn. */
   #put(turn: Turn, item: Item, agent: AgentId, parent: CallId | undefined, subagent: SubagentId | undefined) {
-    if (subagent !== undefined) return void this.#subagent(turn, agent, subagent, parent).items.push(item);
+    if (subagent !== undefined) {
+      this.#subagent(turn, agent, subagent, parent).items.push(item);
+      return;
+    }
     const tool = parent === undefined ? undefined : this.#tools.get(parent);
     (tool ? tool.children : turn.items).push(item);
   }
@@ -216,7 +280,6 @@ export class Transcript {
     return sub;
   }
 
-  /** Where a subagent hangs: under its Agent call, else in the subagent that started it, else the turn. */
   #home(turn: Turn, agent: AgentId, call?: CallId, parent?: SubagentId): Item[] {
     const tool = call === undefined ? undefined : this.#tools.get(call);
     if (tool) return tool.children;
@@ -226,7 +289,10 @@ export class Transcript {
 
   #remove(items: Item[], target: Item): boolean {
     const at = items.indexOf(target);
-    if (at !== -1) return items.splice(at, 1), true;
+    if (at !== -1) {
+      items.splice(at, 1);
+      return true;
+    }
     return items.some((i) => this.#remove(inner(i), target));
   }
 }

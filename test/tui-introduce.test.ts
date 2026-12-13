@@ -2,21 +2,22 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { knownCores } from "../src/client/cores.ts";
 import { deviceKey } from "../src/client/identity.ts";
-import { switchCore } from "../src/tui/cores.ts";
-import { shortKey } from "../src/tui/offer.ts";
-import { openDevices } from "../src/tui/devices.ts";
 import type { IntroducedCore } from "../src/protocol.ts";
+import { switchCore } from "../src/tui/cores.ts";
+import { openDevices } from "../src/tui/devices.ts";
+import { shortKey } from "../src/tui/offer.ts";
+import type { Effect, State } from "../src/tui/state.ts";
 import { toHex } from "../src/wire/bytes.ts";
 import { startFake } from "./support/harness.ts";
 import { device } from "./support/remote.ts";
 import { shot } from "./support/tui.ts";
 import { useCores } from "./support/tui-cores.ts";
-import type { Effect, State } from "../src/tui/state.ts";
 
 const { setup, until, k, connected, listening, path } = useCores();
 
 const ask = (c: { request(body: never): Promise<unknown> }, body: unknown) => c.request(body as never) as Promise<any>;
-const urlOf = async (owner: { request(body: never): Promise<unknown> }) => `ws://${(await ask(owner, { type: "core_info" })).remote.address}/`;
+const urlOf = async (owner: { request(body: never): Promise<unknown> }) =>
+  `ws://${(await ask(owner, { type: "core_info" })).remote.address}/`;
 
 async function runAll(links: { run(e: Effect): unknown }, effects: Effect[]) {
   for (const effect of effects) await links.run(effect);
@@ -59,13 +60,18 @@ test("let a device into my other cores: each core picked approves its key, then 
   await until(() => !!intro.result);
   expect(intro.rows[0]!.outcome).toEqual({ text: "approved", ok: true });
   expect(intro.result).toEqual({ text: "tablet was told", ok: true });
-  const said = (await tablet.next((m) => m.type === "introduced")) as unknown as { by: string; cores: IntroducedCore[] };
+  const said = (await tablet.next((m) => m.type === "introduced")) as unknown as {
+    by: string;
+    cores: IntroducedCore[];
+  };
   const localKey = (await ask(localOwner, { type: "core_info" })).remote.key;
   expect(said.by).toBe("laptop");
   expect(said.cores.map((c) => c.key)).toEqual([localKey]);
   expect(said.cores[0]!.addresses).toEqual([await urlOf(localOwner)]);
   const local = await ask(localOwner, { type: "list_devices" });
-  expect(local.devices.map((d: { key: string; approver: boolean }) => [d.key, d.approver])).toEqual([[target.key, false]]);
+  expect(local.devices.map((d: { key: string; approver: boolean }) => [d.key, d.approver])).toEqual([
+    [target.key, false],
+  ]);
   tablet.close();
 });
 
@@ -90,10 +96,18 @@ async function offered() {
   const lab = await startFake(join(path(), "lab"), listening());
   const labOwner = await lab.client();
   await ask(labOwner, { type: "approve_device", key: toHex(deviceKey(folder).publicKey), name: "laptop" });
-  const labCard = { name: "lab", key: (await ask(labOwner, { type: "core_info" })).remote.key, addresses: [await urlOf(labOwner)] };
+  const labCard = {
+    name: "lab",
+    key: (await ask(labOwner, { type: "core_info" })).remote.key,
+    addresses: [await urlOf(labOwner)],
+  };
   const homeKey = knownCores(folder)[0]!.key;
   const me = (await ask(cores.home!.owner, { type: "list_devices" })).devices[0].id;
-  await ask(cores.home!.owner, { type: "introduce", device: me, cores: [labCard, { name: "home", key: "cd".repeat(32) }, { name: "old home", key: homeKey }] });
+  await ask(cores.home!.owner, {
+    type: "introduce",
+    device: me,
+    cores: [labCard, { name: "home", key: "cd".repeat(32) }, { name: "old home", key: homeKey }],
+  });
   await until(() => !!state.offers?.length);
   return { ...ctx, lab, labCard };
 }
@@ -106,7 +120,10 @@ test("an introduction is shown, with each core's key and how it stands here, and
   expect(knownCores(folder).map((c) => c.name)).toEqual(["home"]);
   await runAll(links, k(state, "y"));
   expect(state.offers).toEqual([]);
-  expect(knownCores(folder).map((c) => [c.name, c.key])).toEqual([["home", knownCores(folder)[0]!.key], ["lab", labCard.key]]);
+  expect(knownCores(folder).map((c) => [c.name, c.key])).toEqual([
+    ["home", knownCores(folder)[0]!.key],
+    ["lab", labCard.key],
+  ]);
   await until(() => state.cores.get("lab")?.connection.state === "connected");
   await lab.core.stop();
 });

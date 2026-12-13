@@ -1,15 +1,14 @@
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Account, CoreInfo, CoreMessage, Profile } from "../protocol.ts";
-import { LIMITS_EVERY, type CoreConfig } from "./config.ts";
+import { type CoreConfig, LIMITS_EVERY } from "./config.ts";
 import type { AgentChoice, Baseline } from "./driver.ts";
-import { DEFAULT_PROFILE, profileList, type ProfileSpec } from "./profiles.ts";
+import { DEFAULT_PROFILE, type ProfileSpec, profileList } from "./profiles.ts";
 import type { Session, SessionHooks } from "./session.ts";
 
 /** How long one profile's account may take to answer before it is shown without one. */
 const ACCOUNT_WAIT_MS = 10_000;
 
-/** What the settings state needs from the core around it. */
 export type SettingsOptions = {
   defaults?: AgentChoice;
   profiles?: ProfileSpec[];
@@ -35,24 +34,25 @@ type Around = {
   sessions(): Iterable<Session>;
   /** Called after a reload put a new `[remote]` table in force. */
   remoteChanged?(remote: CoreConfig["remote"]): void;
-  /** What `core_info` says of the remote listener. */
   remoteInfo?(): CoreInfo["remote"];
-  /** The latest limits, for `core_info`. */
   limits?(): CoreInfo["limits"];
-  /** The connected workers, for `core_info`. */
   workers?(): CoreInfo["workers"];
 };
 
 export type Settings = ReturnType<typeof coreSettings>;
 
-/**
- * `[agent]` and `[profiles]` in force, with what the backend said of each profile: its baseline
- * and its account. Replaced whole when the config file changes.
- */
+/** `[agent]` and `[profiles]` in force, with what the backend said of each profile. */
 export function coreSettings(options: SettingsOptions, around: Around) {
   const { note, broadcast } = around;
-  const withDefault = (given: ProfileSpec[]) => (given.some((p) => p.id === DEFAULT_PROFILE) ? given : [{ id: DEFAULT_PROFILE }, ...given]);
-  let settings: { defaults: AgentChoice; switchOnLimit: boolean; switchOrder?: string[]; limitsEvery: number; remote: CoreConfig["remote"] } = {
+  const withDefault = (given: ProfileSpec[]) =>
+    given.some((p) => p.id === DEFAULT_PROFILE) ? given : [{ id: DEFAULT_PROFILE }, ...given];
+  let settings: {
+    defaults: AgentChoice;
+    switchOnLimit: boolean;
+    switchOrder?: string[];
+    limitsEvery: number;
+    remote: CoreConfig["remote"];
+  } = {
     defaults: options.defaults ?? {},
     switchOnLimit: options.switchOnLimit ?? false,
     limitsEvery: options.limitsEvery ?? LIMITS_EVERY,
@@ -66,7 +66,6 @@ export function coreSettings(options: SettingsOptions, around: Around) {
   const asking = new Map<string, Promise<Baseline | undefined>>();
   /** The last account each profile reported. Kept in memory only, never logged. */
   const accounts = new Map<string, Account>();
-  /** Profiles whose account came back as not signed in when last asked. */
   const signedOut = new Set<string>();
   const defaultProfile = () => settings.defaults.profile ?? DEFAULT_PROFILE;
 
@@ -88,7 +87,9 @@ export function coreSettings(options: SettingsOptions, around: Around) {
       .then((b) => {
         if (!b) return undefined;
         baselines.set(profile, b);
-        for (const session of around.sessions()) if (session.profileOf() === profile) session.fill(b);
+        for (const session of around.sessions()) {
+          if (session.profileOf() === profile) session.fill(b);
+        }
         if (profile === defaultProfile()) broadcast(agentDefaults()!);
         return b;
       })
@@ -121,7 +122,6 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     };
   }
 
-  /** What `core_info` answers and pushes. */
   function coreInfo(profiles: Profile[]): { type: "core_info" } & CoreInfo {
     const { defaults, switchOnLimit } = settings;
     const remote = around.remoteInfo?.();
@@ -146,24 +146,35 @@ export function coreSettings(options: SettingsOptions, around: Around) {
   const withKnown = (list: Profile[]): Profile[] =>
     list.map((p) => (p.available && accounts.has(p.id) ? { ...p, account: accounts.get(p.id)! } : p));
 
-  /** The profiles with each available one's account asked afresh. Errors are noted without their text, which may name the account. */
   async function profilesNow(): Promise<Profile[]> {
     const list = profileList(specs);
     const ask = options.account;
     if (!ask) return list;
     await Promise.all(
       list.map(async (p) => {
-        if (!p.available) return accounts.delete(p.id);
+        if (!p.available) {
+          accounts.delete(p.id);
+          return;
+        }
         const spec = specs.find((s) => s.id === p.id)!;
-        const timeout = new Promise<"late">((done) => setTimeout(() => done("late"), ACCOUNT_WAIT_MS).unref?.());
+        const timeout = new Promise<"late">((done) => {
+          setTimeout(() => done("late"), ACCOUNT_WAIT_MS).unref?.();
+        });
         try {
           const account = await Promise.race([ask(spec), timeout]);
-          if (account === "late") return note(`account of ${p.id} did not answer in time`);
-          if (account) accounts.set(p.id, account);
-          else accounts.delete(p.id);
-          if (account) signedOut.delete(p.id);
-          else signedOut.add(p.id);
+          if (account === "late") {
+            note(`account of ${p.id} did not answer in time`);
+            return;
+          }
+          if (account) {
+            accounts.set(p.id, account);
+            signedOut.delete(p.id);
+          } else {
+            accounts.delete(p.id);
+            signedOut.add(p.id);
+          }
         } catch {
+          // Without the error's text, which may name the account.
           note(`account of ${p.id} could not be read`);
         }
       }),
@@ -213,11 +224,13 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     if (JSON.stringify(settings.remote) !== remoteBefore) around.remoteChanged?.(settings.remote);
     pushProfiles();
     const known = agentDefaults();
-    if (known) broadcast(known);
-    else baselineOf(defaultProfile());
+    if (known) {
+      broadcast(known);
+    } else {
+      baselineOf(defaultProfile());
+    }
   }
 
-  /** Asks one profile again: what the backend keeps of it is dropped first. */
   function refresh(spec: ProfileSpec) {
     options.forget?.(spec);
     baselines.delete(spec.id);
@@ -249,10 +262,7 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     return { ok: true };
   }
 
-  /**
-   * Looks at the config file every `watchMs` and reloads it after a change. Polling the file's
-   * size and time sees a file written in place, replaced whole, created, or removed alike.
-   */
+  /** Polls the config file every `watchMs`, which sees a file written in place or replaced alike. */
   function watch(): () => void {
     const file = options.config;
     if (!file || !options.reload) return () => {};

@@ -5,7 +5,7 @@ import { Transcript } from "../src/client/transcript.ts";
 import { accountOf } from "../src/core/claude.ts";
 import { carryConversation, profileList, readProfiles } from "../src/core/profiles.ts";
 import type { Event } from "../src/protocol.ts";
-import { isEvent, startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, isEvent, startFake, tempDir, type Watched } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -17,7 +17,10 @@ afterEach(async () => {
 });
 
 /** Profiles whose name starts with `full` are at their limit in the FakeDriver. */
-async function setup(names: string[], extra: { switchOnLimit?: boolean; missing?: string[]; defaultProfile?: string; order?: string[] } = {}) {
+async function setup(
+  names: string[],
+  extra: { switchOnLimit?: boolean; missing?: string[]; defaultProfile?: string; order?: string[] } = {},
+) {
   const specs = names.map((id) => ({ id, dir: join(dir.path, "profiles", id) }));
   for (const spec of specs) if (!extra.missing?.includes(spec.id)) mkdirSync(spec.dir, { recursive: true });
   fake = await startFake(join(dir.path, "core"), {
@@ -35,9 +38,22 @@ async function created(c: Watched): Promise<string> {
   return session.id;
 }
 
-const idle = (c: Watched, seq: number) => c.waitFor(isEvent("agent_state", (e) => e.seq > seq && (e.state === "ready" || e.state === "needs_login")));
+const idle = (c: Watched, seq: number) =>
+  c.waitFor(isEvent("agent_state", (e) => e.seq > seq && (e.state === "ready" || e.state === "needs_login")));
 const kinds = (events: Event[], from: number) =>
-  events.filter((e) => e.seq > from).flatMap((e) => (e.type === "agent_profile" ? [`profile ${e.profile} by ${e.by.kind}${e.reason ? `: ${e.reason}` : ""}`] : e.type === "prompt" ? [`prompt ${e.text}`] : e.type === "turn_ended" ? [`ended ${e.reason}${e.message ? `: ${e.message}` : ""}`] : e.type === "message" ? [e.text] : []));
+  events
+    .filter((e) => e.seq > from)
+    .flatMap((e) =>
+      e.type === "agent_profile"
+        ? [`profile ${e.profile} by ${e.by.kind}${e.reason ? `: ${e.reason}` : ""}`]
+        : e.type === "prompt"
+          ? [`prompt ${e.text}`]
+          : e.type === "turn_ended"
+            ? [`ended ${e.reason}${e.message ? `: ${e.message}` : ""}`]
+            : e.type === "message"
+              ? [e.text]
+              : [],
+    );
 
 test("[profiles.<name>] gives a folder each, with ~ expanded. default is built in and reserved", () => {
   dir = tempDir();
@@ -65,11 +81,20 @@ test("[profiles.<name>] gives a folder each, with ~ expanded. default is built i
 test("a profile whose folder is missing is listed as unavailable, with the command to sign in", () => {
   dir = tempDir();
   mkdirSync(join(dir.path, "here"));
-  const list = profileList([{ id: "default", label: "Personal" }, { id: "here", dir: join(dir.path, "here"), label: "Here" }, { id: "gone", dir: join(dir.path, "gone") }]);
+  const list = profileList([
+    { id: "default", label: "Personal" },
+    { id: "here", dir: join(dir.path, "here"), label: "Here" },
+    { id: "gone", dir: join(dir.path, "gone") },
+  ]);
   expect(list).toEqual([
     { id: "default", label: "Personal", available: true },
     { id: "here", dir: join(dir.path, "here"), label: "Here", available: true },
-    { id: "gone", dir: join(dir.path, "gone"), available: false, reason: `${join(dir.path, "gone")} does not exist. Sign in with: CLAUDE_CONFIG_DIR=${join(dir.path, "gone")} claude` },
+    {
+      id: "gone",
+      dir: join(dir.path, "gone"),
+      available: false,
+      reason: `${join(dir.path, "gone")} does not exist. Sign in with: CLAUDE_CONFIG_DIR=${join(dir.path, "gone")} claude`,
+    },
   ]);
 });
 
@@ -88,7 +113,8 @@ test("carrying a conversation copies its transcript and its folder of the same i
   expect(carryConversation(from, to, "s1")).toBeUndefined();
   expect(readFileSync(join(to, "projects", "-tmp-work", "s1.jsonl"), "utf8")).toBe("{}\n");
   expect(existsSync(join(to, "projects", "-tmp-work", "s1", "subagents", "x.jsonl"))).toBe(true);
-  for (const never of [".credentials.json", "settings.json", "projects/-tmp-work/s2.jsonl"]) expect(existsSync(join(to, never))).toBe(false);
+  for (const never of [".credentials.json", "settings.json", "projects/-tmp-work/s2.jsonl"])
+    expect(existsSync(join(to, never))).toBe(false);
   expect(carryConversation(from, to, "nope")).toContain("not found");
   expect(carryConversation(from, join(dir.path, "missing"), "s1")).toContain("does not exist");
   expect(carryConversation(from, to, "../s1")).toContain("not found");
@@ -97,12 +123,22 @@ test("carrying a conversation copies its transcript and its folder of the same i
 test("the profile is a choice like the model: listed, recorded, shown, and used when the agent starts", async () => {
   dir = tempDir();
   const c = await setup(["work", "home"], { missing: ["home"], defaultProfile: "work" });
-  expect(c.welcome.profiles.map((p) => [p.id, p.available])).toEqual([["default", true], ["work", true], ["home", false]]);
+  expect(c.welcome.profiles.map((p) => [p.id, p.available])).toEqual([
+    ["default", true],
+    ["work", true],
+    ["home", false],
+  ]);
   const id = await created(c);
-  expect((await c.request({ type: "agent_options", session: id })).profiles.map((p) => p.id)).toEqual(["default", "work", "home"]);
+  expect((await c.request({ type: "agent_options", session: id })).profiles.map((p) => p.id)).toEqual([
+    "default",
+    "work",
+    "home",
+  ]);
   await c.waitFor(isEvent("agent_profile"));
   expect(c.events().find((e) => e.type === "agent_profile")).toMatchObject({ profile: "work", by: { kind: "core" } });
-  await expect(c.request({ type: "configure_agent", session: id, profile: "nope" })).rejects.toMatchObject({ code: "bad_request" });
+  await expect(c.request({ type: "configure_agent", session: id, profile: "nope" })).rejects.toMatchObject({
+    code: "bad_request",
+  });
   await c.request({ type: "configure_agent", session: id, profile: "default" });
   const { seq } = await c.request({ type: "prompt", session: id, text: "heavy" });
   await idle(c, seq);
@@ -132,7 +168,10 @@ test("moving to a profile the conversation cannot be carried to says so in the l
   await idle(c, seq);
   await c.request({ type: "configure_agent", session: id, profile: "empty" });
   await c.waitFor(isEvent("agent_fresh"));
-  expect(c.events().find((e) => e.type === "agent_fresh")).toMatchObject({ by: { kind: "agent" }, reason: "nothing to carry in the fake" });
+  expect(c.events().find((e) => e.type === "agent_fresh")).toMatchObject({
+    by: { kind: "agent" },
+    reason: "nothing to carry in the fake",
+  });
 });
 
 test("switch on limit off: the turn fails as before", async () => {
@@ -146,7 +185,11 @@ test("switch on limit off: the turn fails as before", async () => {
 
 test("switch on limit: the core moves the agent to the next profile not at its limit and runs the prompt again once", async () => {
   dir = tempDir();
-  const c = await setup(["full-a", "full-b", "c"], { defaultProfile: "full-a", switchOnLimit: true, order: ["full-a", "full-b", "c"] });
+  const c = await setup(["full-a", "full-b", "c"], {
+    defaultProfile: "full-a",
+    switchOnLimit: true,
+    order: ["full-a", "full-b", "c"],
+  });
   const id = await created(c);
   const { seq } = await c.request({ type: "prompt", session: id, text: "heavy" });
   await c.waitFor(isEvent("message", (e) => e.text === "Done on c"));
@@ -166,14 +209,20 @@ test("switch on limit: the core moves the agent to the next profile not at its l
 
 test("switch on limit with every profile out: the turn fails once each was tried, naming the earliest reset", async () => {
   dir = tempDir();
-  const c = await setup(["full-a", "full-b"], { defaultProfile: "full-a", switchOnLimit: true, order: ["full-a", "full-b"] });
+  const c = await setup(["full-a", "full-b"], {
+    defaultProfile: "full-a",
+    switchOnLimit: true,
+    order: ["full-a", "full-b"],
+  });
   const id = await created(c);
   await c.request({ type: "configure_agent", session: id, profile: "full-a" });
   const { seq } = await c.request({ type: "prompt", session: id, text: "heavy" });
   await c.waitFor(isEvent("turn_ended", (e) => /Every profile/.test(e.message ?? "")));
   const told = kinds(c.events(), seq - 1);
   expect(told.filter((k) => k.startsWith("prompt"))).toHaveLength(2);
-  expect(told.at(-1)).toBe(`ended failed: Every profile is at its limit. The earliest resets at ${new Date(1796985600000).toISOString()}.`);
+  expect(told.at(-1)).toBe(
+    `ended failed: Every profile is at its limit. The earliest resets at ${new Date(1796985600000).toISOString()}.`,
+  );
 });
 
 const EMAIL = "owner@example.test";
@@ -183,7 +232,10 @@ test("each signed-in profile shows the account Claude Code reports, and the emai
   const asked: string[] = [];
   mkdirSync(join(dir.path, "profiles", "work"), { recursive: true });
   fake = await startFake(join(dir.path, "core"), {
-    profiles: [{ id: "work", dir: join(dir.path, "profiles", "work") }, { id: "gone", dir: join(dir.path, "profiles", "gone") }],
+    profiles: [
+      { id: "work", dir: join(dir.path, "profiles", "work") },
+      { id: "gone", dir: join(dir.path, "profiles", "gone") },
+    ],
     async account(profile) {
       asked.push(profile.id);
       if (profile.id === "work") return { email: EMAIL, organization: "Org", plan: "max", provider: "firstParty" };
@@ -195,7 +247,12 @@ test("each signed-in profile shows the account Claude Code reports, and the emai
   const { profiles } = await c.request({ type: "agent_options", session: id });
   expect(profiles).toEqual([
     { id: "default", available: true },
-    { id: "work", dir: join(dir.path, "profiles", "work"), available: true, account: { email: EMAIL, organization: "Org", plan: "max", provider: "firstParty" } },
+    {
+      id: "work",
+      dir: join(dir.path, "profiles", "work"),
+      available: true,
+      account: { email: EMAIL, organization: "Org", plan: "max", provider: "firstParty" },
+    },
     expect.objectContaining({ id: "gone", available: false }),
   ]);
   expect(asked).not.toContain("gone");
@@ -239,7 +296,16 @@ test("core_info gives what a settings screen shows, read only", async () => {
 
 test("an account is what Claude Code reports, without where its token came from, and none when not signed in", () => {
   dir = tempDir();
-  expect(accountOf({ email: EMAIL, organization: "Org", subscriptionType: "max", apiProvider: "firstParty", tokenSource: "t", apiKeySource: "k" })).toEqual({
+  expect(
+    accountOf({
+      email: EMAIL,
+      organization: "Org",
+      subscriptionType: "max",
+      apiProvider: "firstParty",
+      tokenSource: "t",
+      apiKeySource: "k",
+    }),
+  ).toEqual({
     email: EMAIL,
     organization: "Org",
     plan: "max",

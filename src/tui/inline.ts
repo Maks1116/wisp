@@ -12,7 +12,12 @@ export function inline(text: string, base: Style = {}): Span[] {
   let buf = "";
   const links = linkFinder(text);
   const flush = () => {
-    if (buf) spans.push({ text: buf, style: { ...base, bold: bold || base.bold, italic: italic || base.italic, strike: strike || base.strike } });
+    if (buf) {
+      spans.push({
+        text: buf,
+        style: { ...base, bold: bold || base.bold, italic: italic || base.italic, strike: strike || base.strike },
+      });
+    }
     buf = "";
   };
   for (let i = 0; i < text.length; ) {
@@ -36,7 +41,8 @@ export function inline(text: string, base: Style = {}): Span[] {
     if (two === "**" || two === "__" || two === "~~") {
       const after = text[i + 2] ?? " ";
       const opening = two === "~~" ? !strike : !bold;
-      if (opening ? after !== " " && !(two === "__" && word.test(prev)) : prev !== " ") {
+      const toggles = opening ? after !== " " && !(two === "__" && word.test(prev)) : prev !== " ";
+      if (toggles) {
         flush();
         if (two === "~~") strike = !strike;
         else bold = !bold;
@@ -46,7 +52,9 @@ export function inline(text: string, base: Style = {}): Span[] {
     }
     if (c === "*" || c === "_") {
       const after = text[i + 1] ?? " ";
-      if (italic ? prev !== " " && !(c === "_" && word.test(after)) : after !== " " && !(c === "_" && word.test(prev))) {
+      const closes = prev !== " " && !(c === "_" && word.test(after));
+      const opens = after !== " " && !(c === "_" && word.test(prev));
+      if (italic ? closes : opens) {
         flush();
         italic = !italic;
         i++;
@@ -157,7 +165,7 @@ export function wrap(spans: Span[], max: number, first: Line = [], rest: Line = 
 
 export function trimEnd(line: Line): Line {
   const last = line.at(-1);
-  if (last && last.text.endsWith(" ")) return [...line.slice(0, -1), { ...last, text: last.text.trimEnd() }];
+  if (last?.text.endsWith(" ")) return [...line.slice(0, -1), { ...last, text: last.text.trimEnd() }];
   return line;
 }
 

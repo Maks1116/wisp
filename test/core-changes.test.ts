@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { Transcript } from "../src/client/transcript.ts";
 import { fileChange } from "../src/core/claude.ts";
-import { isEvent, startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { type FakeCore, isEvent, startFake, tempDir } from "./support/harness.ts";
 
 const CWD = "/tmp/wisp-e-ICGL";
 
@@ -11,11 +11,26 @@ const EDIT = {
   oldString: "three",
   newString: "THREE\n3",
   originalFile: "one\ntwo\nthree\nfour\nfive\n",
-  structuredPatch: [{ oldStart: 1, oldLines: 5, newStart: 1, newLines: 6, lines: [" one", " two", "-three", "+THREE", "+3", " four", " five"] }],
+  structuredPatch: [
+    {
+      oldStart: 1,
+      oldLines: 5,
+      newStart: 1,
+      newLines: 6,
+      lines: [" one", " two", "-three", "+THREE", "+3", " four", " five"],
+    },
+  ],
   userModified: false,
   replaceAll: false,
 };
-const CREATE = { type: "create", filePath: `${CWD}/a.txt`, content: "alpha\nbeta\ngamma", structuredPatch: [], originalFile: null, userModified: false };
+const CREATE = {
+  type: "create",
+  filePath: `${CWD}/a.txt`,
+  content: "alpha\nbeta\ngamma",
+  structuredPatch: [],
+  originalFile: null,
+  userModified: false,
+};
 
 test("an Edit result gives the file, its counts and the hunks as Claude Code made them", () => {
   expect(fileChange("Edit", EDIT, CWD)).toEqual({ path: "b.txt", added: 2, removed: 1, hunks: EDIT.structuredPatch });
@@ -29,13 +44,30 @@ test("a Write that creates a file has no patch from Claude Code, so every line i
     hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 3, lines: ["+alpha", "+beta", "+gamma"] }],
   });
   expect(fileChange("Write", { ...CREATE, content: "x\n" }, CWD)?.added).toBe(1);
-  expect(fileChange("Write", { ...CREATE, content: "" }, CWD)).toEqual({ path: "a.txt", added: 0, removed: 0, hunks: [] });
-  const update = { ...CREATE, type: "update", structuredPatch: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ["-a", "+b"] }] };
+  expect(fileChange("Write", { ...CREATE, content: "" }, CWD)).toEqual({
+    path: "a.txt",
+    added: 0,
+    removed: 0,
+    hunks: [],
+  });
+  const update = {
+    ...CREATE,
+    type: "update",
+    structuredPatch: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ["-a", "+b"] }],
+  };
   expect(fileChange("Write", update, CWD)).toMatchObject({ added: 1, removed: 1 });
 });
 
 test("a notebook edit counts changed lines without hunks. A path outside the folder stays whole", () => {
-  const notebook = { notebook_path: "/elsewhere/n.ipynb", old_source: "a\nb\nc", new_source: "a\nx\ny\nc", cell_type: "code", language: "python", edit_mode: "replace", original_file: "" };
+  const notebook = {
+    notebook_path: "/elsewhere/n.ipynb",
+    old_source: "a\nb\nc",
+    new_source: "a\nx\ny\nc",
+    cell_type: "code",
+    language: "python",
+    edit_mode: "replace",
+    original_file: "",
+  };
   expect(fileChange("NotebookEdit", notebook, CWD)).toEqual({ path: "/elsewhere/n.ipynb", added: 2, removed: 1 });
 });
 
@@ -65,7 +97,9 @@ test("changes ride on tool_result, and the session and the transcript keep per-f
     const { seq } = await c.request({ type: "prompt", session: session.id, text });
     await c.waitFor(isEvent("agent_state", (e) => e.seq > seq && e.state === "ready"));
   }
-  expect(c.events().find((e) => e.type === "tool_result")).toMatchObject({ change: { path: "b.txt", added: 2, removed: 1 } });
+  expect(c.events().find((e) => e.type === "tool_result")).toMatchObject({
+    change: { path: "b.txt", added: 2, removed: 1 },
+  });
   const [info] = (await c.request({ type: "list_sessions" })).sessions;
   expect(info!.changed).toEqual({ files: 2, added: 7, removed: 2 });
   const view = new Transcript();

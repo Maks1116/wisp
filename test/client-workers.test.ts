@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { folderProblem, osName, whereRuns } from "../src/client/workers.ts";
-import { pickWhere, pickedFolder, whereTo, workerPushed } from "../src/web/where-to.ts";
-import { initialState } from "../src/web/state.ts";
 import { slotOf } from "../src/web/cores.ts";
+import { initialState } from "../src/web/state.ts";
+import { pickedFolder, pickWhere, whereTo, workerPushed } from "../src/web/where-to.ts";
 
 const WIN = { name: "anns-laptop", os: "win32", root: "C:\\Users\\ann\\project", device: "d1" };
 const PI = { name: "pi", os: "linux", root: "/srv/work", device: "d2" };
@@ -27,7 +27,9 @@ test("the web page sends a worker only when the core lists it and the folder is 
   expect(whereTo(state, "bob", "", "/home/x")).toEqual({});
   expect(whereTo(state, "bob", "anns-laptop", "C:\\Users\\ann\\project\\app")).toEqual({ worker: "anns-laptop" });
   expect(whereTo(state, "bob", "anns-laptop", "/home/x")).toHaveProperty("problem");
-  expect(whereTo(state, "bob", "pi", "/srv/work")).toEqual({ problem: "pi is away now: pick a folder on a computer that is here" });
+  expect(whereTo(state, "bob", "pi", "/srv/work")).toEqual({
+    problem: "pi is away now: pick a folder on a computer that is here",
+  });
 });
 
 test("on the web a computer joining is a short notice, a folder picked in the list fills the form, and leaving says away", () => {
@@ -38,7 +40,14 @@ test("on the web a computer joining is a short notice, a folder picked in the li
   pickWhere(state, "bob", "pi", "/srv/work");
   expect(pickedFolder(state)).toEqual({ worker: "pi", cwd: "/srv/work", on: "pi" });
   expect(whereTo(state, "bob", "pi", "/srv/work")).toEqual({ worker: "pi" });
-  workerPushed(state, { type: "worker_joined", name: "pi", os: "linux", root: "/srv/work", device: "d2", first: false });
+  workerPushed(state, {
+    type: "worker_joined",
+    name: "pi",
+    os: "linux",
+    root: "/srv/work",
+    device: "d2",
+    first: false,
+  });
   expect(state.notice).toMatchObject({ text: "pi is back" });
   workerPushed(state, { type: "worker_left", name: "pi", device: "d2" });
   expect(state.workers).toEqual([]);

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { Transcript } from "../src/client/transcript.ts";
-import { isEvent, startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { type FakeCore, isEvent, startFake, tempDir } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore;
@@ -50,7 +50,12 @@ test("folding live (with deltas) and folding the replayed log give the same tran
 
   const [hello, nested, write, hang, die] = folded.turns;
   expect(hello!.items).toEqual([{ kind: "message", id: "m1", text: "Hello", done: true }]);
-  expect(nested!.items[0]).toMatchObject({ kind: "tool", call: "t2", result: { ok: true }, children: [{ kind: "thinking" }, { kind: "message", text: "found it" }] });
+  expect(nested!.items[0]).toMatchObject({
+    kind: "tool",
+    call: "t2",
+    result: { ok: true },
+    children: [{ kind: "thinking" }, { kind: "message", text: "found it" }],
+  });
   expect(write!.items.map((i) => i.kind)).toEqual(["tool", "question", "message"]);
   expect(write!.items[1]).toMatchObject({ answer: "allow" });
   expect(hang!).toMatchObject({ cancelRequested: true, ended: { reason: "cancelled" } });
@@ -63,7 +68,11 @@ test("folding live (with deltas) and folding the replayed log give the same tran
 
 test("a delta shows as partial text until its message arrives", () => {
   const t = new Transcript();
-  const ev = (seq: number, body: object) => ({ type: "event" as const, session: "s", event: { seq, at: 0, by: { kind: "core" as const }, ...body } as never });
+  const ev = (seq: number, body: object) => ({
+    type: "event" as const,
+    session: "s",
+    event: { seq, at: 0, by: { kind: "core" as const }, ...body } as never,
+  });
   t.apply(ev(0, { type: "agent_added", agent: "a1", backend: "claude" }));
   t.apply(ev(1, { type: "prompt", agent: "a1", text: "hi" }));
   t.apply({ type: "delta", session: "s", agent: "a1", id: "m", kind: "message", text: "He" });

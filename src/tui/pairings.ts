@@ -1,9 +1,8 @@
-// The devices screen's first part: the computers this device is paired with, as `wisp cores`
-// lists them, each with how it is reached and how it stands now, to forget or switch to.
+// The devices screen's first part: the computers this device is paired with, as `wisp cores` lists them.
 import { scoped, switchCore } from "./cores.ts";
+import type { Action } from "./defaults.ts";
 import { keyOfName } from "./forget.ts";
 import { openJoin } from "./join-effects.ts";
-import type { Action } from "./defaults.ts";
 import type { Key } from "./keys.ts";
 import type { Effect, State } from "./state.ts";
 import { width } from "./text.ts";
@@ -19,7 +18,6 @@ export function reached(addresses: string[]): string {
   }
 }
 
-/** How the computer stands with this device now, in words. */
 export function standing(state: State, name: string): { text: string; fg: string } {
   const key = keyOfName(state, name);
   if (key === undefined) return { text: "not open", fg: "textMute" };
@@ -41,23 +39,41 @@ export function pairingRows(state: State): SettingRow[] {
   const rows: SettingRow[] = [{ line: [{ text: "Computers", style: { fg: "accent2", bold: true } }] }];
   for (const p of list) {
     const id = `pairing.${p.name}`;
-    const head = { text: "  " + p.name + " ".repeat(Math.max(1, LABEL - 2 - width(p.name))), style: { fg: "text" } };
+    const head = { text: `  ${p.name}${" ".repeat(Math.max(1, LABEL - 2 - width(p.name)))}`, style: { fg: "text" } };
     if (view.forgetting === p.name) {
-      rows.push({ id, act: { kind: "keys" }, line: [head, { text: `forget ${p.name}?   y/n`, style: { fg: "warn" } }] });
+      rows.push({
+        id,
+        act: { kind: "keys" },
+        line: [head, { text: `forget ${p.name}?   y/n`, style: { fg: "warn" } }],
+      });
       continue;
     }
     const key = keyOfName(state, p.name);
     const how = standing(state, p.name);
     const guest = key !== undefined && scoped(state, key).reach === "own";
-    const hints = [`${keys.forgetCore[0] ?? ""} - forget`, ...(key !== undefined && key !== state.at && state.cores.size > 1 ? ["enter - switch to it"] : []), `${keys.introduce[0] ?? ""} - join with an invite`];
+    const hints = [
+      `${keys.forgetCore[0] ?? ""} - forget`,
+      ...(key !== undefined && key !== state.at && state.cores.size > 1 ? ["enter - switch to it"] : []),
+      `${keys.introduce[0] ?? ""} - join with an invite`,
+    ];
     rows.push({
       id,
       act: { kind: "keys" },
       hint: hints.join("   "),
-      line: [head, { text: reached(p.addresses), style: { fg: "textDim" } }, { text: `   ${how.text}`, style: { fg: how.fg } }, ...(guest ? [{ text: "   guest", style: { fg: "accent2" } }] : [])],
+      line: [
+        head,
+        { text: reached(p.addresses), style: { fg: "textDim" } },
+        { text: `   ${how.text}`, style: { fg: how.fg } },
+        ...(guest ? [{ text: "   guest", style: { fg: "accent2" } }] : []),
+      ],
     });
   }
-  rows.push({ id: "join", act: { kind: "keys" }, line: [{ text: `  ${glyphs.plus} join with an invite`, style: { fg: "text" } }], hint: "enter - paste an invite" });
+  rows.push({
+    id: "join",
+    act: { kind: "keys" },
+    line: [{ text: `  ${glyphs.plus} join with an invite`, style: { fg: "text" } }],
+    hint: "enter - paste an invite",
+  });
   return rows;
 }
 
@@ -72,10 +88,19 @@ export function pairingKey(state: State, key: Key, actions: Action[], effects: E
   }
   const name = view.selected?.startsWith("pairing.") ? view.selected.slice("pairing.".length) : undefined;
   if (name === undefined) return undefined;
-  if (actions.includes("forgetCore")) return (view.forgetting = name), true;
-  if (actions.includes("introduce")) return openJoin(state), true;
+  if (actions.includes("forgetCore")) {
+    view.forgetting = name;
+    return true;
+  }
+  if (actions.includes("introduce")) {
+    openJoin(state);
+    return true;
+  }
   const at = keyOfName(state, name);
-  if (key.name === "enter" && at !== undefined && at !== state.at) return switchCore(state, at), true;
+  if (key.name === "enter" && at !== undefined && at !== state.at) {
+    switchCore(state, at);
+    return true;
+  }
   return key.name === "enter" ? true : undefined;
 }
 
@@ -84,4 +109,10 @@ export const shut = (state: State) => state.connection.state === "removed" || st
 
 /** The only computer removed this device: f on an empty prompt forgets it, for the first-run screen. */
 export const forgetHere = (state: State, actions: Action[]) =>
-  actions.includes("forgetCore") && !!state.core && shut(state) && !state.editor.text && !state.panel && !state.devicesView && !state.settingsView;
+  actions.includes("forgetCore") &&
+  !!state.core &&
+  shut(state) &&
+  !state.editor.text &&
+  !state.panel &&
+  !state.devicesView &&
+  !state.settingsView;

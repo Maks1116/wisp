@@ -73,7 +73,10 @@ test("one core per data folder: a second on another socket exits 3 until the fir
   using dir = tempDir();
   const data = join(dir.path, "data");
   const core = (socket: string) =>
-    Bun.spawn([process.execPath, MAIN, "core", "--data", data, "--socket", join(dir.path, socket)], { stdout: "pipe", stderr: "pipe" });
+    Bun.spawn([process.execPath, MAIN, "core", "--data", data, "--socket", join(dir.path, socket)], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
   const first = core("a.sock");
   try {
     (await waitForSocket(join(dir.path, "a.sock"))).close();

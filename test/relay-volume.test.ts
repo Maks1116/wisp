@@ -5,9 +5,9 @@ import { remoteLayer } from "../src/core/remote.ts";
 import type { Event, RequestBody } from "../src/protocol.ts";
 import { fromHex } from "../src/wire/bytes.ts";
 import { relayDeviceUrl } from "../src/wire/relay.ts";
-import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
 import { relay } from "./support/relay.ts";
-import { device, type Device } from "./support/remote.ts";
+import { type Device, device } from "./support/remote.ts";
 import { throttle } from "./support/throttle.ts";
 
 // No `expect(...).rejects` on a pending promise here: in one process it loses frames (kb/remote-tests.md).
@@ -38,13 +38,16 @@ async function until(check: () => boolean, ms = 10_000) {
   }
 }
 
-/** A relay and a core on it. `coreSlow`: the core reaches the relay through a slow link, so what devices send waits on it. */
+/** A relay and a core on it. With `coreSlow` the core reaches the relay through a slow link. */
 async function setup(coreSlow = false) {
   dir = tempDir();
   r = relay();
   if (coreSlow) slow = await throttle({ hostname: "127.0.0.1", port: r.port }, 96 * 1024);
   const via = slow ? slow.url.replace(/\/$/, "") : r.url;
-  fake = await startFake(join(dir.path, "core"), { remote: { relay: via }, remoteLayer: remoteLayer({ relayBackoff: { minMs: 30, maxMs: 200 } }) });
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { relay: via },
+    remoteLayer: remoteLayer({ relayBackoff: { minMs: 30, maxMs: 200 } }),
+  });
   const owner = await fake.client();
   await until(() => r!.cores().length === 1);
   const coreKey = fromHex((await ask(owner, { type: "core_info" })).remote.key)!;
@@ -89,11 +92,24 @@ test("pictures a device sends to a core on a slow link through the relay arrive 
     for (let at = 8; at + 4 <= size; at += 4) b.writeUInt32BE((at * 2654435761 + seed) >>> 0, at);
     return b;
   });
-  await Promise.all(pictures.map((p, i) => ask(phone, { type: "prompt", session: session.id, text: `hello p${i}`, images: [{ mime: "image/png", data: p.toString("base64") }] })));
+  await Promise.all(
+    pictures.map((p, i) =>
+      ask(phone, {
+        type: "prompt",
+        session: session.id,
+        text: `hello p${i}`,
+        images: [{ mime: "image/png", data: p.toString("base64") }],
+      }),
+    ),
+  );
   const prompts = () => phone.events().filter((e): e is Extract<Event, { type: "prompt" }> => e.type === "prompt");
   await until(() => prompts().length === pictures.length, 30_000);
-  const back = await Promise.all(prompts().map((e) => ask(phone, { type: "read_image", session: session.id, path: e.images![0]!.path })));
-  back.forEach((b, i) => expect(Buffer.from(b.data, "base64").equals(pictures[i]!)).toBe(true));
+  const back = await Promise.all(
+    prompts().map((e) => ask(phone, { type: "read_image", session: session.id, path: e.images![0]!.path })),
+  );
+  back.forEach((b, i) => {
+    expect(Buffer.from(b.data, "base64").equals(pictures[i]!)).toBe(true);
+  });
 }, 60_000);
 
 test("when the relay restarts, the core reconnects by itself and a device picks up where it was", async () => {

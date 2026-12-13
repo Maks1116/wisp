@@ -1,11 +1,11 @@
 ---
 anchors: [src/web/introduce.ts#introduce, src/web/introduce.ts#answerOffer, src/web/introduce-view.ts#devicesScreen]
-date: 2026-12-12
+date: 2026-12-13
 ---
-# The page introduces a device to its other cores and asks before keeping an introduction
+# The page introduces a device to its other computers and asks before keeping an introduction
 
 A core's `devices` button lists its devices, for an approver. Elsewhere it says the list is for
-approvers. Each device row offers "let it into my other cores": the other cores are checked as
+approvers. Each device row offers "let it into my other computers": the other cores are checked as
 the terminal does, picked with a checkbox, approved with `approver: false` one by one, then
 introduced through the core of the screen, with an outcome per core. The approver flag is shown
 and never offered, since only a core's machine changes it. An `introduced` shows over the

@@ -71,11 +71,11 @@ test("unknown keys and bad values are reported and left at their defaults", () =
     [
       "unknown key other",
       "unknown key theme.extra",
-      "bad value for theme.colors.warn: \"yellow\"",
+      'bad value for theme.colors.warn: "yellow"',
       "unknown key theme.colors.shiny",
       "bad value for layout.sidebarWidth: -3",
-      "bad value for layout.status: [\"model\",\"weather\"]",
-      "bad value for keys.send: \"ctrl+nothing\"",
+      'bad value for layout.status: ["model","weather"]',
+      'bad value for keys.send: "ctrl+nothing"',
       "unknown key keys.fly",
     ].sort(),
   );
@@ -147,7 +147,10 @@ test("a settings folder that does not exist yet is picked up when it is created"
 });
 
 test("[profiles] tables belong to the core and the settings screen writes them: no problem", () => {
-  expect(resolve({ profiles: { work: { dir: "~/.claude-work", label: "Work" }, spare: { dir: "~/.claude-spare" } } }).problems).toEqual([]);
+  expect(
+    resolve({ profiles: { work: { dir: "~/.claude-work", label: "Work" }, spare: { dir: "~/.claude-spare" } } })
+      .problems,
+  ).toEqual([]);
 });
 
 test("[agent] belongs to the core: accepted without complaint, and shown commented out in the defaults", () => {

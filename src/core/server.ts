@@ -1,31 +1,31 @@
-import type { UnixSocketListener } from "bun";
 import { chmodSync, existsSync, readdirSync, unlinkSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
-import { answers, claimSocket } from "./socket.ts";
+import type { UnixSocketListener } from "bun";
 import { buildId } from "../build.ts";
-import { PROTOCOL, type CoreMessage, type Hello, type Request, type SessionId } from "../protocol.ts";
-import type { Baseline } from "./driver.ts";
-import { coreInfoFor, handle, profilesFor, type HandlerContext } from "./handler.ts";
-import { lockFile } from "./lock.ts";
+import { type CoreMessage, type Hello, PROTOCOL, type Request, type SessionId } from "../protocol.ts";
 import { printable } from "../wire/text.ts";
-import { ensureDir } from "./log.ts";
-import { stopFeeds, streamPeer, type Peer, type StreamPeer } from "./peer.ts";
-import type { RemoteLayer } from "./remote-layer.ts";
-import { Session, WispError, type SessionHooks } from "./session.ts";
-import { coreSettings } from "./settings.ts";
+import type { Baseline } from "./driver.ts";
+import { coreInfoFor, type HandlerContext, handle, profilesFor } from "./handler.ts";
 import { coreLimits } from "./limits.ts";
-import { Workers } from "./workers.ts";
+import { lockFile } from "./lock.ts";
+import { ensureDir } from "./log.ts";
+import { type Peer, type StreamPeer, stopFeeds, streamPeer } from "./peer.ts";
+import type { PushSession } from "./push.ts";
 import { forOwn, ownProfiles } from "./reach.ts";
-
-export type { Baseline };
-export { MAX_BUFFERED } from "./peer.ts";
+import type { RemoteLayer } from "./remote-layer.ts";
+import { Session, type SessionHooks, WispError } from "./session.ts";
+import { coreSettings } from "./settings.ts";
+import { answers, claimSocket } from "./socket.ts";
+import { Workers } from "./workers.ts";
 
 export type { CoreOptions } from "./core-options.ts";
+export { MAX_BUFFERED } from "./peer.ts";
+export type { Baseline };
+
 import type { CoreOptions } from "./core-options.ts";
 
 export type { CoreInside, RemoteLayer } from "./remote-layer.ts";
-import type { CoreInside } from "./remote-layer.ts";
 
 export type Core = { stop(): Promise<void>; stopped: Promise<void> };
 
@@ -35,7 +35,6 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const { data, socket: path, note } = options;
   const user = process.env.USER ?? "unknown";
   const build = buildId();
-  /** Welcomed peers: they get broadcasts. */
   const peers = new Set<Peer>();
   /** Every open Unix socket peer, welcomed or not, to close on stop. */
   const opened = new Set<StreamPeer>();
@@ -84,10 +83,14 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     changed: (session) => broadcast({ type: "session", session: session.info() }),
     recorded(session, event) {
       // Only what may become a push: the rest costs one comparison.
-      if (remote && (event.type === "asked" || event.type === "answered" || event.type === "turn_ended" || event.type === "agent_profile"))
-        remote.sessionEvent({ id: session.id, describe: () => session.pushable, ...(session.workerDevice ? { owner: session.workerDevice } : {}) }, event);
+      const pushable =
+        event.type === "asked" ||
+        event.type === "answered" ||
+        event.type === "turn_ended" ||
+        event.type === "agent_profile";
+      if (remote && pushable) remote.sessionEvent(pushSession(session), event);
     },
-    limited: (session) => remote?.limit({ id: session.id, describe: () => session.pushable, ...(session.workerDevice ? { owner: session.workerDevice } : {}) }),
+    limited: (session) => remote?.limit(pushSession(session)),
     limits: limits.reported,
     profiles: settings.hooks.profiles,
     work: (device, cwd, tool, input) => workers.call(device, cwd, tool, input),
@@ -123,12 +126,15 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     const id = file.slice(0, -".jsonl".length);
     sessions.set(id, Session.open(id, hooks));
   }
-  settings.baselineOf(settings.defaultProfile()); // warmed now, so a first frame need not wait for it
+  // Warmed now, so a first frame need not wait for it.
+  settings.baselineOf(settings.defaultProfile());
   const stopWatching = settings.watch();
 
   let stopping: Promise<void> | undefined;
   let finished!: () => void;
-  const stopped = new Promise<void>((resolve) => (finished = resolve));
+  const stopped = new Promise<void>((resolve) => {
+    finished = resolve;
+  });
 
   const events = { line: onLine, gone };
   const umask = process.umask(0o077);
@@ -171,8 +177,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   });
   note(`core ${build} listening on ${path}, data in ${data}, ${sessions.size} sessions`);
 
-  /** One line from any peer: the greeting first, then requests. */
   function onLine(peer: StreamPeer, line: string) {
+    // biome-ignore lint/suspicious/noExplicitAny: a parsed line of any shape, checked field by field
     let message: any;
     try {
       message = JSON.parse(line);
@@ -184,8 +190,13 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     if (message?.type === "ping") return peer.send({ type: "pong" });
     if (!peer.local && remote?.early(peer, message)) return;
     const id = typeof message?.id === "number" ? message.id : undefined;
-    if (id === undefined) return peer.send({ type: "error", code: "bad_request", message: "a request needs a numeric id" });
-    if (!peers.has(peer)) return peer.send({ type: "error", id, code: "forbidden", message: "this device waits for the owner's approval" });
+    if (id === undefined) {
+      return peer.send({ type: "error", code: "bad_request", message: "a request needs a numeric id" });
+    }
+    if (!peers.has(peer)) {
+      const waits = "this device waits for the owner's approval";
+      return peer.send({ type: "error", id, code: "forbidden", message: waits });
+    }
     Promise.resolve()
       .then(() => {
         if (stopping) throw new WispError("shutting_down", "the core is shutting down");
@@ -194,7 +205,9 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       .then(
         (result) => peer.send({ type: "reply", id, result }),
         (error) => {
-          if (error instanceof WispError) return peer.send({ type: "error", id, code: error.code, message: error.message });
+          if (error instanceof WispError) {
+            return peer.send({ type: "error", id, code: error.code, message: error.message });
+          }
           note(`internal error: ${error?.stack ?? error}`);
           peer.send({ type: "error", id, code: "internal", message: String(error?.message ?? error) });
         },
@@ -204,17 +217,23 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       });
   }
 
-  /** The first line: a hello, or the connection is closed. A device elsewhere is the remote layer's to admit. */
+  /** A hello, or the connection is closed. A device elsewhere is the remote layer's to admit. */
+  // biome-ignore lint/suspicious/noExplicitAny: a parsed line of any shape, checked field by field
   function greet(peer: StreamPeer, message: any) {
-    if (message?.type !== "hello" || typeof message.client !== "string") return refuse(peer, "bad_request", "say hello first");
-    if (message.protocol !== PROTOCOL) return refuse(peer, "unsupported", `this core speaks protocol ${PROTOCOL}, not ${printable(message.protocol, 16)}`);
+    if (message?.type !== "hello" || typeof message.client !== "string") {
+      return refuse(peer, "bad_request", "say hello first");
+    }
+    if (message.protocol !== PROTOCOL) {
+      const speaks = `this core speaks protocol ${PROTOCOL}, not ${printable(message.protocol, 16)}`;
+      return refuse(peer, "unsupported", speaks);
+    }
     peer.greeted = true;
     if (peer.local) note(`client ${printable(message.client)} connected`);
     if (remote?.holds(peer, message as Hello)) return;
     welcome(peer);
   }
 
-  /** The welcome and what a new client needs at once. The remote layer calls it once a device is approved. */
+  /** The remote layer calls it once a device is approved. */
   function welcome(peer: Peer) {
     peers.add(peer);
     if (peer.device) note(`device ${printable(peer.device.name)} connected`);
@@ -242,8 +261,17 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       if (shown) peer.send(shown);
     }
     const defaults = settings.agentDefaults();
+    // Asked again if the warm-up failed: pushed when it answers.
     if (defaults) peer.send(defaults);
-    else settings.baselineOf(settings.defaultProfile()); // asked again if the warm-up failed: pushed when it answers
+    else settings.baselineOf(settings.defaultProfile());
+  }
+
+  function pushSession(session: Session): PushSession {
+    return {
+      id: session.id,
+      describe: () => session.pushable,
+      ...(session.workerDevice ? { owner: session.workerDevice } : {}),
+    };
   }
 
   function manages(peer: Peer): boolean {
@@ -261,9 +289,13 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       if (!peer.local && peer.device && reachOf(peer) === "own") {
         const shown = forOwn({ sessions, workers }, peer.device.id, message, owner);
         if (shown) peer.send(shown);
-      } else if (!peer.local && message.type === "core_info") peer.send(coreInfoFor(peer, message, showEmail, manages(peer)));
-      else if (!peer.local && message.type === "profiles") peer.send({ ...message, profiles: profilesFor(peer, message.profiles, showEmail) });
-      else peer.send(message);
+      } else if (!peer.local && message.type === "core_info") {
+        peer.send(coreInfoFor(peer, message, showEmail, manages(peer)));
+      } else if (!peer.local && message.type === "profiles") {
+        peer.send({ ...message, profiles: profilesFor(peer, message.profiles, showEmail) });
+      } else {
+        peer.send(message);
+      }
     }
   }
 
@@ -276,8 +308,11 @@ export async function startCore(options: CoreOptions): Promise<Core> {
 
   function gone(peer: StreamPeer, why?: string) {
     // A stranger's drop goes through the remote layer's per-address log limit.
-    if (why && (peer.local || peer.device || !remote)) note(`client dropped: it ${why}`);
-    else if (why) remote!.refused(peer, `client dropped: it ${why}`);
+    if (why && (peer.local || peer.device || !remote)) {
+      note(`client dropped: it ${why}`);
+    } else if (why) {
+      remote!.refused(peer, `client dropped: it ${why}`);
+    }
     peer.dead = true;
     peers.delete(peer);
     opened.delete(peer);

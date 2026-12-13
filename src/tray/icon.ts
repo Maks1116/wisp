@@ -30,7 +30,6 @@ export function argb(rgba: Uint8Array): Uint8Array {
   return out;
 }
 
-/** The sizes a tray picks from. */
 export const SIZES = [16, 22, 24, 32, 48, 64];
 
 /** The icon as a PNG, which Windows takes for an icon resource. */

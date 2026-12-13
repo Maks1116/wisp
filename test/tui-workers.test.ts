@@ -1,16 +1,30 @@
 import { expect, test } from "bun:test";
 import type { WorkerInfo } from "../src/protocol.ts";
 import { handle } from "../src/tui/input.ts";
-import { workerPushed, workersArrived } from "../src/tui/workers.ts";
 import type { State } from "../src/tui/state.ts";
 import { sidebarRows } from "../src/tui/views/sidebar.ts";
-import { press, typeText, fakeBackend, send } from "./support/tui-pickers.ts";
+import { workerPushed, workersArrived } from "../src/tui/workers.ts";
 import { feed, NOW, session, shot, testState } from "./support/tui.ts";
+import { fakeBackend, press, send, typeText } from "./support/tui-pickers.ts";
 
-const DONS: WorkerInfo = { name: "den-tower", os: "win32", root: "C:\\Users\\Dana\\proj", device: "d4e5f6", shell: "pwsh" };
+const DONS: WorkerInfo = {
+  name: "den-tower",
+  os: "win32",
+  root: "C:\\Users\\Dana\\proj",
+  device: "d4e5f6",
+  shell: "pwsh",
+};
 const LAPTOP: WorkerInfo = { name: "laptop", os: "linux", root: "/home/ada/code", device: "a1b2c3" };
 
-const sidebar = (state: State, width = 30) => sidebarRows(state, width).map((r) => r.line.map((s) => s.text).join("").trimEnd()).join("\n");
+const sidebar = (state: State, width = 30) =>
+  sidebarRows(state, width)
+    .map((r) =>
+      r.line
+        .map((s) => s.text)
+        .join("")
+        .trimEnd(),
+    )
+    .join("\n");
 
 /** The owner at the computer that runs Claude: its folders, a guest's computer, and a computer that left. */
 function owner() {
@@ -43,12 +57,16 @@ test("a folder row picked starts the next session there, on that computer, and t
   const step = () => handle(state, press("down", { alt: true }));
   step();
   expect(state.open).toBe("s1");
-  step(), step();
+  step();
+  step();
   expect([state.open, state.newWorker, state.newCwd]).toEqual([undefined, undefined, "/home/ada/dotfiles"]);
-  step(), step();
+  step();
+  step();
   expect([state.open, state.newWorker, state.newCwd]).toEqual([undefined, "den-tower", DONS.root]);
   await typeText(state, backend, "hello");
-  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "prompt", session: undefined, cwd: DONS.root, text: "hello", worker: "den-tower" }]);
+  expect(await send(state, backend, press("enter"))).toEqual([
+    { kind: "prompt", session: undefined, cwd: DONS.root, text: "hello", worker: "den-tower" },
+  ]);
 });
 
 test("a guest's sidebar has only its own computer, with no heading", () => {
@@ -84,7 +102,12 @@ test("a session on another computer names it in the bar, and says when it is awa
   state.sessions.push(info);
   state.open = "s1";
   feed(state, "s1", [
-    { type: "session_created", cwd: info.cwd, title: info.title, worker: { name: "den-tower", os: "win32", device: DONS.device } },
+    {
+      type: "session_created",
+      cwd: info.cwd,
+      title: info.title,
+      worker: { name: "den-tower", os: "win32", device: DONS.device },
+    },
     { type: "agent_added", agent: "a1", backend: "claude" },
   ]);
   expect(shot(state).text).toContain("on den-tower  Windows");
@@ -97,6 +120,9 @@ test("a session on another computer names it in the bar, and says when it is awa
 test("the worker segment can be left out of the bar like any other", () => {
   const state = testState(110, 20, { layout: { status: ["model", "folder"] } });
   state.newWorker = "pi";
-  workersArrived(state, { profiles: [], workers: [{ name: "pi", os: "linux", root: "/srv/work", device: "x" }] } as never);
+  workersArrived(state, {
+    profiles: [],
+    workers: [{ name: "pi", os: "linux", root: "/srv/work", device: "x" }],
+  } as never);
   expect(shot(state).text.split("\n").at(-1)).not.toContain("on pi");
 });

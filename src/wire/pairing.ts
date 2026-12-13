@@ -1,4 +1,3 @@
-// Shared by the core and its clients, browser included: what both sides derive for pairing.
 import { sha256 } from "@noble/hashes/sha2.js";
 import { fromBase64Url, toBase64Url, toHex } from "./bytes.ts";
 
@@ -15,16 +14,13 @@ export function pairingCommit(deviceNonce: Uint8Array): Uint8Array {
   return sha256(concat(label("wisp pairing commit"), deviceNonce));
 }
 
-/**
- * Eight digits both sides show in code pairing, from the handshake hash and both nonces. The
- * device commits to its nonce before the core sends its own, then reveals it. A party in the
- * middle runs two handshakes and must make both codes agree. In the handshake it faces as the
- * core, the device commits first, so whatever the middle sends as the core's nonce cannot steer
- * a value it has not seen. In the one it faces as the device, it is bound by its commitment before
- * the real core's fresh nonce arrives. Either way one guess in 10^8. Without the commitment the
- * middle chooses the last handshake message and can try them until the codes agree.
- */
-export function pairingCode(handshakeHash: Uint8Array, deviceNonce: Uint8Array, coreNonce: Uint8Array, digits = 8): string {
+/** Eight digits both sides show in code pairing, from the handshake hash and both nonces. */
+export function pairingCode(
+  handshakeHash: Uint8Array,
+  deviceNonce: Uint8Array,
+  coreNonce: Uint8Array,
+  digits = 8,
+): string {
   const bytes = sha256(concat(label("wisp pairing code"), handshakeHash, deviceNonce, coreNonce));
   let n = 0;
   for (let i = 0; i < 6; i++) n = n * 256 + bytes[i]!;
@@ -32,7 +28,7 @@ export function pairingCode(handshakeHash: Uint8Array, deviceNonce: Uint8Array, 
 }
 
 function label(text: string): Uint8Array {
-  return new TextEncoder().encode(text + "\0");
+  return new TextEncoder().encode(`${text}\0`);
 }
 
 function concat(...parts: Uint8Array[]): Uint8Array {
@@ -45,10 +41,7 @@ function concat(...parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
-/**
- * A ticket lets one device pair once, without comparing codes: the core's key to pin, where to
- * reach it, and a secret. `id` names the ticket so a wrong secret burns the right one.
- */
+/** Lets one device pair once without comparing codes. `id` names it so a wrong secret burns the right one. */
 export type Ticket = { id: Uint8Array; secret: Uint8Array; coreKey: Uint8Array; addresses: string[] };
 
 const PREFIX = "wisp1:";
@@ -56,7 +49,7 @@ const ID = 8;
 const SECRET = 16;
 const KEY = 32;
 
-/** One line for a link or a QR code: `wisp1:` then base64url of id, secret, key, then each address with its length. */
+/** `wisp1:` then base64url of id, secret, key, then each address after its length byte. */
 export function encodeTicket(ticket: Ticket): string {
   const addresses = ticket.addresses.map((a) => new TextEncoder().encode(a));
   if (addresses.some((a) => a.length > 255)) throw new Error("an address in a ticket is at most 255 bytes");
@@ -83,5 +76,10 @@ export function decodeTicket(text: string): Ticket | undefined {
     addresses.push(new TextDecoder().decode(bytes.subarray(at + 1, at + 1 + length)));
     at += 1 + length;
   }
-  return { id: bytes.slice(0, ID), secret: bytes.slice(ID, ID + SECRET), coreKey: bytes.slice(ID + SECRET, ID + SECRET + KEY), addresses };
+  return {
+    id: bytes.slice(0, ID),
+    secret: bytes.slice(ID, ID + SECRET),
+    coreKey: bytes.slice(ID + SECRET, ID + SECRET + KEY),
+    addresses,
+  };
 }

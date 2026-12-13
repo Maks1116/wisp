@@ -1,11 +1,11 @@
-import { inviteRows, ticketPanel } from "../invite.ts";
-import { decodeTicket, encodeTicket } from "../../wire/pairing.ts";
-import { nameOf, whose } from "../cores.ts";
-import { introduceRows } from "../introduce.ts";
-import { pairingRows } from "../pairings.ts";
 import { groupCode } from "../../client/channel.ts";
 import type { Device, PendingDevice } from "../../protocol.ts";
+import { decodeTicket, encodeTicket } from "../../wire/pairing.ts";
+import { whose } from "../cores.ts";
 import type { Grid, Line } from "../grid.ts";
+import { introduceRows } from "../introduce.ts";
+import { inviteRows, ticketPanel } from "../invite.ts";
+import { pairingRows } from "../pairings.ts";
 import type { State } from "../state.ts";
 import { width } from "../text.ts";
 import { qrLines } from "./qr.ts";
@@ -29,18 +29,18 @@ export function left(until: number, now: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/**
- * The devices screen: the computers this device is connected to, then, where this client may manage
- * them, the devices that can reach this computer, those waiting with their codes, and the ticket
- * rows. Or the ticket itself. Each part shows only when it has rows.
- */
+/** The devices screen: this device's computers, then the devices that can reach this one when it may manage them. */
 export function deviceRows(state: State): SettingRow[] {
   const view = state.devicesView!;
   if (view.ticket) return ticketRows(state);
   if (view.introduce) return introduceRows(state, view.introduce);
   const mine = pairingRows(state);
-  if (view.unmanaged || (!view.devices && !view.error && !state.local && mine.length)) return mine.length ? mine : [heading("Devices"), { line: [{ text: "  nothing to show here", style: { fg: "textMute" } }] }];
-  return [...mine, ...(mine.length ? [blank()] : []), ...reachRows(state, !mine.length)];
+  if (view.unmanaged || (!view.devices && !view.error && !state.local && mine.length)) {
+    if (mine.length) return mine;
+    return [heading("Devices"), { line: [{ text: "  nothing to show here", style: { fg: "textMute" } }] }];
+  }
+  if (!mine.length) return reachRows(state, true);
+  return [...mine, blank(), ...reachRows(state, false)];
 }
 
 /** The devices that can reach this computer, as the computer lists them to a client that may manage them. */
@@ -49,19 +49,43 @@ function reachRows(state: State, withJoin: boolean): SettingRow[] {
   const rows: SettingRow[] = [heading(whose(state, "Devices", "Devices of"))];
   if (view.error) return [...rows, { line: [{ text: `  ${view.error}`, style: { fg: "warn" } }] }];
   if (!view.devices) return [...rows, { line: [{ text: "  loading", style: { fg: "textMute" } }] }];
-  if (view.off)
-    return [
-      ...rows,
-      { line: [{ text: "  remote access is off   /settings - turn it on", style: { fg: "textDim" } }] },
-      ...view.devices.map((d) => ({ line: [{ text: `  ${d.name}`, style: { fg: "textMute" } }] })),
-    ];
+  if (view.off) {
+    rows.push({ line: [{ text: "  remote access is off   /settings - turn it on", style: { fg: "textDim" } }] });
+    for (const d of view.devices) rows.push({ line: [{ text: `  ${d.name}`, style: { fg: "textMute" } }] });
+    return rows;
+  }
   if (!view.devices.length) rows.push({ line: [{ text: "  none yet", style: { fg: "textMute" } }] });
   for (const d of view.devices) rows.push(deviceRow(state, d));
-  rows.push({ id: "ticket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} pairing ticket`, style: { fg: "text" } }], hint: "enter - new ticket" });
-  if (state.local) rows.push({ id: "workerTicket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} invite`, style: { fg: "text" } }], hint: "enter - new invite" });
-  if (withJoin) rows.push({ id: "join", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} join with an invite`, style: { fg: "text" } }], hint: "enter - paste an invite" });
+  rows.push({
+    id: "ticket",
+    act: { kind: "keys" },
+    line: [{ text: `  ${state.settings.glyphs.plus} pairing ticket`, style: { fg: "text" } }],
+    hint: "enter - new ticket",
+  });
+  if (state.local) {
+    rows.push({
+      id: "workerTicket",
+      act: { kind: "keys" },
+      line: [{ text: `  ${state.settings.glyphs.plus} invite`, style: { fg: "text" } }],
+      hint: "enter - new invite",
+    });
+  }
+  if (withJoin) {
+    rows.push({
+      id: "join",
+      act: { kind: "keys" },
+      line: [{ text: `  ${state.settings.glyphs.plus} join with an invite`, style: { fg: "text" } }],
+      hint: "enter - paste an invite",
+    });
+  }
   const pending = view.pending ?? [];
-  if (pending.length) rows.push(blank(), { line: [{ text: "Waiting", style: { fg: "accent2", bold: true } }, { text: "   approve only a matching code", style: { fg: "textMute" } }] });
+  if (pending.length) {
+    const line = [
+      { text: "Waiting", style: { fg: "accent2", bold: true } },
+      { text: "   approve only a matching code", style: { fg: "textMute" } },
+    ];
+    rows.push(blank(), { line });
+  }
   for (const p of pending) rows.push(pendingRow(state, p));
   return rows;
 }
@@ -69,8 +93,10 @@ function reachRows(state: State, withJoin: boolean): SettingRow[] {
 function named(state: State, id: string, name: string, fg: string): { spans: Line; cursor?: number } {
   const input = state.devicesView!.input?.id === id ? state.devicesView!.input : undefined;
   const text = input ? input.editor.text : name;
-  const spans: Line = [{ text: "  " + text + " ".repeat(Math.max(1, LABEL - 2 - width(text))), style: { fg: input ? "text" : fg } }];
-  return input ? { spans, cursor: 2 + width(input.editor.text.slice(0, input.editor.cursor)) } : { spans };
+  const gap = " ".repeat(Math.max(1, LABEL - 2 - width(text)));
+  const spans: Line = [{ text: `  ${text}${gap}`, style: { fg: input ? "text" : fg } }];
+  if (!input) return { spans };
+  return { spans, cursor: 2 + width(input.editor.text.slice(0, input.editor.cursor)) };
 }
 
 function deviceRow(state: State, d: Device): SettingRow {
@@ -78,36 +104,43 @@ function deviceRow(state: State, d: Device): SettingRow {
   const view = state.devicesView!;
   const id = `device.${d.id}`;
   const head = named(state, id, d.name, "text");
-  if (view.confirm === d.id) return { id, act: { kind: "keys" }, line: [...head.spans, { text: `revoke ${d.name}?   y/n`, style: { fg: "warn" } }] };
-  if (head.cursor !== undefined) return { id, act: { kind: "keys" }, cursor: head.cursor, line: [...head.spans, { text: "enter - keep   escape - drop", style: { fg: "textMute" } }] };
-  const seen = d.connected ? "connected" : d.lastSeen ? `seen ${ago(d.lastSeen, state.now)}` : "never seen";
-  const hints = [
-    `${keys.relabel[0] ?? ""} - rename`,
-    ...(state.local ? [`${keys.toggleApprover[0] ?? ""} - ${d.approver ? "stop approving" : "let approve"}`, `${keys.toggleWorker[0] ?? ""} - ${d.worker ? "stop sharing" : "let share folders"}`, `${keys.toggleReach[0] ?? ""} - ${d.reach === "own" ? "make mine" : "make a guest"}`] : []),
-    ...(state.cores.size > 1 ? [`${keys.introduce[0] ?? ""} - introduce`] : []),
-    `${keys.removeProfile[0] ?? ""} - revoke`,
-  ];
-  return {
-    id,
-    act: { kind: "keys" },
-    copy: d.key,
-    hint: hints.join("   "),
-    line: [
-      ...head.spans,
-      { text: seen, style: { fg: "textDim" } },
-      ...(d.reach === "own" ? [{ text: "   guest", style: { fg: "accent2" } }] : []),
-      ...(d.approver ? [{ text: "   approver", style: { fg: "accent2" } }] : []),
-      ...(d.worker ? [{ text: "   shares folders", style: { fg: "textDim" } }] : []),
-    ],
-  };
+  if (view.confirm === d.id) {
+    return {
+      id,
+      act: { kind: "keys" },
+      line: [...head.spans, { text: `revoke ${d.name}?   y/n`, style: { fg: "warn" } }],
+    };
+  }
+  if (head.cursor !== undefined) {
+    const line = [...head.spans, { text: "enter - keep   escape - drop", style: { fg: "textMute" } }];
+    return { id, act: { kind: "keys" }, cursor: head.cursor, line };
+  }
+  let seen = "never seen";
+  if (d.connected) seen = "connected";
+  else if (d.lastSeen) seen = `seen ${ago(d.lastSeen, state.now)}`;
+  const hints = [`${keys.relabel[0] ?? ""} - rename`];
+  if (state.local) {
+    hints.push(`${keys.toggleApprover[0] ?? ""} - ${d.approver ? "stop approving" : "let approve"}`);
+    hints.push(`${keys.toggleWorker[0] ?? ""} - ${d.worker ? "stop sharing" : "let share folders"}`);
+    hints.push(`${keys.toggleReach[0] ?? ""} - ${d.reach === "own" ? "make mine" : "make a guest"}`);
+  }
+  if (state.cores.size > 1) hints.push(`${keys.introduce[0] ?? ""} - introduce`);
+  hints.push(`${keys.removeProfile[0] ?? ""} - revoke`);
+  const line: Line = [...head.spans, { text: seen, style: { fg: "textDim" } }];
+  if (d.reach === "own") line.push({ text: "   guest", style: { fg: "accent2" } });
+  if (d.approver) line.push({ text: "   approver", style: { fg: "accent2" } });
+  if (d.worker) line.push({ text: "   shares folders", style: { fg: "textDim" } });
+  return { id, act: { kind: "keys" }, copy: d.key, hint: hints.join("   "), line };
 }
 
 function pendingRow(state: State, p: PendingDevice): SettingRow {
   const { keys } = state.settings;
   const id = `pending.${p.pending}`;
   const head = named(state, id, p.name ?? "unnamed", "text");
-  if (head.cursor !== undefined)
-    return { id, act: { kind: "keys" }, cursor: head.cursor, line: [...head.spans, { text: `code ${groupCode(p.code)}   enter - approve   escape - drop`, style: { fg: "textMute" } }] };
+  if (head.cursor !== undefined) {
+    const ask = { text: `code ${groupCode(p.code)}   enter - approve   escape - drop`, style: { fg: "textMute" } };
+    return { id, act: { kind: "keys" }, cursor: head.cursor, line: [...head.spans, ask] };
+  }
   return {
     id,
     act: { kind: "keys" },
@@ -122,20 +155,16 @@ function pendingRow(state: State, p: PendingDevice): SettingRow {
 
 const RELAYED = /^wss?:\/\/[^/]+\/c\/[0-9a-f]{64}$/;
 
-/**
- * What the QR code holds. With a relay, a link to the web client it serves, `https://<host>/#`
- * and a ticket naming only the relay's address, the one a page from there can dial: a phone's
- * camera opens it and pairs. Without one, the ticket as it is.
- */
+/** What the QR code holds: with a relay, a link to the web client it serves. Without one, the ticket as it is. */
 export function qrContent(ticket: string): { text: string; host?: string } {
   const t = decodeTicket(ticket);
   const relayed = t?.addresses.find((a) => RELAYED.test(a));
   if (!t || !relayed) return { text: ticket };
   const url = new URL(relayed);
-  return { text: `${url.protocol === "wss:" ? "https" : "http"}://${url.host}/#${encodeTicket({ ...t, addresses: [relayed] })}`, host: url.host };
+  const scheme = url.protocol === "wss:" ? "https" : "http";
+  return { text: `${scheme}://${url.host}/#${encodeTicket({ ...t, addresses: [relayed] })}`, host: url.host };
 }
 
-/** The ticket as a QR code to scan and as text to copy, with the time it has left. */
 function ticketRows(state: State): SettingRow[] {
   const { text, expiresAt, worker, reach } = state.devicesView!.ticket!;
   if (worker) return inviteRows(state, text, expiresAt, reach);

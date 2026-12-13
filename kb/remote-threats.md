@@ -1,8 +1,8 @@
 ---
 anchors: [src/core/remote.ts#LIMITS, src/core/pairing.ts#PAIRING_LIMITS, src/wire/text.ts#printable, src/wire/text.ts#hideEmails, src/core/handler.ts#profilesFor]
-date: 2026-12-12
+date: 2026-12-13
 ---
-# Threat model of the remote listener
+# The remote listener lets nobody act before approval, and caps what a stranger can cost
 
 Anyone on the network can reach it. They cannot read or alter traffic (Noise XX, pinned key) or
 act unapproved (only a reveal, else `forbidden`). Caps: 20 connections per address (an IPv6

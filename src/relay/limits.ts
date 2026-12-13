@@ -5,13 +5,8 @@ import { KEEPALIVE_MS, SILENCE_MS } from "../wire/relay.ts";
 /** Bytes Bun holds for one socket before it drops a send: `highWater` must stay well below it. */
 export const BACKPRESSURE_LIMIT = 4 * MAX_LINE;
 
-/** What the relay lets anyone do. Generous by default: the owner has bandwidth, not patience for abuse. */
 export type RelayLimits = {
-  /**
-   * Open connections from one network (an IPv4 address, an IPv6 /64), new ones a minute from it,
-   * and new ones a minute in all. A core's data connections are not counted: they need a secret
-   * id and are bounded per core.
-   */
+  /** Open connections from one network, new ones a minute from it, and new ones a minute in all. */
   perAddress: number;
   perAddressPerMinute: number;
   perMinute: number;
@@ -72,7 +67,9 @@ export type RelayOptions = {
 
 /** Why `limits` cannot work together, or undefined. */
 export function limitsProblem(l: RelayLimits): string | undefined {
-  if (l.highWater >= BACKPRESSURE_LIMIT / 2) return `highWater must stay under ${BACKPRESSURE_LIMIT / 2}, half of what Bun holds before it drops a frame`;
+  if (l.highWater >= BACKPRESSURE_LIMIT / 2) {
+    return `highWater must stay under ${BACKPRESSURE_LIMIT / 2}, half of what Bun holds before it drops a frame`;
+  }
   if (l.pendingPerCore > l.dataPerCore) return "pendingPerCore must not exceed dataPerCore";
   if (l.perAddressPerMinute > l.perMinute) return "perAddressPerMinute must not exceed perMinute";
   if (l.keepaliveMs * 2 > l.silenceMs) return "silenceMs must be at least twice keepaliveMs";

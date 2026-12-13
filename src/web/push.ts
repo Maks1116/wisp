@@ -1,18 +1,39 @@
 import type { KnownCore } from "../client/cores.ts";
-import { ALL_KINDS, fromBase64url, KIND_NAMES, pushInfo, pushKinds, pushSubscribe, pushTest, pushUnsubscribe, scopeFor, sessionTag, type Kinds, type PushInfo, type PushTested } from "./push-shapes.ts";
+import {
+  ALL_KINDS,
+  fromBase64url,
+  KIND_NAMES,
+  type Kinds,
+  type PushInfo,
+  type PushTested,
+  pushInfo,
+  pushKinds,
+  pushSubscribe,
+  pushTest,
+  pushUnsubscribe,
+  scopeFor,
+  sessionTag,
+} from "./push-shapes.ts";
 import type { Store } from "./store.ts";
 
 export type Permission = "default" | "granted" | "denied";
-export type Sub = { endpoint: string; options: { applicationServerKey: ArrayBuffer | null }; toJSON(): unknown; unsubscribe(): Promise<boolean> };
+export type Sub = {
+  endpoint: string;
+  options: { applicationServerKey: ArrayBuffer | null };
+  toJSON(): unknown;
+  unsubscribe(): Promise<boolean>;
+};
 export type Registration = {
   scope: string;
-  pushManager: { getSubscription(): Promise<Sub | null>; subscribe(options: { userVisibleOnly: true; applicationServerKey: Uint8Array }): Promise<Sub> };
+  pushManager: {
+    getSubscription(): Promise<Sub | null>;
+    subscribe(options: { userVisibleOnly: true; applicationServerKey: Uint8Array }): Promise<Sub>;
+  };
   getNotifications(filter: { tag: string }): Promise<{ close(): void }[]>;
   unregister(): Promise<boolean>;
   update(): Promise<unknown>;
 };
 
-/** What the browser offers, as push needs it. The page fills it from `navigator`. */
 export type Platform = {
   secure: boolean;
   worker: boolean;
@@ -31,11 +52,14 @@ export type PushStatus = "unsupported" | "home-screen" | "blocked" | "off" | "as
 export type PushView = { status: PushStatus; reason?: string; kinds: Kinds; cores: Record<string, string> };
 type Kept = { on: boolean; kinds: Kinds };
 
-/** What stops push here before anything is asked, if anything. */
 export function blocker(p: Platform): { status: PushStatus; reason?: string } | undefined {
   if (p.ios && !p.standalone) return { status: "home-screen" };
   if (!p.secure) return { status: "unsupported", reason: "Notifications need this page over https." };
-  if (!p.worker || !p.push || !p.notification) return { status: "unsupported", reason: p.ios ? "Notifications need iOS 16.4 or later." : "This browser cannot show notifications from a page." };
+  if (!p.worker || !p.push || !p.notification)
+    return {
+      status: "unsupported",
+      reason: p.ios ? "Notifications need iOS 16.4 or later." : "This browser cannot show notifications from a page.",
+    };
   if (p.permission() === "denied") return { status: "blocked" };
   return undefined;
 }
@@ -53,33 +77,43 @@ export type PushDeps = {
   changed(): void;
 };
 
-/**
- * Notifications, one subscription per core: each core signs its pushes with its own key, and a
- * worker registration holds one subscription, so each core gets a registration of its own scope.
- */
 export function startPush(d: PushDeps) {
   const { view, platform } = d;
   const kept = async () => ({ on: false, kinds: ALL_KINDS, ...(await d.store.get<Kept>("push")) });
   const keep = (on: boolean) => d.store.set("push", { on, kinds: view.kinds } satisfies Kept);
   const scope = (core: KnownCore) => scopeFor(d.base, core.key);
   const failed = (error: unknown) => (error as Error)?.message ?? String(error);
-  const set = (core: KnownCore, said: string) => ((view.cores[core.name] = said), d.changed());
+  const set = (core: KnownCore, said: string) => {
+    view.cores[core.name] = said;
+    d.changed();
+  };
 
   async function subscribe(core: KnownCore): Promise<boolean> {
     try {
       const info = (await d.ask(core, pushInfo())) as PushInfo;
-      if (!info.available || !info.publicKey) return set(core, info.reason ?? "this computer cannot send notifications"), false;
+      if (!info.available || !info.publicKey) {
+        set(core, info.reason ?? "this computer cannot send notifications");
+        return false;
+      }
       const reg = (await platform.registration(scope(core))) ?? (await platform.register(scope(core)));
       const key = fromBase64url(info.publicKey);
       let sub = await reg.pushManager.getSubscription();
-      if (sub && !same(sub.options.applicationServerKey, key)) sub = (await sub.unsubscribe(), null);
+      if (sub && !same(sub.options.applicationServerKey, key)) {
+        await sub.unsubscribe();
+        sub = null;
+      }
       sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-      let now = info.endpoints.includes(sub.endpoint) ? info : ((await d.ask(core, pushSubscribe(sub.toJSON() as never))) as PushInfo);
-      for (const stale of now.endpoints.filter((e) => e !== sub.endpoint)) now = (await d.ask(core, pushUnsubscribe(stale))) as PushInfo;
+      let now = info.endpoints.includes(sub.endpoint)
+        ? info
+        : ((await d.ask(core, pushSubscribe(sub.toJSON() as never))) as PushInfo);
+      for (const stale of now.endpoints.filter((e) => e !== sub.endpoint))
+        now = (await d.ask(core, pushUnsubscribe(stale))) as PushInfo;
       if (KIND_NAMES.some((k) => now.kinds[k] !== view.kinds[k])) await d.ask(core, pushKinds(view.kinds));
-      return set(core, "on"), true;
+      set(core, "on");
+      return true;
     } catch (error) {
-      return set(core, failed(error)), false;
+      set(core, failed(error));
+      return false;
     }
   }
 
@@ -99,29 +133,41 @@ export function startPush(d: PushDeps) {
     view.reason = stop?.reason;
     if (!stop && k.on) {
       const scopes = new Set(d.cores().map(scope));
-      for (const reg of await platform.registrations().catch(() => [])) void (scopes.has(reg.scope) ? reg.update() : reg.unregister()).catch(() => undefined);
+      for (const reg of await platform.registrations().catch(() => []))
+        void (scopes.has(reg.scope) ? reg.update() : reg.unregister()).catch(() => undefined);
     }
     d.changed();
   }
 
   return {
-    /** Shows the state kept from before, tidies registrations, and renews the workers. */
-    boot: () => (booting = boot()),
+    boot: () => {
+      booting = boot();
+      return booting;
+    },
     /** From a tap: the browser's question must be asked before anything is awaited. */
     async turnOn() {
       if (blocker(platform)) return;
-      const asked = platform.permission() === "granted" ? Promise.resolve<Permission>("granted") : platform.requestPermission();
+      const asked =
+        platform.permission() === "granted" ? Promise.resolve<Permission>("granted") : platform.requestPermission();
       view.status = "asking";
       d.changed();
       const answer = await asked.catch((): Permission => "default");
       if (answer !== "granted") {
-        view.status = answer === "denied" ? "blocked" : "off";
-        view.reason = answer === "denied" ? undefined : "The browser's question was closed without an answer. Tap again to be asked again.";
+        if (answer === "denied") {
+          view.status = "blocked";
+          view.reason = undefined;
+        } else {
+          view.status = "off";
+          view.reason = "The browser's question was closed without an answer. Tap again to be asked again.";
+        }
         return d.changed();
       }
       let any = false;
       for (const core of d.cores()) any = (await subscribe(core)) || any;
-      const first = d.cores().map((c) => view.cores[c.name]).find((s) => s && s !== "on");
+      const first = d
+        .cores()
+        .map((c) => view.cores[c.name])
+        .find((s) => s && s !== "on");
       view.status = any || !d.cores().length ? "on" : "failed";
       view.reason = any ? undefined : first;
       await keep(any || !d.cores().length);
@@ -129,7 +175,12 @@ export function startPush(d: PushDeps) {
     },
     async turnOff() {
       await keep(false);
-      await Promise.allSettled(d.cores().map(async (core) => (await drop(core), await d.ask(core, pushUnsubscribe()))));
+      await Promise.allSettled(
+        d.cores().map(async (core) => {
+          await drop(core);
+          return await d.ask(core, pushUnsubscribe());
+        }),
+      );
       view.status = "off";
       view.reason = undefined;
       d.changed();
@@ -144,22 +195,23 @@ export function startPush(d: PushDeps) {
     async test(core: KnownCore) {
       try {
         const r = (await d.ask(core, pushTest())) as PushTested;
-        d.said(r.delivered ? `${core.name} sent a test notification` : `${core.name} could not deliver a test notification`, r.delivered ? "info" : "warn");
+        d.said(
+          r.delivered ? `${core.name} sent a test notification` : `${core.name} could not deliver a test notification`,
+          r.delivered ? "info" : "warn",
+        );
       } catch (error) {
         d.said(`${core.name} could not send a test: ${failed(error)}`, "error");
       }
     },
-    /** A core connected: if notifications are on, make sure it holds this browser's subscription. */
     async connected(core: KnownCore) {
       await booting;
       if (view.status === "on" && platform.permission() === "granted") await subscribe(core);
     },
-    /** A core is forgotten: its registration goes, and with it the subscription. */
     forget: drop,
-    /** The page shows this session: its notifications are old news. */
     async seen(core: KnownCore, session: string) {
       const reg = await platform.registration(scope(core)).catch(() => undefined);
-      for (const n of (await reg?.getNotifications({ tag: sessionTag(core.key, session) }).catch(() => [])) ?? []) n.close();
+      for (const n of (await reg?.getNotifications({ tag: sessionTag(core.key, session) }).catch(() => [])) ?? [])
+        n.close();
     },
   };
 }

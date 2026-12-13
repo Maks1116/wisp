@@ -2,20 +2,25 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { remoteLayer } from "../src/core/remote.ts";
-import { Grid } from "../src/tui/grid.ts";
-import { firstRunFlow, type FirstRunChoice } from "../src/tui/first-run-screen.ts";
 import { plainFirstRun } from "../src/tui/first-run-plain.ts";
-import { runJoinEffect } from "../src/tui/join-app.ts";
-import { drawJoin, joinInput, joinView, type JoinView } from "../src/tui/join-view.ts";
+import { type FirstRunChoice, firstRunFlow } from "../src/tui/first-run-screen.ts";
+import { Grid } from "../src/tui/grid.ts";
 import { handle } from "../src/tui/input.ts";
+import { runJoinEffect } from "../src/tui/join-app.ts";
+import { drawJoin, type JoinView, joinInput, joinView } from "../src/tui/join-view.ts";
 import { key } from "../src/tui/keys.ts";
 import { encodeTicket } from "../src/wire/pairing.ts";
 import type { JoinTarget } from "../src/worker/join.ts";
-import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
 import { testState } from "./support/tui.ts";
 
 const press = (name: string, mods: Record<string, boolean> = {}) => ({ type: "key" as const, key: key(name, mods) });
-const TICKET = encodeTicket({ id: new Uint8Array(16), secret: new Uint8Array(32), coreKey: new Uint8Array(32), addresses: ["ws://192.0.2.1:7420/"] });
+const TICKET = encodeTicket({
+  id: new Uint8Array(16),
+  secret: new Uint8Array(32),
+  coreKey: new Uint8Array(32),
+  addresses: ["ws://192.0.2.1:7420/"],
+});
 const screen = (v: JoinView, width = 90, height = 16) => {
   const grid = new Grid(width, height);
   drawJoin(v, grid, { x: 2, y: 1, width: width - 4, height: height - 2 });
@@ -51,9 +56,17 @@ test("an invite is pasted or typed in place, trimmed, and refused here when it i
 
 test("a failed pairing stays on the screen with the invite kept, and one that works is the whole setup", async () => {
   const v = joinView(true, false, "/home/ann/project");
-  const answers: (JoinTarget | { problem: string })[] = [{ problem: "could not pair: the ticket expired" }, { core: { name: "bob" }, root: "/home/ann/project" } as JoinTarget];
+  const answers: (JoinTarget | { problem: string })[] = [
+    { problem: "could not pair: the ticket expired" },
+    { core: { name: "bob" }, root: "/home/ann/project" } as JoinTarget,
+  ];
   let chosen: FirstRunChoice | undefined;
-  const step = firstRunFlow(v, { local: false, cwd: v.cwd, pair: async () => answers.shift()! }, () => {}, (c) => (chosen = c));
+  const step = firstRunFlow(
+    v,
+    { local: false, cwd: v.cwd, pair: async () => answers.shift()! },
+    () => {},
+    (c) => (chosen = c),
+  );
   await step({ type: "paste", text: TICKET });
   await step(press("enter"));
   expect([v.step, v.error, v.editor.text]).toEqual(["ticket", "could not pair: the ticket expired", TICKET]);
@@ -65,7 +78,10 @@ test("a console that cannot draw gets the same choices as numbered lines", async
   const said: string[] = [];
   const lines = ["7", "1", "hello", TICKET];
   const io = { out: (t: string) => void said.push(t), line: async () => lines.shift() };
-  const chosen = await plainFirstRun({ local: false, cwd: "C:\\p", pair: async () => ({ core: { name: "bob" } }) as JoinTarget }, io);
+  const chosen = await plainFirstRun(
+    { local: false, cwd: "C:\\p", pair: async () => ({ core: { name: "bob" } }) as JoinTarget },
+    io,
+  );
   expect(chosen).toMatchObject({ kind: "joined" });
   expect(said.join("")).toContain("Joined bob.\n");
   expect(said.join("")).toContain("  1  Join with an invite\n  2  Quit\n");
@@ -95,7 +111,12 @@ test("/join in the client pairs with a real invite and adds that computer beside
   mkdirSync(join(dir.path, "here"));
   state.joinView!.cwd = join(dir.path, "here");
   const added: string[] = [];
-  await runJoinEffect(state, effects[0] as never, () => {}, (name) => added.push(name));
+  await runJoinEffect(
+    state,
+    effects[0] as never,
+    () => {},
+    (name) => added.push(name),
+  );
   expect(added).toHaveLength(1);
   expect(state.joinView).toBeUndefined();
   expect(state.notice?.text).toBe(`joined ${added[0]}`);

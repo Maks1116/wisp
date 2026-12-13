@@ -130,11 +130,13 @@ kb/           one short note per design decision, each anchored to code
 
 Clients never import from `src/core`. They share `src/protocol.ts` with it and nothing else.
 
+## Working on it
+
 ```sh
-bun test            # never calls a real model
-bun run test        # the same, its files in parallel
+bun run test        # the tests, in parallel. They never call a real model.
+bun run check       # formatting and lint (Biome)
 bun run typecheck
-bun kb check        # every note still points at real code
+bun kb check        # every kb note still points at real code
 ```
 
 `CLAUDE.md` holds the rules for people and coding agents working on wisp. Start with `kb/` to

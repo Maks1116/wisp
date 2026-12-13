@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
-import { loadEntries, splitAnchor, type Entry } from "./entries.ts";
+import { type Entry, loadEntries, splitAnchor } from "./entries.ts";
 import { isSourceFile, symbolsOf } from "./symbols.ts";
 
 export type Context = { root: string; cwd: string; color: boolean };

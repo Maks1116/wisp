@@ -1,19 +1,28 @@
 import { knownCores } from "../client/cores.ts";
 import { clientFolder } from "../client/identity.ts";
 import { deadline } from "../client/kept.ts";
-import { joinTarget, type JoinIO, type JoinTarget } from "../worker/join.ts";
+import { type JoinIO, type JoinTarget, joinTarget } from "../worker/join.ts";
 import { firstRunScreen } from "./first-run-screen.ts";
-import { remoteUi } from "./main.ts";
 import { lendHere } from "./lend.ts";
+import { remoteUi } from "./main.ts";
 import { claudeHere } from "./platform.ts";
 
 /** As long as pairing may take before the screen says so: the welcome's own deadline. */
 export const PAIR_MS = 15_000;
 
 /** Pairs with the invite and keeps the core, or says why not in one line for the screen. */
-export async function pairInvite(ticket: string, cwd: string, folder?: string): Promise<JoinTarget | { problem: string }> {
+export async function pairInvite(
+  ticket: string,
+  cwd: string,
+  folder?: string,
+): Promise<JoinTarget | { problem: string }> {
   const said: string[] = [];
-  const io: JoinIO = { out: () => {}, err: (l) => void said.push(l.replace(/^wisp join: /, "")), cwd, ...(folder ? { folder } : {}) };
+  const io: JoinIO = {
+    out: () => {},
+    err: (l) => void said.push(l.replace(/^wisp join: /, "")),
+    cwd,
+    ...(folder ? { folder } : {}),
+  };
   try {
     const target = await deadline(joinTarget([ticket], io), PAIR_MS);
     return typeof target === "number" ? { problem: said.at(-1) ?? "could not join" } : target;
@@ -22,12 +31,13 @@ export async function pairInvite(ticket: string, cwd: string, folder?: string): 
   }
 }
 
-/**
- * The client on the computer just joined, this folder made available to it while the client is
- * open (lend.ts). The pairing's connection serves the folder first.
- */
-export async function runJoined(target: JoinTarget): Promise<"local" | void> {
-  return remoteUi(target.core.name, undefined, (state, changed) => void lendHere(state, changed, state.at, target.core.name, undefined, target));
+/** The client on the computer just joined. The pairing's connection serves this folder first. */
+export async function runJoined(target: JoinTarget): Promise<"local" | undefined> {
+  return remoteUi(
+    target.core.name,
+    undefined,
+    (state, changed) => void lendHere(state, changed, state.at, target.core.name, undefined, target),
+  );
 }
 
 /** `wisp join` on a terminal: pairs or finds the core, then the client beside the worker. */
@@ -42,12 +52,16 @@ export async function joinUi(argv: string[], io: JoinIO): Promise<number | "loca
  * without one. With no invite and nothing paired, the first-run screen asks for one.
  */
 export async function joinEntry(argv: string[]): Promise<number | "local"> {
-  if (argv.includes("--headless") || !process.stdin.isTTY || !process.stdout.isTTY) return (await import("../worker/join-main.ts")).joinMain(argv);
-  if (!argv.some((a) => a.startsWith("wisp1:")) && !knownCores(clientFolder()).length) return (await firstRun(claudeHere())) === "local" ? "local" : 0;
+  if (argv.includes("--headless") || !process.stdin.isTTY || !process.stdout.isTTY) {
+    return (await import("../worker/join-main.ts")).joinMain(argv);
+  }
+  if (!argv.some((a) => a.startsWith("wisp1:")) && !knownCores(clientFolder()).length) {
+    return (await firstRun(claudeHere())) === "local" ? "local" : 0;
+  }
   return joinUi(argv, { out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`) });
 }
 
-/** The first-run screen, then what was chosen: the client on the core joined, or "local" for the caller to start one. */
+/** The first-run screen, then the client on the core joined, or "local" for the caller to start one. */
 export async function firstRun(local: boolean): Promise<"local" | "done"> {
   const chosen = await firstRunScreen({ local, cwd: process.cwd(), pair: (ticket, cwd) => pairInvite(ticket, cwd) });
   if (chosen.kind === "local") return "local";

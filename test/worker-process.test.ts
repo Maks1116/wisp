@@ -5,7 +5,7 @@ import { rememberCore } from "../src/client/cores.ts";
 import { deviceKey } from "../src/client/identity.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import { toHex } from "../src/wire/bytes.ts";
-import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -45,7 +45,12 @@ test("wisp worker pairs as a device, offers its folder, runs a session's tools t
   // The worker machine: its own config folder with a device key and the core it paired with.
   const config = join(dir.path, "worker-config");
   const keys = deviceKey(join(config, "wisp"));
-  rememberCore(join(config, "wisp"), { name: "main", key: info.remote!.key!, addresses: [`ws://${info.remote!.address}/`], added: Date.now() });
+  rememberCore(join(config, "wisp"), {
+    name: "main",
+    key: info.remote!.key!,
+    addresses: [`ws://${info.remote!.address}/`],
+    added: Date.now(),
+  });
   await owner.request({ type: "approve_device", key: toHex(keys.publicKey), name: "box" });
   const id = (await owner.request({ type: "list_devices" })) as unknown as { devices: { id: string }[] };
   await owner.request({ type: "set_device", device: id.devices[0]!.id, worker: true });
@@ -54,13 +59,18 @@ test("wisp worker pairs as a device, offers its folder, runs a session's tools t
   writeFileSync(join(root, "app", "a.txt"), "alpha\nbeta\n");
   writeFileSync(join(dir.path, "secret.txt"), "secret\n");
 
-  worker = Bun.spawn(["bun", join(import.meta.dir, "..", "src", "main.ts"), "worker", "--core", "main", "--dir", root, "--name", "box"], {
-    env: { ...process.env, XDG_CONFIG_HOME: config },
-    stdout: "ignore",
-    stderr: "pipe",
-  });
+  worker = Bun.spawn(
+    ["bun", join(import.meta.dir, "..", "src", "main.ts"), "worker", "--core", "main", "--dir", root, "--name", "box"],
+    {
+      env: { ...process.env, XDG_CONFIG_HOME: config },
+      stdout: "ignore",
+      stderr: "pipe",
+    },
+  );
   const listed = await until(async () => (await owner.request({ type: "core_info" })).workers);
-  expect(listed).toEqual([{ name: "box", os: process.platform, root, device: id.devices[0]!.id, shell: "a POSIX shell (sh)" }]);
+  expect(listed).toEqual([
+    { name: "box", os: process.platform, root, device: id.devices[0]!.id, shell: "a POSIX shell (sh)" },
+  ]);
 
   const { session } = await owner.request({ type: "create_session", cwd: join(root, "app"), worker: "box" });
   await owner.request({ type: "attach", session: session.id, from: 0 });

@@ -1,18 +1,20 @@
-import { profileLabel } from "./accounts.ts";
 import type { AgentDefaults, Update } from "../client/connection.ts";
-import { runningSubagents, Transcript, type AgentView, type Item } from "../client/transcript.ts";
-import type { CoreInfo, Device, LimitWindow, Option, PendingDevice, Profile, SessionId, SessionInfo , WorkerInfo } from "../protocol.ts";
-import { emptyEditor, type Editor } from "./editor.ts";
+import { type Landmark, landmarkOf } from "../client/landmarks.ts";
+import { type AgentView, type Item, runningSubagents, Transcript } from "../client/transcript.ts";
+import type { LimitWindow, Option, Profile, SessionId, SessionInfo, WorkerInfo } from "../protocol.ts";
+import { profileLabel } from "./accounts.ts";
 import type { Attachment } from "./attach.ts";
-import type { ImageFile } from "./kitty.ts";
-import type { JoinView } from "./join-view.ts";
-import type { Settings } from "./settings.ts";
 import type { Choices } from "./backend.ts";
-import type { Effect, Menu, Offer, Panel } from "./types.ts";
+import { type CoreState, holdCores } from "./cores.ts";
 import type { Segment } from "./defaults.ts";
-import { holdCores, type CoreState } from "./cores.ts";
+import { type Editor, emptyEditor } from "./editor.ts";
+import type { JoinView } from "./join-view.ts";
+import type { ImageFile } from "./kitty.ts";
+import type { Settings } from "./settings.ts";
+import type { DevicesView, Menu, Offer, Panel, SettingsView } from "./types.ts";
 
-export type { Effect, Menu, Panel, PanelKind, PanelRow } from "./types.ts";
+export type { Landmark } from "../client/landmarks.ts";
+export type { DevicesView, Effect, Menu, Panel, PanelKind, PanelRow, SettingsView } from "./types.ts";
 
 export type Scroll = { follow: boolean; top: number; seen: number };
 
@@ -34,20 +36,11 @@ export type SessionView = {
   history?: { at: number; draft: Editor };
 };
 
-export type { Landmark } from "../client/landmarks.ts";
-import { landmarkOf, type Landmark } from "../client/landmarks.ts";
-
-export type { DevicesView, SettingsView } from "./types.ts";
-import type { DevicesView, SettingsView } from "./types.ts";
-
 export type Graphics = {
   /** The terminal answered the kitty graphics query with Unicode placeholder support. */
   supported: boolean;
   cell: { width: number; height: number };
-  /**
-   * Each PNG's pixel size and version, read when its event arrives: from the file on the core's
-   * machine, or from the bytes `read_image` brought, which it then also holds.
-   */
+  /** Each PNG's pixel size and version, read when its event arrives. */
   files: WeakMap<object, ImageFile>;
   /** False when the client is elsewhere: a picture is shown only once its bytes have come. */
   local?: boolean;
@@ -55,9 +48,15 @@ export type Graphics = {
   fetched?: Map<string, ImageFile>;
 };
 
-
-/** `removed`: the computer no longer lets this device in. `waiting`: for its owner's approval. `refused`: otherwise. All dial again slowly. */
-export type Connection = { state: "connecting" | "connected" | "lost" | "removed" | "waiting" | "refused"; retryAt?: number; reason?: string };
+/**
+ * `removed`: the computer no longer lets this device in. `waiting`: for its owner's approval.
+ * `refused`: otherwise. All dial again slowly.
+ */
+export type Connection = {
+  state: "connecting" | "connected" | "lost" | "removed" | "waiting" | "refused";
+  retryAt?: number;
+  reason?: string;
+};
 
 export type State = {
   /** Each core's own state, by key: the local core's is `LOCAL`. The fields `PER_CORE` names read the open core's. */
@@ -69,9 +68,7 @@ export type State = {
   me: string;
   /** The connection is on the core's machine, so its paths are this machine's. True until a welcome says otherwise. */
   local: boolean;
-  /** The paired core elsewhere this client shows, by the name it was stored under. */
   core?: string;
-  /** The approved device this client connects as, when it is elsewhere. */
   device?: { id: string; name: string };
   cwd: string;
   home: string;
@@ -80,23 +77,31 @@ export type State = {
   /** The session shown. Undefined shows a new one, created in `newCwd` when the first prompt is sent. */
   open?: SessionId;
   newCwd: string;
-  /** The worker the next new session runs on, by name, and the workers the core said are connected. */ newWorker?: string; workers?: WorkerInfo[]; reach?: "all" | "own"; ownPlaced?: boolean; machine?: string; gone?: WorkerInfo[]; guests?: Set<string>;
+  /** The worker the next new session runs on, by name. */
+  newWorker?: string;
+  workers?: WorkerInfo[];
+  reach?: "all" | "own";
+  ownPlaced?: boolean;
+  machine?: string;
+  gone?: WorkerInfo[];
+  guests?: Set<string>;
   editor: Editor;
   /** Pictures waiting to go with the next prompt, per session (`""` before there is one). */
   attachments: Map<string, Attachment[]>;
   sidebar: boolean;
   help: boolean;
   connection: Connection;
-  /** `act`: a worker that joined, whose new session enter with an empty prompt starts. `toCopy`: text for the clipboard at the next frame. */
-  notice?: { text: string; role: string; until: number; detail?: string }; toCopy?: string; lending?: { root: string; placed?: boolean; refused?: boolean; stop?(): void }; joinView?: JoinView; pairings?(): { name: string; addresses: string[] }[];
+  notice?: { text: string; role: string; until: number; detail?: string };
+  /** Text for the clipboard at the next frame. */
+  toCopy?: string;
+  lending?: { root: string; placed?: boolean; refused?: boolean; stop?(): void };
+  joinView?: JoinView;
+  pairings?(): { name: string; addresses: string[] }[];
   quitArmed?: number;
   now: number;
   graphics: Graphics;
-  /** The latest usage limits per backend, as the core pushed them. */
   limits: Record<string, LimitWindow[]>;
-  /** The latest usage limits per account profile. */
   profileLimits: Record<string, LimitWindow[]>;
-  /** The core's account profiles, from the welcome, refreshed by each options reply. */
   profiles: Profile[];
   /** Per backend, what a prompt in a new session would run with, for the empty state. */
   agentDefaults: Record<string, AgentDefaults>;
@@ -107,31 +112,24 @@ export type State = {
   menu?: Menu;
   /** The core runs another build than this UI: it was started before an update. */
   staleCore?: boolean;
-  /** The picker under the prompt box, while open. */
   panel?: Panel;
   /** What the UI could not use in the config file, listed on the settings screen. */
   configProblems: string[];
   /** The status line pill that has focus, after down from the prompt's last line. */
   barFocus?: Segment;
-  /** The settings screen in the transcript's place, while open. */
   settingsView?: SettingsView;
-  /** The devices screen, over the transcript like the settings screen. */
   devicesView?: DevicesView;
   /** A `/` prompt whose command list was closed: it stays closed until the text changes. */
   slashDismissed?: string;
-  /** What each session's agent can be set to, once a picker asked. */
   choices: Map<SessionId, Choices>;
-  /** Each backend's permission modes, from the core's welcome. */
   modes: Record<string, Option[]>;
   /** A session whose sidebar row asks to confirm its deletion. */
   deleting?: SessionId;
-  /** Archived sessions are listed, dimmed. */
   showArchived?: boolean;
   /** An `@` word whose file list was closed: it stays closed until the word changes. */
   mentionDismissed?: string;
   /** Introductions that came, the first one shown over everything until it is answered. */
   offers?: Offer[];
-  /** A session title being edited in its sidebar row. */
   renaming?: { session: SessionId; editor: Editor };
 };
 
@@ -170,7 +168,15 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
 export function viewOf(state: State, session: SessionId): SessionView {
   let view = state.views.get(session);
   if (!view) {
-    view = { transcript: new Transcript(), lastSeq: -1, scroll: { follow: true, top: 0, seen: 0 }, expanded: new Set(), folded: new Set(), full: new Set(), marks: [] };
+    view = {
+      transcript: new Transcript(),
+      lastSeq: -1,
+      scroll: { follow: true, top: 0, seen: 0 },
+      expanded: new Set(),
+      folded: new Set(),
+      full: new Set(),
+      marks: [],
+    };
     state.views.set(session, view);
   }
   return view;
@@ -186,7 +192,6 @@ export function modesOf(state: State): Option[] {
   return backend ? (state.modes[backend] ?? []) : [];
 }
 
-/** The open session's agent, while it has one. */
 /** What a picker marks as current: the `[agent]` defaults for a defaults picker, else the open agent. */
 export function pickerAgent(state: State): Partial<AgentView> | undefined {
   const d = state.panel?.defaults ? state.settingsView?.info?.defaults : undefined;
@@ -202,7 +207,12 @@ export function openAgent(state: State): AgentView | undefined {
   const d = state.agentDefaults.claude ?? Object.values(state.agentDefaults)[0];
   if (!d) return undefined;
   const { type: _, ...known } = d;
-  return { ...known, state: "idle", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, durationMs: 0 }, queue: [] };
+  return {
+    ...known,
+    state: "idle",
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, durationMs: 0 },
+    queue: [],
+  };
 }
 
 export function applyUpdate(state: State, session: SessionId, update: Update) {
@@ -214,10 +224,11 @@ export function applyUpdate(state: State, session: SessionId, update: Update) {
   view.transcript.apply(update);
   if (update.type !== "event") return;
   const mark = landmarkOf(view.transcript, update.event);
-  if (mark) view.marks.push(mark.kind === "profile" ? { ...mark, profile: profileLabel(state.profiles, mark.profile) } : mark);
+  if (!mark) return;
+  if (mark.kind === "profile") view.marks.push({ ...mark, profile: profileLabel(state.profiles, mark.profile) });
+  else view.marks.push(mark);
 }
 
-/** A `session` push: the listing of one session, new or changed. */
 export function applySession(state: State, info: SessionInfo) {
   const at = state.sessions.findIndex((s) => s.id === info.id);
   if (at === -1) state.sessions.push(info);
@@ -260,18 +271,20 @@ export function markOf(state: State, info: SessionInfo): Mark {
   if (info.agents.some((a) => a.waiting || a.state === "needs_login") || openQuestion(view)) return "waiting";
   const states = info.agents.map((a) => a.state);
   if (states.includes("failed")) return "failed";
-  if (states.includes("working") || states.includes("starting") || running(view) || busySubagents(view)) return "working";
+  if (states.includes("working") || states.includes("starting") || running(view) || busySubagents(view)) {
+    return "working";
+  }
   return "idle";
 }
 
-/**
- * Sessions in the sidebar's order: grouped by folder, newest created first, so a busy session does
- * not jump. An untitled one never had a prompt, so it is left out unless it is open.
- */
+/** Sessions by folder, newest created first so a busy one does not jump. Untitled ones show only when open. */
 export function ordered(state: State): { cwd: string; sessions: SessionInfo[] }[] {
   const groups = new Map<string, SessionInfo[]>();
-  const listed = state.sessions.filter((s) => s.id === state.open || (titleOf(state, s) && (!s.archived || state.showArchived)));
-  for (const s of listed.sort((a, b) => b.createdAt - a.createdAt)) groups.set(s.cwd, [...(groups.get(s.cwd) ?? []), s]);
+  const shown = (s: SessionInfo) => s.id === state.open || (titleOf(state, s) && (!s.archived || state.showArchived));
+  const listed = state.sessions.filter(shown);
+  for (const s of listed.sort((a, b) => b.createdAt - a.createdAt)) {
+    groups.set(s.cwd, [...(groups.get(s.cwd) ?? []), s]);
+  }
   return [...groups].map(([cwd, sessions]) => ({ cwd, sessions }));
 }
 
@@ -285,14 +298,17 @@ export function titleOf(state: State, info: SessionInfo): string {
   return info.title || state.views.get(info.id)?.transcript.title || "";
 }
 
-/** New settings from a reloaded file. A changed `sidebarShown` applies at once. */
 /** Keeps the config file's problems for the settings screen and says so briefly. True when there are some. */
 export function configProblems(state: State, problems: string[]): boolean {
   state.configProblems = problems;
-  if (problems.length) notice(state, `config file: ${problems.length === 1 ? "a problem" : `${problems.length} problems`}`, "warn", 6000, "/settings - see");
+  if (problems.length) {
+    const count = problems.length === 1 ? "a problem" : `${problems.length} problems`;
+    notice(state, `config file: ${count}`, "warn", 6000, "/settings - see");
+  }
   return problems.length > 0;
 }
 
+/** New settings from a reloaded file. A changed `sidebarShown` applies at once. */
 export function applySettings(state: State, settings: Settings) {
   if (settings.layout.sidebarShown !== state.settings.layout.sidebarShown) state.sidebar = settings.layout.sidebarShown;
   state.settings = settings;

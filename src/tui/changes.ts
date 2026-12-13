@@ -15,7 +15,12 @@ export function changedFiles(view: SessionView | undefined): Changed[] {
       if (change) {
         const was = files.get(change.path);
         files.delete(change.path);
-        files.set(change.path, { path: change.path, added: (was?.added ?? 0) + change.added, removed: (was?.removed ?? 0) + change.removed, call: item.call });
+        files.set(change.path, {
+          path: change.path,
+          added: (was?.added ?? 0) + change.added,
+          removed: (was?.removed ?? 0) + change.removed,
+          call: item.call,
+        });
       }
       visit(item.children);
     }
@@ -27,16 +32,25 @@ export function changedFiles(view: SessionView | undefined): Changed[] {
 /** The open session's lines added and removed, from its listing, else (not listed yet) from its calls. */
 export function changeTotals(state: State): { added: number; removed: number } | undefined {
   const info = state.sessions.find((s) => s.id === state.open);
-  const sum = info ? (info.changed ?? { added: 0, removed: 0 }) : changedFiles(openView(state)).reduce((t, f) => ({ added: t.added + f.added, removed: t.removed + f.removed }), { added: 0, removed: 0 });
+  let sum = { added: 0, removed: 0 };
+  if (info) {
+    sum = info.changed ?? sum;
+  } else {
+    for (const f of changedFiles(openView(state)))
+      sum = { added: sum.added + f.added, removed: sum.removed + f.removed };
+  }
   return sum.added || sum.removed ? sum : undefined;
 }
 
 export function changesRows(state: State): PanelRow[] {
   const { plus, minus } = state.settings.glyphs;
-  return changedFiles(openView(state)).map((f) => ({ id: f.path, label: f.path, detail: `${plus}${f.added} ${minus}${f.removed}` }));
+  return changedFiles(openView(state)).map((f) => ({
+    id: f.path,
+    label: f.path,
+    detail: `${plus}${f.added} ${minus}${f.removed}`,
+  }));
 }
 
-/** Expands the last call that changed `path` and scrolls the transcript to it. */
 export function showChange(state: State, path: string) {
   const view = openView(state);
   const file = changedFiles(view).find((f) => f.path === path);

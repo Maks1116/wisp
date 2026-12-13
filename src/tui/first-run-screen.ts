@@ -1,15 +1,19 @@
-import { vtOutput } from "./console-win.ts";
 import type { JoinTarget } from "../worker/join.ts";
+import { vtOutput } from "./console-win.ts";
 import { Grid } from "./grid.ts";
-import { joinFailed, joinInput, joinView, drawJoin, type JoinView } from "./join-view.ts";
-import { reader, type Input } from "./keys.ts";
+import { drawJoin, type JoinView, joinFailed, joinInput, joinView } from "./join-view.ts";
+import { type Input, reader } from "./keys.ts";
 import { paint } from "./paint.ts";
 import { configPath, load } from "./settings.ts";
 import { enterTerminal } from "./term.ts";
 
 export type FirstRunChoice = { kind: "joined"; target: JoinTarget } | { kind: "local" } | { kind: "quit" };
 
-type Opts = { local: boolean; cwd: string; pair(ticket: string, cwd: string): Promise<JoinTarget | { problem: string }> };
+type Opts = {
+  local: boolean;
+  cwd: string;
+  pair(ticket: string, cwd: string): Promise<JoinTarget | { problem: string }>;
+};
 
 /**
  * Runs one input on the first-run view: a pairing is awaited with the screen kept, and a failure
@@ -24,8 +28,8 @@ export function firstRunFlow(view: JoinView, opts: Opts, changed: () => void, do
     if (out.kind === "local") return done({ kind: "local" });
     if (out.kind !== "pair") return;
     const got = await opts.pair(out.ticket, view.cwd);
-    if ("problem" in got) joinFailed(view, got.problem);
-    else return done({ kind: "joined", target: got });
+    if (!("problem" in got)) return done({ kind: "joined", target: got });
+    joinFailed(view, got.problem);
     changed();
   };
 }
@@ -45,7 +49,10 @@ export async function firstRunScreen(opts: Opts): Promise<FirstRunChoice> {
     term.write(paint(prev, grid, settings.colors));
     prev = grid;
   };
-  const resized = () => ((prev = null), render());
+  const resized = () => {
+    prev = null;
+    render();
+  };
   process.stdout.on("resize", resized);
   const chosen = Promise.withResolvers<FirstRunChoice>();
   const step = firstRunFlow(view, opts, render, chosen.resolve);
@@ -55,7 +62,10 @@ export async function firstRunScreen(opts: Opts): Promise<FirstRunChoice> {
   const data = (chunk: Buffer) => {
     clearTimeout(escTimer);
     for (const each of incoming.feed(decoder.decode(chunk, { stream: true }))) void step(each);
-    if (incoming.waiting()) escTimer = setTimeout(() => incoming.flush().forEach((i) => void step(i)), 30);
+    if (!incoming.waiting()) return;
+    escTimer = setTimeout(() => {
+      for (const i of incoming.flush()) void step(i);
+    }, 30);
   };
   process.stdin.on("data", data);
   process.stdin.resume();

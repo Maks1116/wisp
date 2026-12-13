@@ -1,6 +1,4 @@
-// Shared by the core and its clients, browser included: nothing Bun-only, nothing from src/core.
-// Noise_XX_25519_ChaChaPoly_SHA256, as in the Noise Protocol Framework (revision 34). The state
-// machine is here, the primitives are the audited noble packages.
+// Noise_XX_25519_ChaChaPoly_SHA256 as in the Noise Protocol Framework, revision 34.
 import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { x25519 } from "@noble/curves/ed25519.js";
 import { hmac } from "@noble/hashes/hmac.js";
@@ -12,10 +10,7 @@ export const MAX_MESSAGE = 65535;
 const TAG = 16;
 /** The largest payload one transport message carries. */
 export const MAX_PAYLOAD = MAX_MESSAGE - TAG;
-/**
- * Messages one direction may send before the channel must be dialled again. The spec forbids
- * nonce 2^64-1. This stops far below it, so a counter never comes near the end.
- */
+/** Messages one direction may send before the channel must be dialled again. */
 export const MAX_NONCE = 2 ** 48;
 
 export type KeyPair = { publicKey: Uint8Array; privateKey: Uint8Array };
@@ -129,10 +124,7 @@ class SymmetricState {
 type Token = "e" | "s" | "ee" | "es" | "se";
 const XX: Token[][] = [["e"], ["e", "ee", "s", "es"], ["s", "se"]];
 
-/**
- * The XX handshake from one side: three messages, initiator first. Both sides prove a static key,
- * and neither key travels in the clear. `ephemeral` is for test vectors only.
- */
+/** The XX handshake from one side. `ephemeral` is for test vectors only. */
 export class Handshake {
   private readonly ss: SymmetricState;
   private e?: KeyPair;
@@ -175,9 +167,13 @@ export class Handshake {
 
   private mix(token: Token) {
     const initiator = this.role === "initiator";
-    if (token === "ee") this.ss.mixKey(this.dh(this.e, this.re));
-    else if (token === "es") this.ss.mixKey(initiator ? this.dh(this.e, this.rs) : this.dh(this.s, this.re));
-    else if (token === "se") this.ss.mixKey(initiator ? this.dh(this.s, this.re) : this.dh(this.e, this.rs));
+    if (token === "ee") {
+      this.ss.mixKey(this.dh(this.e, this.re));
+    } else if (token === "es") {
+      this.ss.mixKey(initiator ? this.dh(this.e, this.rs) : this.dh(this.s, this.re));
+    } else if (token === "se") {
+      this.ss.mixKey(initiator ? this.dh(this.s, this.re) : this.dh(this.e, this.rs));
+    }
   }
 
   write(payload: Uint8Array = new Uint8Array(0)): Uint8Array<ArrayBuffer> {
@@ -188,8 +184,11 @@ export class Handshake {
         this.e ??= generateKeyPair();
         parts.push(this.e.publicKey);
         this.ss.mixHash(this.e.publicKey);
-      } else if (token === "s") parts.push(this.ss.encryptAndHash(this.s.publicKey));
-      else this.mix(token);
+      } else if (token === "s") {
+        parts.push(this.ss.encryptAndHash(this.s.publicKey));
+      } else {
+        this.mix(token);
+      }
     }
     parts.push(this.ss.encryptAndHash(payload));
     this.step++;
@@ -212,8 +211,12 @@ export class Handshake {
       if (token === "e") {
         this.re = take(32).slice();
         this.ss.mixHash(this.re);
-      } else if (token === "s") this.rs = this.ss.decryptAndHash(take(this.ss.cipher.hasKey ? 32 + TAG : 32)).slice();
-      else this.mix(token);
+      } else if (token === "s") {
+        const size = this.ss.cipher.hasKey ? 32 + TAG : 32;
+        this.rs = this.ss.decryptAndHash(take(size)).slice();
+      } else {
+        this.mix(token);
+      }
     }
     const payload = this.ss.decryptAndHash(message.subarray(at));
     this.step++;

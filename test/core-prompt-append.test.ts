@@ -32,9 +32,23 @@ async function optionsGiven(append?: () => string | undefined) {
   let options: Record<string, any> | undefined;
   const query = ((input: { options: Record<string, any> }) => {
     options = input.options;
-    return Object.assign((async function* () {})(), { interrupt: async () => {}, close: () => {}, supportedModels: async () => [], setModel: async () => {}, setPermissionMode: async () => {} });
+    return Object.assign((async function* () {})(), {
+      interrupt: async () => {},
+      close: () => {},
+      supportedModels: async () => [],
+      setModel: async () => {},
+      setPermissionMode: async () => {},
+    });
   }) as never;
-  const ctx = { session: "s", agent: "a1", cwd: dir.path, blobs: dir.path, chosen: {}, remember() {}, emit: (o: DriverOutput) => void out.push(o) };
+  const ctx = {
+    session: "s",
+    agent: "a1",
+    cwd: dir.path,
+    blobs: dir.path,
+    chosen: {},
+    remember() {},
+    emit: (o: DriverOutput) => void out.push(o),
+  };
   const driver = claudeDriver(ctx, { keepApiKey: false, query, ...(append ? { append } : {}) });
   driver.prompt("go");
   const end = Date.now() + 3000;

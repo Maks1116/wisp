@@ -4,15 +4,15 @@ import { capped, confine, WorkFailure } from "./paths.ts";
 
 type Where = { root: string; cwd: string };
 
-/** The most paths or lines a search gives. */
 const RESULTS_MAX = 1000;
-/** Files larger than this are skipped by the plain search. */
 const SEARCH_FILE_MAX = 1024 * 1024;
 
-const shown = (found: string[], what: string) =>
-  found.length === 0 ? `No ${what}.` : capped(found.slice(0, RESULTS_MAX).join("\n") + (found.length > RESULTS_MAX ? `\n[${found.length - RESULTS_MAX} more not shown]` : ""));
+function shown(found: string[], what: string): string {
+  if (found.length === 0) return `No ${what}.`;
+  const more = found.length > RESULTS_MAX ? `\n[${found.length - RESULTS_MAX} more not shown]` : "";
+  return capped(found.slice(0, RESULTS_MAX).join("\n") + more);
+}
 
-/** Files matching `pattern` under `path` (the session's folder by default), relative to it, links not followed. */
 export async function glob(at: Where, input: Record<string, unknown>): Promise<string> {
   if (typeof input.pattern !== "string" || input.pattern === "") throw new WorkFailure("a pattern is needed");
   const base = confine(at.root, at.cwd, input.path ?? ".");
@@ -29,32 +29,52 @@ export async function glob(at: Where, input: Record<string, unknown>): Promise<s
   return shown(found.sort(), "files match");
 }
 
-/**
- * Lines or files matching the regular expression `pattern`, by ripgrep when it is on the PATH and
- * by a plain walk otherwise. Links are not followed either way.
- */
+/** By ripgrep when it is on the PATH, else by a plain walk. Links are not followed either way. */
 export async function grep(at: Where, input: Record<string, unknown>, rg = Bun.which("rg")): Promise<string> {
   if (typeof input.pattern !== "string" || input.pattern === "") throw new WorkFailure("a pattern is needed");
   if (input.glob !== undefined && typeof input.glob !== "string") throw new WorkFailure("glob must be text");
   const mode = input.output_mode ?? "files_with_matches";
-  if (mode !== "files_with_matches" && mode !== "content" && mode !== "count") throw new WorkFailure("output_mode is files_with_matches, content or count");
+  if (mode !== "files_with_matches" && mode !== "content" && mode !== "count") {
+    throw new WorkFailure("output_mode is files_with_matches, content or count");
+  }
   const base = confine(at.root, at.cwd, input.path ?? ".");
-  const q: Query = { pattern: input.pattern, glob: input.glob as string | undefined, mode, ignoreCase: input["-i"] === true };
+  const q: Query = {
+    pattern: input.pattern,
+    glob: input.glob as string | undefined,
+    mode,
+    ignoreCase: input["-i"] === true,
+  };
   return rg ? ripgrep(rg, base, q) : walk(at.root, base, q);
 }
 
 type Query = { pattern: string; glob?: string; mode: "files_with_matches" | "content" | "count"; ignoreCase: boolean };
 
 async function ripgrep(rg: string, base: string, q: Query): Promise<string> {
-  const args = [rg, "--no-config", "--color=never", "--no-heading", ...(q.ignoreCase ? ["-i"] : []), ...(q.glob ? ["--glob", q.glob] : [])];
-  args.push(q.mode === "files_with_matches" ? "-l" : q.mode === "count" ? "-c" : "-n", "--", q.pattern, ".");
+  const args = [
+    rg,
+    "--no-config",
+    "--color=never",
+    "--no-heading",
+    ...(q.ignoreCase ? ["-i"] : []),
+    ...(q.glob ? ["--glob", q.glob] : []),
+  ];
+  const flags = { files_with_matches: "-l", count: "-c", content: "-n" };
+  args.push(flags[q.mode], "--", q.pattern, ".");
   const proc = Bun.spawn(args, { cwd: base, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
   const timer = setTimeout(() => proc.kill(), 60_000);
-  const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+  const [out, err, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
   clearTimeout(timer);
   if (code === 1) return "No matches.";
   if (code !== 0) throw new WorkFailure(`the search failed: ${capped(err.trim(), 2000)}`);
-  return shown(out.split("\n").filter(Boolean).map((l) => l.replace(/^\.\//, "")), "matches");
+  const lines = out.split("\n").filter(Boolean);
+  return shown(
+    lines.map((l) => l.replace(/^\.\//, "")),
+    "matches",
+  );
 }
 
 function walk(root: string, base: string, q: Query): string {
@@ -77,15 +97,20 @@ function walk(root: string, base: string, q: Query): string {
     }
     // Forward slashes, so a glob such as src/*.ts matches on Windows too.
     const rel = (relative(base, path) || basename(path)).split(sep).join("/");
-    if (!stat.isFile() || stat.size > SEARCH_FILE_MAX || (only && !only.match(rel) && !only.match(basename(path)))) return;
+    if (!stat.isFile() || stat.size > SEARCH_FILE_MAX) return;
+    if (only && !only.match(rel) && !only.match(basename(path))) return;
     const content = readFileSync(path);
     if (content.subarray(0, 8192).includes(0)) return;
     const lines = content.toString("utf8").split("\n");
     const hits = lines.flatMap((line, i) => (re.test(line) ? [`${rel}:${i + 1}:${line}`] : []));
     if (hits.length === 0) return;
-    if (q.mode === "files_with_matches") found.push(rel);
-    else if (q.mode === "count") found.push(`${rel}:${hits.length}`);
-    else found.push(...hits);
+    if (q.mode === "files_with_matches") {
+      found.push(rel);
+    } else if (q.mode === "count") {
+      found.push(`${rel}:${hits.length}`);
+    } else {
+      found.push(...hits);
+    }
   };
   confine(root, base, ".");
   visit(base);

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import type { ModelOption } from "../src/protocol.ts";
 import type { Backend } from "../src/tui/backend.ts";
-import { HOME, feed, opened, session, shot, testState } from "./support/tui.ts";
-import { MODELS, MODES, fakeBackend, press, send, sessionState, typeText } from "./support/tui-pickers.ts";
+import { feed, HOME, opened, session, shot, testState } from "./support/tui.ts";
+import { fakeBackend, MODES, press, send, sessionState, typeText } from "./support/tui-pickers.ts";
 
 const usage = { input: 3, output: 5, cacheRead: 0, cacheWrite: 0, costUsd: 0.001, durationMs: 900 };
 
@@ -42,7 +42,13 @@ test("mode names come from the welcome: the pill and shift+tab work before any p
   expect(shot(state).line(23)).toContain(" Accept edits ");
   let asked = 0;
   const { backend, calls } = fakeBackend(state);
-  const counting: Backend = { ...backend, options: (id) => (asked++, backend.options(id)) };
+  const counting: Backend = {
+    ...backend,
+    options: (id) => {
+      asked++;
+      return backend.options(id);
+    },
+  };
   await send(state, counting, press("tab", { shift: true }));
   expect(calls).toEqual([{ mode: "plan" }]);
   expect(asked).toBe(0);
@@ -62,18 +68,24 @@ test("older models sit under a dim heading the selection steps over, and the fil
   expect(state.panel!.selected).toBe(3);
   await typeText(state, backend, "4");
   expect(state.panel!.rows!.length).toBe(6);
-  expect(shot(state).text).not.toMatch(/│   older\n/);
+  expect(shot(state).text).not.toMatch(/│ {3}older\n/);
 });
 
 test("the context meter marks where the backend compacts, below and past the mark", () => {
   const state = testState(100, 12, { layout: { sidebarShown: false, status: ["context"] } });
   opened(state, session("s1", `${HOME}/x`, "x", 1));
   const { glyphs } = state.settings;
-  feed(state, "s1", [{ type: "agent_context", agent: "a1", usedTokens: 200_000, windowTokens: 1_000_000, compactAt: 800_000 }]);
+  feed(state, "s1", [
+    { type: "agent_context", agent: "a1", usedTokens: 200_000, windowTokens: 1_000_000, compactAt: 800_000 },
+  ]);
   let line = shot(state).line(11);
-  expect(line).toContain(`ctx ${glyphs.meterUsed.repeat(2)}${glyphs.meterLeft.repeat(6)}${glyphs.meterMark}${glyphs.meterLeft}`);
+  expect(line).toContain(
+    `ctx ${glyphs.meterUsed.repeat(2)}${glyphs.meterLeft.repeat(6)}${glyphs.meterMark}${glyphs.meterLeft}`,
+  );
   expect(shot(state).grid.roleOf(glyphs.meterMark)).toBe("text");
-  feed(state, "s1", [{ type: "agent_context", agent: "a1", usedTokens: 900_000, windowTokens: 1_000_000, compactAt: 800_000 }]);
+  feed(state, "s1", [
+    { type: "agent_context", agent: "a1", usedTokens: 900_000, windowTokens: 1_000_000, compactAt: 800_000 },
+  ]);
   line = shot(state).line(11);
   expect(line).toContain(`ctx ${glyphs.meterUsed.repeat(8)}${glyphs.meterMark}${glyphs.meterLeft}`);
   feed(state, "s1", [{ type: "agent_context", agent: "a1", usedTokens: 900_000, windowTokens: 1_000_000 }]);
@@ -111,7 +123,14 @@ test("a turn the agent started itself reads as a quiet line, not as a person's p
   state.views.get("s1")!.transcript.apply({
     type: "event",
     session: "s1",
-    event: { seq: 10, at: 0, by: { kind: "agent", agent: "a1" }, type: "prompt", agent: "a1", text: "Background task completed: count" },
+    event: {
+      seq: 10,
+      at: 0,
+      by: { kind: "agent", agent: "a1" },
+      type: "prompt",
+      agent: "a1",
+      text: "Background task completed: count",
+    },
   });
   state.views.get("s1")!.lastSeq = 10;
   feed(state, "s1", [{ type: "message", agent: "a1", id: "m1", text: "It counted 3." }]);
@@ -137,18 +156,50 @@ test("a late subagent message redraws the older turn that holds its call", () =>
   const before = shot(state).text;
   expect(before).not.toContain("counted to three");
   feed(state, "s1", [{ type: "message", agent: "a1", id: "s1", text: "counted to three", parent: "b1" }]);
-  const rows = shot(state).grid.rows().map((r) => r.trimEnd());
+  const rows = shot(state)
+    .grid.rows()
+    .map((r) => r.trimEnd());
   const late = rows.findIndex((r) => r.includes("counted to three"));
   expect(late).toBeGreaterThan(rows.findIndex((r) => r.includes("Agent: count")));
   expect(late).toBeLessThan(rows.findIndex((r) => r.includes("meanwhile")));
 });
 
 const CATALOG: ModelOption[] = [
-  { id: "default", name: "Default", description: "Sonnet 5.5 · the default", efforts: [], resolved: "claude-sonnet-5-5" },
-  { id: "opus", name: "Opus", description: "Opus 5.5 · the most capable", efforts: [], resolved: "claude-opus-5-5", note: "Leaves Dec 17" },
+  {
+    id: "default",
+    name: "Default",
+    description: "Sonnet 5.5 · the default",
+    efforts: [],
+    resolved: "claude-sonnet-5-5",
+  },
+  {
+    id: "opus",
+    name: "Opus",
+    description: "Opus 5.5 · the most capable",
+    efforts: [],
+    resolved: "claude-opus-5-5",
+    note: "Leaves Dec 17",
+  },
   { id: "claude-opus-4-1-20250805", name: "Opus 4.1", description: "an older Opus", efforts: [], overflow: true },
-  { id: "claude-mythos-5-2", name: "Mythos 5.2", description: "", efforts: [], overflow: true, program: true, badge: "CVP: Defense Access" },
-  { id: "claude-mythos-5-2-1m", name: "Mythos 5.2 1M", description: "Mythos with a long context", efforts: [], overflow: true, program: true, badge: "CVP: Defense Access", note: "Leaves Dec 17" },
+  {
+    id: "claude-mythos-5-2",
+    name: "Mythos 5.2",
+    description: "",
+    efforts: [],
+    overflow: true,
+    program: true,
+    badge: "CVP: Defense Access",
+  },
+  {
+    id: "claude-mythos-5-2-1m",
+    name: "Mythos 5.2 1M",
+    description: "Mythos with a long context",
+    efforts: [],
+    overflow: true,
+    program: true,
+    badge: "CVP: Defense Access",
+    note: "Leaves Dec 17",
+  },
 ];
 
 test("program models sit after the main rows and above older ones, with their badge and note shown quietly", async () => {
@@ -174,7 +225,10 @@ test("on a narrow picker the description gives way before the badge", async () =
   state.sidebar = false;
   const { backend } = fakeBackend(state, CATALOG);
   await send(state, backend, press("p", { alt: true }));
-  const row = shot(state).grid.rows().find((r) => r.includes("Mythos 5.2 1M"))!.trimEnd();
+  const row = shot(state)
+    .grid.rows()
+    .find((r) => r.includes("Mythos 5.2 1M"))!
+    .trimEnd();
   expect(row).toContain("CVP: Defense Access   Leaves Dec 17");
   expect(row).not.toContain("long context");
 });

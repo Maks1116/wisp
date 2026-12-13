@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { forgetFiles, listFiles } from "../src/core/files.ts";
-import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -21,7 +21,8 @@ function tree(root: string, files: string[]) {
   }
 }
 
-const git = (cwd: string, ...args: string[]) => Bun.spawnSync(["git", ...args], { cwd, stdout: "ignore", stderr: "ignore" });
+const git = (cwd: string, ...args: string[]) =>
+  Bun.spawnSync(["git", ...args], { cwd, stdout: "ignore", stderr: "ignore" });
 
 test("in a git work tree: tracked and untracked files, not ignored ones, with their folders", async () => {
   dir = tempDir();
@@ -31,21 +32,41 @@ test("in a git work tree: tracked and untracked files, not ignored ones, with th
   git(root, "init", "-q");
   git(root, "add", "src", "README.md", ".gitignore");
   const all = await listFiles(root, "", 100);
-  expect(all.map((f) => (f.dir ? f.path + "/" : f.path)).sort()).toEqual([".gitignore", "README.md", "notes.txt", "src/", "src/core/", "src/core/session.ts", "src/main.ts"]);
+  expect(all.map((f) => (f.dir ? `${f.path}/` : f.path)).sort()).toEqual([
+    ".gitignore",
+    "README.md",
+    "notes.txt",
+    "src/",
+    "src/core/",
+    "src/core/session.ts",
+    "src/main.ts",
+  ]);
 });
 
 test("outside git: a walk that skips dot folders and node_modules", async () => {
   dir = tempDir();
   tree(dir.path, ["a/b.ts", ".hidden/c.ts", "node_modules/x/index.js", ".env", "top.md"]);
   const all = await listFiles(dir.path, "", 100);
-  expect(all.map((f) => (f.dir ? f.path + "/" : f.path)).sort()).toEqual([".env", "a/", "a/b.ts", "top.md"]);
+  expect(all.map((f) => (f.dir ? `${f.path}/` : f.path)).sort()).toEqual([".env", "a/", "a/b.ts", "top.md"]);
 });
 
 test("ranking: a name that starts with the query, then a name that contains it, then the path. Capped", async () => {
   dir = tempDir();
-  tree(dir.path, ["docs/session-notes.md", "src/session.ts", "src/core/old-session.ts", "sessions/x.txt", "src/main.ts"]);
+  tree(dir.path, [
+    "docs/session-notes.md",
+    "src/session.ts",
+    "src/core/old-session.ts",
+    "sessions/x.txt",
+    "src/main.ts",
+  ]);
   const found = await listFiles(dir.path, "sess", 100);
-  expect(found.map((f) => f.path)).toEqual(["sessions", "src/session.ts", "docs/session-notes.md", "src/core/old-session.ts", "sessions/x.txt"]);
+  expect(found.map((f) => f.path)).toEqual([
+    "sessions",
+    "src/session.ts",
+    "docs/session-notes.md",
+    "src/core/old-session.ts",
+    "sessions/x.txt",
+  ]);
   expect(await listFiles(dir.path, "SRC/MA", 100)).toEqual([{ path: "src/main.ts", dir: false }]);
   expect(await listFiles(dir.path, "s", 2)).toHaveLength(2);
 });

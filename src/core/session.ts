@@ -1,14 +1,10 @@
-import { hideEmails } from "../wire/text.ts";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
   Actor,
   AgentId,
-  AgentState,
   AskId,
-  CallId,
-  Choice,
   CoreMessage,
   ErrorCode,
   Event,
@@ -19,14 +15,14 @@ import type {
   QueuedId,
   SessionId,
   SessionInfo,
-  SubagentId,
   WorkChange,
   WorkTool,
 } from "../protocol.ts";
+import { hideEmails } from "../wire/text.ts";
 import type { AgentChoice, Baseline, Driver, DriverContext, DriverFactory, DriverOutput } from "./driver.ts";
-import { openLog, type Log } from "./log.ts";
-import { isRunning, newAgent, trackAgent, type Agent } from "./session-agent.ts";
+import { type Log, openLog } from "./log.ts";
 import type { ProfileSpec } from "./profiles.ts";
+import { type Agent, isRunning, newAgent, trackAgent } from "./session-agent.ts";
 
 export class WispError extends Error {
   constructor(
@@ -39,36 +35,35 @@ export class WispError extends Error {
 
 export type Subscriber = (message: CoreMessage) => void;
 
-
 export type SessionHooks = {
   data: string;
   makeDriver: DriverFactory;
   note(line: string): void;
   /** Called once per tick in which the session's `SessionInfo` changed beyond `updatedAt`. */
   changed?(session: Session): void;
-  /** Every event as it is recorded, after the subscribers had it. */
   recorded?(session: Session, event: Event): void;
   /** An account reached its limit during a turn of this session. */
   limited?(session: Session): void;
   limits?(backend: string, profile: string, windows: LimitWindow[]): void;
-  /**
-   * Account profiles. `limited`: profiles known to be at their limit, with when they reset (null
-   * when not said), shared by every session of the core.
-   */
   profiles?: {
     list(): Profile[];
     /** A profile's folder by id, kept for one removed from the config since. */
     spec(id: string): ProfileSpec | undefined;
     order: string[];
     switchOnLimit: boolean;
+    /** Profiles known to be at their limit, with when they reset (null when not said). Shared by the core. */
     limited: Map<string, number | null>;
   };
-  /** Recorded by the core for the agent of every new session. */
   defaults?: AgentChoice;
-  /** Runs a tool of a worker session on its worker's device (workers.ts). */
   /** What a device may touch now, for a worker session's strictness. */
   deviceReach?(device: string): "all" | "own";
-  work?(device: string, cwd: string, tool: WorkTool, input: Record<string, unknown>): Promise<{ ok: boolean; text: string; change?: WorkChange }>;
+  /** Runs a tool of a worker session on its worker's device (workers.ts). */
+  work?(
+    device: string,
+    cwd: string,
+    tool: WorkTool,
+    input: Record<string, unknown>,
+  ): Promise<{ ok: boolean; text: string; change?: WorkChange }>;
 };
 
 const CORE: Actor = { kind: "core" };
@@ -97,12 +92,19 @@ export class Session {
     for (const event of log.events) this.track(event);
   }
 
-  /** An empty `title` means none: the first prompt will give one. */
   /**
-   * `like`: choices copied from another session, recorded by `by`. The config defaults fill what
-   * it leaves out, recorded by the core.
+   * An empty `title` means none: the first prompt will give one. `like` holds choices copied from
+   * another session, recorded by `by`. The config defaults fill what it leaves out.
    */
-  static create(id: SessionId, cwd: string, title: string, by: Actor, hooks: SessionHooks, like: AgentChoice = {}, worker?: { name: string; os: string; device: string; shell?: string; reach?: "own" }): Session {
+  static create(
+    id: SessionId,
+    cwd: string,
+    title: string,
+    by: Actor,
+    hooks: SessionHooks,
+    like: AgentChoice = {},
+    worker?: { name: string; os: string; device: string; shell?: string; reach?: "own" },
+  ): Session {
     const session = new Session(id, openLog(logPath(hooks.data, id)), hooks);
     session.record(by, { type: "session_created", cwd, title, ...(worker ? { worker } : {}) });
     session.record(CORE, { type: "agent_added", agent: "a1", backend: "claude" });
@@ -119,23 +121,28 @@ export class Session {
     return session;
   }
 
-  /**
-   * Records what the backend says a prompt would run with, for each agent that has not run yet:
-   * the model in force with its id and name, and the mode when none was chosen. By the agent, so
-   * none of it becomes a choice.
-   */
+  /** Records what a prompt would run with, by the agent so none of it becomes a choice. */
   fill(baseline: Baseline): void {
     if (this.closed) return;
     for (const agent of this.agents.values()) {
       if (agent.turn || agent.state !== "idle") continue;
       const model = agent.chosen.model ?? agent.model ?? baseline.model;
       const entry = baseline.models.find((m) => m.id === model);
-      if (model !== agent.model || entry?.resolved !== agent.resolved || entry?.name !== agent.modelName)
+      if (model !== agent.model || entry?.resolved !== agent.resolved || entry?.name !== agent.modelName) {
         this.record(
           { kind: "agent", agent: agent.id },
-          { type: "agent_model", agent: agent.id, model, ...(entry?.resolved ? { resolved: entry.resolved } : {}), ...(entry?.name ? { name: entry.name } : {}) },
+          {
+            type: "agent_model",
+            agent: agent.id,
+            model,
+            ...(entry?.resolved ? { resolved: entry.resolved } : {}),
+            ...(entry?.name ? { name: entry.name } : {}),
+          },
         );
-      if (agent.mode === undefined && baseline.mode) this.record({ kind: "agent", agent: agent.id }, { type: "agent_mode", agent: agent.id, mode: baseline.mode });
+      }
+      if (agent.mode === undefined && baseline.mode) {
+        this.record({ kind: "agent", agent: agent.id }, { type: "agent_mode", agent: agent.id, mode: baseline.mode });
+      }
     }
   }
 
@@ -150,7 +157,6 @@ export class Session {
     return agent ? { ...agent.chosen } : {};
   }
 
-  /** Opens a stored session and closes whatever the core that wrote it left running. */
   static open(id: SessionId, hooks: SessionHooks): Session {
     const session = new Session(id, openLog(logPath(hooks.data, id)), hooks);
     session.settle("the core stopped before this turn ended");
@@ -189,7 +195,9 @@ export class Session {
         ...(a.queue.length ? { queued: a.queue.length } : {}),
       })),
       ...(this.archived ? { archived: true as const } : {}),
-      ...(this.changedFiles.size ? { changed: { files: this.changedFiles.size, added: this.added, removed: this.removed } } : {}),
+      ...(this.changedFiles.size
+        ? { changed: { files: this.changedFiles.size, added: this.added, removed: this.removed } }
+        : {}),
     };
   }
 
@@ -206,8 +214,9 @@ export class Session {
   }
 
   checkFrom(from: number): void {
-    if (!Number.isInteger(from) || from < 0 || from > this.log.events.length)
+    if (!Number.isInteger(from) || from < 0 || from > this.log.events.length) {
       throw new WispError("bad_request", `from must be 0..${this.log.events.length}`);
+    }
   }
 
   detach(subscriber: Subscriber): void {
@@ -221,7 +230,6 @@ export class Session {
     return this.start(agent, by, text, images);
   }
 
-  /** Starts a turn now, or queues the prompt behind the running one. */
   send(
     by: Actor,
     agentId: AgentId | undefined,
@@ -231,7 +239,13 @@ export class Session {
     const agent = this.agent(agentId);
     if (!agent.turn) return { type: "prompted", seq: this.start(agent, by, text, images) };
     const queued = crypto.randomUUID().slice(0, 8);
-    const event = this.record(by, { type: "prompt_queued", agent: agent.id, queued, text, ...(images?.length ? { images } : {}) });
+    const event = this.record(by, {
+      type: "prompt_queued",
+      agent: agent.id,
+      queued,
+      text,
+      ...(images?.length ? { images } : {}),
+    });
     return { type: "queued", queued, seq: event.seq };
   }
 
@@ -252,13 +266,10 @@ export class Session {
     if (archived !== this.archived) this.record(by, { type: "session_archived", archived });
   }
 
-  /**
-   * What a push may say of this session: its title only when a person gave it or the agent wrote
-   * it as a summary. A title the core took from the first line of a prompt is prompt text, so then
-   * only the folder is given.
-   */
+  /** What a push may say of this session: never a title taken from prompt text. */
   get pushable(): { title?: string; cwd: string } {
-    return { ...(this.titledBy === "person" || this.titledBy === "agent" ? { title: this.title } : {}), cwd: this.cwd };
+    const titled = this.titledBy === "person" || this.titledBy === "agent";
+    return { ...(titled ? { title: this.title } : {}), cwd: this.cwd };
   }
 
   get busy(): boolean {
@@ -269,7 +280,13 @@ export class Session {
     if (!retry) agent.tried = new Set([agent.profile ?? "default"]);
     agent.last = { by, text, queued, images };
     agent.limitHit = false;
-    const event = this.record(by, { type: "prompt", agent: agent.id, text, ...(queued ? { queued } : {}), ...(images?.length ? { images } : {}) });
+    const event = this.record(by, {
+      type: "prompt",
+      agent: agent.id,
+      text,
+      ...(queued ? { queued } : {}),
+      ...(images?.length ? { images } : {}),
+    });
     const title = titleFrom(text);
     if (this.titledBy === "none" && title) this.record(CORE, { type: "session_titled", title });
     agent.driver ??= this.startDriver(agent);
@@ -294,8 +311,9 @@ export class Session {
   answer(by: Actor, ask: AskId, choice: string): void {
     const agent = [...this.agents.values()].find((a) => a.asks.has(ask));
     if (!agent) throw new WispError("unknown_ask", `no open question ${ask}`);
-    if (!agent.asks.get(ask)!.some((c) => c.id === choice))
+    if (!agent.asks.get(ask)!.some((c) => c.id === choice)) {
       throw new WispError("bad_request", `${choice} is not a choice of ${ask}`);
+    }
     this.record(by, { type: "answered", agent: agent.id, ask, choice });
     agent.driver?.answer(ask, choice);
   }
@@ -304,7 +322,9 @@ export class Session {
     const agent = this.agent(agentId);
     if (!agent.turn) throw new WispError("no_turn", `${agent.id} has no turn running`);
     this.record(by, { type: "cancel_requested", agent: agent.id });
-    for (const ask of agent.asks.keys()) this.record(by, { type: "answered", agent: agent.id, ask, choice: null });
+    for (const ask of agent.asks.keys()) {
+      this.record(by, { type: "answered", agent: agent.id, ask, choice: null });
+    }
     agent.driver?.cancel();
   }
 
@@ -317,40 +337,50 @@ export class Session {
     });
   }
 
-  /**
-   * Applies a choice now if the agent runs and at every later start. Model and effort wait for the
-   * turn to end: the backend would switch partway through it.
-   */
+  /** Applies a choice now and at every later start. Model and effort wait for the turn to end. */
   async configure(by: Actor, agentId: AgentId | undefined, change: AgentChoice): Promise<void> {
     const agent = this.agent(agentId);
-    if (agent.turn && (change.model !== undefined || change.effort !== undefined || change.profile !== undefined))
-      throw new WispError("turn_running", `${agent.id} is still working: change the model, effort or profile after the turn`);
-    if (change.profile !== undefined && this.hooks.profiles && !this.hooks.profiles.list().some((p) => p.id === change.profile))
+    const waits = change.model !== undefined || change.effort !== undefined || change.profile !== undefined;
+    if (agent.turn && waits) {
+      throw new WispError(
+        "turn_running",
+        `${agent.id} is still working: change the model, effort or profile after the turn`,
+      );
+    }
+    const profiles = this.hooks.profiles;
+    if (change.profile !== undefined && profiles && !profiles.list().some((p) => p.id === change.profile)) {
       throw new WispError("bad_request", `no profile ${change.profile}`);
+    }
     agent.driver ??= this.startDriver(agent);
     const applied = await agent.driver.configure(change).catch((error) => {
       throw new WispError("bad_request", error instanceof Error ? error.message : String(error));
     });
     if (this.closed) return;
-    if (applied.model !== undefined && applied.model !== agent.chosen.model)
+    if (applied.model !== undefined && applied.model !== agent.chosen.model) {
       this.record(by, { type: "agent_model", agent: agent.id, model: applied.model });
-    if (applied.effort !== undefined && applied.effort !== agent.chosen.effort)
+    }
+    if (applied.effort !== undefined && applied.effort !== agent.chosen.effort) {
       this.record(by, { type: "agent_effort", agent: agent.id, effort: applied.effort });
-    if (applied.mode !== undefined && (applied.mode !== agent.mode || agent.chosen.mode === undefined))
+    }
+    if (applied.mode !== undefined && (applied.mode !== agent.mode || agent.chosen.mode === undefined)) {
       this.record(by, { type: "agent_mode", agent: agent.id, mode: applied.mode });
-    if (applied.profile !== undefined && applied.profile !== agent.profile)
+    }
+    if (applied.profile !== undefined && applied.profile !== agent.profile) {
       this.record(by, { type: "agent_profile", agent: agent.id, profile: applied.profile });
+    }
   }
 
-  /**
-   * After a turn that failed on its profile's limit: the next profile in order that this prompt has
-   * not tried, that is available and not known to be at its limit, or undefined.
-   */
+  /** The next profile in order this prompt has not tried, available and not known to be at its limit. */
   private nextProfile(agent: Agent): string | undefined {
     const profiles = this.hooks.profiles;
     if (!profiles?.switchOnLimit) return undefined;
     const now = Date.now();
-    const available = new Set(profiles.list().filter((p) => p.available).map((p) => p.id));
+    const available = new Set(
+      profiles
+        .list()
+        .filter((p) => p.available)
+        .map((p) => p.id),
+    );
     return profiles.order.find((id) => {
       const resets = profiles.limited.get(id);
       const out = resets === null || (resets !== undefined && resets > now);
@@ -358,7 +388,6 @@ export class Session {
     });
   }
 
-  /** Moves the agent to `profile` and runs the prompt that hit the limit again, once. */
   private async switchProfile(agent: Agent, profile: string, from: string): Promise<void> {
     agent.tried.add(profile);
     try {
@@ -373,10 +402,12 @@ export class Session {
     if (last && !agent.turn) this.start(agent, last.by, last.text, last.images, undefined, true);
   }
 
-  /** The failure to record when switching is on and no profile is left. */
   private allOut(): string {
-    const resets = [...(this.hooks.profiles?.limited.values() ?? [])].filter((t): t is number => typeof t === "number").sort((a, b) => a - b);
-    return `Every profile is at its limit.${resets.length ? ` The earliest resets at ${new Date(resets[0]!).toISOString()}.` : ""}`;
+    const resets = [...(this.hooks.profiles?.limited.values() ?? [])]
+      .filter((t): t is number => typeof t === "number")
+      .sort((a, b) => a - b);
+    if (!resets.length) return "Every profile is at its limit.";
+    return `Every profile is at its limit. The earliest resets at ${new Date(resets[0]!).toISOString()}.`;
   }
 
   async close(): Promise<void> {
@@ -420,7 +451,13 @@ export class Session {
   }
 
   /** What the driver of a worker session gets: the worker, and a call that always answers. */
-  private hands(worker: { name: string; os: string; device: string; shell?: string; reach?: "own" }): NonNullable<DriverContext["worker"]> {
+  private hands(worker: {
+    name: string;
+    os: string;
+    device: string;
+    shell?: string;
+    reach?: "own";
+  }): NonNullable<DriverContext["worker"]> {
     const cwd = this.cwd;
     const work = this.hooks.work;
     return {
@@ -431,17 +468,26 @@ export class Session {
       reach: worker.reach === "own" || this.hooks.deviceReach?.(worker.device) === "own" ? "own" : "all",
       // A path with no user name in it: Claude Code shows the model its own working folder.
       scratch: scratchFolder(this.id),
-      call: (tool, input) => (work ? work(worker.device, cwd, tool, input) : Promise.resolve({ ok: false, text: "This core runs no workers." })),
+      call: (tool, input) => {
+        if (!work) return Promise.resolve({ ok: false, text: "This core runs no workers." });
+        return work(worker.device, cwd, tool, input);
+      },
     };
   }
 
   private fromDriver(agent: Agent, out: DriverOutput): void {
     if (this.closed) return;
-    if (out.type === "limits") return this.hooks.limits?.(agent.backend, agent.profile ?? "default", out.windows);
+    if (out.type === "limits") {
+      this.hooks.limits?.(agent.backend, agent.profile ?? "default", out.windows);
+      return;
+    }
     if (out.type === "limit_status") {
       const profile = agent.profile ?? "default";
-      if (out.rejected) this.hooks.profiles?.limited.set(profile, out.resetsAt ?? null);
-      else this.hooks.profiles?.limited.delete(profile);
+      if (out.rejected) {
+        this.hooks.profiles?.limited.set(profile, out.resetsAt ?? null);
+      } else {
+        this.hooks.profiles?.limited.delete(profile);
+      }
       if (out.rejected && agent.turn && !agent.limitHit) {
         agent.limitHit = true;
         this.hooks.limited?.(this);
@@ -454,12 +500,18 @@ export class Session {
     }
     if (out.type === "title") {
       const title = titleFrom(out.title);
-      if (title && title !== this.title && this.titledBy !== "person")
+      if (title && title !== this.title && this.titledBy !== "person") {
         this.record({ kind: "agent", agent: agent.id }, { type: "session_titled", title });
+      }
       return;
     }
     if (out.type === "delta") {
-      const partial = agent.partial.get(out.id) ?? { kind: out.kind, text: "", parent: out.parent, subagent: out.subagent };
+      const partial = agent.partial.get(out.id) ?? {
+        kind: out.kind,
+        text: "",
+        parent: out.parent,
+        subagent: out.subagent,
+      };
       partial.text += out.text;
       agent.partial.set(out.id, partial);
       const message: CoreMessage = { ...out, session: this.id, agent: agent.id };
@@ -474,7 +526,9 @@ export class Session {
         if (next) {
           this.endTurn(agent, { kind: "agent", agent: agent.id }, out);
           void this.switchProfile(agent, next, from);
-        } else this.endTurn(agent, CORE, { ...out, message: this.allOut() });
+        } else {
+          this.endTurn(agent, CORE, { ...out, message: this.allOut() });
+        }
         return;
       }
       this.endTurn(agent, { kind: "agent", agent: agent.id }, out);
@@ -482,7 +536,9 @@ export class Session {
       return;
     }
     if (out.type === "agent_state" && !isRunning(out.state)) {
-      if (agent.turn) this.endTurn(agent, CORE, { type: "turn_ended", reason: "failed", message: out.message });
+      if (agent.turn) {
+        this.endTurn(agent, CORE, { type: "turn_ended", reason: "failed", message: out.message });
+      }
       this.closeAsks(agent);
       this.closeSubagents(agent, "the agent's process ended");
     }
@@ -490,7 +546,9 @@ export class Session {
     if (out.type === "subagent_started" && agent.subagents.has(out.subagent)) return;
     if (out.type === "subagent_ended" && !agent.subagents.has(out.subagent)) return;
     if (out.type === "woke") {
-      if (!agent.turn) this.record({ kind: "agent", agent: agent.id }, { type: "prompt", agent: agent.id, text: out.text });
+      if (!agent.turn) {
+        this.record({ kind: "agent", agent: agent.id }, { type: "prompt", agent: agent.id, text: out.text });
+      }
       return;
     }
     if (out.type === "agent_model") {
@@ -499,10 +557,11 @@ export class Session {
       const resolved = out.resolved ?? (out.model !== model ? out.model : undefined);
       if (model === agent.model && resolved === agent.resolved) return;
       const name = model === agent.model ? agent.modelName : undefined;
-      return void this.record(
+      this.record(
         { kind: "agent", agent: agent.id },
         { type: "agent_model", agent: agent.id, model, ...(resolved ? { resolved } : {}), ...(name ? { name } : {}) },
       );
+      return;
     }
     if (out.type === "agent_mode" && out.mode === agent.mode) return;
     if (out.type === "agent_context") {
@@ -515,23 +574,31 @@ export class Session {
 
   /** Records what streamed without a finished block, withdraws open questions, then ends the turn. */
   private endTurn(agent: Agent, by: Actor, end: Omit<Extract<EventBody, { type: "turn_ended" }>, "agent">): void {
-    for (const [id, { kind, text, parent, subagent }] of agent.partial)
-      if (text) this.record({ kind: "agent", agent: agent.id }, { type: kind, agent: agent.id, id, text, ...(parent ? { parent } : {}), ...(subagent ? { subagent } : {}) });
+    for (const [id, { kind, text, parent, subagent }] of agent.partial) {
+      if (!text) continue;
+      this.record(
+        { kind: "agent", agent: agent.id },
+        { type: kind, agent: agent.id, id, text, ...(parent ? { parent } : {}), ...(subagent ? { subagent } : {}) },
+      );
+    }
     agent.partial.clear();
     this.closeAsks(agent);
     this.record(by, { ...end, agent: agent.id, profile: agent.profile ?? "default" });
   }
 
   private closeAsks(agent: Agent): void {
-    for (const ask of agent.asks.keys()) this.record(CORE, { type: "answered", agent: agent.id, ask, choice: null });
+    for (const ask of agent.asks.keys()) {
+      this.record(CORE, { type: "answered", agent: agent.id, ask, choice: null });
+    }
   }
 
   /** Subagents still running when their process is gone end as lost, so none runs forever in the log. */
   private closeSubagents(agent: Agent, why: string): void {
-    for (const subagent of agent.subagents) this.record(CORE, { type: "subagent_ended", agent: agent.id, subagent, outcome: "lost", message: why });
+    for (const subagent of agent.subagents) {
+      this.record(CORE, { type: "subagent_ended", agent: agent.id, subagent, outcome: "lost", message: why });
+    }
   }
 
-  /** Records the events that close open questions, turns, subagents and running states. */
   private settle(why: string): void {
     for (const agent of this.agents.values()) {
       if (agent.turn) this.endTurn(agent, CORE, { type: "turn_ended", reason: "failed", message: why });
@@ -562,8 +629,11 @@ export class Session {
     this.noticeChange();
     for (const subscriber of this.subscribers) subscriber({ type: "event", session: this.id, event });
     this.hooks.recorded?.(this, event);
-    if (event.type === "turn_ended" || event.type === "agent_state")
-      this.hooks.note(`${this.id} ${event.agent} ${event.type === "turn_ended" ? `turn ${event.reason}` : event.state}${event.message ? `: ${hideEmails(event.message)}` : ""}`);
+    if (event.type === "turn_ended" || event.type === "agent_state") {
+      const what = event.type === "turn_ended" ? `turn ${event.reason}` : event.state;
+      const why = event.message ? `: ${hideEmails(event.message)}` : "";
+      this.hooks.note(`${this.id} ${event.agent} ${what}${why}`);
+    }
     return event;
   }
 
@@ -601,9 +671,12 @@ export class Session {
   }
 }
 
-/** The first non-empty line, trimmed, at most 80 characters. */
 export function titleFrom(text: string): string {
-  const line = text.split("\n").map((l) => l.trim()).find((l) => l) ?? "";
+  const line =
+    text
+      .split("\n")
+      .map((l) => l.trim())
+      .find((l) => l) ?? "";
   return [...line].slice(0, 80).join("");
 }
 
@@ -613,7 +686,14 @@ export function logPath(data: string, id: SessionId): string {
 
 /** Removes what the core stores for a session: its log, the sidecar and stored images. Nothing of the backend's own. */
 export function removeSessionFiles(data: string, id: SessionId): void {
-  for (const path of [logPath(data, id), sidecarPath(data, id), join(data, "blobs", id), join(data, "scratch", id), scratchFolder(id)]) rmSync(path, { recursive: true, force: true });
+  const paths = [
+    logPath(data, id),
+    sidecarPath(data, id),
+    join(data, "blobs", id),
+    join(data, "scratch", id),
+    scratchFolder(id),
+  ];
+  for (const path of paths) rmSync(path, { recursive: true, force: true });
 }
 
 /** A worker session's empty folder for Claude Code itself, in the temp folder, named by session only. */

@@ -1,10 +1,10 @@
-import { homedir } from "node:os";
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { CoreInfo } from "../protocol.ts";
 import { signInCommand } from "./views/settings-account.ts";
 
-/** What a Claude Code session sets for its children, kept from Claude Code run from here. The core's list: kb nested-session-env. */
+/** What a Claude Code session sets for its children, kept from Claude Code run from here (kb nested-session-env). */
 export const NESTED = [
   "AI_AGENT",
   "CLAUDECODE",
@@ -22,7 +22,11 @@ export const NESTED = [
 ];
 
 /** This environment for Claude Code on a profile: the parent session's variables out, the folder in. */
-export function launchEnv(env: Record<string, string | undefined>, dir: string | undefined, home = homedir()): Record<string, string | undefined> {
+export function launchEnv(
+  env: Record<string, string | undefined>,
+  dir: string | undefined,
+  home = homedir(),
+): Record<string, string | undefined> {
   const out = { ...env };
   for (const name of NESTED) delete out[name];
   delete out.CLAUDE_CONFIG_DIR;
@@ -30,10 +34,7 @@ export function launchEnv(env: Record<string, string | undefined>, dir: string |
   return out;
 }
 
-/**
- * Whether Claude Code can be run here for the owner to sign in: it is on the path, and the file the
- * core says it reads (absolute, existing) is the one this UI reads and finds. Else the command by hand.
- */
+/** Claude Code to run here to sign in, when the core reads this UI's config file. Else the command by hand. */
 export function signInPlan(
   info: CoreInfo | undefined,
   configPath: string,

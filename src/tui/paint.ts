@@ -1,4 +1,4 @@
-import { BOLD, Grid, ITALIC, STRIKE, UNDERLINE } from "./grid.ts";
+import { BOLD, type Grid, ITALIC, STRIKE, UNDERLINE } from "./grid.ts";
 
 /** Role name to `#rrggbb`, "none" or "default". */
 export type Colors = Record<string, string>;
@@ -24,12 +24,22 @@ export function paint(prev: Grid | null, next: Grid, colors: Colors): string {
       const plain = pen.endsWith("|none|0");
       if (full) {
         if (blank && !(cx === x && cy === y && plain && soon(next, x, y))) continue;
-      } else if (char === prev!.chars[i] && next.fg[i] === prev!.fg[i] && next.bg[i] === prev!.bg[i] && next.attrs[i] === prev!.attrs[i]) continue;
+      } else {
+        const same =
+          char === prev!.chars[i] &&
+          next.fg[i] === prev!.fg[i] &&
+          next.bg[i] === prev!.bg[i] &&
+          next.attrs[i] === prev!.attrs[i];
+        if (same) continue;
+      }
       if (cx !== x || cy !== y) out += `${ESC}${y + 1};${x + 1}H`;
       const key = `${next.fg[i]}|${next.bg[i]}|${next.attrs[i]}`;
       if (key !== pen && !(blank && plain)) {
         let seq = sgr.get(key);
-        if (seq === undefined) sgr.set(key, (seq = style(next.fg[i]!, next.bg[i]!, next.attrs[i]!, colors)));
+        if (seq === undefined) {
+          seq = style(next.fg[i]!, next.bg[i]!, next.attrs[i]!, colors);
+          sgr.set(key, seq);
+        }
         out += seq;
         pen = key;
       }
@@ -41,7 +51,7 @@ export function paint(prev: Grid | null, next: Grid, colors: Colors): string {
   }
   if (pen !== "") out += `${ESC}0m`;
   if (next.cursor) out += `${ESC}${next.cursor.y + 1};${next.cursor.x + 1}H${ESC}?25h`;
-  return out + `${ESC}?2026l`;
+  return `${out}${ESC}?2026l`;
 }
 
 /** Whether something other than a plain space follows within a few cells: then spaces are cheaper than a move. */
@@ -63,12 +73,12 @@ export function style(fg: string, bg: string, attrs: number, colors: Colors): st
   if (f) seq += `;38;2;${f}`;
   const b = rgb(bg, colors);
   if (b) seq += `;48;2;${b}`;
-  return seq + "m";
+  return `${seq}m`;
 }
 
 function rgb(role: string, colors: Colors): string | undefined {
   const value = role.startsWith("#") ? role : colors[role];
-  if (!value || !value.startsWith("#")) return undefined;
+  if (!value?.startsWith("#")) return undefined;
   const n = parseInt(value.slice(1), 16);
   return `${(n >> 16) & 255};${(n >> 8) & 255};${n & 255}`;
 }
@@ -87,7 +97,7 @@ export function ansiLines(grid: Grid, colors: Colors): string {
       pen = key;
       line += grid.chars[i];
     }
-    lines.push(line.trimEnd() + `${ESC}0m`);
+    lines.push(`${line.trimEnd()}${ESC}0m`);
   }
   return lines.join("\n");
 }

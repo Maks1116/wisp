@@ -1,16 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import { remoteLayer } from "../src/core/remote.ts";
 import { relayLink } from "../src/core/relay-link.ts";
+import { remoteLayer } from "../src/core/remote.ts";
 import type { RequestBody } from "../src/protocol.ts";
 import { fromHex, toHex } from "../src/wire/bytes.ts";
-import { dial, DialError } from "../src/wire/dial.ts";
+import { DialError, dial } from "../src/wire/dial.ts";
 import { generateKeyPair } from "../src/wire/noise.ts";
 import { decodeTicket } from "../src/wire/pairing.ts";
 import { relayDeviceUrl } from "../src/wire/relay.ts";
-import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
 import { rawCore, relay } from "./support/relay.ts";
-import { device, type Device } from "./support/remote.ts";
+import { type Device, device } from "./support/remote.ts";
 
 // No `expect(...).rejects` on a pending promise here: in one process it loses frames (kb/remote-tests.md).
 let dir: ReturnType<typeof tempDir>;
@@ -30,7 +30,11 @@ afterEach(async () => {
 });
 
 const ask = (c: Watched | Device, body: RequestBody) => c.request(body) as Promise<any>;
-const failing = (p: Promise<unknown>) => p.then(() => new Error("it was not refused"), (e: unknown) => e);
+const failing = (p: Promise<unknown>) =>
+  p.then(
+    () => new Error("it was not refused"),
+    (e: unknown) => e,
+  );
 
 async function until(check: () => boolean, ms = 5000) {
   const end = Date.now() + ms;
@@ -44,7 +48,10 @@ async function until(check: () => boolean, ms = 5000) {
 async function setup(relayExtra: Parameters<typeof relay>[0] = {}) {
   dir = tempDir();
   r = relay(relayExtra);
-  fake = await startFake(join(dir.path, "core"), { remote: { relay: r.url }, remoteLayer: remoteLayer({ relayBackoff: { minMs: 30, maxMs: 200 } }) });
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { relay: r.url },
+    remoteLayer: remoteLayer({ relayBackoff: { minMs: 30, maxMs: 200 } }),
+  });
   const owner = await fake.client();
   await until(() => r!.cores().length === 1);
   const info = await ask(owner, { type: "core_info" });
@@ -80,7 +87,9 @@ test("a device pairs by ticket through the relay and prompts, and the relay forw
 test("a key no core ever proved gets the clear refusal, through dial", async () => {
   await setup();
   for (const key of [generateKeyPair().publicKey, new Uint8Array(32)]) {
-    const e = await failing(dial({ url: relayDeviceUrl(r!.url, key), keyPair: generateKeyPair(), client: "t", coreKey: key }));
+    const e = await failing(
+      dial({ url: relayDeviceUrl(r!.url, key), keyPair: generateKeyPair(), client: "t", coreKey: key }),
+    );
     expect(e).toBeInstanceOf(DialError);
     expect((e as Error).message).toBe("the core is not connected");
   }

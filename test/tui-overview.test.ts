@@ -8,16 +8,28 @@ import { openView, type State } from "../src/tui/state.ts";
 import { feed, NOW, opened, session, shot, testState } from "./support/tui.ts";
 
 const a = "a1";
-const k = (state: State, name: string, mods: Record<string, boolean> = {}) => handle(state, { type: "key", key: key(name, mods) });
-const call = (id: string, title: string, extra: object = {}): EventBody => ({ type: "tool_call", agent: a, call: id, name: "Agent", title, input: {}, ...extra }) as EventBody;
-const started = (subagent: string, description: string, extra: object = {}): EventBody => ({ type: "subagent_started", agent: a, subagent, description, kind: "general-purpose", ...extra }) as EventBody;
+const k = (state: State, name: string, mods: Record<string, boolean> = {}) =>
+  handle(state, { type: "key", key: key(name, mods) });
+const call = (id: string, title: string, extra: object = {}): EventBody =>
+  ({ type: "tool_call", agent: a, call: id, name: "Agent", title, input: {}, ...extra }) as EventBody;
+const started = (subagent: string, description: string, extra: object = {}): EventBody =>
+  ({ type: "subagent_started", agent: a, subagent, description, kind: "general-purpose", ...extra }) as EventBody;
 const read = (id: string, title: string, subagent: string, done = false): EventBody[] => [
   { type: "tool_call", agent: a, call: id, name: "Read", title, input: {}, subagent } as EventBody,
   ...(done ? [{ type: "tool_result", agent: a, call: id, ok: true, text: "12 lines", subagent } as EventBody] : []),
 ];
-const said = (id: string, text: string, subagent: string): EventBody => ({ type: "message", agent: a, id, text, subagent }) as EventBody;
+const said = (id: string, text: string, subagent: string): EventBody =>
+  ({ type: "message", agent: a, id, text, subagent }) as EventBody;
 const ended = (subagent: string, summary: string): EventBody =>
-  ({ type: "subagent_ended", agent: a, subagent, outcome: "completed", summary, model: "claude-haiku-4-5", usage: { tokens: 18_400, toolUses: 6, durationMs: 41_000 } }) as EventBody;
+  ({
+    type: "subagent_ended",
+    agent: a,
+    subagent,
+    outcome: "completed",
+    summary,
+    model: "claude-haiku-4-5",
+    usage: { tokens: 18_400, toolUses: 6, durationMs: 41_000 },
+  }) as EventBody;
 
 /** Three subagents in one turn: one reading with a nested one inside, one asking, one done. */
 function three(width: number, height: number, asking = true): State {
@@ -28,7 +40,9 @@ function three(width: number, height: number, asking = true): State {
     { type: "agent_model", agent: a, model: "opus-4-5" } as EventBody,
     { type: "agent_mode", agent: a, mode: "default" } as EventBody,
     { type: "prompt", agent: a, text: "find where pairing, push and tickets are handled" } as EventBody,
-    call("c1", "Pairing", { input: { prompt: "Find where pairing is handled.\nList the files and say what each does." } }),
+    call("c1", "Pairing", {
+      input: { prompt: "Find where pairing is handled.\nList the files and say what each does." },
+    }),
     call("c2", "Push", { input: { prompt: "Find where push is handled." } }),
     call("c3", "Tickets", { input: { prompt: "Write down the ticket format." } }),
     started("p1", "Find where pairing is handled", { call: "c1" }),
@@ -42,8 +56,31 @@ function three(width: number, height: number, asking = true): State {
     ...read("r3", "Read src/wire/ticket.ts", "n1"),
     said("m2", "Push lives in src/web/push.ts.", "p2"),
     ended("p2", "Push lives in src/web/push.ts, the worker in src/web/worker.ts."),
-    { type: "tool_call", agent: a, call: "w1", name: "Write", title: "Write tickets.md", input: {}, subagent: "p3" } as EventBody,
-    ...(asking ? [{ type: "asked", agent: a, ask: "q1", call: "w1", title: "Write tickets.md", choices: [{ id: "y", label: "Allow", kind: "allow" }, { id: "n", label: "Reject", kind: "reject" }], subagent: "p3" } as EventBody] : []),
+    {
+      type: "tool_call",
+      agent: a,
+      call: "w1",
+      name: "Write",
+      title: "Write tickets.md",
+      input: {},
+      subagent: "p3",
+    } as EventBody,
+    ...(asking
+      ? [
+          {
+            type: "asked",
+            agent: a,
+            ask: "q1",
+            call: "w1",
+            title: "Write tickets.md",
+            choices: [
+              { id: "y", label: "Allow", kind: "allow" },
+              { id: "n", label: "Reject", kind: "reject" },
+            ],
+            subagent: "p3",
+          } as EventBody,
+        ]
+      : []),
   ]);
   state.now = NOW + 12_300;
   return state;
@@ -51,7 +88,12 @@ function three(width: number, height: number, asking = true): State {
 
 test("the overview on a wide terminal: the one asking first, then the running ones with a nested one under its parent, then the done one, and the selected one previewed beside the list", () => {
   const state = three(150, 34);
-  expect(overviewRows(openView(state)).map((r) => [r.sub.id, r.depth, !!r.question])).toEqual([["p3", 0, true], ["p1", 0, false], ["n1", 1, false], ["p2", 0, false]]);
+  expect(overviewRows(openView(state)).map((r) => [r.sub.id, r.depth, !!r.question])).toEqual([
+    ["p3", 0, true],
+    ["p1", 0, false],
+    ["n1", 1, false],
+    ["p2", 0, false],
+  ]);
   k(state, "s", { alt: true });
   k(state, "down");
   expect(state.panel?.pick).toBe("p1");

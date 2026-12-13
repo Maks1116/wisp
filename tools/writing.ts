@@ -15,7 +15,7 @@ function files(path: string): string[] {
   return readdirSync(path).flatMap((name) => files(join(path, name)));
 }
 
-/** Breaks of the writing rules in CLAUDE.md that a machine can see, as `file:line: what`. */
+/** Breaks of the writing rules a machine can see, as `file:line: what`. */
 export function check(root = ROOT): string[] {
   const problems: string[] = [];
   for (const file of SCANNED.flatMap((p) => files(join(root, p)))) {
@@ -24,14 +24,18 @@ export function check(root = ROOT): string[] {
       .split("\n")
       .forEach((line, i) => {
         const mark = MARKS.exec(line);
-        if (mark && !ALLOWED.some((a) => a.file === name && a.line.test(line))) problems.push(`${name}:${i + 1}: "${mark[0]}"`);
+        if (mark && !ALLOWED.some((a) => a.file === name && a.line.test(line))) {
+          problems.push(`${name}:${i + 1}: "${mark[0]}"`);
+        }
       });
   }
   for (const name of STRINGS.filter((n) => existsSync(join(root, n)))) {
     readFileSync(join(root, name), "utf8")
       .split("\n")
       .forEach((line, i) => {
-        for (const literal of line.match(/"[^"]*"|`[^`]*`/g) ?? []) if (/; [a-z]/.test(literal)) problems.push(`${name}:${i + 1}: semicolon joining sentences in ${literal}`);
+        for (const literal of line.match(/"[^"]*"|`[^`]*`/g) ?? []) {
+          if (/; [a-z]/.test(literal)) problems.push(`${name}:${i + 1}: semicolon joining sentences in ${literal}`);
+        }
       });
   }
   return problems;

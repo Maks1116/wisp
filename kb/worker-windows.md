@@ -2,7 +2,7 @@
 anchors: [src/client/identity.ts#clientFolder, src/client/identity.ts#deviceKey, src/worker/paths.ts#inside, src/worker/tools.ts#shellFor, src/worker/tools.ts#killTree]
 date: 2026-12-13
 ---
-# wisp pair, cores and worker on Windows
+# Pairing, the device key and the worker tools follow Windows rules on Windows
 
 The pairing and device key live in `%APPDATA%\wisp` unless XDG_CONFIG_HOME is set. File modes do
 nothing on Windows, so the key file relies on the user profile's own protection there and its

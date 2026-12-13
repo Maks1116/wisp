@@ -7,7 +7,7 @@ import { remoteLayer } from "../src/core/remote.ts";
 import { fromHex } from "../src/wire/bytes.ts";
 import { generateKeyPair } from "../src/wire/noise.ts";
 import { answerer } from "./support/answerer.ts";
-import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir } from "./support/harness.ts";
 import { relay } from "./support/relay.ts";
 
 let dir: ReturnType<typeof tempDir>;
@@ -25,7 +25,15 @@ async function until(check: () => boolean, ms = 4000) {
   for (const end = Date.now() + ms; !check(); await Bun.sleep(5)) if (Date.now() > end) throw new Error("timed out");
 }
 
-const quiet = (lines: string[], folder: string) => ({ out: (l: string) => lines.push(l), err: (l: string) => lines.push(`err: ${l}`), folder, ask: async (q: string) => (lines.push(`ask: ${q}`), "y") });
+const quiet = (lines: string[], folder: string) => ({
+  out: (l: string) => lines.push(l),
+  err: (l: string) => lines.push(`err: ${l}`),
+  folder,
+  ask: async (q: string) => {
+    lines.push(`ask: ${q}`);
+    return "y";
+  },
+});
 
 test("an answerer that does not talk like a core while pairing is refused in plain words, and nothing is stored", async () => {
   dir = tempDir();
@@ -45,20 +53,35 @@ test("a message type it does not know is let go by while pairing", async () => {
   dir = tempDir();
   const a = answerer(['{"type":"keepalive","at":1}', '{"type":"error","code":"forbidden","message":"not now"}']);
   stops.push(a.stop);
-  expect(await pair({ keyPair: generateKeyPair(), name: "phone", client: "test", address: a.address })).toEqual({ ok: false, reason: "not now" });
+  expect(await pair({ keyPair: generateKeyPair(), name: "phone", client: "test", address: a.address })).toEqual({
+    ok: false,
+    reason: "not now",
+  });
 });
 
 test("through a relay by the core's key, the key is pinned: another key is refused outright, the right one still asks", async () => {
   dir = tempDir();
   const r = relay();
   stops.push(() => r.stop());
-  fake = await startFake(join(dir.path, "core"), { remote: { relay: r.url }, remoteLayer: remoteLayer({ relayBackoff: { minMs: 30, maxMs: 200 } }) });
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { relay: r.url },
+    remoteLayer: remoteLayer({ relayBackoff: { minMs: 30, maxMs: 200 } }),
+  });
   const owner = await fake.client();
   await until(() => r.cores().length === 1);
   const key = (await owner.request({ type: "core_info" })).remote!.key!;
   const keyPair = generateKeyPair();
   const asked: string[] = [];
-  const opts = { keyPair, name: "phone", client: "test", address: `${r.url}/c/${key}`, confirm: async (code: string) => (asked.push(code), true) };
+  const opts = {
+    keyPair,
+    name: "phone",
+    client: "test",
+    address: `${r.url}/c/${key}`,
+    confirm: async (code: string) => {
+      asked.push(code);
+      return true;
+    },
+  };
   const wrong = await pair({ ...opts, coreKey: new Uint8Array(32).fill(7) });
   expect(wrong.ok).toBe(false);
   expect(!wrong.ok && wrong.reason).toBe(IMPOSTOR);

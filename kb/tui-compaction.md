@@ -1,8 +1,8 @@
 ---
 anchors: [src/tui/views/parts.ts#meter, src/tui/state.ts#applyUpdate, src/tui/views/transcript.ts#turnRows]
-date: 2026-12-11
+date: 2026-12-13
 ---
-# Compaction: a mark on the context meter, and a rule where it happened
+# A compaction is a mark on the context meter and a rule where it happened
 
 When `context.compactAt` is known, the meter cell at that share is `meterMark` (`┃`) in `text`,
 whether the used part is short of it or past it. Each `compacted` event is kept per session

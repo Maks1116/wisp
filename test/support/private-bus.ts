@@ -2,10 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-/**
- * A session bus of the test's own, in a temp folder: never the owner's. Undefined when
- * dbus-daemon is not installed. `stop` ends that daemon by its pid and removes the folder.
- */
+/** A session bus of the test's own, never the owner's. Undefined when dbus-daemon is not installed. */
 export async function privateBus(): Promise<{ address: string; stop(): void } | undefined> {
   const daemon = Bun.which("dbus-daemon");
   if (!daemon) return undefined;
@@ -17,7 +14,10 @@ export async function privateBus(): Promise<{ address: string; stop(): void } | 
 <busconfig><type>session</type><listen>unix:dir=${dir}</listen><auth>EXTERNAL</auth>
 <policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>`,
   );
-  const p = Bun.spawn([daemon, `--config-file=${conf}`, "--print-address", "--nofork"], { stdout: "pipe", stderr: "ignore" });
+  const p = Bun.spawn([daemon, `--config-file=${conf}`, "--print-address", "--nofork"], {
+    stdout: "pipe",
+    stderr: "ignore",
+  });
   const reader = p.stdout.getReader();
   let text = "";
   while (!text.includes("\n")) {

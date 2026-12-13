@@ -1,17 +1,19 @@
-import { profileLabel } from "./accounts.ts";
 import { CoreError } from "../client/connection.ts";
 import type { AgentView } from "../client/transcript.ts";
 import type { ModelOption, SessionId } from "../protocol.ts";
+import { profileLabel } from "./accounts.ts";
 import type { Backend, Choices } from "./backend.ts";
-import { DEFAULT_EFFORT, shownRows, slashRows } from "./panel.ts";
 import { isCurrent } from "./cores.ts";
-import { modesOf, notice, openAgent, pickerAgent, type Effect, type PanelRow, type State } from "./state.ts";
+import { DEFAULT_EFFORT, shownRows, slashRows } from "./panel.ts";
+import { type Effect, modesOf, notice, openAgent, type PanelRow, pickerAgent, type State } from "./state.ts";
 
-/**
- * Runs the pickers' effects. `session` gives the open session, creating it first when there is
- * none yet, since the core lists choices per session.
- */
-export async function runPicker(state: State, effect: Extract<Effect, { kind: "load" | "configure" | "cycleMode" }>, backend: Backend, session: () => Promise<SessionId>) {
+/** Runs the pickers' effects. `session` creates the session when there is none, since choices are per session. */
+export async function runPicker(
+  state: State,
+  effect: Extract<Effect, { kind: "load" | "configure" | "cycleMode" }>,
+  backend: Backend,
+  session: () => Promise<SessionId>,
+) {
   try {
     const panel = state.panel;
     const id = await session();
@@ -33,53 +35,74 @@ export async function runPicker(state: State, effect: Extract<Effect, { kind: "l
     notice(state, `mode: ${next.name}`);
   } catch (error) {
     const change = effect.kind === "configure" ? effect.change : { mode: "" };
-    const what = change.profile !== undefined ? "profile" : change.mode !== undefined ? "mode" : change.model !== undefined ? "model" : "effort";
-    if (error instanceof CoreError && error.code === "turn_running") return notice(state, `the ${what} changes after this turn`, "warn");
-    if (effect.kind === "load") return notice(state, "could not list the choices", "warn", 6000, (error as Error).message);
+    let what = "effort";
+    if (change.profile !== undefined) what = "profile";
+    else if (change.mode !== undefined) what = "mode";
+    else if (change.model !== undefined) what = "model";
+    if (error instanceof CoreError && error.code === "turn_running") {
+      return notice(state, `the ${what} changes after this turn`, "warn");
+    }
+    if (effect.kind === "load") {
+      return notice(state, "could not list the choices", "warn", 6000, (error as Error).message);
+    }
     notice(state, `could not change the ${what}`, "warn", 6000, (error as Error).message);
   }
 }
 
-/** Puts the listed choices into the open picker, the current one selected. */
 function fill(state: State, choices: Choices) {
   const panel = state.panel;
   if (!panel) return;
   const agent = pickerAgent(state);
   if (choices.profiles) state.profiles = choices.profiles;
-  if (panel.kind === "slash") panel.rows = slashRows(state);
-  else if (panel.kind === "profile") panel.rows = profileRows(state);
-  else if (panel.kind === "mode")
-    panel.rows = choices.modes.map((m) => ({ id: m.id, label: m.name, description: m.description, current: m.id === (agent?.mode ?? "default") }));
-  else {
+  if (panel.kind === "slash") {
+    panel.rows = slashRows(state);
+  } else if (panel.kind === "profile") {
+    panel.rows = profileRows(state);
+  } else if (panel.kind === "mode") {
+    panel.rows = choices.modes.map((m) => ({
+      id: m.id,
+      label: m.name,
+      description: m.description,
+      current: m.id === (agent?.mode ?? "default"),
+    }));
+  } else {
     panel.rows = modelRows(choices.models, agent);
     panel.effort = agent?.effort ?? DEFAULT_EFFORT;
   }
-  if (panel.kind !== "slash") panel.selected = Math.max(0, shownRows(state).findIndex((r) => r.current));
+  if (panel.kind !== "slash")
+    panel.selected = Math.max(
+      0,
+      shownRows(state).findIndex((r) => r.current),
+    );
 }
 
 /** The core's profiles, the agent's marked, one that cannot be used dimmed with the reason. */
 export function profileRows(state: State): PanelRow[] {
   const current = pickerAgent(state)?.profile ?? "default";
-  return state.profiles.map((p) => ({
-    id: p.id,
-    label: profileLabel(state.profiles, p.id),
-    ...(p.account?.plan ? { tags: [p.account.plan] } : {}),
-    ...(p.available ? (p.dir ? { description: p.dir } : {}) : { description: p.reason ?? "not available", unavailable: p.reason ?? "not available" }),
-    current: p.id === current,
-  }));
+  return state.profiles.map((p) => {
+    let about: { description?: string; unavailable?: string } = {};
+    if (!p.available) about = { description: p.reason ?? "not available", unavailable: p.reason ?? "not available" };
+    else if (p.dir) about = { description: p.dir };
+    return {
+      id: p.id,
+      label: profileLabel(state.profiles, p.id),
+      ...(p.account?.plan ? { tags: [p.account.plan] } : {}),
+      ...about,
+      current: p.id === current,
+    };
+  });
 }
 
 /**
- * Every model the backend offers: its main ones, then those offered through a program, then the
- * rest it lists below, each group in its order. Badge and note are tags after the description. The current row has the agent's model as its id.
- * Only when none has, the backend's id (`resolved`, else the model) finds it. A model without a
- * description shows its id.
+ * Every model the backend offers: its main ones, then those offered through a program, then the rest.
+ * The current row has the agent's model as its id, or else the backend's id (`resolved`, else the model).
  */
 export function modelRows(models: ModelOption[], agent: Partial<AgentView> | undefined): PanelRow[] {
   const model = agent?.model;
   const backendId = agent?.resolved ?? model;
   const exact = models.findIndex((m) => m.id === model);
-  const current = !model ? -1 : exact !== -1 ? exact : models.findIndex((m) => m.id === backendId || m.resolved === backendId);
+  let current = -1;
+  if (model) current = exact !== -1 ? exact : models.findIndex((m) => m.id === backendId || m.resolved === backendId);
   const rows = models.map((m, i): PanelRow & { group: number } => {
     const tags = [m.badge, m.note].filter((t): t is string => !!t);
     return {
@@ -90,8 +113,14 @@ export function modelRows(models: ModelOption[], agent: Partial<AgentView> | und
       efforts: m.efforts,
       ...(tags.length ? { tags } : {}),
       ...(m.overflow && !m.program ? { overflow: true } : {}),
-      group: m.program ? 1 : m.overflow ? 2 : 0,
+      group: groupOf(m),
     };
   });
   return rows.sort((a, b) => a.group - b.group).map(({ group: _, ...row }) => row);
+}
+
+function groupOf(m: ModelOption): number {
+  if (m.program) return 1;
+  if (m.overflow) return 2;
+  return 0;
 }

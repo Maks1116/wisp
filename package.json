@@ -12,9 +12,13 @@
     "web:build": "bun src/web/build.ts",
     "relay:build": "bun build --compile --minify --target=bun-linux-x64 src/relay/bin.ts --outfile dist/wisp-relay",
     "build:windows": "bun tools/build-windows.ts",
-    "build:linux": "bun tools/build-windows.ts linux"
+    "build:linux": "bun tools/build-windows.ts linux",
+    "format": "biome format --write .",
+    "lint": "biome lint .",
+    "check": "biome check ."
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/bun": "latest",
     "oxc-parser": "^0.162.0"
   },

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Session, logPath, type SessionHooks } from "../src/core/session.ts";
+import { logPath, Session, type SessionHooks } from "../src/core/session.ts";
 import type { CoreMessage, Event, EventBody } from "../src/protocol.ts";
 import { fakeFactory } from "./support/fake.ts";
 import { tempDir } from "./support/harness.ts";
@@ -21,10 +21,16 @@ test("opening an interrupted session closes the question, the turn and the runni
     [{ type: "session_created", cwd: "/w", title: "w" }, USER],
     [{ type: "agent_added", agent: "a1", backend: "claude" }, { kind: "core" }],
     [{ type: "prompt", agent: "a1", text: "write" }, USER],
-    [{ type: "agent_state", agent: "a1", state: "working" }, { kind: "agent", agent: "a1" }],
-    [{ type: "asked", agent: "a1", ask: "q1", call: "c1", title: "Write x", choices: [] }, { kind: "agent", agent: "a1" }],
+    [
+      { type: "agent_state", agent: "a1", state: "working" },
+      { kind: "agent", agent: "a1" },
+    ],
+    [
+      { type: "asked", agent: "a1", ask: "q1", call: "c1", title: "Write x", choices: [] },
+      { kind: "agent", agent: "a1" },
+    ],
   ];
-  const lines = bodies.map(([body, by], seq) => JSON.stringify({ seq, at: seq, by, ...body }) + "\n");
+  const lines = bodies.map(([body, by], seq) => `${JSON.stringify({ seq, at: seq, by, ...body })}\n`);
   writeFileSync(logPath(dir.path, "s1"), lines.join(""));
 
   const session = Session.open("s1", h);
@@ -34,7 +40,9 @@ test("opening an interrupted session closes the question, the turn and the runni
   expect(added[0]).toMatchObject({ ask: "q1", choice: null });
   expect(added[1]).toMatchObject({ reason: "failed", message: expect.stringContaining("core stopped") });
   expect(added[2]).toMatchObject({ state: "idle" });
-  expect(session.info().agents).toEqual([{ agent: "a1", backend: "claude", state: "idle", waiting: false, profile: "default" }]);
+  expect(session.info().agents).toEqual([
+    { agent: "a1", backend: "claude", state: "idle", waiting: false, profile: "default" },
+  ]);
   const stored = readFileSync(logPath(dir.path, "s1"), "utf8").trim().split("\n");
   expect(stored).toHaveLength(8);
 
@@ -89,9 +97,15 @@ test("a log from before turns named their profile opens and replays as it was", 
     [{ type: "session_created", cwd: "/w", title: "w" }, USER],
     [{ type: "agent_added", agent: "a1", backend: "claude" }, { kind: "core" }],
     [{ type: "prompt", agent: "a1", text: "hello" }, USER],
-    [{ type: "turn_ended", agent: "a1", reason: "completed" }, { kind: "agent", agent: "a1" }],
+    [
+      { type: "turn_ended", agent: "a1", reason: "completed" },
+      { kind: "agent", agent: "a1" },
+    ],
   ];
-  writeFileSync(logPath(dir.path, "s1"), bodies.map(([body, by], seq) => JSON.stringify({ seq, at: seq, by, ...body }) + "\n").join(""));
+  writeFileSync(
+    logPath(dir.path, "s1"),
+    bodies.map(([body, by], seq) => `${JSON.stringify({ seq, at: seq, by, ...body })}\n`).join(""),
+  );
   const session = Session.open("s1", h);
   const seen: CoreMessage[] = [];
   session.attach((m) => seen.push(m), 0);

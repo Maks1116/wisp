@@ -1,8 +1,8 @@
 import { statSync } from "node:fs";
 import { hostname } from "node:os";
 import { channel, pair } from "../client/channel.ts";
-import { connectOver, type Connection } from "../client/connection.ts";
-import { coreName, knownCores, rememberCore, type KnownCore } from "../client/cores.ts";
+import { type Connection, connectOver } from "../client/connection.ts";
+import { coreName, type KnownCore, knownCores, rememberCore } from "../client/cores.ts";
 import { clientFolder, deviceKey } from "../client/identity.ts";
 import type { KeyPair } from "../wire/noise.ts";
 import { cleanName, printable } from "../wire/text.ts";
@@ -22,13 +22,17 @@ export type JoinIO = {
   signal?: AbortSignal;
 };
 
-/**
- * Runs a worker inside this process until `signal` aborts, the device is revoked, its offer is
- * refused, or a newer offer of the same device replaces it. Resolves with why it stopped. A
- * dropped link is dialled again. `first` is a connection already open to use before dialling.
- * For `wisp join`, and for a terminal UI that runs a worker beside itself.
- */
-export function startWorker(opts: { core: KnownCore; keyPair: KeyPair; root: string; name?: string; note(line: string): void; signal?: AbortSignal; client?: string; first?: Connection }): Promise<string> {
+/** Runs a worker inside this process and resolves with why it stopped. `first` is used before dialling. */
+export function startWorker(opts: {
+  core: KnownCore;
+  keyPair: KeyPair;
+  root: string;
+  name?: string;
+  note(line: string): void;
+  signal?: AbortSignal;
+  client?: string;
+  first?: Connection;
+}): Promise<string> {
   const client = opts.client ?? "wisp join";
   let first = opts.first;
   const dial = () => {
@@ -36,10 +40,15 @@ export function startWorker(opts: { core: KnownCore; keyPair: KeyPair; root: str
     first = undefined;
     return ready ? Promise.resolve(ready) : connectOver(channel(opts.core, opts.keyPair, client), client);
   };
-  return keepServing(dial, { core: opts.core.name, root: opts.root, note: opts.note, ...(opts.name ? { name: opts.name } : {}), ...(opts.signal ? { stop: opts.signal } : {}) });
+  return keepServing(dial, {
+    core: opts.core.name,
+    root: opts.root,
+    note: opts.note,
+    ...(opts.name ? { name: opts.name } : {}),
+    ...(opts.signal ? { stop: opts.signal } : {}),
+  });
 }
 
-/** `wanted`, or with a number after it, so that it is none of `taken`. */
 export function uniqueName(wanted: string, taken: string[]): string {
   let name = wanted;
   for (let n = 2; taken.includes(name); n++) name = `${wanted}-${n}`;
@@ -52,46 +61,56 @@ function parse(argv: string[]): { ticket?: string; dir?: string; name?: string; 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--headless") continue;
-    if (["--dir", "--name", "--core"].includes(arg) && i + 1 < argv.length) found[arg.slice(2)] = argv[++i]!;
-    else if (!arg.startsWith("--") && ticket === undefined) ticket = arg;
-    else return undefined;
+    if (["--dir", "--name", "--core"].includes(arg) && i + 1 < argv.length) {
+      i++;
+      found[arg.slice(2)] = argv[i]!;
+    } else if (!arg.startsWith("--") && ticket === undefined) {
+      ticket = arg;
+    } else {
+      return undefined;
+    }
   }
   return { ...found, ...(ticket ? { ticket } : {}) };
 }
 
 export type JoinTarget = { core: KnownCore; keyPair: KeyPair; root: string; name?: string; first?: Connection };
 
-/**
- * What `wisp join` works with: the folder, and the core, paired with the ticket or the one stored.
- * A number is the exit code when it cannot, the reason already said on `io.err`.
- */
+/** A number is the exit code when it cannot, the reason already said on `io.err`. */
 export async function joinTarget(argv: string[], io: JoinIO): Promise<JoinTarget | number> {
   const args = parse(argv);
-  if (!args) return io.err(JOIN_USAGE), 2;
+  if (!args) {
+    io.err(JOIN_USAGE);
+    return 2;
+  }
   let root: string;
   try {
     root = realRoot(args.dir ?? io.cwd ?? process.cwd());
     if (!statSync(root).isDirectory()) throw new Error();
   } catch {
-    return io.err(`wisp join: ${args.dir ?? "this folder"} is not a folder`), 2;
+    io.err(`wisp join: ${args.dir ?? "this folder"} is not a folder`);
+    return 2;
   }
   const folder = io.folder ?? clientFolder();
   try {
     const keyPair = deviceKey(folder);
-    const found = args.ticket ? await paired(args.ticket, args.name ?? hostname(), keyPair, folder, io) : stored(folder, args.core, io);
+    const found = args.ticket
+      ? await paired(args.ticket, args.name ?? hostname(), keyPair, folder, io)
+      : stored(folder, args.core, io);
     if (!found) return 1;
-    return { core: found.core, keyPair, root, ...(args.name ? { name: args.name } : {}), ...(found.first ? { first: found.first } : {}) };
+    return {
+      core: found.core,
+      keyPair,
+      root,
+      ...(args.name ? { name: args.name } : {}),
+      ...(found.first ? { first: found.first } : {}),
+    };
   } catch (error) {
     io.err(`wisp join: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 }
 
-/**
- * `wisp join --headless`: with a ticket, pairs this device, keeps the core under its own name, and
- * offers the folder. Without one, offers it to the core this device paired with. Then stays, as a
- * worker, until stopped. Without `--headless` on a terminal, the UI runs beside it (src/tui/join.ts).
- */
+/** `wisp join --headless`. Without `--headless` on a terminal, src/tui/join.ts runs a UI beside the worker. */
 export async function joinCommand(argv: string[], io: JoinIO): Promise<number> {
   const target = await joinTarget(argv, io);
   if (typeof target === "number") return target;
@@ -103,32 +122,52 @@ export async function joinCommand(argv: string[], io: JoinIO): Promise<number> {
   return 1;
 }
 
-/** Pairs with the ticket, then keeps the core under the name it gives itself, made unique here. */
-async function paired(ticket: string, name: string, keyPair: KeyPair, folder: string, io: JoinIO): Promise<{ core: KnownCore; first: Connection } | undefined> {
+async function paired(
+  ticket: string,
+  name: string,
+  keyPair: KeyPair,
+  folder: string,
+  io: JoinIO,
+): Promise<{ core: KnownCore; first: Connection } | undefined> {
   const done = await pair({ keyPair, name, client: "wisp join", ticket });
-  if (!done.ok) return io.err(`wisp join: could not pair: ${done.reason}`), undefined;
+  if (!done.ok) {
+    io.err(`wisp join: could not pair: ${done.reason}`);
+    return undefined;
+  }
   const known = knownCores(folder);
   const draft: KnownCore = { name: "core", key: done.coreKey, addresses: done.addresses, added: Date.now() };
   const first = await connectOver(channel(draft, keyPair, "wisp join"), "wisp join");
   const same = known.find((c) => c.key === done.coreKey);
   const taken = known.filter((c) => c.key !== done.coreKey).map((c) => c.name);
   const own = cleanName(first.welcome.name);
-  const core = { ...draft, name: same?.name ?? (own ? uniqueName(own, taken) : coreName(done.addresses, taken)) };
+  let named = same?.name;
+  if (named === undefined) named = own ? uniqueName(own, taken) : coreName(done.addresses, taken);
+  const core = { ...draft, name: named };
   rememberCore(folder, core, true);
   io.out(`paired as "${printable(done.device.name)}" with ${printable(core.name)}`);
   return { core, first };
 }
 
-/** The core this device paired with: the one there is, or the one named. */
-function stored(folder: string, wanted: string | undefined, io: JoinIO): { core: KnownCore; first?: undefined } | undefined {
+function stored(
+  folder: string,
+  wanted: string | undefined,
+  io: JoinIO,
+): { core: KnownCore; first?: undefined } | undefined {
   const cores = knownCores(folder);
-  const core = wanted ? cores.find((c) => c.name === wanted) : cores.length === 1 ? cores[0] : undefined;
+  const only = cores.length === 1 ? cores[0] : undefined;
+  const core = wanted ? cores.find((c) => c.name === wanted) : only;
   if (core) return { core };
   if (!cores.length) {
     io.err("wisp join shares a folder of this computer with someone's wisp, for Claude to work in.");
     io.err("Ask the person who runs it for an invite: they type /invite in wisp and send it to you.");
-    return io.err("Then run, in your project folder: wisp join <invite>"), undefined;
+    io.err("Then run, in your project folder: wisp join <invite>");
+    return undefined;
   }
   const names = cores.map((c) => printable(c.name)).join(", ");
-  return io.err(wanted ? `wisp join: no computer named ${printable(wanted)}. Paired with: ${names}` : `wisp join: paired with more than one computer: give one with --core NAME (${names})`), undefined;
+  if (wanted) {
+    io.err(`wisp join: no computer named ${printable(wanted)}. Paired with: ${names}`);
+  } else {
+    io.err(`wisp join: paired with more than one computer: give one with --core NAME (${names})`);
+  }
+  return undefined;
 }

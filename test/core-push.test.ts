@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { remoteLayer } from "../src/core/remote.ts";
 import type { RequestBody } from "../src/protocol.ts";
 import { fromBase64Url } from "../src/wire/bytes.ts";
-import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
+import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
 import { browserSubscription, fakePushService, vapidClaims } from "./support/push.ts";
-import { device, type Device } from "./support/remote.ts";
+import { type Device, device } from "./support/remote.ts";
 
 // No `expect(...).rejects` on a pending promise here: in one process it loses frames (kb/remote-tests.md).
 let dir: ReturnType<typeof tempDir>;
@@ -23,7 +23,11 @@ afterEach(async () => {
 });
 
 const ask = (c: Watched | Device, body: RequestBody) => c.request(body) as Promise<any>;
-const failing = (p: Promise<unknown>) => p.then(() => new Error("it was not refused"), (e: unknown) => e);
+const failing = (p: Promise<unknown>) =>
+  p.then(
+    () => new Error("it was not refused"),
+    (e: unknown) => e,
+  );
 const CONTACT = "https://wisp.example.org";
 
 async function until(check: () => boolean, ms = 5000) {
@@ -35,7 +39,11 @@ async function until(check: () => boolean, ms = 5000) {
 }
 
 /** A core with a listener and a push contact, a fake push service it may post to, and its owner. */
-async function setup(remote: Record<string, unknown> = { pushContact: CONTACT }, extra: Parameters<typeof startFake>[1] = {}, timeoutMs = 10_000) {
+async function setup(
+  remote: Record<string, unknown> = { pushContact: CONTACT },
+  extra: Parameters<typeof startFake>[1] = {},
+  timeoutMs = 10_000,
+) {
   dir = tempDir();
   service = fakePushService();
   fake = await startFake(join(dir.path, "core"), {
@@ -71,7 +79,12 @@ test("a device gets the core's VAPID key, a test push reaches the service sealed
   const { owner, url } = await setup();
   const d = await phone(owner, url);
   const info = await ask(d, { type: "push_info" });
-  expect(info).toMatchObject({ type: "push_info", available: true, kinds: { needs_you: true, completed: true, failed: true, limits: true }, endpoints: [] });
+  expect(info).toMatchObject({
+    type: "push_info",
+    available: true,
+    kinds: { needs_you: true, completed: true, failed: true, limits: true },
+    endpoints: [],
+  });
   expect(fromBase64Url(info.publicKey)!.length).toBe(65);
   const sub = await subscribed(d, "secret-path-1");
   expect(await ask(d, { type: "push_test" })).toEqual({ type: "push_tested", delivered: 1, failed: 0 });
@@ -80,16 +93,26 @@ test("a device gets the core's VAPID key, a test push reaches the service sealed
   expect(got!.headers["content-encoding"]).toBe("aes128gcm");
   expect(got!.headers.ttl).toBe("60");
   expect(got!.headers.topic).toMatch(/^[0-9a-f]{32}$/);
-  expect(vapidClaims(got!.headers.authorization!)).toMatchObject({ aud: `http://${service.host}`, sub: CONTACT, k: info.publicKey });
+  expect(vapidClaims(got!.headers.authorization!)).toMatchObject({
+    aud: `http://${service.host}`,
+    sub: CONTACT,
+    k: info.publicKey,
+  });
   const core = (await ask(owner, { type: "core_info" })).remote.key.slice(0, 8);
   expect(await sub.open(got!.body)).toEqual({ v: 1, kind: "test", title: "test", core, tag: `wisp-${core}-test` });
 });
 
 test("push is for a device about itself: the local client is refused, and without a contact it is unavailable with a reason", async () => {
   const { owner, url } = await setup({});
-  expect(await failing(ask(owner, { type: "push_info" }))).toMatchObject({ code: "forbidden", message: "push is for a paired device, about itself" });
+  expect(await failing(ask(owner, { type: "push_info" }))).toMatchObject({
+    code: "forbidden",
+    message: "push is for a paired device, about itself",
+  });
   const d = await phone(owner, url);
-  expect(await ask(d, { type: "push_info" })).toMatchObject({ available: false, reason: expect.stringContaining("[remote] pushContact") });
+  expect(await ask(d, { type: "push_info" })).toMatchObject({
+    available: false,
+    reason: expect.stringContaining("[remote] pushContact"),
+  });
   expect(await failing(ask(d, { type: "push_test" }))).toMatchObject({ code: "unsupported" });
 });
 
@@ -100,12 +123,29 @@ test("only https endpoints of known push services are taken, and a device cannot
   const keys = (await browserSubscription("https://x")).json.keys;
   for (const [endpoint, message] of [
     ["http://fcm.googleapis.com/fcm/send/abc", "a push endpoint must be an https:// address"],
-    ["https://evil.example.org/push/abc", "evil.example.org is not a known push service: add it to [remote] pushHosts only if you trust it"],
-    ["https://fcm.googleapis.com.evil.org/x", "fcm.googleapis.com.evil.org is not a known push service: add it to [remote] pushHosts only if you trust it"],
-    ["https://fcm.googleapis.com:8443/x", "fcm.googleapis.com is not a known push service: add it to [remote] pushHosts only if you trust it"],
+    [
+      "https://evil.example.org/push/abc",
+      "evil.example.org is not a known push service: add it to [remote] pushHosts only if you trust it",
+    ],
+    [
+      "https://fcm.googleapis.com.evil.org/x",
+      "fcm.googleapis.com.evil.org is not a known push service: add it to [remote] pushHosts only if you trust it",
+    ],
+    [
+      "https://fcm.googleapis.com:8443/x",
+      "fcm.googleapis.com is not a known push service: add it to [remote] pushHosts only if you trust it",
+    ],
   ] as const)
-    expect(await failing(ask(a, { type: "push_subscribe", subscription: { endpoint, keys } }))).toMatchObject({ code: "bad_request", message });
-  expect(await ask(a, { type: "push_subscribe", subscription: { endpoint: "https://wns2-par02p.notify.windows.com/w/?token=x", keys } })).toMatchObject({ endpoints: ["https://wns2-par02p.notify.windows.com/w/?token=x"] });
+    expect(await failing(ask(a, { type: "push_subscribe", subscription: { endpoint, keys } }))).toMatchObject({
+      code: "bad_request",
+      message,
+    });
+  expect(
+    await ask(a, {
+      type: "push_subscribe",
+      subscription: { endpoint: "https://wns2-par02p.notify.windows.com/w/?token=x", keys },
+    }),
+  ).toMatchObject({ endpoints: ["https://wns2-par02p.notify.windows.com/w/?token=x"] });
   await subscribed(a, "a-secret");
   expect((await ask(b, { type: "push_unsubscribe", endpoint: service.endpoint("a-secret") })).endpoints).toEqual([]);
   expect((await ask(a, { type: "push_info" })).endpoints).toContain(service.endpoint("a-secret"));
@@ -125,11 +165,17 @@ test("each trigger pushes its kind with the title, and never prompt text, paths 
     return Promise.all(service.received.map((r) => sub.open(r.body)));
   };
   await ask(owner, { type: "prompt", session: id, text: "write SECRET-PROMPT-TEXT on the first line\nand more" });
-  expect((await payloads(1))[0]).toMatchObject({ kind: "needs_you", session: id, title: `a session in ${dir.path.split("/").at(-1)}` });
+  expect((await payloads(1))[0]).toMatchObject({
+    kind: "needs_you",
+    session: id,
+    title: `a session in ${dir.path.split("/").at(-1)}`,
+  });
   expect((await ask(owner, { type: "list_sessions" })).sessions[0].title).toContain("SECRET-PROMPT-TEXT");
   expect(service.received[0]!.headers.urgency).toBe("high");
   await ask(owner, { type: "attach", session: id, from: 0 });
-  const asked = (await owner.waitFor((u) => u.type === "event" && u.event.type === "asked")) as { event: { ask: string } };
+  const asked = (await owner.waitFor((u) => u.type === "event" && u.event.type === "asked")) as {
+    event: { ask: string };
+  };
   await ask(owner, { type: "answer", session: id, ask: asked.event.ask, choice: "allow" });
   expect((await payloads(2))[1]).toMatchObject({ kind: "completed", session: id });
   expect(service.received[1]!.headers.urgency).toBe("normal");
@@ -213,7 +259,9 @@ test("a question answered within the window is not pushed", async () => {
   const id = await session(owner);
   await ask(owner, { type: "attach", session: id, from: 0 });
   await ask(owner, { type: "prompt", session: id, text: "write" });
-  const asked = (await owner.waitFor((u) => u.type === "event" && u.event.type === "asked")) as { event: { ask: string } };
+  const asked = (await owner.waitFor((u) => u.type === "event" && u.event.type === "asked")) as {
+    event: { ask: string };
+  };
   await ask(owner, { type: "answer", session: id, ask: asked.event.ask, choice: "allow" });
   await Bun.sleep(400);
   expect(service.received).toEqual([]);
@@ -257,8 +305,16 @@ test("revoking a device or its unpairing removes its subscriptions with it", asy
 test("the contact is an https address, never an email, and pushHosts adds a host the owner trusts", async () => {
   const { remoteProblem } = await import("../src/core/config.ts");
   const { endpointProblem } = await import("../src/core/push.ts");
-  for (const bad of ["mailto:owner@example.org", "owner@example.org", "http://example.org", "https://owner@example.org", 3])
-    expect(remoteProblem("pushContact", bad)).toBe("remote.pushContact should be an https:// address of yours, never an email");
+  for (const bad of [
+    "mailto:owner@example.org",
+    "owner@example.org",
+    "http://example.org",
+    "https://owner@example.org",
+    3,
+  ])
+    expect(remoteProblem("pushContact", bad)).toBe(
+      "remote.pushContact should be an https:// address of yours, never an email",
+    );
   expect(remoteProblem("pushContact", "https://example.org")).toBeUndefined();
   expect(remoteProblem("pushHosts", ["push.example.org", ".example.net"])).toBeUndefined();
   expect(remoteProblem("pushHosts", ["https://push.example.org"])).toBeString();

@@ -1,8 +1,8 @@
 ---
 anchors: [src/core/push.ts#PUSH_RECORD, src/core/webpush.ts#encryptPush, src/core/webpush.ts#vapidAuthorization]
-date: 2026-12-12
+date: 2026-12-13
 ---
-# What a push service learns from the core's pushes
+# A push service sees the time, a fixed size, the urgency and a per-session topic
 
 Each push is a POST from the core's address to the subscription's endpoint. The service sees
 when it comes and the body's length, which is always 614 bytes: the record is padded to

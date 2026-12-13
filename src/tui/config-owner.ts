@@ -11,5 +11,8 @@ export const coreOwns = (table: string) => table === "agent" || table === "remot
 export function configWrites(edits: ConfigEdit[]): Effect[] {
   const mine = edits.filter((e) => !coreOwns(e.table));
   const core = edits.filter((e) => coreOwns(e.table));
-  return [...(mine.length ? [{ kind: "writeConfig" as const, edits: mine }] : []), ...(core.length ? [{ kind: "setConfig" as const, edits: core }] : [])];
+  return [
+    ...(mine.length ? [{ kind: "writeConfig" as const, edits: mine }] : []),
+    ...(core.length ? [{ kind: "setConfig" as const, edits: core }] : []),
+  ];
 }

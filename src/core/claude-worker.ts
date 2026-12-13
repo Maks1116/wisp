@@ -1,43 +1,67 @@
 import { mkdirSync, statSync } from "node:fs";
-import { GUEST, workerSystemPrompt } from "./worker-prompt.ts";
-import { BUILTIN_TOOL_NAMES, createSdkMcpServer, tool, type AgentDefinition, type HookCallback, type Options, type SdkMcpToolDefinition } from "@anthropic-ai/claude-agent-sdk";
+import {
+  type AgentDefinition,
+  BUILTIN_TOOL_NAMES,
+  createSdkMcpServer,
+  type HookCallback,
+  type Options,
+  type SdkMcpToolDefinition,
+  tool,
+} from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { FileChange, WorkChange, WorkTool } from "../protocol.ts";
 import { fileChange } from "./claude-results.ts";
 import type { DriverContext } from "./driver.ts";
+import { GUEST, workerSystemPrompt } from "./worker-prompt.ts";
 
 type Worker = NonNullable<DriverContext["worker"]>;
 
 /** Each wisp tool as Claude Code names it, and the built-in it stands for in the transcript. */
-const BUILT_IN: Record<WorkTool, string> = { read: "Read", write: "Write", edit: "Edit", glob: "Glob", grep: "Grep", run: "Bash" };
+const BUILT_IN: Record<WorkTool, string> = {
+  read: "Read",
+  write: "Write",
+  edit: "Edit",
+  glob: "Glob",
+  grep: "Grep",
+  run: "Bash",
+};
 const PREFIX = "mcp__wisp__";
 export const WISP_TOOLS = Object.keys(BUILT_IN).map((t) => PREFIX + t);
 
-/**
- * The built-ins a worker session keeps. None reads or writes a file or runs a command here:
- * Agent starts subagents, held to the wisp tools by `workerAgents`. AskUserQuestion asks the
- * person. EnterPlanMode and ExitPlanMode switch the mode, the latter asked of the person.
- * TodoWrite and the Task list tools keep the agent's own to-do list inside Claude Code.
- * SendMessage and SubagentHandback carry text between the agent and its subagents.
- */
-export const KEEP = ["Agent", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "SendMessage", "SubagentHandback"];
+/** The built-ins a worker session keeps. None reads or writes a file or runs a command here. */
+export const KEEP = [
+  "Agent",
+  "AskUserQuestion",
+  "EnterPlanMode",
+  "ExitPlanMode",
+  "TodoWrite",
+  "TaskCreate",
+  "TaskGet",
+  "TaskList",
+  "TaskUpdate",
+  "SendMessage",
+  "SubagentHandback",
+];
 
-/** Every other built-in this SDK names, switched off by name as well. Not `Task`: it is an alias of Agent, and naming it here takes Agent away (seen with a real model). */
-export const OFF = [...BUILTIN_TOOL_NAMES.filter((t) => !KEEP.includes(t)), "BashOutput", "KillShell", "MultiEdit", "LS"];
+/** Every other built-in, switched off by name as well. */
+// Not `Task`: it is an alias of Agent, and naming it here takes Agent away (seen with a real model).
+export const OFF = [
+  ...BUILTIN_TOOL_NAMES.filter((t) => !KEEP.includes(t)),
+  "BashOutput",
+  "KillShell",
+  "MultiEdit",
+  "LS",
+];
 
 const allowed = (name: string) => name.startsWith(PREFIX) || KEEP.includes(name);
 
-/** The built-in name a wisp tool reads as in the transcript, so clients show it the same way. Other names pass. */
+/** The built-in name a wisp tool reads as in the transcript. Other names pass. */
 export function shownTool(name: string): string {
   const tool = name.startsWith(PREFIX) ? (name.slice(PREFIX.length) as WorkTool) : undefined;
   return (tool && BUILT_IN[tool]) || name;
 }
 
-/**
- * What a worker session does with a tool before anyone is asked: reads and searches go ahead as
- * the built-ins do, writes and commands by mode. Kept built-ins take the usual way (`ask`), and
- * any other tool is refused, should one reach here.
- */
+/** What a worker session does with a tool before anyone is asked. */
 export function workerDecision(name: string, mode: string | undefined): "allow" | "deny" | "ask" {
   if (!allowed(name)) return "deny";
   if (!name.startsWith(PREFIX)) return "ask";
@@ -51,16 +75,18 @@ export function workerDecision(name: string, mode: string | undefined): "allow" 
 /** Refuses, in every permission mode and for every subagent, any tool but the wisp tools and `KEEP`. */
 export const guard: HookCallback = async (input) => {
   if (input.hook_event_name !== "PreToolUse" || allowed(input.tool_name)) return {};
-  return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: `${input.tool_name} would act on the core's machine, not the project: use the wisp tools.` } };
+  return {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+      permissionDecisionReason: `${input.tool_name} would act on the core's machine, not the project: use the wisp tools.`,
+    },
+  };
 };
 
 const OS_NAMES: Record<string, string> = { win32: "Windows", darwin: "macOS", linux: "Linux" };
 
-/**
- * The file changes of worker calls, kept from the tool's answer until its result reaches the
- * transcript. The MCP call does not carry Claude Code's call id, so they are matched by tool and
- * file, in order.
- */
+/** The file changes of worker calls, kept until the call's result reaches the transcript (kb/worker-diffs.md). */
 export class WorkerChanges {
   private readonly waiting = new Map<string, WorkChange[]>();
 
@@ -72,11 +98,16 @@ export class WorkerChanges {
   /** The change for a call's result, as a built-in Edit or Write reports it, if one waits. */
   take(name: string, input: unknown, cwd: string): FileChange | undefined {
     if (!name.startsWith(PREFIX)) return undefined;
-    const key = `${name.slice(PREFIX.length)}\0${String((input as { file_path?: unknown } | undefined)?.file_path)}`;
+    const file = (input as { file_path?: unknown } | undefined)?.file_path;
+    const key = `${name.slice(PREFIX.length)}\0${String(file)}`;
     const change = this.waiting.get(key)?.shift();
     if (!this.waiting.get(key)?.length) this.waiting.delete(key);
     if (!change) return undefined;
-    return fileChange(change.created ? "Write" : "Edit", { filePath: change.file, structuredPatch: change.hunks, type: change.created ? "create" : "update" }, cwd);
+    return fileChange(
+      change.created ? "Write" : "Edit",
+      { filePath: change.file, structuredPatch: change.hunks, type: change.created ? "create" : "update" },
+      cwd,
+    );
   }
 }
 
@@ -96,11 +127,12 @@ export function workerPrompt(worker: Worker, cwd: string): string {
 export const PLAN_INSTRUCTIONS =
   "Explore the project on the worker with the read, glob and grep tools, which are the only ones that work in plan mode. You cannot write a plan file here. When the plan is ready, write the whole plan in your reply, then call ExitPlanMode so the person can approve it.";
 
-/**
- * The six tools, each forwarding its input to the worker as it came. The agent gets the text, and
- * `changed` the file change of a write or edit, for the transcript.
- */
-export function workerTools(worker: Worker, changed?: (tool: WorkTool, input: Record<string, unknown>, change: WorkChange) => void): SdkMcpToolDefinition<any>[] {
+/** The six tools, each forwarding its input to the worker as it came. `changed` gets a write's or edit's change. */
+export function workerTools(
+  worker: Worker,
+  changed?: (tool: WorkTool, input: Record<string, unknown>, change: WorkChange) => void,
+  // biome-ignore lint/suspicious/noExplicitAny: each tool has its own schema, as createSdkMcpServer takes them
+): SdkMcpToolDefinition<any>[] {
   const forward = (name: WorkTool) => async (input: Record<string, unknown>) => {
     const r = await worker.call(name, input);
     if (r.ok && r.change) changed?.(name, input, r.change);
@@ -117,7 +149,12 @@ export function workerTools(worker: Worker, changed?: (tool: WorkTool, input: Re
       forward("read"),
       readOnly,
     ),
-    tool("write", "Write a whole file on the worker, making its folders, replacing it if it exists. To change part of a file that exists, use edit instead.", { file_path: path, content: z.string() }, forward("write")),
+    tool(
+      "write",
+      "Write a whole file on the worker, making its folders, replacing it if it exists. To change part of a file that exists, use edit instead.",
+      { file_path: path, content: z.string() },
+      forward("write"),
+    ),
     tool(
       "edit",
       "Change a file on the worker by replacing old_string with new_string. Copy old_string exactly from what read showed, indentation included and without the line numbers. It must occur once unless replace_all is true: give more surrounding lines to make it unique.",
@@ -134,7 +171,13 @@ export function workerTools(worker: Worker, changed?: (tool: WorkTool, input: Re
     tool(
       "grep",
       "Search file contents on the worker for a regular expression. output_mode: files_with_matches (the default) lists files, content gives matching lines with numbers, count counts them. glob limits the files searched, -i ignores case. Use this to search, rather than grep, rg, findstr or Select-String through run.",
-      { pattern: z.string(), path: path.optional(), glob: z.string().optional(), output_mode: z.enum(["files_with_matches", "content", "count"]).optional(), "-i": z.boolean().optional() },
+      {
+        pattern: z.string(),
+        path: path.optional(),
+        glob: z.string().optional(),
+        output_mode: z.enum(["files_with_matches", "content", "count"]).optional(),
+        "-i": z.boolean().optional(),
+      },
       forward("grep"),
       readOnly,
     ),
@@ -147,50 +190,65 @@ export function workerTools(worker: Worker, changed?: (tool: WorkTool, input: Re
   ];
 }
 
-/**
- * Subagents of a worker session: the built-in types by their own names, so none brings a local
- * tool back, each with the wisp tools only. Explore and Plan read and search, general-purpose may
- * also change files and run commands.
- */
+/** Subagents of a worker session: the built-in types by their own names, each with wisp tools only. */
 export function workerAgents(worker: Worker, cwd: string): Record<string, AgentDefinition> {
   // Claude Code still adds its own environment lines to a subagent's prompt: the guard goes there too.
   const base = [workerPrompt(worker, cwd), worker.reach === "own" ? GUEST : undefined].filter(Boolean).join(" ");
   const looking = ["read", "glob", "grep"].map((t) => PREFIX + t);
-  const agent = (description: string, role: string, tools: string[]): AgentDefinition => ({ description, prompt: `${role} ${base}`, tools, disallowedTools: OFF, ...(worker.reach === "own" ? { omitClaudeMd: true } : {}) });
+  const agent = (description: string, role: string, tools: string[]): AgentDefinition => ({
+    description,
+    prompt: `${role} ${base}`,
+    tools,
+    disallowedTools: OFF,
+    ...(worker.reach === "own" ? { omitClaudeMd: true } : {}),
+  });
   return {
-    "general-purpose": agent("A general agent for research and multi-step tasks on the worker's project.", "You are a subagent doing one task in the project. Report what you found or did.", WISP_TOOLS),
-    Explore: agent("A fast agent for finding files and code in the worker's project. It changes nothing.", "You are a subagent that finds files and code. You change nothing. Report what you found, with paths.", looking),
-    Plan: agent("An agent that studies the worker's project and designs a plan. It changes nothing.", "You are a subagent that studies the project and writes a plan. You change nothing.", looking),
+    "general-purpose": agent(
+      "A general agent for research and multi-step tasks on the worker's project.",
+      "You are a subagent doing one task in the project. Report what you found or did.",
+      WISP_TOOLS,
+    ),
+    Explore: agent(
+      "A fast agent for finding files and code in the worker's project. It changes nothing.",
+      "You are a subagent that finds files and code. You change nothing. Report what you found, with paths.",
+      looking,
+    ),
+    Plan: agent(
+      "An agent that studies the worker's project and designs a plan. It changes nothing.",
+      "You are a subagent that studies the project and writes a plan. You change nothing.",
+      looking,
+    ),
   };
 }
 
-/**
- * The query options of a worker session: only the kept built-ins, the wisp tools in place of the
- * rest, subagents held to the wisp tools, a hook refusing anything else, no MCP server from any
- * config, and an empty folder of the core's as Claude Code's own cwd.
- */
-export function workerOptions(worker: Worker, cwd: string, append: string | undefined, changed?: Parameters<typeof workerTools>[1]): Partial<Options> & { append: string } {
+/** The query options of a worker session (kb/worker-tools-off.md, kb/worker-privacy.md). */
+export function workerOptions(
+  worker: Worker,
+  cwd: string,
+  append: string | undefined,
+  changed?: Parameters<typeof workerTools>[1],
+): Partial<Options> & { append: string } {
   mkdirSync(worker.scratch, { recursive: true, mode: 0o700 });
   // A neutral folder another user could have made first is not used.
   const made = statSync(worker.scratch);
-  if (!made.isDirectory() || (process.getuid && made.uid !== process.getuid())) throw new Error(`${worker.scratch} is not this user's folder`);
+  if (!made.isDirectory() || (process.getuid && made.uid !== process.getuid())) {
+    throw new Error(`${worker.scratch} is not this user's folder`);
+  }
   const guest = worker.reach === "own";
   return {
     cwd: worker.scratch,
     tools: KEEP,
     disallowedTools: OFF,
     toolAliases: Object.fromEntries(Object.entries(BUILT_IN).map(([tool, builtIn]) => [builtIn, PREFIX + tool])),
-    mcpServers: { wisp: createSdkMcpServer({ name: "wisp", version: "1", tools: workerTools(worker, changed), alwaysLoad: true }) },
+    mcpServers: {
+      wisp: createSdkMcpServer({ name: "wisp", version: "1", tools: workerTools(worker, changed), alwaysLoad: true }),
+    },
     strictMcpConfig: true,
     agents: workerAgents(worker, cwd),
     hooks: { PreToolUse: [{ hooks: [guard] }] },
     planModeInstructions: PLAN_INSTRUCTIONS,
-    // A prompt of wisp's own, without Claude Code's block about this machine (worker-prompt.ts).
     systemPrompt: { type: "custom", prompt: workerSystemPrompt(workerPrompt(worker, cwd), append, guest) },
-    // A guest's session loads nothing of the owner's: no CLAUDE.md, rules, skills, hooks, plugins
-    // or MCP servers from any settings file. The owner's own machine keeps the user settings.
     settingSources: guest ? [] : ["user"],
-    // Memory kept for a scratch folder is of no use, and for a guest would hold the owner's.
     settings: { autoMemoryEnabled: false },
     append: "",
   };

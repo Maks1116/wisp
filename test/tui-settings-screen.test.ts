@@ -1,17 +1,17 @@
 import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { infoArrived } from "../src/tui/settings-screen.ts";
-import { runWrite } from "../src/tui/settings-edit.ts";
-import { readConfig } from "../src/core/config.ts";
-import { resolve } from "../src/tui/settings.ts";
-import { applySettings, initialState } from "../src/tui/state.ts";
-import { LIMITS } from "./support/fake.ts";
-import { startFake, tempDir } from "./support/harness.ts";
 import { connect } from "../src/client/connection.ts";
+import { readConfig } from "../src/core/config.ts";
 import { handle } from "../src/tui/input.ts";
 import { startLink } from "../src/tui/link.ts";
+import { resolve } from "../src/tui/settings.ts";
+import { runWrite } from "../src/tui/settings-edit.ts";
+import { infoArrived } from "../src/tui/settings-screen.ts";
+import { applySettings, initialState } from "../src/tui/state.ts";
 import { frame } from "../src/tui/views/frame.ts";
+import { LIMITS } from "./support/fake.ts";
+import { startFake, tempDir } from "./support/harness.ts";
 import { feed, shot } from "./support/tui.ts";
 import { press, send, sessionState, typeText } from "./support/tui-pickers.ts";
 import { INFO, opened } from "./support/tui-settings.ts";
@@ -99,7 +99,9 @@ test("the wheel scrolls, a click selects, a right-click copies a value", async (
   if (socket === -1) {
     for (let i = 0; i < 20; i++) await send(state, backend, press("down"));
   }
-  const at = shot(state).grid.rows().findIndex((r) => r.includes("  socket"));
+  const at = shot(state)
+    .grid.rows()
+    .findIndex((r) => r.includes("  socket"));
   await send(state, backend, { type: "mouse", button: "right", release: false, x: 10, y: at });
   expect(state.menu?.items.map((i) => i.label)).toEqual(["copy text"]);
   const effects = await send(state, backend, press("enter"));
@@ -140,14 +142,25 @@ test("a profile added from the screen is written by a real core, comes back in i
   writeFileSync(path, "# mine\n");
   const read = readConfig(path, false);
   if (!read.ok) throw new Error(read.problem);
-  const fake = await startFake(join(dir.path, "core"), { ...read.config, config: path, reload: () => readConfig(path, false), watchMs: 10 });
+  const fake = await startFake(join(dir.path, "core"), {
+    ...read.config,
+    config: path,
+    reload: () => readConfig(path, false),
+    watchMs: 10,
+  });
   const state = initialState(resolve({}).settings, { width: 100, height: 40 }, dir.path, "/nowhere");
   const link = startLink(state, { connect: () => connect(fake.socket, "test ui"), changed: () => {} });
   try {
     for (let waited = 0; waited < 3000 && state.connection.state !== "connected"; waited += 10) await Bun.sleep(10);
     for (const e of handle(state, press(",", { alt: true }))) await link.run(e);
     state.settingsView!.selected = "account.add";
-    const effects = [...handle(state, press("enter")), ...[..."travel"].flatMap((c) => handle(state, { type: "key", key: { name: c, text: c, ctrl: false, alt: false, shift: false, super: false } })), ...handle(state, press("enter"))];
+    const effects = [
+      ...handle(state, press("enter")),
+      ...[..."travel"].flatMap((c) =>
+        handle(state, { type: "key", key: { name: c, text: c, ctrl: false, alt: false, shift: false, super: false } }),
+      ),
+      ...handle(state, press("enter")),
+    ];
     expect(effects.filter((e) => e.kind === "writeConfig")).toEqual([]);
     for (const e of effects) await link.run(e);
     expect(readFileSync(path, "utf8")).toBe('# mine\n\n[profiles.travel]\ndir = "~/.claude-travel"\n');
@@ -168,7 +181,16 @@ test("a profile added from the screen is written by a real core, comes back in i
 test("elsewhere: the core's listener has its place, and what needs the core's machine says so", async () => {
   const { state, backend } = await opened(110, 44);
   state.local = false;
-  infoArrived(state, { ...structuredClone(INFO), remote: { listen: "0.0.0.0:7420", listening: false, key: "k3y-made-up", problem: "the port is taken", showEmail: false } });
+  infoArrived(state, {
+    ...structuredClone(INFO),
+    remote: {
+      listen: "0.0.0.0:7420",
+      listening: false,
+      key: "k3y-made-up",
+      problem: "the port is taken",
+      showEmail: false,
+    },
+  });
   const s = shot(state);
   expect(s.text).toMatchSnapshot();
   expect(s.text).not.toContain("add an account");
@@ -194,7 +216,9 @@ test("on the core's machine remote access turns on at an address and off, and th
   infoArrived(state, { ...structuredClone(INFO), remote: { listening: false, key: "k3y-made-up", showEmail: false } });
   expect(shot(state).text).toContain("remote access     off\n                     a paired device runs commands here");
   state.settingsView!.selected = "remote.showEmail";
-  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "showEmail", value: true }] }]);
+  expect(await send(state, backend, press("enter"))).toEqual([
+    { kind: "setConfig", edits: [{ table: "remote", key: "showEmail", value: true }] },
+  ]);
   state.settingsView!.selected = "remote.access";
   expect(await send(state, backend, press("enter"))).toEqual([]);
   const listening = shot(state).text.split("\n");
@@ -202,11 +226,18 @@ test("on the core's machine remote access turns on at an address and off, and th
   expect(listening.at(-1)).toStartWith(" enter - listen   escape - drop");
   for (let i = 0; i < 4; i++) await send(state, backend, press("backspace"));
   await typeText(state, backend, "7000");
-  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "listen", value: "0.0.0.0:7000" }] }]);
-  infoArrived(state, { ...structuredClone(INFO), remote: { listen: "0.0.0.0:7000", listening: true, address: "0.0.0.0:7000", key: "k3y-made-up", showEmail: false } });
+  expect(await send(state, backend, press("enter"))).toEqual([
+    { kind: "setConfig", edits: [{ table: "remote", key: "listen", value: "0.0.0.0:7000" }] },
+  ]);
+  infoArrived(state, {
+    ...structuredClone(INFO),
+    remote: { listen: "0.0.0.0:7000", listening: true, address: "0.0.0.0:7000", key: "k3y-made-up", showEmail: false },
+  });
   expect(shot(state).text).toContain("remote access     on, listening on 0.0.0.0:7000");
   state.settingsView!.selected = "remote.access";
-  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "listen", unset: true }] }]);
+  expect(await send(state, backend, press("enter"))).toEqual([
+    { kind: "setConfig", edits: [{ table: "remote", key: "listen", unset: true }] },
+  ]);
   state.settingsView!.selected = "account.add";
   await send(state, backend, press("enter"));
   expect(state.settingsView!.input?.id).toBe("account.add");
@@ -227,18 +258,30 @@ test("the relay: its link is shown, and on the core's machine its address is set
   expect((state as { notice?: { text: string } }).notice?.text).toBe("remote.relay should be only wss:// and a host");
   await send(state, backend, press("enter"));
   await typeText(state, backend, "relay.example");
-  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "relay", value: "wss://relay.example" }] }]);
+  expect(await send(state, backend, press("enter"))).toEqual([
+    { kind: "setConfig", edits: [{ table: "remote", key: "relay", value: "wss://relay.example" }] },
+  ]);
   const relay = { url: "wss://relay.example", connected: false, problem: "the relay refused this core" };
-  infoArrived(state, { ...structuredClone(INFO), remote: { listening: false, key: "k3y-made-up", showEmail: false, relay } });
-  expect(shot(state).text).toContain("relay             wss://relay.example, not connected: the relay refused this core");
+  infoArrived(state, {
+    ...structuredClone(INFO),
+    remote: { listening: false, key: "k3y-made-up", showEmail: false, relay },
+  });
+  expect(shot(state).text).toContain(
+    "relay             wss://relay.example, not connected: the relay refused this core",
+  );
   state.settingsView!.selected = "remote.devices";
   expect(shot(state).grid.roleOf("wss://relay.example, not connected")).toBe("warn");
   state.settingsView!.selected = "remote.relay";
   await send(state, backend, press("enter"));
   for (let i = 0; i < 19; i++) await send(state, backend, press("backspace"));
-  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "relay", unset: true }] }]);
+  expect(await send(state, backend, press("enter"))).toEqual([
+    { kind: "setConfig", edits: [{ table: "remote", key: "relay", unset: true }] },
+  ]);
   state.local = false;
-  infoArrived(state, { ...structuredClone(INFO), remote: { listening: false, key: "k3y-made-up", showEmail: false, relay: { ...relay, connected: true } } });
+  infoArrived(state, {
+    ...structuredClone(INFO),
+    remote: { listening: false, key: "k3y-made-up", showEmail: false, relay: { ...relay, connected: true } },
+  });
   expect(shot(state).text).toContain("relay             wss://relay.example, connected");
   state.settingsView!.selected = "remote.relay";
   expect(await send(state, backend, press("enter"))).toEqual([]);

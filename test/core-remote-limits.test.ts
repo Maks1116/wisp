@@ -1,12 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { remoteLayer, type RemoteLimits } from "../src/core/remote.ts";
+import { type RemoteLimits, remoteLayer } from "../src/core/remote.ts";
 import type { CoreMessage, RequestBody } from "../src/protocol.ts";
 import { toHex } from "../src/wire/bytes.ts";
 import { decodeTicket, encodeTicket } from "../src/wire/pairing.ts";
-import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
-import { device, rawChannel, type Device } from "./support/remote.ts";
+import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
+import { type Device, device, rawChannel } from "./support/remote.ts";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -23,7 +23,11 @@ afterEach(async () => {
 
 async function setup(limits: Partial<RemoteLimits> = {}, extra: Parameters<typeof startFake>[1] = {}) {
   dir = tempDir();
-  fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 300, ...limits }), ...extra });
+  fake = await startFake(join(dir.path, "core"), {
+    remote: { listen: "127.0.0.1:0" },
+    remoteLayer: remoteLayer({ handshakeMs: 300, ...limits }),
+    ...extra,
+  });
   const owner = await fake.client();
   url = `ws://${(await owner.request({ type: "core_info" })).remote!.address}/`;
   return owner;
@@ -48,7 +52,10 @@ test("a frame over 65535 bytes, a changed byte, or text where binary belongs clo
   expect((await big.done).code).toBe(1009);
   const tampered = await rawChannel(url);
   const { send } = await tampered.handshake();
-  const frame = send.encrypt(new Uint8Array(0), new TextEncoder().encode('{"type":"hello","protocol":1,"client":"x"}\n'));
+  const frame = send.encrypt(
+    new Uint8Array(0),
+    new TextEncoder().encode('{"type":"hello","protocol":1,"client":"x"}\n'),
+  );
   frame[3]! ^= 1;
   tampered.ws.send(frame);
   await tampered.done;
@@ -92,7 +99,9 @@ test("a remote device never sees an account email unless [remote] showEmail is o
   expect(info.profiles[0].account).toEqual({ plan: "max" });
   expect(JSON.stringify(phone.seen)).not.toContain(EMAIL);
   expect((await owner.request({ type: "core_info" })).profiles[0]!.account!.email).toBe(EMAIL);
-  const files = readdirSync(fake!.data, { recursive: true }).map(String).filter((f) => statSync(join(fake!.data, f)).isFile());
+  const files = readdirSync(fake!.data, { recursive: true })
+    .map(String)
+    .filter((f) => statSync(join(fake!.data, f)).isFile());
   for (const file of files) expect(readFileSync(join(fake!.data, file), "utf8")).not.toContain(EMAIL);
   expect(fake!.notes.join("\n")).not.toContain(EMAIL);
 });
@@ -100,7 +109,8 @@ test("a remote device never sees an account email unless [remote] showEmail is o
 test("the core's key and the devices are stored readable by the owner alone", async () => {
   const owner = await setup();
   await paired(owner);
-  for (const file of ["core-key.json", "devices.json"]) expect(statSync(join(fake!.data, file)).mode & 0o777).toBe(0o600);
+  for (const file of ["core-key.json", "devices.json"])
+    expect(statSync(join(fake!.data, file)).mode & 0o777).toBe(0o600);
 });
 
 test("src/wire imports nothing from the core, the terminal client or Bun", () => {
@@ -108,7 +118,8 @@ test("src/wire imports nothing from the core, the terminal client or Bun", () =>
   for (const file of readdirSync(root)) {
     const text = readFileSync(join(root, file), "utf8").replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, "");
     const imports = [...text.matchAll(/from "([^"]+)"/g)].map((m) => m[1]!);
-    for (const name of imports) expect(name.startsWith("./") || name.startsWith("@noble/") || name === "../protocol.ts").toBe(true);
+    for (const name of imports)
+      expect(name.startsWith("./") || name.startsWith("@noble/") || name === "../protocol.ts").toBe(true);
     expect(text).not.toMatch(/\bBun\.|\bBuffer\b|node:/);
   }
 });

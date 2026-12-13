@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test";
 import type { KnownCore } from "../src/client/cores.ts";
-import { blocker, initialPush, startPush, type Permission, type Platform, type Registration, type Sub } from "../src/web/push.ts";
-import { ALL_KINDS, openTarget, type Kinds, type PushInfo } from "../src/web/push-shapes.ts";
+import {
+  blocker,
+  initialPush,
+  type Permission,
+  type Platform,
+  type Registration,
+  type Sub,
+  startPush,
+} from "../src/web/push.ts";
+import { ALL_KINDS, type Kinds, openTarget, type PushInfo } from "../src/web/push-shapes.ts";
 import { memoryStore } from "../src/web/store.ts";
 
 const BASE = "https://relay.example/";
@@ -24,19 +32,36 @@ function world(opts: { permission?: Permission; answer?: Permission; platform?: 
         getSubscription: async () => reg.sub,
         subscribe: async (o: { applicationServerKey: Uint8Array }) => {
           const endpoint = `https://push.example/${++n}`;
-          const sub: Sub = { endpoint, options: { applicationServerKey: o.applicationServerKey.slice().buffer }, toJSON: () => ({ endpoint, keys: { p256dh: "P", auth: "A" } }), unsubscribe: async () => ((reg.sub = null), true) };
-          return (reg.sub = sub);
+          const sub: Sub = {
+            endpoint,
+            options: { applicationServerKey: o.applicationServerKey.slice().buffer },
+            toJSON: () => ({ endpoint, keys: { p256dh: "P", auth: "A" } }),
+            unsubscribe: async () => {
+              reg.sub = null;
+              return true;
+            },
+          };
+          reg.sub = sub;
+          return sub;
         },
       },
       getNotifications: async ({ tag }: { tag: string }) => [{ close: () => reg.closed.push(tag) }],
-      unregister: async () => ((reg.gone = true), regs.delete(scope)),
+      unregister: async () => {
+        reg.gone = true;
+        return regs.delete(scope);
+      },
       update: async () => {},
     };
     regs.set(scope, reg);
     return reg;
   };
   const platform: Platform = {
-    secure: true, worker: true, push: true, notification: true, ios: false, standalone: false,
+    secure: true,
+    worker: true,
+    push: true,
+    notification: true,
+    ios: false,
+    standalone: false,
     permission: () => permission,
     requestPermission: async () => (permission = opts.answer ?? "granted"),
     registration: async (scope) => regs.get(scope),
@@ -44,33 +69,71 @@ function world(opts: { permission?: Permission; answer?: Permission; platform?: 
     registrations: async () => [...regs.values()],
     ...opts.platform,
   };
-  const cores = new Map<string, { available: boolean; reason?: string; endpoints: string[]; kinds: Kinds; asked: string[] }>();
-  const coreOf = (c: KnownCore) => cores.get(c.key) ?? cores.set(c.key, { available: true, endpoints: [], kinds: ALL_KINDS, asked: [] }).get(c.key)!;
+  const cores = new Map<
+    string,
+    { available: boolean; reason?: string; endpoints: string[]; kinds: Kinds; asked: string[] }
+  >();
+  const coreOf = (c: KnownCore) =>
+    cores.get(c.key) ?? cores.set(c.key, { available: true, endpoints: [], kinds: ALL_KINDS, asked: [] }).get(c.key)!;
   const ask = async (core: KnownCore, body: object) => {
     const m = body as { type: string; subscription?: { endpoint: string }; endpoint?: string; kinds?: Kinds };
     const c = coreOf(core);
     c.asked.push(m.type);
-    if (m.type === "push_subscribe") c.endpoints = [...c.endpoints.filter((e) => e !== m.subscription!.endpoint), m.subscription!.endpoint];
+    if (m.type === "push_subscribe")
+      c.endpoints = [...c.endpoints.filter((e) => e !== m.subscription!.endpoint), m.subscription!.endpoint];
     if (m.type === "push_unsubscribe") c.endpoints = m.endpoint ? c.endpoints.filter((e) => e !== m.endpoint) : [];
     if (m.type === "push_kinds") c.kinds = { ...c.kinds, ...m.kinds };
     if (m.type === "push_test") return { type: "push_tested", delivered: c.endpoints.length, failed: 0 };
-    return { type: "push_info", available: c.available, ...(c.reason ? { reason: c.reason } : {}), ...(c.available ? { publicKey: VAPID } : {}), kinds: c.kinds, endpoints: c.endpoints } satisfies PushInfo;
+    return {
+      type: "push_info",
+      available: c.available,
+      ...(c.reason ? { reason: c.reason } : {}),
+      ...(c.available ? { publicKey: VAPID } : {}),
+      kinds: c.kinds,
+      endpoints: c.endpoints,
+    } satisfies PushInfo;
   };
   const view = initialPush();
   const said: string[] = [];
   const known = [HOME, DESK];
   const store = memoryStore();
-  const push = startPush({ view, cores: () => known, store, platform, base: BASE, ask, said: (t) => said.push(t), changed: () => {} });
+  const push = startPush({
+    view,
+    cores: () => known,
+    store,
+    platform,
+    base: BASE,
+    ask,
+    said: (t) => said.push(t),
+    changed: () => {},
+  });
   return { push, view, regs, coreOf, said, store, known };
 }
 
 test("what stops notifications is said before anything is asked", () => {
-  const base: Platform = { secure: true, worker: true, push: true, notification: true, ios: false, standalone: false, permission: () => "default" } as Platform;
+  const base: Platform = {
+    secure: true,
+    worker: true,
+    push: true,
+    notification: true,
+    ios: false,
+    standalone: false,
+    permission: () => "default",
+  } as Platform;
   expect(blocker(base)).toBeUndefined();
   expect(blocker({ ...base, ios: true, push: false })).toEqual({ status: "home-screen" });
-  expect(blocker({ ...base, ios: true, standalone: true, push: false })).toEqual({ status: "unsupported", reason: "Notifications need iOS 16.4 or later." });
-  expect(blocker({ ...base, secure: false })).toEqual({ status: "unsupported", reason: "Notifications need this page over https." });
-  expect(blocker({ ...base, worker: false })).toEqual({ status: "unsupported", reason: "This browser cannot show notifications from a page." });
+  expect(blocker({ ...base, ios: true, standalone: true, push: false })).toEqual({
+    status: "unsupported",
+    reason: "Notifications need iOS 16.4 or later.",
+  });
+  expect(blocker({ ...base, secure: false })).toEqual({
+    status: "unsupported",
+    reason: "Notifications need this page over https.",
+  });
+  expect(blocker({ ...base, worker: false })).toEqual({
+    status: "unsupported",
+    reason: "This browser cannot show notifications from a page.",
+  });
   expect(blocker({ ...base, permission: () => "denied" })).toEqual({ status: "blocked" });
 });
 
@@ -103,9 +166,13 @@ test("a refused question, a closed one and a core without push each say so", asy
   expect(denied.view).toMatchObject({ status: "blocked" });
   const closed = world({ answer: "default" });
   await closed.push.turnOn();
-  expect(closed.view).toMatchObject({ status: "off", reason: "The browser's question was closed without an answer. Tap again to be asked again." });
+  expect(closed.view).toMatchObject({
+    status: "off",
+    reason: "The browser's question was closed without an answer. Tap again to be asked again.",
+  });
   const none = world();
-  for (const c of [HOME, DESK]) Object.assign(none.coreOf(c), { available: false, reason: "this core has no relay and no [remote] pushContact" });
+  for (const c of [HOME, DESK])
+    Object.assign(none.coreOf(c), { available: false, reason: "this core has no relay and no [remote] pushContact" });
   await none.push.turnOn();
   expect(none.view).toMatchObject({ status: "failed", reason: "this core has no relay and no [remote] pushContact" });
   expect(await none.store.get("push")).toEqual({ on: false, kinds: ALL_KINDS });
@@ -157,5 +224,6 @@ test("a link or a message names a core by exactly its 8 hex short key, and a ses
   expect(openTarget("ab12cd34", null)).toEqual({ core: "ab12cd34" });
   expect(openTarget("ab12cd34", "<script>")).toEqual({ core: "ab12cd34" });
   expect(openTarget("ab12cd34", "x".repeat(65))).toEqual({ core: "ab12cd34" });
-  for (const core of ["a", "ab12cd3", "ab12cd345", "AB12CD34", "ab12cd3g", "", null, 12345678, ["ab12cd34"]]) expect(openTarget(core, "s1")).toBeUndefined();
+  for (const core of ["a", "ab12cd3", "ab12cd345", "AB12CD34", "ab12cd3g", "", null, 12345678, ["ab12cd34"]])
+    expect(openTarget(core, "s1")).toBeUndefined();
 });

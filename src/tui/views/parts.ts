@@ -10,20 +10,26 @@ export function pill(text: string, role: string, glyphs: Glyphs, fg = "onAccent"
   return spans;
 }
 
-/**
- * Ten cells: what is used in `meterSpent`, what is left in `success`, `warn` or `error` by how
- * much is left. `role` is that status colour, for the number beside the meter.
- */
-/** `mark`: a share of the whole, drawn as `meterMark` in that cell whether it is used or left. */
-export function meter(left: number, glyphs: Glyphs, usedFirst = true, size = 10, mark?: number): { spans: Span[]; role: string } {
+/** Ten cells, what is left coloured by how much is left. `role` is that colour, `mark` a share drawn as `meterMark`. */
+export function meter(
+  left: number,
+  glyphs: Glyphs,
+  usedFirst = true,
+  size = 10,
+  mark?: number,
+): { spans: Span[]; role: string } {
   const fraction = Math.max(0, Math.min(1, left));
   const kept = Math.round(fraction * size);
-  const role = fraction >= 0.5 ? "success" : fraction >= 0.2 ? "warn" : "error";
+  let role = "error";
+  if (fraction >= 0.5) role = "success";
+  else if (fraction >= 0.2) role = "warn";
   const cells: { char: string; role: string }[] = [
     ...Array.from({ length: size - kept }, () => ({ char: glyphs.meterUsed, role: "meterSpent" })),
     ...Array.from({ length: kept }, () => ({ char: glyphs.meterLeft, role })),
   ];
-  if (mark !== undefined && mark > 0 && mark < 1) cells[Math.min(size - 1, Math.floor(mark * size))] = { char: glyphs.meterMark, role: "text" };
+  if (mark !== undefined && mark > 0 && mark < 1) {
+    cells[Math.min(size - 1, Math.floor(mark * size))] = { char: glyphs.meterMark, role: "text" };
+  }
   if (!usedFirst) cells.reverse();
   const spans: Span[] = [];
   for (const cell of cells) {
@@ -35,7 +41,7 @@ export function meter(left: number, glyphs: Glyphs, usedFirst = true, size = 10,
 }
 
 export function home(path: string, homeDir: string): string {
-  if (homeDir && (path === homeDir || path.startsWith(homeDir + "/"))) return "~" + path.slice(homeDir.length);
+  if (homeDir && (path === homeDir || path.startsWith(`${homeDir}/`))) return `~${path.slice(homeDir.length)}`;
   return path;
 }
 
@@ -68,7 +74,8 @@ export function cost(usd: number): string {
 }
 
 export function seconds(ms: number): string {
-  return ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.floor(ms / 60_000)}m${Math.round((ms % 60_000) / 1000)}s`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
+  return `${Math.floor(ms / 60_000)}m${Math.round((ms % 60_000) / 1000)}s`;
 }
 
 export function spinner(glyphs: Glyphs, now: number): string {

@@ -1,25 +1,29 @@
 import type { Item } from "../client/transcript.ts";
 import * as ed from "./editor.ts";
-import { openView, type Effect, type State } from "./state.ts";
+import { type Effect, openView, type State } from "./state.ts";
 import { geometry, helpLayout, helpPane, transcriptWindow } from "./views/frame.ts";
 
-/** Moving around: the prompt's lines and history, the transcript, the keys overlay and sessions. */
 export function edit(state: State, op: (e: ed.Editor) => ed.Editor): boolean {
   state.editor = op(state.editor);
   return true;
 }
 
+const promptWidth = (state: State) =>
+  Math.max(1, geometry(state).prompt.width - Bun.stringWidth(state.settings.glyphs.prompt) - 1);
+
 /** The prompt's cursor cannot go down a line. */
 export function onLastLine(state: State): boolean {
-  return !ed.vertical(state.editor, Math.max(1, geometry(state).prompt.width - Bun.stringWidth(state.settings.glyphs.prompt) - 1), 1);
+  return !ed.vertical(state.editor, promptWidth(state), 1);
 }
 
 export function vertical(state: State, dir: -1 | 1): boolean {
-  const moved = ed.vertical(state.editor, Math.max(1, geometry(state).prompt.width - Bun.stringWidth(state.settings.glyphs.prompt) - 1), dir);
+  const moved = ed.vertical(state.editor, promptWidth(state), dir);
   if (moved) return edit(state, () => moved);
   const view = openView(state);
   if (!view) return true;
-  const prompts = view.transcript.turns.filter((t) => t.by.kind === "user" && t.by.name === state.me).map((t) => t.prompt);
+  const prompts = view.transcript.turns
+    .filter((t) => t.by.kind === "user" && t.by.name === state.me)
+    .map((t) => t.prompt);
   const history = view.history ?? { at: prompts.length, draft: state.editor };
   const at = history.at + dir;
   if (at < 0 || at > prompts.length) return true;

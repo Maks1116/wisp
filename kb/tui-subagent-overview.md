@@ -1,8 +1,8 @@
 ---
 anchors: [src/tui/overview.ts#overviewKey, src/tui/overview.ts#showSubagent, src/tui/views/overview.ts#drawOverview, src/tui/views/overview.ts#overviewLayout, src/client/subagents.ts#subagentList, src/tui/bar.ts#BAR_STOPS]
-date: 2026-12-12
+date: 2026-12-13
 ---
-# The subagent overview: a bar stop that lists them and previews the one selected
+# The subagents pill opens an overview that lists them and previews the one selected
 
 The `subagents` pill is the last bar stop when the latest turn has subagents or one still runs.
 Enter on it, or down again, opens the overview where the pickers open. `alt+s`

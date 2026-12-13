@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { controlChannels, type CoreState, type Sock } from "../src/relay/control.ts";
-import { RELAY_LIMITS, limitsProblem } from "../src/relay/limits.ts";
+import { type CoreState, controlChannels, type Sock } from "../src/relay/control.ts";
+import { limitsProblem, RELAY_LIMITS } from "../src/relay/limits.ts";
 import { Bucket } from "../src/relay/pipe.ts";
 import { generateKeyPair } from "../src/wire/noise.ts";
 import { CONTROL_PATH, DATA_PATH, relayDeviceUrl } from "../src/wire/relay.ts";
@@ -31,7 +31,9 @@ async function raw(port: number, lines: string[]) {
       port,
       socket: {
         open: (s) => void s.write([...lines, "Host: 127.0.0.1", "Connection: close", "", ""].join("\r\n")),
-        data: (_, chunk) => void (text += chunk.toString()),
+        data: (_, chunk) => {
+          text += chunk.toString();
+        },
         close: () => done(),
         error: () => done(),
       },
@@ -141,7 +143,12 @@ test("cores connecting and leaving reach the log through the per-address limit",
 
 test("every answer that is not a WebSocket carries the security headers, refusals included", async () => {
   r = relay({ limits: { perAddressPerMinute: 1 } });
-  const upgrade = (path: string, key = true) => [`GET ${path} HTTP/1.1`, "Upgrade: websocket", "Sec-WebSocket-Version: 13", ...(key ? ["Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=="] : [])];
+  const upgrade = (path: string, key = true) => [
+    `GET ${path} HTTP/1.1`,
+    "Upgrade: websocket",
+    "Sec-WebSocket-Version: 13",
+    ...(key ? ["Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=="] : []),
+  ];
   const answers = {
     failed: await raw(r.port, upgrade(CONTROL_PATH, false)),
     tooMany: await raw(r.port, upgrade(CONTROL_PATH)),
@@ -164,8 +171,20 @@ test("every answer that is not a WebSocket carries the security headers, refusal
 test("a notice Bun refuses to send cuts the control socket, and limits that cannot work together are refused", () => {
   let cut = false;
   const cores = new Map<string, CoreState>();
-  const control = controlChannels({ key: generateKeyPair(), limits: RELAY_LIMITS, cores, coreOf: () => cores.get("k")!, refusals: new Refusals(() => {}), shut: () => {}, shaken: () => {} });
-  const full = { data: { address: "192.0.2.1", core: "k".repeat(64), send: { encrypt: () => new Uint8Array(1) } }, send: () => 0, terminate: () => (cut = true) } as unknown as Sock;
+  const control = controlChannels({
+    key: generateKeyPair(),
+    limits: RELAY_LIMITS,
+    cores,
+    coreOf: () => cores.get("k")!,
+    refusals: new Refusals(() => {}),
+    shut: () => {},
+    shaken: () => {},
+  });
+  const full = {
+    data: { address: "192.0.2.1", core: "k".repeat(64), send: { encrypt: () => new Uint8Array(1) } },
+    send: () => 0,
+    terminate: () => (cut = true),
+  } as unknown as Sock;
   const device = { data: { id: "1".repeat(32), address: "192.0.2.2" } } as unknown as Sock;
   cores.set("k", { control: full, pending: new Map(), reserved: 0, data: 0, bucket: new Bucket(0) });
   control.notify(full, device);

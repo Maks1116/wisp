@@ -1,11 +1,7 @@
-import { MAX_LINE, type Actor, type CoreMessage, type SessionId } from "../protocol.ts";
+import { type Actor, type CoreMessage, MAX_LINE, type SessionId } from "../protocol.ts";
 import type { Subscriber } from "./session.ts";
 
-/**
- * Bytes queued for one client past which a push drops it rather than queue further. Replays are
- * paced (see `feed`) and replies are not counted, so only live traffic to a reader that stopped
- * gets here, and the stall deadline usually comes first.
- */
+/** Bytes queued for one client past which a push drops it. Replies are not counted. */
 export const MAX_BUFFERED = 4 * MAX_LINE;
 /** The longest line a peer may send before it is let in: a hello with a ticket, or a reveal. */
 export const EARLY_LINE = 8 * 1024;
@@ -14,24 +10,21 @@ export const STALL_MS = 30_000;
 /** Queued bytes under which a paced replay sends more. */
 export const LOW_WATER = 1024 * 1024;
 
-/** A device approved to reach the core from elsewhere, as a connection knows it. */
 export type DeviceRef = { id: string; name: string };
 
 /**
- * One client connection, whatever carries it. `local`: on the core's own machine through the
- * Unix socket, where the OS already says who it is. Otherwise `device` names the approved device.
+ * One client connection, whatever carries it. `local`: the Unix socket, where the OS already says
+ * who it is. Otherwise `device` names the approved device.
  */
 export type Peer = {
   readonly local: boolean;
   device?: DeviceRef;
-  /** Who requests on this connection act as, in the log. */
   by: Actor;
   greeted: boolean;
   dead: boolean;
   attached: Map<SessionId, Subscriber>;
   /** Paced replays, run again each time the queue falls under `LOW_WATER`. End them with `stopFeed`. */
   pumps: Map<SessionId, Pump>;
-  /** Bytes queued and not yet taken by the transport. */
   backlog(): number;
   send(message: CoreMessage): void;
   /** Sends what is queued, then closes. */
@@ -43,19 +36,16 @@ export type Peer = {
 /** A paced replay: `more` sends what the queue has room for, `cancel` ends it and settles its `attach`. */
 export type Pump = { more(): void; cancel(): void };
 
-/** Ends the paced replay of `session` on `peer`, if one runs. */
 export function stopFeed(peer: Peer, session: SessionId) {
   peer.pumps.get(session)?.cancel();
   peer.pumps.delete(session);
 }
 
-/** Ends every paced replay on `peer`. */
 export function stopFeeds(peer: Peer) {
   for (const pump of peer.pumps.values()) pump.cancel();
   peer.pumps.clear();
 }
 
-/** What a byte stream gives a peer: write as much as it can take, end politely, or cut. */
 export type Stream = {
   write(bytes: Uint8Array): number;
   end(): void;
@@ -65,15 +55,10 @@ export type Stream = {
 export type StreamPeer = Peer & {
   /** Bytes that arrived. Whole lines go to `onLine`. */
   receive(chunk: Uint8Array): void;
-  /** The stream can take more. */
   drain(): void;
 };
 
-/**
- * A peer over a byte stream of JSON lines: the Unix socket, or the plaintext inside an encrypted
- * channel. A line over `MAX_LINE` is answered with an error and skipped, so a client that sent too
- * big an image learns why and keeps its connection.
- */
+/** A peer over a byte stream of JSON lines. A line over `MAX_LINE` gets an error and is skipped. */
 export function streamPeer(
   stream: Stream,
   who: { local: boolean; device?: DeviceRef; by: Actor },
@@ -122,12 +107,17 @@ export function streamPeer(
 
   function watchStall() {
     if (stallTimer || peer.dead) return;
-    stallTimer = setTimeout(() => {
-      stallTimer = undefined;
-      if (peer.dead || !output.length) return;
-      if (Date.now() - progressAt >= stallMs) return peer.drop(`took none of ${queued} queued bytes in ${stallMs} ms`);
-      watchStall();
-    }, Math.max(stallMs - (Date.now() - progressAt), 10));
+    stallTimer = setTimeout(
+      () => {
+        stallTimer = undefined;
+        if (peer.dead || !output.length) return;
+        if (Date.now() - progressAt >= stallMs) {
+          return peer.drop(`took none of ${queued} queued bytes in ${stallMs} ms`);
+        }
+        watchStall();
+      },
+      Math.max(stallMs - (Date.now() - progressAt), 10),
+    );
     (stallTimer as { unref?(): void }).unref?.();
   }
 
@@ -148,13 +138,14 @@ export function streamPeer(
     backlog: () => queued,
     send(message) {
       if (peer.dead || closing) return;
-      const bytes = Buffer.from(JSON.stringify(message) + "\n");
+      const bytes = Buffer.from(`${JSON.stringify(message)}\n`);
       if (!output.length) progressAt = Date.now();
       output.push(bytes);
       queued += bytes.length;
-      // A reply is bounded by what the client asked for, a picture by `read_image` say, and waits
-      // its turn. Only pushes count against the cap.
-      if (queued > MAX_BUFFERED && message.type !== "reply") return peer.drop(`fell ${queued} bytes behind`);
+      // A reply is bounded by what the client asked for, so only pushes count against the cap.
+      if (queued > MAX_BUFFERED && message.type !== "reply") {
+        return peer.drop(`fell ${queued} bytes behind`);
+      }
       if (output.length === 1) flush();
     },
     close() {
@@ -169,13 +160,18 @@ export function streamPeer(
     receive(chunk) {
       // Pieces of the unfinished line are kept as they came and joined once, at its newline.
       let rest = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
-      let nl: number;
+      // Until it is let in, a peer has nothing long to say.
       const early = () => !peer.greeted || (!peer.local && !peer.device);
-      while (!peer.dead && (nl = rest.indexOf(10)) !== -1) {
-        // Before its hello, and on the channel until its device is let in, a peer has nothing long to say.
+      while (!peer.dead) {
+        const nl = rest.indexOf(10);
+        if (nl === -1) break;
         if (held + nl > EARLY_LINE && early()) return peer.drop(`sent ${held + nl} bytes before it was let in`);
         const tooBig = skipping || held + nl > MAX_LINE;
-        const line = tooBig ? "" : (held ? Buffer.concat([...pieces, rest.subarray(0, nl)]) : rest.subarray(0, nl)).toString("utf8");
+        let line = "";
+        if (!tooBig) {
+          const bytes = held ? Buffer.concat([...pieces, rest.subarray(0, nl)]) : rest.subarray(0, nl);
+          line = bytes.toString("utf8");
+        }
         rest = rest.subarray(nl + 1);
         pieces = [];
         held = 0;
@@ -203,7 +199,11 @@ export function streamPeer(
   };
 
   function tooLarge() {
-    peer.send({ type: "error", code: "too_large", message: `a message may be at most ${MAX_LINE} bytes: send fewer or smaller images` });
+    peer.send({
+      type: "error",
+      code: "too_large",
+      message: `a message may be at most ${MAX_LINE} bytes: send fewer or smaller images`,
+    });
   }
 
   return peer;

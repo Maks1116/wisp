@@ -1,19 +1,27 @@
 import { expect, test } from "bun:test";
-import type { EventBody } from "../src/protocol.ts";
-import { CoreError, type Connection } from "../src/client/connection.ts";
-import { handle } from "../src/tui/input.ts";
-import { startLink } from "../src/tui/link.ts";
-import { inline } from "../src/tui/inline.ts";
-import { key, reader } from "../src/tui/keys.ts";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fit, graphicsReply, graphicsSupport, imageFile, imageSender, QUERY, type ImageFile } from "../src/tui/kitty.ts";
+import { type Connection, CoreError } from "../src/client/connection.ts";
+import type { EventBody } from "../src/protocol.ts";
+import { inline } from "../src/tui/inline.ts";
+import { handle } from "../src/tui/input.ts";
+import { key, reader } from "../src/tui/keys.ts";
+import {
+  fit,
+  graphicsReply,
+  graphicsSupport,
+  type ImageFile,
+  imageFile,
+  imageSender,
+  QUERY,
+} from "../src/tui/kitty.ts";
+import { startLink } from "../src/tui/link.ts";
 import { markdown } from "../src/tui/markdown.ts";
 import { resolve } from "../src/tui/settings.ts";
 import { applySettings } from "../src/tui/state.ts";
 import { frame, geometry, transcriptWindow } from "../src/tui/views/frame.ts";
-import { HOME, feed, opened, session, shot, testState } from "./support/tui.ts";
+import { feed, HOME, opened, session, shot, testState } from "./support/tui.ts";
 
 const glyphs = { codeRule: "│", quoteRule: "│", bullet: "•", rule: "─" };
 
@@ -29,7 +37,10 @@ function timed(run: () => unknown): number {
 test("a streaming message shows each delta as it arrives, and restyles on a config reload", () => {
   const state = testState(80, 12, { layout: { sidebarShown: false } });
   opened(state, session("s1", `${HOME}/x`, "x", 1));
-  feed(state, "s1", [{ type: "prompt", agent: "a1", text: "go" }, { agent: "a1", id: "m1", kind: "message", text: "Hello" }]);
+  feed(state, "s1", [
+    { type: "prompt", agent: "a1", text: "go" },
+    { agent: "a1", id: "m1", kind: "message", text: "Hello" },
+  ]);
   expect(shot(state).text).toContain("Hello");
   feed(state, "s1", [{ agent: "a1", id: "m1", kind: "message", text: " **world**" }]);
   expect(shot(state).text).toContain("Hello world");
@@ -43,27 +54,49 @@ test("a streaming message shows each delta as it arrives, and restyles on a conf
 
 test("hostile Markdown stays linear: long space runs in headings, unclosed brackets, rules, tables", () => {
   const cases = [
-    "# a" + " ".repeat(20000) + "b",
-    "# a" + " ".repeat(20000) + "#".repeat(20000) + "x",
+    `# a${" ".repeat(20000)}b`,
+    `# a${" ".repeat(20000)}${"#".repeat(20000)}x`,
     "[".repeat(40000),
-    "[a](" + "[".repeat(40000),
+    `[a](${"[".repeat(40000)}`,
     "<http://".repeat(10000),
     "`".repeat(40000),
-    "- - -" + " ".repeat(20000) + "x",
-    "a|b\n|-" + " ".repeat(20000) + "x",
-    "a|b\n" + "|-".repeat(20000) + "x",
+    `- - -${" ".repeat(20000)}x`,
+    `a|b\n|-${" ".repeat(20000)}x`,
+    `a|b\n${"|-".repeat(20000)}x`,
     "*_".repeat(20000),
-    "1. " + " ".repeat(20000) + "x",
-    "```" + " ".repeat(20000) + "x",
+    `1. ${" ".repeat(20000)}x`,
+    `\`\`\`${" ".repeat(20000)}x`,
   ];
   for (const text of cases) expect(timed(() => markdown(text, 80, glyphs))).toBeLessThan(250);
-  expect(markdown("## Title ##", 40, glyphs)[0]!.map((s) => s.text).join("")).toBe("Title");
-  expect(markdown("#   spaced   #  ", 40, glyphs)[0]!.map((s) => s.text).join("")).toBe("spaced");
-  expect(markdown("#nospace", 40, glyphs)[0]!.map((s) => s.text).join("")).toBe("#nospace");
-  expect(markdown("# C#", 40, glyphs)[0]!.map((s) => s.text).join("")).toBe("C#");
+  expect(
+    markdown("## Title ##", 40, glyphs)[0]!
+      .map((s) => s.text)
+      .join(""),
+  ).toBe("Title");
+  expect(
+    markdown("#   spaced   #  ", 40, glyphs)[0]!
+      .map((s) => s.text)
+      .join(""),
+  ).toBe("spaced");
+  expect(
+    markdown("#nospace", 40, glyphs)[0]!
+      .map((s) => s.text)
+      .join(""),
+  ).toBe("#nospace");
+  expect(
+    markdown("# C#", 40, glyphs)[0]!
+      .map((s) => s.text)
+      .join(""),
+  ).toBe("C#");
   expect(markdown("a\n\n* * *\n\nb", 40, glyphs)[2]![0]!.text).toBe("─".repeat(40));
   expect(markdown("| a | b |\n|:--|--:|\n| 1 | 2 |", 40, glyphs)).toHaveLength(3);
-  expect(inline("see [docs](http://x) and [b] (c) <https://y>").map((s) => s.text)).toEqual(["see ", "docs", " http://x", " and [b] (c) ", "https://y"]);
+  expect(inline("see [docs](http://x) and [b] (c) <https://y>").map((s) => s.text)).toEqual([
+    "see ",
+    "docs",
+    " http://x",
+    " and [b] (c) ",
+    "https://y",
+  ]);
   expect(inline("[[a](u)").map((s) => s.text)).toEqual(["[", "a", " u"]);
 });
 
@@ -76,7 +109,12 @@ function big(state: ReturnType<typeof testState>) {
     { type: "tool_result", agent: "a1", call: "c1", ok: true, text: out },
     { type: "tool_call", agent: "a1", call: "c2", name: "Bash", title: "Bash: big again", input: { command: "big" } },
     { type: "tool_result", agent: "a1", call: "c2", ok: true, text: out },
-    { type: "message", agent: "a1", id: "m1", text: Array.from({ length: 2000 }, (_, i) => `paragraph ${i} with some words`).join("\n\n") },
+    {
+      type: "message",
+      agent: "a1",
+      id: "m1",
+      text: Array.from({ length: 2000 }, (_, i) => `paragraph ${i} with some words`).join("\n\n"),
+    },
   ] as EventBody[]);
 }
 
@@ -84,7 +122,10 @@ test("a frame and a keystroke cost what is on screen, not the whole transcript o
   const state = testState(120, 40);
   big(state);
   state.views.get("s1")!.expanded.add("c1");
-  state.editor = { text: Array.from({ length: 20_000 }, (_, i) => `pasted ${i} ${"y".repeat(40)}`).join("\n"), cursor: 0 };
+  state.editor = {
+    text: Array.from({ length: 20_000 }, (_, i) => `pasted ${i} ${"y".repeat(40)}`).join("\n"),
+    cursor: 0,
+  };
   state.editor.cursor = state.editor.text.length;
   expect(state.editor.text.length).toBeGreaterThan(1_000_000);
   frame(state);
@@ -97,7 +138,13 @@ test("a frame and a keystroke cost what is on screen, not the whole transcript o
     }),
   );
   expect(Math.min(...keys)).toBeLessThan(30);
-  for (const name of ["left", "backspace", "up"]) expect(timed(() => (handle(state, { type: "key", key: key(name) }), frame(state)))).toBeLessThan(60);
+  for (const name of ["left", "backspace", "up"])
+    expect(
+      timed(() => {
+        handle(state, { type: "key", key: key(name) });
+        return frame(state);
+      }),
+    ).toBeLessThan(60);
   expect(timed(() => handle(state, { type: "key", key: key("o", { ctrl: true }) }))).toBeLessThan(100);
 });
 
@@ -121,12 +168,15 @@ test("a paste split across slow reads stays one paste. Its newlines never send",
   expect(r.flush()).toEqual([]);
   expect(r.feed("ond\r\nthird\x1b[20")).toEqual([]);
   expect(r.flush()).toEqual([]);
-  expect(r.feed("1~x")).toEqual([{ type: "paste", text: "first line\nsecond\nthird" }, { type: "key", key: key("x", { text: "x" }) }]);
+  expect(r.feed("1~x")).toEqual([
+    { type: "paste", text: "first line\nsecond\nthird" },
+    { type: "key", key: key("x", { text: "x" }) },
+  ]);
   expect(r.feed("\x1b")).toEqual([]);
   expect(r.waiting()).toBe(true);
   expect(r.flush()).toEqual([{ type: "key", key: key("escape") }]);
   const small = reader(10);
-  expect(small.feed("\x1b[200~" + "z".repeat(20))).toEqual([{ type: "paste", text: "z".repeat(15) }]);
+  expect(small.feed(`\x1b[200~${"z".repeat(20)}`)).toEqual([{ type: "paste", text: "z".repeat(15) }]);
   expect(small.feed("zz\x1b[201~")).toEqual([{ type: "paste", text: "z".repeat(7) }]);
 });
 
@@ -184,7 +234,12 @@ test("a code block's rule on the last pane row does not join the separator under
   opened(state, session("s1", `${HOME}/x`, "x", 1));
   feed(state, "s1", [
     { type: "prompt", agent: "a1", text: "go" },
-    { type: "message", agent: "a1", id: "m1", text: "```\n" + Array.from({ length: 30 }, (_, i) => `code ${i}`).join("\n") + "\n```" },
+    {
+      type: "message",
+      agent: "a1",
+      id: "m1",
+      text: `\`\`\`\n${Array.from({ length: 30 }, (_, i) => `code ${i}`).join("\n")}\n\`\`\``,
+    },
   ]);
   state.views.get("s1")!.scroll = { follow: false, top: 5, seen: 0 };
   const g = geometry(state);
@@ -196,7 +251,12 @@ test("a code block's rule on the last pane row does not join the separator under
 function fakeConnection(attach: (body: { type: string; session?: string }) => Promise<unknown>) {
   let close!: () => void;
   const closed = new Promise<void>((r) => (close = r));
-  const never = { async *[Symbol.asyncIterator]() { await closed; } };
+  const never = {
+    // biome-ignore lint/correctness/useYield: an update stream that ends without yielding
+    async *[Symbol.asyncIterator]() {
+      await closed;
+    },
+  };
   const conn = {
     welcome: { type: "welcome", user: "ada" },
     limits: {},
@@ -204,7 +264,10 @@ function fakeConnection(attach: (body: { type: string; session?: string }) => Pr
     status: never,
     closed,
     close: () => close(),
-    request: (body: { type: string; session?: string }) => (body.type === "list_sessions" ? Promise.resolve({ sessions: [session("s1", `${HOME}/x`, "x", 1)] }) : attach(body)),
+    request: (body: { type: string; session?: string }) =>
+      body.type === "list_sessions"
+        ? Promise.resolve({ sessions: [session("s1", `${HOME}/x`, "x", 1)] })
+        : attach(body),
   };
   return { conn: conn as unknown as Connection, close };
 }
@@ -212,11 +275,20 @@ function fakeConnection(attach: (body: { type: string; session?: string }) => Pr
 test("an attach that fails on a replaced connection leaves no error behind", async () => {
   const state = testState();
   let failOld!: (e: Error) => void;
-  const first = fakeConnection((body) => (body.session === "s1" ? Promise.resolve({}) : new Promise((_, reject) => (failOld = reject))));
+  const first = fakeConnection((body) =>
+    body.session === "s1" ? Promise.resolve({}) : new Promise((_, reject) => (failOld = reject)),
+  );
   const second = fakeConnection(() => Promise.resolve({}));
   const queue = [first, second];
   let connects = 0;
-  const link = startLink(state, { connect: async () => (connects++, queue.shift()!.conn), session: "s1", changed: () => {} });
+  const link = startLink(state, {
+    connect: async () => {
+      connects++;
+      return queue.shift()!.conn;
+    },
+    session: "s1",
+    changed: () => {},
+  });
   while (state.open !== "s1") await Bun.sleep(5);
   void link.run({ kind: "open", session: "s2" });
   first.close();
@@ -236,10 +308,20 @@ test("a prompt sent while the first connection is being made waits for it instea
     asked.push(body.type);
     return body.type === "create_session" ? { session: session("s9", `${HOME}/x`, "", 9) } : {};
   });
-  const link = startLink(state, { connect: async () => (await Bun.sleep(50), conn.conn), changed: () => {} });
-  expect(handle(state, typeText("h")) && handle(state, press("enter"))).toEqual([{ kind: "prompt", session: undefined, cwd: state.cwd, text: "h" }]);
+  const connect = async () => {
+    await Bun.sleep(50);
+    return conn.conn;
+  };
+  const link = startLink(state, { connect, changed: () => {} });
+  expect(handle(state, typeText("h")) && handle(state, press("enter"))).toEqual([
+    { kind: "prompt", session: undefined, cwd: state.cwd, text: "h" },
+  ]);
   await link.run({ kind: "prompt", cwd: state.cwd, text: "h" });
-  expect(asked.filter((t) => t !== "core_info" && t !== "list_devices")).toEqual(["create_session", "attach", "prompt"]);
+  expect(asked.filter((t) => t !== "core_info" && t !== "list_devices")).toEqual([
+    "create_session",
+    "attach",
+    "prompt",
+  ]);
   expect(state.notice).toBeUndefined();
   link.stop();
   conn.close();

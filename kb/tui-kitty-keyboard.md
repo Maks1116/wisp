@@ -1,8 +1,8 @@
 ---
 anchors: [src/tui/term.ts#PUSH_KEYS, src/tui/keys.ts#decode, src/tui/app.ts#runApp]
-date: 2026-12-10
+date: 2026-12-13
 ---
-# Keys: kitty's protocol when the terminal answers, legacy bytes otherwise
+# The UI uses kitty's keyboard protocol when the terminal answers, legacy bytes otherwise
 
 Start-up asks `CSI ? u` (then DA1). Only if the flags reply comes do we push flags 1
 (disambiguate) with `CSI > 1 u`, and pop with `CSI < u` before leaving the alternate screen:

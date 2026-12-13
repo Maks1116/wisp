@@ -1,10 +1,7 @@
 import type { FileChange, Image } from "../protocol.ts";
 import { diffCounts, hunkFrom } from "./diff.ts";
 
-/**
- * The short text after a finished tool call, by tool name. A tool not listed gets its result's
- * first line. The view caps whatever comes back.
- */
+/** The short text after a finished tool call, by tool name. A tool not listed gets its result's first line. */
 const SUMMARIES: Record<string, (input: Record<string, unknown>, text: string, g: Marks) => string> = {
   Write: () => "",
   Edit: (input, _, g) => edits([input], g),
@@ -12,7 +9,8 @@ const SUMMARIES: Record<string, (input: Record<string, unknown>, text: string, g
   Read: (_, text) => count(lines(text).length, "line"),
   Bash: (_, text) => {
     const all = lines(text);
-    return all.length === 1 && all[0]!.length <= 40 ? all[0]! : all.length ? count(all.length, "line") : "";
+    if (all.length === 1 && all[0]!.length <= 40) return all[0]!;
+    return all.length ? count(all.length, "line") : "";
   },
   Grep: (_, text) => {
     const files = /^Found (\d+) files?/.exec(text);
@@ -29,11 +27,18 @@ const FILE_TOOLS = new Set(["Edit", "MultiEdit", "Write"]);
 /** What an Edit is about to change, counted from its strings while it runs. */
 export function pendingSummary(tool: string, input: unknown, g: Marks): string {
   if (tool !== "Edit" && tool !== "MultiEdit") return "";
-  return SUMMARIES[tool]!(typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {}, "", g);
+  return SUMMARIES[tool]!(asRecord(input), "", g);
 }
 
 /** Images speak for a result that has them, then the file change the core counted. An empty result says nothing. */
-export function summary(tool: string, input: unknown, text: string, g: Marks & { times: string }, images: Image[] = [], change?: FileChange): string {
+export function summary(
+  tool: string,
+  input: unknown,
+  text: string,
+  g: Marks & { times: string },
+  images: Image[] = [],
+  change?: FileChange,
+): string {
   if (images.length > 1) return `${images.length} images`;
   if (images.length === 1) {
     const { width, height } = images[0]!;
@@ -42,15 +47,19 @@ export function summary(tool: string, input: unknown, text: string, g: Marks & {
   if (change && FILE_TOOLS.has(tool)) return `${g.plus}${change.added} ${g.minus}${change.removed}`;
   if (!text.trim()) return "";
   const make = SUMMARIES[tool];
-  if (make) return make(typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {}, text, g);
+  if (make) return make(asRecord(input), text, g);
   return lines(text)[0] ?? "";
+}
+
+function asRecord(input: unknown): Record<string, unknown> {
+  return typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
 }
 
 function lines(text: string): string[] {
   return text.split("\n").filter((l) => l.trim());
 }
 
-function count(n: number, one: string, many = one + "s"): string {
+function count(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 

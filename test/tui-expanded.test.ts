@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import type { EventBody } from "../src/protocol.ts";
+import { Grid } from "../src/tui/grid.ts";
 import { handle } from "../src/tui/input.ts";
 import { key } from "../src/tui/keys.ts";
-import { Grid } from "../src/tui/grid.ts";
 import { unnumbered } from "../src/tui/views/expanded.ts";
 import { meter } from "../src/tui/views/parts.ts";
-import { HOME, feed, opened, session, shot, testState } from "./support/tui.ts";
+import { feed, HOME, opened, session, shot, testState } from "./support/tui.ts";
 
 function expanded(name: string, title: string, input: unknown, ok: boolean, text: string, height = 24) {
   const state = testState(90, height, { layout: { sidebarShown: false } });
@@ -20,23 +20,49 @@ function expanded(name: string, title: string, input: unknown, ok: boolean, text
 }
 
 const body = (state: ReturnType<typeof testState>) => {
-  const rows = shot(state).grid.rows().map((r) => r.slice(1).trimEnd());
+  const rows = shot(state)
+    .grid.rows()
+    .map((r) => r.slice(1).trimEnd());
   const start = rows.findIndex((r) => r.startsWith("▼"));
   const end = rows.findIndex((r, i) => i > start && (r.startsWith("⠋") || r.startsWith("─")));
   return rows.slice(start, end).join("\n").trimEnd();
 };
 
 test("expanded Write: the path, then the content as a code block, unescaped, no boilerplate", () => {
-  const s = expanded("Write", "Write hi.sh", { file_path: "/home/ada/hi.sh", content: '#!/bin/sh\necho "hi\\\\there"\n' }, true, "File created successfully at: /home/ada/hi.sh");
-  expect(body(s)).toBe(["▼ Write hi.sh", "  /home/ada/hi.sh", "  │ sh", "  │ #!/bin/sh", '  │ echo "hi\\\\there"'].join("\n"));
+  const s = expanded(
+    "Write",
+    "Write hi.sh",
+    { file_path: "/home/ada/hi.sh", content: '#!/bin/sh\necho "hi\\\\there"\n' },
+    true,
+    "File created successfully at: /home/ada/hi.sh",
+  );
+  expect(body(s)).toBe(
+    ["▼ Write hi.sh", "  /home/ada/hi.sh", "  │ sh", "  │ #!/bin/sh", '  │ echo "hi\\\\there"'].join("\n"),
+  );
   expect(shot(s).text).not.toContain("successfully");
   expect(shot(s).grid.roleOf("│ sh")).toBe("border");
   expect(shot(s).text).toMatchSnapshot();
 });
 
 test("expanded Edit: a diff with shared lines as context", () => {
-  const s = expanded("Edit", "Edit a.ts", { file_path: "/x/a.ts", old_string: "f() {\n  return 1;\n}", new_string: "f() {\n  return 2;\n  // two\n}" }, true, "The file has been updated.");
-  expect(body(s)).toBe(["▼ Edit a.ts", "  /x/a.ts", "    │ f() {", "  - │   return 1;", "  + │   return 2;", "  + │   // two", "    │ }"].join("\n"));
+  const s = expanded(
+    "Edit",
+    "Edit a.ts",
+    { file_path: "/x/a.ts", old_string: "f() {\n  return 1;\n}", new_string: "f() {\n  return 2;\n  // two\n}" },
+    true,
+    "The file has been updated.",
+  );
+  expect(body(s)).toBe(
+    [
+      "▼ Edit a.ts",
+      "  /x/a.ts",
+      "    │ f() {",
+      "  - │   return 1;",
+      "  + │   return 2;",
+      "  + │   // two",
+      "    │ }",
+    ].join("\n"),
+  );
   const g = shot(s).grid;
   expect(g.roleOf("-")).toBe("diffRemoved");
   expect(g.roleOf("+")).toBe("diffAdded");
@@ -63,9 +89,27 @@ test("expanded Bash: the command as code, output capped with a way to see the re
 });
 
 test("expanded unknown tool: fields as name and value, no JSON quoting. Then the result", () => {
-  const s = expanded("WebFetch", "Fetch example.com", { url: "https://example.com", prompt: "Summarise\nbriefly", options: { depth: 2, tags: ["a", "b"] } }, true, "Example Domain.");
+  const s = expanded(
+    "WebFetch",
+    "Fetch example.com",
+    { url: "https://example.com", prompt: "Summarise\nbriefly", options: { depth: 2, tags: ["a", "b"] } },
+    true,
+    "Example Domain.",
+  );
   expect(body(s)).toBe(
-    ["▼ Fetch example.com", "  url  https://example.com", "  prompt", "    Summarise", "    briefly", "  options", "    depth  2", "    tags", "      1  a", "      2  b", "  Example Domain."].join("\n"),
+    [
+      "▼ Fetch example.com",
+      "  url  https://example.com",
+      "  prompt",
+      "    Summarise",
+      "    briefly",
+      "  options",
+      "    depth  2",
+      "    tags",
+      "      1  a",
+      "      2  b",
+      "  Example Domain.",
+    ].join("\n"),
   );
   expect(shot(s).text).not.toContain('"');
   expect(shot(s).text).toMatchSnapshot();
@@ -75,8 +119,16 @@ test("expanded Read strips line numbers only when every line has one", () => {
   expect(unnumbered("     1\tconst a = 1;\n     2\t\n     3\tb")).toBe("const a = 1;\n\nb");
   expect(unnumbered("1→x\n2→y\n")).toBe("x\ny");
   expect(unnumbered("12 apples\nno number")).toBe("12 apples\nno number");
-  const s = expanded("Read", "Read a.ts", { file_path: "/x/a.ts", offset: 10, limit: 2 }, true, "    10\tconst a = 1;\n    11\tconst b = 2;");
-  expect(body(s)).toBe(["▼ Read a.ts", "  /x/a.ts  lines 10–12", "  │ ts", "  │ const a = 1;", "  │ const b = 2;"].join("\n"));
+  const s = expanded(
+    "Read",
+    "Read a.ts",
+    { file_path: "/x/a.ts", offset: 10, limit: 2 },
+    true,
+    "    10\tconst a = 1;\n    11\tconst b = 2;",
+  );
+  expect(body(s)).toBe(
+    ["▼ Read a.ts", "  /x/a.ts  lines 10–12", "  │ ts", "  │ const a = 1;", "  │ const b = 2;"].join("\n"),
+  );
 });
 
 test("the title starts in the same column whatever the marker", () => {
@@ -91,7 +143,9 @@ test("the title starts in the same column whatever the marker", () => {
   const rows = shot(state).grid.rows();
   const done = rows.find((r) => r.includes("Done one"))!;
   const running = rows.find((r) => r.includes("Running one"))!;
-  expect(Bun.stringWidth(done.slice(0, done.indexOf("Done"))) ).toBe(Bun.stringWidth(running.slice(0, running.indexOf("Running"))));
+  expect(Bun.stringWidth(done.slice(0, done.indexOf("Done")))).toBe(
+    Bun.stringWidth(running.slice(0, running.indexOf("Running"))),
+  );
 });
 
 test("the state segment says nothing when the agent is ready, and shows work", () => {

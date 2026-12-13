@@ -7,10 +7,7 @@ export const QR_LIGHT = "#ffffff";
 /** Light modules around the code, as the standard asks. */
 export const QUIET = 4;
 
-/**
- * A QR code as text: each cell an upper half block, its foreground the upper module and its
- * background the lower one, so a module is one column by half a row, close to square.
- */
+/** A QR code as upper half blocks, two modules a cell, so a module is close to square. */
 export function qrLines(text: string): Line[] {
   return matrixLines(encode(text, "L"));
 }
@@ -19,8 +16,15 @@ export function matrixLines(m: Matrix): Line[] {
   const size = m.length + QUIET * 2;
   const dark = (x: number, y: number) => m[y - QUIET]?.[x - QUIET] === true;
   const lines: Line[] = [];
-  for (let y = 0; y < size; y += 2)
-    lines.push(Array.from({ length: size }, (_, x) => ({ text: "▀", style: { fg: dark(x, y) ? QR_DARK : QR_LIGHT, bg: dark(x, y + 1) ? QR_DARK : QR_LIGHT } })));
+  const colour = (on: boolean) => (on ? QR_DARK : QR_LIGHT);
+  for (let y = 0; y < size; y += 2) {
+    lines.push(
+      Array.from({ length: size }, (_, x) => ({
+        text: "▀",
+        style: { fg: colour(dark(x, y)), bg: colour(dark(x, y + 1)) },
+      })),
+    );
+  }
   return lines;
 }
 

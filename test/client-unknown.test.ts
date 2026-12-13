@@ -47,11 +47,18 @@ test("both clients stay connected through message types they have never seen", a
 });
 
 test("a channel the core went silent on reads as a plain sentence and both clients connect again at once", async () => {
-  expect(dialFailure("the core went silent")).toEqual({ text: "nothing came from the computer for over a minute, so this connects again", retry: "now" });
+  expect(dialFailure("the core went silent")).toEqual({
+    text: "nothing came from the computer for over a minute, so this connects again",
+    retry: "now",
+  });
   const web = stubCore(ANSWERS);
   const ws = webState("http://127.0.0.1", [{ name: "home", key: "ab".repeat(32), addresses: ["ws://x/"], added: 1 }]);
   const seen: string[] = [];
-  const wl = startWebLink(ws, { dial: () => web.dial, changed: () => seen.push(`${ws.conn.state} ${"reason" in ws.conn ? ws.conn.reason : ""}`.trim()), delays: [60] });
+  const wl = startWebLink(ws, {
+    dial: () => web.dial,
+    changed: () => seen.push(`${ws.conn.state} ${"reason" in ws.conn ? ws.conn.reason : ""}`.trim()),
+    delays: [60],
+  });
   wl.attachCore("home");
   await until(() => ws.conn.state === "connected");
   web.cut("the core went silent");
@@ -62,7 +69,11 @@ test("a channel the core went silent on reads as a plain sentence and both clien
   const tui = stubCore(ANSWERS);
   const ts = tuiState(testSettings(), { width: 80, height: 24 }, "/home/ann", "/home/ann");
   const states: string[] = [];
-  const tl = startTuiLink(ts, { connect: () => connectOver(tui.dial, "test"), changed: () => states.push(JSON.stringify(ts.connection)), core: "home" });
+  const tl = startTuiLink(ts, {
+    connect: () => connectOver(tui.dial, "test"),
+    changed: () => states.push(JSON.stringify(ts.connection)),
+    core: "home",
+  });
   await until(() => ts.connection.state === "connected");
   const cutAt = Date.now();
   tui.cut("the core went silent");

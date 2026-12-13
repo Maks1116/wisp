@@ -71,7 +71,8 @@ export function fakeDriver(ctx: DriverContext): Driver & {
     if (!driver.stopped) ctx.emit(out);
   };
   const end = (reason: "completed" | "cancelled") => {
-    onAnswer = onCancel = undefined;
+    onCancel = undefined;
+    onAnswer = undefined;
     emit({ type: "turn_ended", reason, usage: USAGE });
     emit({ type: "agent_state", state: "ready" });
   };
@@ -141,13 +142,31 @@ export function fakeDriver(ctx: DriverContext): Driver & {
         mkdirSync(ctx.blobs, { recursive: true });
         const path = join(ctx.blobs, `${call}-0.png`);
         writeFileSync(path, tinyPng());
-        emit({ type: "tool_result", call, ok: true, text: "", images: [{ path, mime: "image/png", width: 2, height: 2 }] });
+        emit({
+          type: "tool_result",
+          call,
+          ok: true,
+          text: "",
+          images: [{ path, mime: "image/png", width: 2, height: 2 }],
+        });
         return end("completed");
       }
       case "denied": {
         const call = `c${n}`;
-        emit({ type: "tool_call", call, name: "Bash", title: "Bash: rm -rf build", input: { command: "rm -rf build" } });
-        emit({ type: "tool_result", call, ok: false, text: "Permission to use Bash has been denied.", denied: { reason: "Bash(rm:*) is denied" } });
+        emit({
+          type: "tool_call",
+          call,
+          name: "Bash",
+          title: "Bash: rm -rf build",
+          input: { command: "rm -rf build" },
+        });
+        emit({
+          type: "tool_result",
+          call,
+          ok: false,
+          text: "Permission to use Bash has been denied.",
+          denied: { reason: "Bash(rm:*) is denied" },
+        });
         return end("completed");
       }
       case "titled":
@@ -157,7 +176,11 @@ export function fakeDriver(ctx: DriverContext): Driver & {
       case "heavy": {
         const profile = chosen.profile ?? "default";
         if (profile.startsWith("full")) {
-          emit({ type: "limit_status", rejected: true, resetsAt: profile === "full-a" ? 1796985600000 : 1797000000000 });
+          emit({
+            type: "limit_status",
+            rejected: true,
+            resetsAt: profile === "full-a" ? 1796985600000 : 1797000000000,
+          });
           onCancel = undefined;
           emit({ type: "turn_ended", reason: "failed", message: "You've hit your limit" });
           return emit({ type: "agent_state", state: "ready" });
@@ -180,7 +203,13 @@ export function fakeDriver(ctx: DriverContext): Driver & {
         return emit({ type: "agent_state", state: "ready" });
       case "planned": {
         const call = `p${n}`;
-        emit({ type: "tool_call", call, name: "ExitPlanMode", title: "ExitPlanMode", input: { plan: PLAN, planFilePath: "/plans/fake.md" } });
+        emit({
+          type: "tool_call",
+          call,
+          name: "ExitPlanMode",
+          title: "ExitPlanMode",
+          input: { plan: PLAN, planFilePath: "/plans/fake.md" },
+        });
         onAnswer = (choice) => {
           onAnswer = undefined;
           if (choice === "reject") {
@@ -196,13 +225,42 @@ export function fakeDriver(ctx: DriverContext): Driver & {
         return;
       }
       case "edit": {
-        const hunk = { oldStart: 1, oldLines: 5, newStart: 1, newLines: 6, lines: [" one", " two", "-three", "+THREE", "+3", " four", " five"] };
+        const hunk = {
+          oldStart: 1,
+          oldLines: 5,
+          newStart: 1,
+          newLines: 6,
+          lines: [" one", " two", "-three", "+THREE", "+3", " four", " five"],
+        };
         emit({ type: "tool_call", call: `e${n}`, name: "Edit", title: "Edit b.txt", input: { file_path: "b.txt" } });
-        emit({ type: "tool_result", call: `e${n}`, ok: true, text: "edited", change: { path: "b.txt", added: 2, removed: 1, hunks: [hunk] } });
+        emit({
+          type: "tool_result",
+          call: `e${n}`,
+          ok: true,
+          text: "edited",
+          change: { path: "b.txt", added: 2, removed: 1, hunks: [hunk] },
+        });
         if (n === 1) {
           const lines = ["+alpha", "+beta", "+gamma"];
-          emit({ type: "tool_call", call: `w${n}`, name: "Write", title: "Write a.txt", input: { file_path: "a.txt" } });
-          emit({ type: "tool_result", call: `w${n}`, ok: true, text: "written", change: { path: "a.txt", added: 3, removed: 0, hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 3, lines }] } });
+          emit({
+            type: "tool_call",
+            call: `w${n}`,
+            name: "Write",
+            title: "Write a.txt",
+            input: { file_path: "a.txt" },
+          });
+          emit({
+            type: "tool_result",
+            call: `w${n}`,
+            ok: true,
+            text: "written",
+            change: {
+              path: "a.txt",
+              added: 3,
+              removed: 0,
+              hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 3, lines }],
+            },
+          });
         }
         return end("completed");
       }
@@ -240,31 +298,43 @@ export function fakeDriver(ctx: DriverContext): Driver & {
         emit({ type: "delta", id: `m${n}`, kind: "message", text: "thinking forever" });
         return;
       case "work": {
-        // `work TOOL {json}`: one call on the session's worker, its answer said as a message.
-        const result = ctx.worker ? await ctx.worker.call(arg as never, JSON.parse(text.trim().replace(/^\S+\s+\S+\s*/, "") || "{}")) : { ok: false, text: "no worker" };
+        let result: unknown = { ok: false, text: "no worker" };
+        if (ctx.worker) {
+          const input = JSON.parse(text.trim().replace(/^\S+\s+\S+\s*/, "") || "{}");
+          result = await ctx.worker.call(arg as never, input);
+        }
         emit({ type: "message", id: `m${n}`, text: JSON.stringify(result) });
         return end("completed");
       }
     }
-    const io = { emit, tick, end, onAnswer: (f?: (c: string) => void) => void (onAnswer = f), onCancel: (f?: () => void) => void (onCancel = f) };
+    const io = {
+      emit,
+      tick,
+      end,
+      onAnswer: (f?: (c: string) => void) => {
+        onAnswer = f;
+      },
+      onCancel: (f?: () => void) => {
+        onCancel = f;
+      },
+    };
     await subagentScript(word ?? "", text.trim().split(/\s+/).slice(1), n, io);
   }
 
   const driver = {
     ctx,
-    /** The folder the agent's profile names now, as a real driver would look it up. */
     get spec() {
       return ctx.profileSpec?.(chosen.profile ?? "default");
     },
     stopped: false,
-    /** Pictures sent with prompts, in order. */
     images: [] as Image[],
     configured: [] as AgentChoice[],
     /** What it starts on: the context's choice, then every change since. */
     chosen,
     prompt(text: string, images?: Image[]) {
       if (images?.length) driver.images.push(...images);
-      void play(text, ++turn);
+      turn++;
+      void play(text, turn);
     },
     answer(_ask: string, choice: string) {
       onAnswer?.(choice);
@@ -281,8 +351,12 @@ export function fakeDriver(ctx: DriverContext): Driver & {
       await tick();
       const model = MODELS.find((m) => m.id === (change.model ?? chosen.model ?? "fake-1"));
       if (!model) throw new Error(`no model ${change.model}`);
-      if (change.effort != null && !model.efforts.includes(change.effort)) throw new Error(`${model.id} has no effort ${change.effort}`);
-      if (change.mode !== undefined && !MODES.some((m) => m.id === change.mode)) throw new Error(`no mode ${change.mode}`);
+      if (change.effort != null && !model.efforts.includes(change.effort)) {
+        throw new Error(`${model.id} has no effort ${change.effort}`);
+      }
+      if (change.mode !== undefined && !MODES.some((m) => m.id === change.mode)) {
+        throw new Error(`no mode ${change.mode}`);
+      }
       if (change.profile?.startsWith("empty")) emit({ type: "fresh", reason: "nothing to carry in the fake" });
       Object.assign(chosen, change);
       driver.configured.push(change);

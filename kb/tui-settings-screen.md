@@ -1,8 +1,8 @@
 ---
 anchors: [src/tui/views/settings.ts#settingsRows, src/tui/settings-screen.ts#settingsKey, src/tui/settings-edit.ts#choose]
-date: 2026-12-12
+date: 2026-12-13
 ---
-# Settings: every setting changes in place, facts sit apart under About
+# Every setting changes in place on the settings screen, and facts sit apart under About
 
 `/settings`, ctrl+comma or alt+comma open it from `core_info`. Agent defaults open the pickers,
 which write `[agent]`, not the session. Switches step on enter, numbers on left and right or

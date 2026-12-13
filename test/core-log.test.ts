@@ -5,7 +5,14 @@ import { openLog } from "../src/core/log.ts";
 import type { Event } from "../src/protocol.ts";
 import { tempDir } from "./support/harness.ts";
 
-const event = (seq: number): Event => ({ seq, at: 1000 + seq, by: { kind: "core" }, type: "prompt", agent: "a1", text: `p${seq} ✓` });
+const event = (seq: number): Event => ({
+  seq,
+  at: 1000 + seq,
+  by: { kind: "core" },
+  type: "prompt",
+  agent: "a1",
+  text: `p${seq} ✓`,
+});
 
 test("events written are read back in order", () => {
   using dir = tempDir();
@@ -38,8 +45,8 @@ test("a torn last line is cut off and the file truncated to the last good line",
 test("a complete but invalid last line is cut off too. One in the middle is an error", () => {
   using dir = tempDir();
   const path = join(dir.path, "s.jsonl");
-  appendFileSync(path, JSON.stringify(event(0)) + "\n{oops\n");
+  appendFileSync(path, `${JSON.stringify(event(0))}\n{oops\n`);
   expect(openLog(path).events).toEqual([event(0)]);
-  appendFileSync(path, "{oops\n" + JSON.stringify(event(1)) + "\n");
+  appendFileSync(path, `{oops\n${JSON.stringify(event(1))}\n`);
   expect(() => openLog(path)).toThrow(/not valid JSON/);
 });

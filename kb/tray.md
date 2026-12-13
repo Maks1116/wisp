@@ -2,7 +2,7 @@
 anchors: [src/tray/model.ts#menu, src/tray/model.ts#act, src/tray/link.ts#trayLink, src/tray/linux.ts#linuxTray, src/tray/start.ts#startTray]
 date: 2026-12-13
 ---
-# wisp tray: the core in the system tray, a client like the others
+# wisp tray puts the core in the system tray as one more client
 
 On Linux it is a StatusNotifierItem with a com.canonical.dbusmenu menu, through dbus-next 0.10.2:
 plain JS over the bus's Unix socket with EXTERNAL auth, and it ran under Bun 1.4.5 with no native

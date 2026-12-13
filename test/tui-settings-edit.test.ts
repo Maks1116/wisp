@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { infoArrived, profilesArrived } from "../src/tui/settings-screen.ts";
 import { configTaken } from "../src/tui/settings-edit.ts";
+import { infoArrived, profilesArrived } from "../src/tui/settings-screen.ts";
 import { launchEnv, NESTED, signInPlan } from "../src/tui/signin.ts";
 import type { Effect } from "../src/tui/state.ts";
 import { shot } from "./support/tui.ts";
@@ -12,7 +12,9 @@ import { INFO, opened } from "./support/tui-settings.ts";
 async function screen(width = 110, height = 44) {
   const o = await opened(width, height);
   infoArrived(o.state, structuredClone(INFO));
-  const on = (id: string) => void (o.state.settingsView!.selected = id);
+  const on = (id: string) => {
+    o.state.settingsView!.selected = id;
+  };
   const key = (name: string, mods = {}) => send(o.state, o.backend, press(name, mods));
   return { ...o, on, key };
 }
@@ -20,7 +22,9 @@ async function screen(width = 110, height = 44) {
 const writes = (effects: Effect[]) => effects.flatMap((e) => (e.kind === "writeConfig" ? e.edits : []));
 /** Edits to the core's tables, which go to the core as `set_config`. */
 const sent = (effects: Effect[]) => effects.flatMap((e) => (e.kind === "setConfig" ? e.edits : []));
-const taken = (state: Parameters<typeof configTaken>[0], effects: Effect[]) => sent(effects).forEach((edit) => configTaken(state, edit));
+const taken = (state: Parameters<typeof configTaken>[0], effects: Effect[]) => {
+  for (const edit of sent(effects)) configTaken(state, edit);
+};
 
 test("the agent's defaults open the same pickers, which write [agent] and leave the session alone", async () => {
   const { state, calls, on, key, backend } = await screen();
@@ -33,7 +37,10 @@ test("the agent's defaults open the same pickers, which write [agent] and leave 
   const effects = await key("enter");
   expect(calls).toEqual([]);
   expect(writes(effects)).toEqual([]);
-  expect(sent(effects)).toEqual([{ table: "agent", key: "model", value: "opus" }, { table: "agent", key: "effort", value: "medium" }]);
+  expect(sent(effects)).toEqual([
+    { table: "agent", key: "model", value: "opus" },
+    { table: "agent", key: "effort", value: "medium" },
+  ]);
   on("agent.mode");
   await key("enter");
   expect(state.panel?.kind).toBe("mode");
@@ -146,7 +153,11 @@ test("Claude Code runs here only on the core's machine with claude on the path, 
 });
 
 test("Claude Code gets the folder and loses the parent session's variables", () => {
-  const env = launchEnv({ PATH: "/bin", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "x", CLAUDE_CONFIG_DIR: "/other" }, "~/.claude-x", "/home/ada");
+  const env = launchEnv(
+    { PATH: "/bin", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "x", CLAUDE_CONFIG_DIR: "/other" },
+    "~/.claude-x",
+    "/home/ada",
+  );
   expect(env).toEqual({ PATH: "/bin", CLAUDE_CONFIG_DIR: "/home/ada/.claude-x" });
   expect(launchEnv({ PATH: "/bin", CLAUDE_CONFIG_DIR: "/other" }, undefined)).toEqual({ PATH: "/bin" });
 });
@@ -157,7 +168,6 @@ test("ctrl+z suspends, from the transcript and from the settings screen", async 
   state.settingsView = undefined;
   expect(await key("z", { ctrl: true })).toEqual([{ kind: "suspend" }]);
 });
-
 
 test("the variables stripped for Claude Code match the core's list", () => {
   const source = readFileSync(join(import.meta.dir, "../src/core/claude.ts"), "utf8");

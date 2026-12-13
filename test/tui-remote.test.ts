@@ -1,20 +1,25 @@
 import { expect, test } from "bun:test";
-import { connect, CoreError, unixSocket } from "../src/client/connection.ts";
+import { CoreError, connect, unixSocket } from "../src/client/connection.ts";
 import { MAX_LINE } from "../src/protocol.ts";
 import { fit, imageSender } from "../src/tui/kitty.ts";
 import { startLink } from "../src/tui/link.ts";
 import { initialState } from "../src/tui/state.ts";
 import { frame } from "../src/tui/views/frame.ts";
 import { startFake, tempDir } from "./support/harness.ts";
-import { remoteCore } from "./support/tui-remote.ts";
 import { testSettings } from "./support/tui.ts";
+import { remoteCore } from "./support/tui-remote.ts";
 
 async function linked(local = false) {
   const core = remoteCore({ local });
-  const state = initialState(testSettings({ layout: { sidebarShown: false } }), { width: 90, height: 24 }, "/home/me/laptop-folder", "/home/me");
+  const state = initialState(
+    testSettings({ layout: { sidebarShown: false } }),
+    { width: 90, height: 24 },
+    "/home/me/laptop-folder",
+    "/home/me",
+  );
   state.graphics = { ...state.graphics, supported: true };
   const link = startLink(state, { connect: () => connect(core.dial, "test"), changed: () => {} });
-  // Elsewhere the client opens the core's session and fetches its picture. Here it opens none, so the list is what comes.
+  // A remote client opens the core's session and fetches its picture. A local one opens none.
   const ready = () => (local ? state.sessions.length > 0 : !!state.views.get("s1")?.transcript.turns.length);
   for (let waited = 0; waited < 2000 && !ready(); waited += 5) await Bun.sleep(5);
   await Bun.sleep(20);
@@ -52,9 +57,16 @@ test("elsewhere, the core's folder and home stand in for this machine's, and an 
   expect(state.device).toEqual({ id: "d1", name: "phone" });
   expect(state.newCwd).toBe("/srv/core-home/started");
   expect(state.home).toBe("/srv/core-home");
-  core.push({ type: "error", code: "too_large", message: "a message may be at most 4194304 bytes: send fewer or smaller images" });
+  core.push({
+    type: "error",
+    code: "too_large",
+    message: "a message may be at most 4194304 bytes: send fewer or smaller images",
+  });
   await Bun.sleep(10);
-  expect(state.notice).toMatchObject({ text: "a message may be at most 4194304 bytes: send fewer or smaller images", role: "warn" });
+  expect(state.notice).toMatchObject({
+    text: "a message may be at most 4194304 bytes: send fewer or smaller images",
+    role: "warn",
+  });
   link.stop();
 });
 
@@ -77,7 +89,9 @@ test("elsewhere, a picture whose bytes have not come shows as its line, never by
   const state = initialState(testSettings(), { width: 90, height: 24 }, "/x", "/x");
   const g = { ...state.graphics, supported: true, local: false };
   expect(fit({ path: "/srv/a.png", mime: "image/png", width: 2, height: 2 }, g, 10, 10)).toBeUndefined();
-  expect(fit({ path: "/srv/a.png", mime: "image/png", width: 2, height: 2 }, { ...g, local: true }, 10, 10)).toBeDefined();
+  expect(
+    fit({ path: "/srv/a.png", mime: "image/png", width: 2, height: 2 }, { ...g, local: true }, 10, 10),
+  ).toBeDefined();
 });
 
 test("a prompt from a device reads as coming from it, quietly. One from the core's machine is as before", async () => {
@@ -95,7 +109,10 @@ test("a prompt from a device reads as coming from it, quietly. One from the core
 test("core settings go by set_config, and a refusal for a client elsewhere is a plain notice", async () => {
   const { state, core, link } = await linked();
   await link.run({ kind: "setConfig", edits: [{ table: "profiles.work", key: "label", value: "office" }] });
-  expect(core.requests.at(-1)).toMatchObject({ type: "set_config", edits: [{ table: "profiles.work", key: "label", value: "office" }] });
+  expect(core.requests.at(-1)).toMatchObject({
+    type: "set_config",
+    edits: [{ table: "profiles.work", key: "label", value: "office" }],
+  });
   expect(state.profiles.find((p) => p.id === "work")?.label).toBe("office");
   await link.run({ kind: "setConfig", edits: [{ table: "profiles.work", drop: true }] });
   expect(state.notice).toMatchObject({ text: "only a client on the core's machine may do that", role: "textDim" });
