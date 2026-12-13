@@ -9,7 +9,7 @@ import { coreState, slotOf } from "./cores.ts";
 /** The connection line, always on screen, with a way to the cores. */
 export function header(state: WebState): Child[] {
   return [
-    h("button", { class: "brand", "data-go": "cores", text: "wisp" }),
+    h("button", { class: "brand", "data-go": "cores" }, h("img", { class: "mark", src: "mark.svg", alt: "" }), "wisp"),
     h("span", { class: `conn ${state.conn.state}`, role: "status", text: connText(state) }),
     state.conn.state === "refused" && h("span", { class: "conn-why", text: state.conn.reason }),
   ];

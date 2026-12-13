@@ -44,7 +44,7 @@ function markupAgent() {
   };
 }
 
-const ELEMENTS = `[...document.body.querySelectorAll("img, script, a, iframe, object, embed")].map((e) => e.outerHTML)`;
+const ELEMENTS = `[...document.body.querySelectorAll("img, script, a, iframe, object, embed")].filter((e) => !e.matches("button.brand > img.mark[src='mark.svg']")).map((e) => e.outerHTML)`;
 
 test.skipIf(!BROWSER)("markup in an answer, a tool's output, a session title, a device name and a core name stays text", async () => {
   dir = tempDir();

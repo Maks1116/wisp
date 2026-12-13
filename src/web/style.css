@@ -28,7 +28,8 @@ h1 { font-size: 18px; margin: 4px 0 12px; }
 [hidden] { display: none !important; }
 
 #top { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-.brand { background: none; border: 0; color: var(--accent); font-weight: 700; padding: 6px 4px; min-height: 36px; }
+.brand { background: none; border: 0; color: var(--accent); font-weight: 700; padding: 6px 4px; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; }
+.brand .mark { width: 22px; height: 22px; }
 .conn { font-size: 13px; color: var(--textDim); }
 .conn::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--textMute); }
 .conn.connected::before { background: var(--success); }

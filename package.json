@@ -8,7 +8,7 @@
     "typecheck": "bun x tsc --noEmit && bun x tsc --noEmit -p src/web",
     "web:build": "bun src/web/build.ts",
     "relay:build": "bun build --compile --minify --target=bun-linux-x64 src/relay/bin.ts --outfile dist/wisp-relay",
-    "worker:build:windows": "bun build --compile --target=bun-windows-x64 src/main.ts --outfile dist/wisp.exe"
+    "build:windows": "bun tools/build-windows.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
@@ -22,6 +22,7 @@
     "@noble/ciphers": "^2.5.0",
     "@noble/curves": "^2.5.0",
     "@noble/hashes": "^2.5.0",
+    "dbus-next": "0.10.2",
     "zod": "^4.0.0"
   },
   "bin": {

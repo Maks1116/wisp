@@ -27,6 +27,7 @@ const USAGE = `usage:
   wisp ticket [--socket PATH] [--worker] [--approver]       a one-use pairing ticket from this machine's core
   wisp join [TICKET] [--dir PATH] [--name NAME] [--core CORE]   lend this folder to a core: pairs with a ticket, then stays as its worker
   wisp worker --core NAME --dir PATH [--name LABEL]          let a paired core's worker sessions run their tools in PATH
+  wisp tray --socket PATH --config FILE                     the core in the system tray (the core starts it, [core] tray)
   wisp stop [--socket PATH]                                 stop the core
   wisp restart [--socket PATH] [--data DIR] [--force]       stop the core and start it again
   wisp relay [--listen HOST:PORT] [--files DIR] ...         run a relay (wisp relay --help)`;
@@ -96,7 +97,9 @@ async function core(args: ReturnType<typeof parse>) {
       },
     });
     for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void running.stop());
+    const tray = (await import("./tray/start.ts")).startTray({ config: path, socket: args.socket, note });
     await running.stopped;
+    tray.stop();
     process.exit(0);
   } catch (error) {
     if (error instanceof AlreadyRunning) fail(error.message, 3);
@@ -279,17 +282,12 @@ async function ui(argv: string[], bare = false) {
 }
 
 const [command, ...argv] = process.argv.slice(2);
-if (command === "relay") {
-  await (await import("./relay/main.ts")).relayMain(argv);
-  process.exit(0);
-}
+if (command === "relay") process.exit((await (await import("./relay/main.ts")).relayMain(argv), 0));
 if (command === "web") process.exit(await (await import("./web/serve.ts")).webCommand(argv));
+if (command === "tray") process.exit(await (await import("./tray/main.ts")).trayCommand(argv));
 if (command === "join") process.exit(await (await import("./tui/join.ts")).joinEntry(argv));
 if (command === "worker") process.exit(await (await import("./worker/cli.ts")).workerCommand(argv));
-if (command === "pair" || command === "cores") {
-  const cli = await import("./client/cli.ts");
-  process.exit(command === "pair" ? await cli.pairCommand(argv) : await cli.coresCommand(argv));
-}
+if (command === "pair" || command === "cores") process.exit(await (await import("./client/cli.ts"))[command === "pair" ? "pairCommand" : "coresCommand"](argv));
 const ticket = async (a: ReturnType<typeof parse>) => process.exit(await (await import("./worker/ticket-cli.ts")).ticketCommand(a.socket, a.flags));
 const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>> = { core, say, sessions, limits, stop, restart, ticket };
 const run = command === undefined ? undefined : commands[command];
