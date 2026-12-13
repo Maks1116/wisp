@@ -54,6 +54,8 @@ function parse(argv: string[]) {
 
 function defaultSocket(): string {
   const runtime = process.env.XDG_RUNTIME_DIR;
+  // Windows has no core and no uid: the path is only a placeholder there, never opened.
+  if (process.platform === "win32") return join(process.env.TEMP || homedir(), "wisp", "core.sock");
   return join(runtime ? join(runtime, "wisp") : `/tmp/wisp-${process.getuid!()}`, "core.sock");
 }
 
