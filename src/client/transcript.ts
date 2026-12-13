@@ -8,6 +8,8 @@ export * from "./transcript-types.ts";
 export class Transcript {
   cwd = "";
   title = "";
+  /** The worker its tools run on, from `session_created`. */
+  worker?: { name: string; os: string };
   turns: Turn[] = [];
   agents: Record<AgentId, AgentView> = {};
   archived = false;
@@ -42,6 +44,7 @@ export class Transcript {
       case "session_created":
         this.cwd = e.cwd;
         this.title = e.title;
+        if (e.worker) this.worker = { name: e.worker.name, os: e.worker.os };
         return;
       case "agent_added":
         this.agents[e.agent] = { backend: e.backend, state: "idle", profile: "default", usage: emptyUsage(), queue: [] };

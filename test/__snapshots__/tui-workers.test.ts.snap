@@ -1,0 +1,47 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`/worker lists this machine first, then each connected worker with its OS and folder, and picks one 1`] = `
+" wisp                      │
+ ▌ new session             │
+                           │
+                           │
+                           │                                 No session open.
+                           │
+                           │          Type a prompt and press enter to start one in ~/Projects/wisp.
+                           │                      alt+down/alt+up - sessions   f1 - keys
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────────────────────────
+                           │ › enter - send   shift+enter - new line
+                           ├──────────────────────────────────────────────────────────────────────────────────
+                           │ Where the next session runs
+                           │ ✓ this machine   /home/ada/Projects/wisp
+                           │   anns-laptop    Windows   C:\\Users\\ann\\project
+                           │   pi             Linux     /srv/work"
+`;
+
+exports[`a worker session names its worker in the sidebar and the bar, and says when the worker is away 1`] = `
+" C:\\Users\\ann\\project      │
+ ▌ fix the b…  anns-laptop │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           ├──────────────────────────────────────────────────────────────────────────────────
+                           │ ›
+                           │ on anns-laptop  Windows   C:\\Users\\ann\\project"
+`;

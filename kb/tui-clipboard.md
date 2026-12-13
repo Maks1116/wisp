@@ -1,5 +1,5 @@
 ---
-anchors: [src/tui/attach-run.ts#clipboardPicture]
+anchors: [src/tui/clipboard.ts#clipboardPicture]
 date: 2026-12-12
 ---
 # The clipboard's picture comes from wl-paste or xclip, run without blocking

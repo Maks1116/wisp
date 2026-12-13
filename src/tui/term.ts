@@ -1,3 +1,4 @@
+import { endSignals } from "./platform.ts";
 import { writeSync } from "node:fs";
 import { QUERY } from "./kitty.ts";
 
@@ -67,8 +68,7 @@ export function enterTerminal(): Terminal {
     if (stdin.isTTY) stdin.setRawMode(false);
   }
 
-  const signals = { SIGTERM: 15, SIGHUP: 1, SIGINT: 2, SIGQUIT: 3 } as const;
-  for (const [signal, n] of Object.entries(signals))
+  for (const [signal, n] of Object.entries(endSignals()))
     process.on(signal, () => {
       if (away && (signal === "SIGINT" || signal === "SIGQUIT")) return;
       leave();

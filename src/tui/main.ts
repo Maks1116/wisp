@@ -1,3 +1,4 @@
+import { uiTarget } from "./platform.ts";
 import { homedir } from "node:os";
 import { channel } from "../client/channel.ts";
 import { connect, connectOrStart, Unpaired, type Connection } from "../client/connection.ts";
@@ -58,6 +59,9 @@ export async function ui(args: UiArgs): Promise<void> {
   if (args.core && args.frame) throw new Error("--frame prints the local core only");
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("wisp ui needs a terminal. Use --frame WxH to print one frame.");
   if (args.core) return remoteUi(args.core, args.session);
+  const target = uiTarget(knownCores(clientFolder()).map((c) => c.name));
+  if ("problem" in target) throw new Error(target.problem);
+  if ("core" in target) return remoteUi(target.core, args.session);
   let first = true;
   await runApp({
     session: args.session,

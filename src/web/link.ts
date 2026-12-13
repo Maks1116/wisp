@@ -1,3 +1,4 @@
+import { workersNow } from "../client/workers.ts";
 import { KeyMismatch } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
 import { connectOver, CoreError, Unpaired, type Connection, type Dial } from "../client/lines.ts";
@@ -117,11 +118,13 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         if (p.type === "session") applySession(state, p.session);
         else if (p.type === "session_deleted") state.sessions = state.sessions.filter((s) => s.id !== p.session);
         else if (p.type === "profiles") state.profiles = p.profiles;
+        else if (p.type === "core_info") state.workers = workersNow(state.workers, p.workers);
         else if (p.type === "error") notice(state, p.message, "warn");
         else if (p.type === "introduced") deps.introduced?.(core.name, p.by, p.cores);
         deps.changed();
       }
     })();
+    void c.request({ type: "core_info" }).then((info) => (c === conn ? ((state.workers = workersNow(state.workers, info.workers)), deps.changed()) : undefined), () => {});
     const { sessions } = await c.request({ type: "list_sessions" });
     state.sessions = sessions;
     if (state.open) await attach(c, state.open);

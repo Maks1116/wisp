@@ -1,3 +1,4 @@
+import { isAway, whereRuns } from "../client/workers.ts";
 import { profileLabel } from "../client/accounts.ts";
 import type { AgentView } from "../client/transcript.ts";
 import { h, type Child } from "./dom.ts";
@@ -16,7 +17,20 @@ export function chips(state: WebState): Child[] {
     h("button", { class: "chip", "data-sheet": "mode", text: mode ?? "mode" }),
     h("button", { class: "chip", "data-sheet": "account", text: profileLabel(state.profiles, a.profile ?? "default") }),
     subagentChip(state),
+    workerChip(state),
   ];
+}
+
+/** Where the session runs, when on a worker: its name and OS, and away when the core no longer lists it. */
+function workerChip(state: WebState): Child {
+  const t = state.open === undefined ? undefined : state.views.get(state.open)?.transcript;
+  const name = t?.worker?.name ?? state.sessions.find((s) => s.id === state.open)?.worker;
+  if (!t || !name) return undefined;
+  const listed = state.workers?.find((w) => w.name === name);
+  if (listed && !t.worker) t.worker = { name, os: listed.os };
+  const on = t.worker ?? { name, os: "" };
+  const away = isAway(state.workers, on.name);
+  return h("span", { class: `chip quiet${away ? " c-warn" : ""}`, "data-worker": on.name, text: `on ${whereRuns(on.name, on.os || undefined)}${away ? ", away" : ""}` });
 }
 
 /** How many subagents there are, the running ones said first: a tap lists them. */

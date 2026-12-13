@@ -186,7 +186,7 @@ function empty(state: State, grid: Grid, g: Geometry) {
   const lines: Line[] = [
     [{ text: "No session open.", style: { fg: "text", bold: true } }],
     [],
-    [{ text: `Type a prompt and press ${keys.send[0] ?? "enter"} to start one in ${home(state.newCwd, state.home)}.`, style: { fg: "textDim" } }],
+    [{ text: `Type a prompt and press ${keys.send[0] ?? "enter"} to start one in ${state.newWorker ? `${state.newCwd} on ${state.newWorker}` : home(state.newCwd, state.home)}.`, style: { fg: "textDim" } }],
     [{ text: `${keys.nextSession[0] ?? ""}/${keys.previousSession[0] ?? ""} - sessions   ${keys.help[0] ?? ""} - keys`, style: { fg: "textMute" } }],
   ];
   const y0 = Math.max(0, Math.floor((g.pane.height - lines.length) / 2));

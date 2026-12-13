@@ -8,7 +8,7 @@ import type { AskId, CoreInfo, Device, IntroducedCore, PendingDevice, RequestBod
 export type DeviceRequest = Extract<RequestBody, { type: "list_devices" | "approve_device" | "reject_device" | "revoke_device" | "set_device" | "create_ticket" }>;
 import type { Editor } from "./editor.ts";
 
-export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes" | "subagents";
+export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes" | "subagents" | "worker";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -54,7 +54,7 @@ export type Panel = {
 export type Menu = { x: number; y: number; target: Target; items: { action: Action; label: string }[]; selected: number };
 
 export type Effect =
-  | { kind: "prompt"; session?: SessionId; cwd: string; text: string; images?: Attachment[] }
+  | { kind: "prompt"; session?: SessionId; cwd: string; text: string; images?: Attachment[]; worker?: string }
   | { kind: "attachPath"; path: string; text: string }
   | { kind: "pasteImage" }
   | { kind: "cancel"; session: SessionId }

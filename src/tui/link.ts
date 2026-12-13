@@ -1,6 +1,7 @@
 import { CoreError, type Connection } from "../client/connection.ts";
 import { elsewhere, refusal } from "./refusal.ts";
 import { isCurrent } from "./cores.ts";
+import { workersArrived } from "./workers.ts";
 import { attach as attachPicture } from "./attach.ts";
 import { imageInputs } from "./attach-run.ts";
 import { dialFailure, knownFailure, retryAfter, type Failure } from "../client/failures.ts";
@@ -80,6 +81,7 @@ export function startLink(state: State, opts: LinkOptions) {
     state.profiles = c.welcome.profiles ?? [];
     const reader = read(c);
     const pushes = follow(c);
+    void c.request({ type: "core_info" }).then((info) => workersArrived(state, info), () => {});
     const { sessions } = await c.request({ type: "list_sessions" });
     if (first) {
       first = false;
@@ -170,7 +172,9 @@ export function startLink(state: State, opts: LinkOptions) {
   }
 
   async function make(c: Connection, cwd: string, like?: SessionId): Promise<SessionId> {
-    const created = (await c.request({ type: "create_session", cwd, ...(like ? { like } : {}) })).session;
+    const worker = like ? state.views.get(like)?.transcript.worker?.name : state.newWorker;
+    const created = (await c.request({ type: "create_session", cwd, ...(like ? { like } : {}), ...(worker ? { worker } : {}) })).session;
+    if (worker && !like) [state.newWorker, state.newCwd] = [undefined, state.cwd];
     applySession(state, created);
     if (state.open === undefined) state.open = created.id;
     await attach(created.id);

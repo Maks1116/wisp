@@ -8,9 +8,10 @@ import { copy, menuKey } from "./menu.ts";
 import { onMouse } from "./mouse.ts";
 import { actMore } from "./commands.ts";
 import { barKey, enterBar, nextProfile } from "./bar.ts";
-import { attachedOf, backspaced, pasted, takeAttached } from "./attach.ts";
+import { backspaced, pasted } from "./attach.ts";
+import { sendPrompt } from "./send.ts";
 import { syncMention } from "./mentions.ts";
-import { WISP_COMMANDS, openPanel, panelKey, syncSlash } from "./panel.ts";
+import { openPanel, panelKey, syncSlash } from "./panel.ts";
 import { queueOf, takeBack } from "./queue.ts";
 import { deleteKey } from "./sessions.ts";
 import { devicesKey, openDevices } from "./devices.ts";
@@ -134,25 +135,8 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       state.help = true;
       state.helpTop = 0;
       return true;
-    case "send": {
-      if (question) return false;
-      const text = state.editor.text;
-      if (!text.trim() && !attachedOf(state).length) return true;
-      const own = WISP_COMMANDS.find((c) => c.name === text.trim());
-      if (own) {
-        state.editor = ed.emptyEditor();
-        act(state, own.action, current(state, own.action), effects);
-        return true;
-      }
-      if (state.connection.state === "lost") return notice(state, "not connected to the core", "warn", 4000, "your text is kept"), true;
-      effects.push({ kind: "prompt", session: state.open, cwd: state.newCwd, text, ...takeAttached(state) });
-      state.editor = ed.emptyEditor();
-      if (view) {
-        view.history = undefined;
-        view.scroll.follow = true;
-      }
-      return true;
-    }
+    case "send":
+      return !question && sendPrompt(state, view, (action, out) => act(state, action, current(state, action), out), effects);
     case "cancel":
       if (running(view) && state.open !== undefined) {
         effects.push({ kind: "cancel", session: state.open });
@@ -172,6 +156,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       return true;
     case "newSession":
       state.newCwd = view?.transcript.cwd || state.cwd;
+      state.newWorker = view?.transcript.worker?.name;
       state.open = undefined;
       return true;
     case "clearSession":
@@ -212,6 +197,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "runQueue":
     case "changes":
     case "pasteImage":
+    case "pickWorker":
     case "subagentOverview":
     case "expandSubagent":
     case "subagents":

@@ -1,7 +1,8 @@
+import { whereChanged, whereTo } from "./where.ts";
 import { channel, STAGGER_MS, unpairFrom, withCore } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
 import { confirmed, openSheet, picked, renameCore, send, startPairing, type Deps } from "./actions.ts";
-import { region } from "./dom.ts";
+import { h, region } from "./dom.ts";
 import { indexedStore } from "./idb.ts";
 import { deviceKeyPair, dropCore, readStored } from "./identity.ts";
 import { startLink } from "./link.ts";
@@ -18,16 +19,12 @@ import { startPush } from "./push.ts";
 import { browserPlatform } from "./push-browser.ts";
 import { openTarget, shortKey } from "./push-shapes.ts";
 import type { OpenMessage } from "./worker.ts";
-import { h } from "./dom.ts";
 import { answerOffer, introduce, offered, openDevices, pickCore, startIntroducing } from "./introduce.ts";
 import { devicesScreen, offerEl } from "./introduce-view.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/**
- * A ticket in the link is read into memory and dropped from the address before anything that can
- * fail, so an error later cannot leave it showing.
- */
+/** A ticket in the link is read and dropped from the address before anything can fail, so it never stays showing. */
 function takeTicket(): string | undefined {
   if (!location.hash) return undefined;
   const ticket = ticketFromHash(location.hash);
@@ -132,7 +129,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     if (inSession) {
       const view = state.views.get(state.open!);
       const info = state.sessions.find((s) => s.id === state.open);
-      region($("session-head"), JSON.stringify([info?.title, view?.transcript.title, view && Object.values(view.transcript.agents), state.profiles.length, subagentsOf(state).map((r) => [r.sub.id, !!r.sub.ended])]), () => [
+      region($("session-head"), JSON.stringify([info?.title, view?.transcript.title, view && Object.values(view.transcript.agents), state.profiles.length, subagentsOf(state).map((r) => [r.sub.id, !!r.sub.ended]), state.workers, info?.worker]), () => [
         h("div", { class: "head-row" }, h("button", { class: "quiet back", "data-go": "sessions", text: "Sessions" }), h("span", { class: "title", text: view?.transcript.title || info?.title || "untitled" })),
         h("div", { class: "chips" }, chips(state)),
       ]);
@@ -238,6 +235,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     const name = Object.keys(actions).find((k) => k in el.dataset);
     if (name) void actions[name]!(el);
   });
+  document.addEventListener("change", (e) => (e.target as HTMLElement).id === "new-where" && whereChanged(e.target as HTMLSelectElement, $<HTMLInputElement>("new-cwd")));
   document.addEventListener("input", (e) => {
     const el = e.target as HTMLInputElement;
     const field = el.dataset.field as "name" | "address" | "ticket" | "coreName" | undefined;
@@ -252,7 +250,9 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     const cwd = form.get("cwd")?.toString().trim() || state.welcome?.cwd;
     if (!cwd) return;
     const on = state.core;
-    const made = await link.request({ type: "create_session", cwd }, on);
+    const where = whereTo(state, on, form.get("worker")?.toString() ?? "", cwd);
+    if ("problem" in where) return notice(state, where.problem, "warn"), changed();
+    const made = await link.request({ type: "create_session", cwd, ...where }, on);
     if (made) await link.open(made.session.id, on);
   });
   document.addEventListener("toggle", (e) => {

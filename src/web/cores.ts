@@ -1,9 +1,9 @@
-import type { SessionId, SessionInfo, Profile } from "../protocol.ts";
+import type { SessionId, SessionInfo, Profile, WorkerInfo } from "../protocol.ts";
 import type { Conn, SessionView, Welcome, WebState } from "./state.ts";
 
 /** What each core has of its own. The state's fields of these names read the shown core's. */
-export const PER_CORE = ["conn", "welcome", "sessions", "open", "views", "profiles"] as const;
-export type Slot = { conn: Conn; welcome?: Welcome; sessions: SessionInfo[]; open?: SessionId; views: Map<SessionId, SessionView>; profiles: Profile[] };
+export const PER_CORE = ["conn", "welcome", "sessions", "open", "views", "profiles", "workers"] as const;
+export type Slot = { conn: Conn; welcome?: Welcome; sessions: SessionInfo[]; open?: SessionId; views: Map<SessionId, SessionView>; profiles: Profile[]; workers?: WorkerInfo[] };
 
 const per = new Set<string | symbol>(PER_CORE);
 const emptySlot = (): Slot => ({ conn: { state: "off" }, sessions: [], views: new Map(), profiles: [] });

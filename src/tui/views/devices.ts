@@ -43,9 +43,10 @@ export function deviceRows(state: State): SettingRow[] {
       ...view.devices.map((d) => ({ line: [{ text: `  ${d.name}`, style: { fg: "textMute" } }] })),
     ];
   if (!view.devices.length) rows.push({ line: [{ text: "  no device is paired yet", style: { fg: "textMute" } }] });
-  if (!state.local && view.devices.length) rows.push({ line: [{ text: `  Who may approve others is changed at ${nameOf(state, state.at)}'s machine.`, style: { fg: "textMute" } }] });
+  if (!state.local && view.devices.length) rows.push({ line: [{ text: `  Who may approve others or run a worker is changed at ${nameOf(state, state.at)}'s machine.`, style: { fg: "textMute" } }] });
   for (const d of view.devices) rows.push(deviceRow(state, d));
   rows.push({ id: "ticket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a pairing ticket`, style: { fg: "text" } }], hint: "enter - new ticket, for one device within 5 minutes" });
+  if (state.local) rows.push({ id: "workerTicket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a worker ticket`, style: { fg: "text" } }], hint: "enter - new ticket, for one device that may run a worker" });
   const pending = view.pending ?? [];
   if (pending.length) rows.push(blank(), { line: [{ text: "Waiting", style: { fg: "accent2", bold: true } }, { text: "   approve only a device that shows the same code", style: { fg: "textMute" } }] });
   for (const p of pending) rows.push(pendingRow(state, p));
@@ -70,7 +71,7 @@ function deviceRow(state: State, d: Device): SettingRow {
   const facts = [`added ${ago(d.added, state.now)}`, d.connected ? "connected now" : d.lastSeen ? `seen ${ago(d.lastSeen, state.now)}` : "never seen"];
   const hints = [
     `${keys.relabel[0] ?? ""} - rename`,
-    ...(state.local ? [`${keys.toggleApprover[0] ?? ""} - ${d.approver ? "stop approving" : "let approve"}`] : []),
+    ...(state.local ? [`${keys.toggleApprover[0] ?? ""} - ${d.approver ? "stop approving" : "let approve"}`, `${keys.toggleWorker[0] ?? ""} - ${d.worker ? "stop working" : "let be a worker"}`] : []),
     ...(state.cores.size > 1 ? [`${keys.introduce[0] ?? ""} - let into my other cores`] : []),
     `${keys.removeProfile[0] ?? ""} - revoke`,
   ];
@@ -83,6 +84,7 @@ function deviceRow(state: State, d: Device): SettingRow {
       ...head.spans,
       { text: facts.join("   "), style: { fg: "textDim" } },
       ...(d.approver ? [{ text: "   approver", style: { fg: "accent2" } }] : []),
+      ...(d.worker ? [{ text: "   worker", style: { fg: "accent2" } }] : []),
     ],
   };
 }

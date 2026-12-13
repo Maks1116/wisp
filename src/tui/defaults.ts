@@ -80,15 +80,11 @@ export const DEFAULTS = {
     subagentLines: 3,
     subagentsOpen: false,
     /** The subagent overview: rows of its list, whether the selected one is previewed, the preview's rows, the panel width from which it sits beside the list, and the list's share of the width then. */
-    overviewRows: 8,
-    overviewPreview: true,
-    overviewPreviewRows: 12,
-    overviewBeside: 110,
-    overviewListPercent: 60,
+    overviewRows: 8, overviewPreview: true, overviewPreviewRows: 12, overviewBeside: 110, overviewListPercent: 60,
     allCores: true,
     statusSpan: "main",
-    status: ["model", "profile", "mode", "state", "subagents", "changes", "folder", "context", "limits", "connection", "core", "notice"],
-    statusPriority: ["connection", "core", "notice", "state", "subagents", "mode", "model", "profile", "account", "changes", "context", "limits", "folder", "cost", "tokens", "title", "help"],
+    status: ["model", "profile", "mode", "state", "subagents", "worker", "changes", "folder", "context", "limits", "connection", "core", "notice"],
+    statusPriority: ["connection", "core", "notice", "state", "subagents", "worker", "mode", "model", "profile", "account", "changes", "context", "limits", "folder", "cost", "tokens", "title", "help"],
     promptMaxLines: 10,
     promptPadding: 0,
     promptRule: true,
@@ -132,6 +128,7 @@ export const DEFAULTS = {
     quitIfEmpty: ["ctrl+d"],
     help: ["f1", "?"],
     newSession: ["ctrl+n"],
+    pickWorker: [],
     nextCore: ["alt+n"],
     clearSession: [],
     archive: [],
@@ -189,6 +186,7 @@ export const DEFAULTS = {
     devices: [] as string[],
     rejectDevice: ["x"],
     toggleApprover: ["a"],
+    toggleWorker: ["w"],
     newTicket: ["t"],
     introduce: ["i"],
     cycleMode: ["shift+tab"],
@@ -216,7 +214,7 @@ export type Layout = Omit<typeof DEFAULTS.layout, "sidebar" | "statusSpan" | "ac
   accountLabel: "auto" | "always" | "never";
   statusSpan: "main" | "full"; status: Segment[]; statusPriority: Segment[] };
 
-export const SEGMENTS = ["model", "profile", "account", "mode", "state", "subagents", "changes", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
+export const SEGMENTS = ["model", "profile", "account", "mode", "state", "subagents", "worker", "changes", "folder", "title", "context", "limits", "cost", "tokens", "connection", "core", "notice", "help"] as const;
 export type Segment = (typeof SEGMENTS)[number];
 
 /** What each action does, for the bindings overlay. */
@@ -237,9 +235,11 @@ export const DESCRIPTIONS: Record<Action, string> = {
   devices: "the devices paired with the core, and pairing a new one",
   rejectDevice: "turn away a device waiting to pair",
   toggleApprover: "let a device approve others, or stop it",
+  toggleWorker: "let a device run a worker, or stop it",
   newTicket: "make a pairing ticket on the devices screen",
   introduce: "let the device selected into my other cores",
   newSession: "new session in this folder",
+  pickWorker: "pick the machine the next new session runs on",
   nextCore: "new session on the next core",
   clearSession: "fresh session in this folder with the same model and mode",
   archive: "archive the session (hide it from the list)",

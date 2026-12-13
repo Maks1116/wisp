@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, watch, type FSWatcher } from "node:fs";
-import { homedir } from "node:os";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, win32 } from "node:path";
+import { clientFolder } from "../client/identity.ts";
 import { DEFAULTS, SEGMENTS, type Action, type Glyphs, type Layout, type MenuTarget, type Strings } from "./defaults.ts";
 import { parseChord } from "./keys.ts";
 
@@ -15,8 +15,9 @@ export type Settings = {
   bindings: Map<string, Action[]>;
 };
 
-export function configPath(env = process.env): string {
-  return join(env.XDG_CONFIG_HOME || join(homedir(), ".config"), "wisp", "config.toml");
+/** The UI's settings file, in the folder the client keeps the rest: `%APPDATA%\\wisp` on Windows. */
+export function configPath(env: Record<string, string | undefined> = process.env, platform: string = process.platform): string {
+  return (platform === "win32" ? win32.join : join)(clientFolder(env, platform), "config.toml");
 }
 
 const COLOR = /^#[0-9a-fA-F]{6}$/;

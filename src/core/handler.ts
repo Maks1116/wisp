@@ -48,12 +48,15 @@ export function profilesFor(peer: Peer, profiles: Profile[], showEmail: boolean)
 /**
  * What a remote device may see of `core_info`: profiles as `profilesFor` gives them, and the
  * machine's addresses only for an approver, the one kind of device that introduces it elsewhere.
+ * Workers too only for an approver, except a device's own worker, which it may start sessions on.
  */
 export function coreInfoFor(peer: Peer, info: { type: "core_info" } & CoreInfo, showEmail: boolean, manages: boolean): { type: "core_info" } & CoreInfo {
   if (peer.local) return info;
   const profiles = profilesFor(peer, info.profiles, showEmail);
   if (manages) return { ...info, profiles };
-  const { workers: _, ...rest } = info;
+  const { workers, ...all } = info;
+  const own = workers?.filter((w) => w.device === peer.device?.id);
+  const rest = own?.length ? { ...all, workers: own } : all;
   if (!info.remote) return { ...rest, profiles };
   const { address: __, addresses: ___, ...remote } = info.remote;
   return { ...rest, profiles, remote };

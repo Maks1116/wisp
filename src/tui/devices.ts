@@ -95,12 +95,14 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
   const device = view.devices.find((d) => `device.${d.id}` === selected);
   const waiting = view.pending?.find((p) => `pending.${p.pending}` === selected);
   if (actions.includes("newTicket") || (selected === "ticket" && key.name === "enter")) send({ type: "create_ticket" });
+  else if (selected === "workerTicket" && key.name === "enter") send({ type: "create_ticket", worker: true });
   else if (waiting && key.name === "enter") view.input = { id: selected, editor: { text: waiting.name ?? "", cursor: (waiting.name ?? "").length } };
   else if (waiting && actions.includes("rejectDevice")) send({ type: "reject_device", pending: waiting.pending });
   else if (device && actions.includes("relabel")) view.input = { id: selected, editor: { text: device.name, cursor: device.name.length } };
-  else if (device && actions.includes("toggleApprover") && !state.local) notice(state, `who may approve others is changed at ${nameOf(state, state.at)}'s machine`, "warn", 6000);
+  else if (device && (actions.includes("toggleApprover") || actions.includes("toggleWorker")) && !state.local) notice(state, `who may approve others or run a worker is changed at ${nameOf(state, state.at)}'s machine`, "warn", 6000);
   else if (device && actions.includes("introduce") && state.cores.size > 1) startIntroducing(state, device, effects);
   else if (device && actions.includes("toggleApprover")) send({ type: "set_device", device: device.id, approver: !device.approver });
+  else if (device && actions.includes("toggleWorker")) send({ type: "set_device", device: device.id, worker: !device.worker });
   else if (device && actions.includes("removeProfile")) view.confirm = device.id;
   return true;
 }

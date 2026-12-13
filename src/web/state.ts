@@ -4,7 +4,7 @@ import type { Update } from "../client/lines.ts";
 import { Transcript } from "../client/transcript.ts";
 import { initialPush, type PushView } from "./push.ts";
 import { holdSlots, type Slot } from "./cores.ts";
-import type { CoreMessage, Device, IntroducedCore, ModelOption, Option, Profile, SessionId, SessionInfo } from "../protocol.ts";
+import type { CoreMessage, Device, IntroducedCore, ModelOption, Option, Profile, SessionId, SessionInfo, WorkerInfo } from "../protocol.ts";
 
 export type Welcome = Extract<CoreMessage, { type: "welcome" }>;
 
@@ -71,6 +71,8 @@ export type WebState = {
   open?: SessionId;
   views: Map<SessionId, SessionView>;
   profiles: Profile[];
+  /** The core's connected workers, from `core_info`. Undefined until it answers or when it does not tell. */
+  workers?: WorkerInfo[];
   /** Tool calls and thinking blocks unfolded, by id. */
   unfolded: Set<string>;
   notice?: { text: string; level: "info" | "warn" | "error"; until: number };

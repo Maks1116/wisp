@@ -1,0 +1,31 @@
+import { expect, test } from "bun:test";
+import { folderProblem, osName, whereRuns } from "../src/client/workers.ts";
+import { whereTo } from "../src/web/where-to.ts";
+import { initialState } from "../src/web/state.ts";
+import { slotOf } from "../src/web/cores.ts";
+
+const WIN = { name: "anns-laptop", os: "win32", root: "C:\\Users\\ann\\project", device: "d1" };
+const PI = { name: "pi", os: "linux", root: "/srv/work", device: "d2" };
+
+test("a worker session's folder must be inside the worker's root, by the worker's own path rules", () => {
+  expect(folderProblem(WIN, "C:\\Users\\ann\\project")).toBeUndefined();
+  expect(folderProblem(WIN, "c:/users/ANN/project/app")).toBeUndefined();
+  expect(folderProblem(WIN, "C:\\Users\\ann\\projectile")).toContain("must be inside");
+  expect(folderProblem(WIN, "D:\\Users\\ann\\project")).toContain("written as Windows writes paths");
+  expect(folderProblem(WIN, "project\\app")).toContain("must be inside");
+  expect(folderProblem(PI, "/srv/work/app")).toBeUndefined();
+  expect(folderProblem(PI, "/srv/Work/app")).toContain("must be inside");
+  expect(folderProblem(PI, "/srv/work/../etc")).toContain("must be inside");
+  expect(folderProblem(PI, "C:\\srv\\work")).toContain("must be inside");
+  expect([osName("win32"), osName("darwin"), osName("freebsd")]).toEqual(["Windows", "macOS", "freebsd"]);
+  expect(whereRuns("pi", "linux")).toBe("pi  Linux");
+});
+
+test("the web page sends a worker only when the core lists it and the folder is inside its root", () => {
+  const state = initialState("https://example.test/", [{ name: "bob" } as never]);
+  slotOf(state, "bob").workers = [WIN];
+  expect(whereTo(state, "bob", "", "/home/x")).toEqual({});
+  expect(whereTo(state, "bob", "anns-laptop", "C:\\Users\\ann\\project\\app")).toEqual({ worker: "anns-laptop" });
+  expect(whereTo(state, "bob", "anns-laptop", "/home/x")).toHaveProperty("problem");
+  expect(whereTo(state, "bob", "pi", "/srv/work")).toEqual({ problem: "pi is not connected to bob now" });
+});

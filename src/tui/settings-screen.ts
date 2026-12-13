@@ -1,3 +1,4 @@
+import { workersArrived } from "./workers.ts";
 import type { CoreInfo, Profile } from "../protocol.ts";
 import { chord, type Input, type Key } from "./keys.ts";
 import { openMenu } from "./menu.ts";
@@ -21,6 +22,7 @@ const choices = (rows: SettingRow[]) => rows.flatMap((r, i) => (r.act && r.id ? 
 /** The core's answer or push: shown as it is, over anything patched in after a write. */
 export function infoArrived(state: State, info: CoreInfo) {
   state.profiles = info.profiles;
+  workersArrived(state, info);
   const view = state.settingsView;
   if (!view) return;
   view.info = info;

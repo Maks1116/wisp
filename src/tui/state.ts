@@ -1,7 +1,7 @@
 import { profileLabel } from "./accounts.ts";
 import type { AgentDefaults, Update } from "../client/connection.ts";
 import { runningSubagents, Transcript, type AgentView, type Item } from "../client/transcript.ts";
-import type { CoreInfo, Device, LimitWindow, Option, PendingDevice, Profile, SessionId, SessionInfo } from "../protocol.ts";
+import type { CoreInfo, Device, LimitWindow, Option, PendingDevice, Profile, SessionId, SessionInfo , WorkerInfo } from "../protocol.ts";
 import { emptyEditor, type Editor } from "./editor.ts";
 import type { Attachment } from "./attach.ts";
 import type { ImageFile } from "./kitty.ts";
@@ -79,6 +79,7 @@ export type State = {
   /** The session shown. Undefined shows a new one, created in `newCwd` when the first prompt is sent. */
   open?: SessionId;
   newCwd: string;
+  /** The worker the next new session runs on, by name, and the workers the core said are connected. */ newWorker?: string; workers?: WorkerInfo[];
   editor: Editor;
   /** Pictures waiting to go with the next prompt, per session (`""` before there is one). */
   attachments: Map<string, Attachment[]>;

@@ -59,7 +59,9 @@ test("only the core's machine lets a device take work, and a device without the 
   const info = await ask(owner, { type: "core_info" });
   expect(info.workers).toEqual([{ name: "box", os: "linux", root: "/srv/work", device: idOf(laptop) }]);
   expect((await ask(approver, { type: "core_info" })).workers).toHaveLength(1);
-  expect((await ask(laptop, { type: "core_info" })).workers).toBeUndefined();
+  expect((await ask(laptop, { type: "core_info" })).workers).toEqual(info.workers);
+  const other = await paired(owner, "tablet");
+  expect((await ask(other, { type: "core_info" })).workers).toBeUndefined();
   // Taking the flag back ends its work at the next call.
   await ask(owner, { type: "set_device", device: idOf(laptop), worker: false });
   const session = (await ask(owner, { type: "create_session", cwd: "/srv/work/app", worker: "box" })).session;

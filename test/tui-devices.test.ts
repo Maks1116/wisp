@@ -38,7 +38,7 @@ test("the devices screen: paired devices with when and whether they approve, the
   state.devicesView!.selected = "device.a1b2c3";
   const laptop = shot(state).text;
   expect(laptop).toContain("laptop            added 2027-01-12   seen 5 min ago   approver\n");
-  expect(laptop.split("\n").at(-1)).toBe(" r - rename   a - stop approving   d - revoke   escape - back");
+  expect(laptop.split("\n").at(-1)).toBe(" r - rename   a - stop approving   w - let be a worker   d - revoke   escape - back");
 });
 
 test("approving asks for the name, rejecting is one key, renaming is in place, revoking asks first", async () => {
@@ -146,4 +146,22 @@ test("the relay ticket screen fits in 39 rows at 80 columns, and says when it sc
   for (let i = 0; i < 20; i++) await send(state, backend, press("down"));
   expect(shot(state).text.split("\n").at(-1)).toEndWith("↑ more above");
   expect(shot(state).text).toContain("For wisp pair on another machine:\n   wisp1:");
+});
+
+test("at the core's machine a device's worker flag shows and w toggles it, and the worker ticket row asks for one", async () => {
+  const { state, backend, devices, pending } = screen();
+  state.local = true;
+  state.devicesView = { top: 0 };
+  devicesArrived(state, [{ ...devices[1]!, worker: true }], pending);
+  state.devicesView!.selected = "device.d4e5f6";
+  const s = shot(state).text;
+  expect(s).toContain("phone             added 2 h ago   connected now   worker\n");
+  expect(s.split("\n").at(-1)).toBe(" r - rename   a - let approve   w - stop working   d - revoke   escape - back");
+  expect(await send(state, backend, press("w"))).toEqual([{ kind: "device", request: { type: "set_device", device: "d4e5f6", worker: false } }]);
+  state.devicesView!.selected = "workerTicket";
+  expect(await send(state, backend, press("enter"))).toEqual([{ kind: "device", request: { type: "create_ticket", worker: true } }]);
+  state.local = false;
+  state.devicesView!.selected = "device.d4e5f6";
+  expect(await send(state, backend, press("w"))).toEqual([]);
+  expect(shot(state).text).not.toContain("make a worker ticket");
 });
