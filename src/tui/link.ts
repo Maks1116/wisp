@@ -9,6 +9,7 @@ import { isCurrent } from "./cores.ts";
 import { deviceRequest } from "./device-link.ts";
 import { devicePaired, devicesArrived, listGuests, remoteKnown } from "./devices.ts";
 import { newFolderRequest } from "./folders.ts";
+import { accountsRequest } from "./guest-accounts.ts";
 import { filesListed } from "./mentions.ts";
 import { noteArrived, noteRequest } from "./note.ts";
 import { runPicker } from "./pickers.ts";
@@ -270,6 +271,9 @@ export function startLink(state: State, opts: LinkOptions) {
           return await deviceRequest(state, c, effect.request);
         case "note":
           await noteRequest(state, c, effect);
+          return opts.changed();
+        case "guestAccounts":
+          await accountsRequest(state, c, effect);
           return opts.changed();
         case "newFolder":
           return await newFolderRequest(state, c, effect);

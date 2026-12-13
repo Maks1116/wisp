@@ -36,6 +36,7 @@ export const PER_CORE = [
   "note",
   "noteRead",
   "notes",
+  "guestAccounts",
 ] as const;
 export type PerCore = (typeof PER_CORE)[number];
 export type CoreState = Pick<State, PerCore>;

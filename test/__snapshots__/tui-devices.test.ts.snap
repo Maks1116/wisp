@@ -6,11 +6,11 @@ exports[`the devices screen: paired devices with when and whether they approve, 
    phone             connected
    + pairing ticket
    + invite
+   accounts for guests   not set
    + join with an invite
 
  Waiting   approve only a matching code
    tablet            code 4829 1357   192.168.1.31   4:07
-
 
 
 

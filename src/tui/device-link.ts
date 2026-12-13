@@ -12,6 +12,7 @@ export async function deviceRequest(state: State, c: Connection, request: Device
     if (request.type === "list_devices") remoteKnown(state, await c.request({ type: "core_info" }));
     if (request.type === "list_devices" && state.local) {
       state.notes = await c.request({ type: "list_notes" }).catch(() => state.notes);
+      state.guestAccounts = await c.request({ type: "list_guest_accounts" }).catch(() => state.guestAccounts);
     }
     const result = (await c.request(request)) as {
       type: string;

@@ -104,7 +104,9 @@ export type Effect =
   | { kind: "acceptOffer" }
   | { kind: "quit" }
   /** Sets a note when `text` is given, then lists them all. */
-  | { kind: "note"; device?: string; text?: string };
+  | { kind: "note"; device?: string; text?: string }
+  /** Sets a guest's accounts, or every guest's without `device`, then lists them all. */
+  | { kind: "guestAccounts"; device?: string; profiles: string[] };
 
 /** A core in the introduce list: `ready`, `checking`, or why it is not available. `outcome` once sent. */
 export type IntroduceRow = {
@@ -132,6 +134,14 @@ export type Offer = {
   cores: { core: IntroducedCore; standing: "new" | "known" | "conflict" | "local" }[];
 };
 
+/** The accounts picker over the devices screen: a guest's list, or every guest's without `device`. */
+export type AccountsView = {
+  device?: string;
+  name?: string;
+  rows: { id: string; on: boolean }[];
+  selected: number;
+};
+
 export type DevicesView = {
   /** The core's list, absent until it answers. */
   devices?: Device[];
@@ -149,6 +159,7 @@ export type DevicesView = {
   /** A ticket just made, shown with its QR code until it expires, is used, or is put away. */
   ticket?: { text: string; expiresAt: number; worker?: boolean; reach?: "all" | "own" };
   introduce?: IntroduceView;
+  accounts?: AccountsView;
   /** This device's own pairings, as `wisp cores` lists them, read when the screen opens. */
   pairings?: { name: string; addresses: string[] }[];
   /** The pairing whose forgetting waits for y. */

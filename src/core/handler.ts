@@ -9,6 +9,7 @@ import type { AgentChoice } from "./driver.ts";
 import { feed } from "./feed.ts";
 import { listFiles } from "./files.ts";
 import { makeFolder } from "./folders.ts";
+import type { GuestAccounts } from "./guest-accounts.ts";
 import type { Notes } from "./notes.ts";
 import { type Peer, stopFeed } from "./peer.ts";
 import { checkOwn, ownCoreInfo, ownProfiles } from "./reach.ts";
@@ -34,6 +35,7 @@ export type HandlerContext = {
   manages?(peer: Peer): boolean;
   workers?: Workers;
   notes: Notes;
+  guestAccounts: GuestAccounts;
   /** Tells each guest whose note changed. */
   notesChanged(): void;
   /** What a peer may touch (reach.ts). `all` when left out. */
@@ -293,6 +295,17 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       localOnly("notes are written");
       ctx.notes.set(r.device, r.text);
       ctx.notesChanged();
+      return done;
+    case "list_guest_accounts":
+      localOnly("guests' accounts are read");
+      return { type: "guest_accounts", ...ctx.guestAccounts.list() };
+    case "set_guest_accounts":
+      localOnly("guests' accounts are set");
+      ctx.guestAccounts.set(
+        r.device,
+        r.profiles,
+        (ctx.hooks.profiles?.list() ?? []).map((p) => p.id),
+      );
       return done;
     default:
       throw new WispError("bad_request", `unknown request ${(r as { type?: unknown }).type}`);

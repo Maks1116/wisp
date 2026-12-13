@@ -1,5 +1,6 @@
 import type { CoreInfo, CoreMessage, Device, PendingDevice } from "../protocol.ts";
 import { nameOf } from "./cores.ts";
+import { accountsKey, startAccounts } from "./guest-accounts.ts";
 import { introduceKey, startIntroducing } from "./introduce.ts";
 import { invite } from "./invite.ts";
 import { openJoin } from "./join-effects.ts";
@@ -90,6 +91,7 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
   }
   const send = (request: Extract<Effect, { kind: "device" }>["request"]) => effects.push({ kind: "device", request });
   if (view.introduce) return introduceKey(state, key, actions, effects);
+  if (view.accounts) return accountsKey(state, key, actions, effects);
   if (!view.input && !view.ticket && pairingKey(state, key, actions, effects)) return true;
   if (view.input) {
     const input = view.input;
@@ -169,6 +171,10 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
     actions.includes("toggleApprover") || actions.includes("toggleWorker") || actions.includes("toggleReach");
   if (actions.includes("newTicket") || (selected === "ticket" && key.name === "enter")) {
     send({ type: "create_ticket" });
+  } else if (selected === "guestAccounts" && key.name === "enter") {
+    startAccounts(state);
+  } else if (device && actions.includes("guestAccounts") && state.local && device.reach === "own") {
+    startAccounts(state, device);
   } else if (selected === "workerTicket" && key.name === "enter") {
     invite(state, effects);
   } else if (waiting && key.name === "enter") {

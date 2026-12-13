@@ -3,6 +3,7 @@ import type { Device, PendingDevice } from "../../protocol.ts";
 import { decodeTicket, encodeTicket } from "../../wire/pairing.ts";
 import { whose } from "../cores.ts";
 import type { Grid, Line } from "../grid.ts";
+import { accountsLine, accountsRows } from "../guest-accounts.ts";
 import { introduceRows } from "../introduce.ts";
 import { inviteRows, ticketPanel } from "../invite.ts";
 import { pairingRows } from "../pairings.ts";
@@ -34,6 +35,7 @@ export function deviceRows(state: State): SettingRow[] {
   const view = state.devicesView!;
   if (view.ticket) return ticketRows(state);
   if (view.introduce) return introduceRows(state, view.introduce);
+  if (view.accounts) return accountsRows(state, view.accounts);
   const mine = pairingRows(state);
   if (view.unmanaged || (!view.devices && !view.error && !state.local && mine.length)) {
     if (mine.length) return mine;
@@ -68,6 +70,15 @@ function reachRows(state: State, withJoin: boolean): SettingRow[] {
       act: { kind: "keys" },
       line: [{ text: `  ${state.settings.glyphs.plus} invite`, style: { fg: "text" } }],
       hint: "enter - new invite",
+    });
+    rows.push({
+      id: "guestAccounts",
+      act: { kind: "keys" },
+      line: [
+        { text: "  accounts for guests   ", style: { fg: "text" } },
+        ...accountsLine(state, state.guestAccounts?.general),
+      ],
+      hint: "enter - choose",
     });
   }
   if (withJoin) {
@@ -124,12 +135,15 @@ function deviceRow(state: State, d: Device): SettingRow {
     hints.push(`${keys.toggleWorker[0] ?? ""} - ${d.worker ? "stop sharing" : "let share folders"}`);
     hints.push(`${keys.toggleReach[0] ?? ""} - ${d.reach === "own" ? "make mine" : "make a guest"}`);
     if (d.reach === "own") hints.push(`${keys.note[0] ?? ""} - note`);
+    if (d.reach === "own") hints.push(`${keys.guestAccounts[0] ?? ""} - accounts`);
   }
   if (state.cores.size > 1) hints.push(`${keys.introduce[0] ?? ""} - introduce`);
   hints.push(`${keys.removeProfile[0] ?? ""} - revoke`);
   const line: Line = [...head.spans, { text: seen, style: { fg: "textDim" } }];
   if (d.reach === "own") line.push({ text: "   guest", style: { fg: "accent2" } });
   if (d.reach === "own" && state.notes?.devices[d.id]) line.push({ text: "   note", style: { fg: "accent2" } });
+  const own = d.reach === "own" ? state.guestAccounts?.devices[d.id] : undefined;
+  if (own) line.push({ text: "   " }, ...accountsLine(state, own));
   if (d.approver) line.push({ text: "   approver", style: { fg: "accent2" } });
   if (d.worker) line.push({ text: "   shares folders", style: { fg: "textDim" } });
   return { id, act: { kind: "keys" }, copy: d.key, hint: hints.join("   "), line };
@@ -182,6 +196,7 @@ export function devicesTop(state: State, rows: SettingRow[], height: number): nu
 function selectedRow(state: State): string | undefined {
   const view = state.devicesView!;
   if (view.introduce) return `intro.${view.introduce.rows[view.introduce.selected]?.key}`;
+  if (view.accounts) return `account.${view.accounts.selected}`;
   return view.ticket ? undefined : view.selected;
 }
 

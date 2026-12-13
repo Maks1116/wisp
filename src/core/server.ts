@@ -6,6 +6,7 @@ import { buildId } from "../build.ts";
 import { type CoreMessage, type GuestNote, type Hello, PROTOCOL, type Request, type SessionId } from "../protocol.ts";
 import { printable } from "../wire/text.ts";
 import type { Baseline } from "./driver.ts";
+import { GuestAccounts } from "./guest-accounts.ts";
 import { coreInfoFor, type HandlerContext, handle, profilesFor } from "./handler.ts";
 import { coreLimits } from "./limits.ts";
 import { lockFile } from "./lock.ts";
@@ -41,6 +42,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const opened = new Set<StreamPeer>();
   const sessions = new Map<SessionId, Session>();
   const notes = new Notes(data);
+  const guestAccounts = new GuestAccounts(data);
+  const skipped = new Set<string>();
   /** The note version each guest connection was given last. */
   const noteShown = new WeakMap<Peer, string>();
   let remote: RemoteLayer | undefined;
@@ -100,6 +103,12 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     work: (device, cwd, tool, input) => workers.call(device, cwd, tool, input),
     // The reach of a device by id: the pairing looks only at the id.
     deviceReach: (device) => reachOf({ local: false, device: { id: device, name: "" } } as Peer),
+    guestProfiles: (device) => (hooks.deviceReach!(device) === "own" ? guestAccounts.forDevice(device) : undefined),
+    skippedProfile(profile, why) {
+      if (skipped.has(profile)) return;
+      skipped.add(profile);
+      note(`a guest's account ${profile} is skipped: ${why}`);
+    },
   };
   const context: HandlerContext = {
     data,
@@ -118,6 +127,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     reachOf,
     notes,
     notesChanged,
+    guestAccounts,
   };
 
   claimSocket(path);

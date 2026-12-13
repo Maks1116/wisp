@@ -57,6 +57,10 @@ export type SessionHooks = {
   defaults?: AgentChoice;
   /** What a device may touch now, for a worker session's strictness. */
   deviceReach?(device: string): "all" | "own";
+  /** The owner's ordered profiles for a guest device, undefined for none or a device of full access. */
+  guestProfiles?(device: string): string[] | undefined;
+  /** A listed profile that is gone or signed out, said once. */
+  skippedProfile?(profile: string, why: string): void;
   /** Runs a tool of a worker session on its worker's device (workers.ts). */
   work?(
     device: string,
@@ -67,6 +71,7 @@ export type SessionHooks = {
 };
 
 const CORE: Actor = { kind: "core" };
+const MOVED = "the owner's accounts for this guest changed";
 
 export class Session {
   readonly agents = new Map<AgentId, Agent>();
@@ -118,6 +123,10 @@ export class Session {
     if (effort) session.record(who("effort"), { type: "agent_effort", agent: "a1", effort });
     if (mode) session.record(who("mode"), { type: "agent_mode", agent: "a1", mode });
     if (profile) session.record(who("profile"), { type: "agent_profile", agent: "a1", profile });
+    const listed = session.listedStart();
+    if (listed && listed !== (profile || "default")) {
+      session.record(CORE, { type: "agent_profile", agent: "a1", profile: listed });
+    }
     return session;
   }
 
@@ -277,6 +286,12 @@ export class Session {
   }
 
   private start(agent: Agent, by: Actor, text: string, images?: Image[], queued?: QueuedId, retry = false): number {
+    const list = retry ? undefined : this.guestList();
+    const wanted = list && !list.includes(agent.profile ?? "default") ? this.listedStart() : undefined;
+    const moving = wanted !== undefined && !!agent.driver;
+    if (wanted !== undefined && !agent.driver) {
+      this.record(CORE, { type: "agent_profile", agent: agent.id, profile: wanted, reason: MOVED });
+    }
     if (!retry) agent.tried = new Set([agent.profile ?? "default"]);
     agent.last = { by, text, queued, images };
     agent.limitHit = false;
@@ -290,8 +305,56 @@ export class Session {
     const title = titleFrom(text);
     if (this.titledBy === "none" && title) this.record(CORE, { type: "session_titled", title });
     agent.driver ??= this.startDriver(agent);
-    agent.driver.prompt(text, images);
+    if (moving) void this.moveThenPrompt(agent, wanted, text, images);
+    else agent.driver.prompt(text, images);
     return event.seq;
+  }
+
+  /** The owner's list for this session's guest, or undefined: then the core's own switch applies. */
+  private guestList(): string[] | undefined {
+    return this.worker ? this.hooks.guestProfiles?.(this.worker.device) : undefined;
+  }
+
+  /** Of `ids`, those that exist and are signed in. A guest's others are skipped, and said. */
+  private usable(ids: string[], listed = true): string[] {
+    const known = this.hooks.profiles?.list() ?? [];
+    return ids.filter((id) => {
+      const p = known.find((k) => k.id === id);
+      if (p?.available) return true;
+      if (listed) this.hooks.skippedProfile?.(id, p ? "it is signed out" : "no such profile");
+      return false;
+    });
+  }
+
+  private atLimit(id: string): boolean {
+    const resets = this.hooks.profiles?.limited.get(id);
+    return resets === null || (resets !== undefined && resets > Date.now());
+  }
+
+  /** Where a guest's turn starts: the first of its list usable and not at its limit, never one outside it. */
+  private listedStart(): string | undefined {
+    const list = this.guestList();
+    if (!list?.length) return undefined;
+    const usable = this.usable(list);
+    return usable.find((id) => !this.atLimit(id)) ?? usable[0] ?? list[0];
+  }
+
+  /** A guest's session on a profile its list no longer names moves before the prompt runs. */
+  private async moveThenPrompt(agent: Agent, profile: string, text: string, images?: Image[]) {
+    try {
+      await agent.driver!.configure({ profile });
+    } catch (error) {
+      this.endTurn(agent, CORE, {
+        type: "turn_ended",
+        reason: "failed",
+        message: `could not move to ${profile}: ${error}`,
+      });
+      return;
+    }
+    if (this.closed) return;
+    this.record(CORE, { type: "agent_profile", agent: agent.id, profile, reason: MOVED });
+    agent.tried = new Set([profile]);
+    agent.driver!.prompt(text, images);
   }
 
   /** After a completed turn the next queued prompt starts, once the driver has finished its report. */
@@ -373,19 +436,17 @@ export class Session {
   /** The next profile in order this prompt has not tried, available and not known to be at its limit. */
   private nextProfile(agent: Agent): string | undefined {
     const profiles = this.hooks.profiles;
-    if (!profiles?.switchOnLimit) return undefined;
-    const now = Date.now();
-    const available = new Set(
-      profiles
-        .list()
-        .filter((p) => p.available)
-        .map((p) => p.id),
-    );
-    return profiles.order.find((id) => {
-      const resets = profiles.limited.get(id);
-      const out = resets === null || (resets !== undefined && resets > now);
-      return !agent.tried.has(id) && available.has(id) && !out;
-    });
+    const list = this.guestList();
+    if (!profiles || (!list && !profiles.switchOnLimit)) return undefined;
+    const usable = new Set(this.usable(list ?? profiles.order, !!list));
+    // A guest's list is the whole order: the core's own never reaches its sessions.
+    return (list ?? profiles.order).find((id) => !agent.tried.has(id) && usable.has(id) && !this.atLimit(id));
+  }
+
+  /** Whether a turn at its limit moves on: a guest's list of more than one, else the core's setting. */
+  private switches(): boolean {
+    const list = this.guestList();
+    return list ? list.length > 1 : !!this.hooks.profiles?.switchOnLimit;
   }
 
   private async switchProfile(agent: Agent, profile: string, from: string): Promise<void> {
@@ -520,7 +581,7 @@ export class Session {
     }
     if (out.type === "turn_ended") {
       if (!agent.turn) return;
-      if (agent.limitHit && out.reason === "failed" && this.hooks.profiles?.switchOnLimit) {
+      if (agent.limitHit && out.reason === "failed" && this.switches()) {
         const from = agent.profile ?? "default";
         const next = this.nextProfile(agent);
         if (next) {

@@ -56,3 +56,28 @@ exports[`at the computer that runs Claude /note writes the note for every guest 
                            │   /x @y
                            │ ~/Projects/wisp"
 `;
+
+exports[`on the devices screen p picks a guest's accounts in order, and the row and the guests' row show them 1`] = `
+" Accounts for ann
+   in order: the next takes over at a limit
+
+        acc 3   signed out
+   ✓ 1. Work
+   ✓ 2. acc 1
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ space - drop   shift+up/shift+down - move   enter - save   escape - back"
+`;

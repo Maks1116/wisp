@@ -276,6 +276,13 @@ export type RequestBody =
   | { type: "list_notes" }
   /** The note for one guest device, or for every guest without `device`. An empty text removes it. */
   | { type: "set_note"; device?: string; text: string }
+  /** Replies `guest_accounts`. */
+  | { type: "list_guest_accounts" }
+  /**
+   * The profiles a guest's sessions run on, in order: the first for a new session, the rest at a
+   * limit. For one device, or every guest without a list of its own without `device`. Empty removes it.
+   */
+  | { type: "set_guest_accounts"; device?: string; profiles: string[] }
   // Devices: local connections and approver devices only.
   /** Replies `devices`. */
   | { type: "list_devices" }
@@ -474,6 +481,7 @@ export type Result =
   | { type: "agent_options"; models: ModelOption[]; modes: Option[]; commands: Command[]; profiles: Profile[] }
   | { type: "refreshing" }
   | { type: "notes"; general?: string; devices: Record<string, string> }
+  | { type: "guest_accounts"; general?: string[]; devices: Record<string, string[]> }
   | { type: "folder"; cwd: string }
   | ({ type: "core_info" } & CoreInfo);
 

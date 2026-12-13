@@ -130,3 +130,47 @@ test("on the devices screen a guest's row marks its note, and n writes it", asyn
   expect(effects).toContainEqual({ kind: "note", device: "aaa", text: "Ann only" });
   expect(state.devicesView).toBeDefined();
 });
+
+test("on the devices screen p picks a guest's accounts in order, and the row and the guests' row show them", async () => {
+  const state = testState(110, 22);
+  const { backend } = fakeBackend(state);
+  const now = state.now;
+  state.profiles = [
+    { id: "default", available: true },
+    { id: "work", label: "Work", available: true },
+    { id: "old", available: false },
+  ];
+  const devices: Device[] = [
+    { id: "aaa", key: "11".repeat(32), name: "ann", added: now, approver: false, reach: "own", connected: true },
+  ];
+  state.devicesView = { top: 0 };
+  state.guestAccounts = { type: "guest_accounts", general: ["work"], devices: { aaa: ["old", "default"] } };
+  devicesArrived(state, devices, []);
+  state.devicesView!.selected = "device.aaa";
+  let s = shot(state).text;
+  expect(s).toContain("ann               connected   guest   acc 3 (signed out) > acc 1\n");
+  expect(s).toContain("accounts for guests   Work\n");
+  expect(s.split("\n").at(-1)).toContain("p - accounts");
+  await send(state, backend, press("p", { text: "p" }));
+  expect(state.devicesView!.accounts?.rows).toEqual([
+    { id: "old", on: true },
+    { id: "default", on: true },
+    { id: "work", on: false },
+  ]);
+  await send(state, backend, press("space", { text: " " }));
+  await send(state, backend, press("down"));
+  await send(state, backend, press("down"));
+  await send(state, backend, press("space", { text: " " }));
+  await send(state, backend, press("up", { shift: true }));
+  s = shot(state).text;
+  expect(s).toMatchSnapshot();
+  expect(await send(state, backend, press("enter"))).toEqual([
+    { kind: "guestAccounts", device: "aaa", profiles: ["work", "default"] },
+  ]);
+  expect(state.devicesView!.accounts).toBeUndefined();
+  state.devicesView!.selected = "guestAccounts";
+  await send(state, backend, press("enter"));
+  expect(state.devicesView!.accounts?.rows[0]).toEqual({ id: "work", on: true });
+  await send(state, backend, press("escape"));
+  expect(state.devicesView!.accounts).toBeUndefined();
+});
