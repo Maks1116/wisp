@@ -117,9 +117,11 @@ export function forOwn(around: Around, device: string, message: CoreMessage, own
   }
 }
 
-/** `core_info` for an `own` device: no paths, addresses or workers of the owner's, limits of its own sessions' profiles. */
+/** `core_info` for an `own` device: no paths or addresses, no worker but its own, limits of its own sessions' profiles. */
 export function ownCoreInfo(around: Around, device: string, info: { type: "core_info" } & CoreInfo): { type: "core_info" } & CoreInfo {
-  const { workers: _, limits, remote, config: __, configExists: ___, ...rest } = info;
+  const { workers, limits, remote, config: __, configExists: ___, ...rest } = info;
+  // Its own computer only, so a client there knows its folder is already available. Never another device's.
+  const mine = workers?.filter((w) => w.device === device);
   const used = usedProfiles(around.sessions, device);
   const kept = limits?.filter((l) => used.has(l.profile));
   return {
@@ -128,6 +130,7 @@ export function ownCoreInfo(around: Around, device: string, info: { type: "core_
     socket: "",
     profiles: ownProfiles(info.profiles),
     ...(kept?.length ? { limits: kept } : {}),
+    ...(mine?.length ? { workers: mine } : {}),
     ...(remote ? { remote: { listening: remote.listening, showEmail: false, ...(remote.key ? { key: remote.key } : {}) } } : {}),
   };
 }

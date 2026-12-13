@@ -120,7 +120,13 @@ test("an own device is told only of its own sessions, its profiles' limits, and 
   const { owner, box, mine, theirs } = await setup();
   const info = await ask(box, { type: "core_info" });
   expect(info).toMatchObject({ data: "", socket: "" });
-  expect(info.workers).toBeUndefined();
+  // Its own computer and no other: a second guest's computer never shows.
+  const other = await paired(owner, "den", { worker: true });
+  await ask(other, { type: "offer_worker", name: "den", os: "linux", root: "/srv/den" });
+  expect((await ask(owner, { type: "core_info" })).workers.map((w: { name: string }) => w.name).sort()).toEqual(["box", "den"]);
+  expect((await ask(box, { type: "core_info" })).workers).toEqual([expect.objectContaining({ name: "box", root: ROOT })]);
+  expect((await ask(other, { type: "core_info" })).workers.map((w: { name: string }) => w.name)).toEqual(["den"]);
+  expect(info.workers).toEqual([expect.objectContaining({ name: "box" })]);
   expect(info.config).toBeUndefined();
   expect(info.remote.address).toBeUndefined();
   expect(info.profiles.every((p: { dir?: string; account?: { email?: string } }) => !p.dir && !p.account?.email)).toBe(true);
