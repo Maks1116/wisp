@@ -198,6 +198,7 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "changes":
     case "pasteImage":
     case "pickWorker":
+    case "invite":
     case "subagentOverview":
     case "expandSubagent":
     case "subagents":

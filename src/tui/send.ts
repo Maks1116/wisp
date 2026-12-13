@@ -3,7 +3,7 @@ import * as ed from "./editor.ts";
 import { attachedOf, takeAttached } from "./attach.ts";
 import { WISP_COMMANDS } from "./panel.ts";
 import { notice, type Effect, type SessionView, type State } from "./state.ts";
-import { sessionWorker, workerCommand, workerProblem } from "./workers.ts";
+import { actOnJoined, sessionWorker, workerCommand, workerProblem } from "./workers.ts";
 
 /**
  * The send key: one of wisp's own commands runs, `/worker NAME FOLDER` picks where the next session
@@ -12,7 +12,7 @@ import { sessionWorker, workerCommand, workerProblem } from "./workers.ts";
  */
 export function sendPrompt(state: State, view: SessionView | undefined, run: (action: Action, effects: Effect[]) => void, effects: Effect[]): boolean {
   const text = state.editor.text;
-  if (!text.trim() && !attachedOf(state).length) return true;
+  if (!text.trim() && !attachedOf(state).length) return actOnJoined(state), true;
   const own = WISP_COMMANDS.find((c) => c.name === text.trim());
   if (own) {
     state.editor = ed.emptyEditor();

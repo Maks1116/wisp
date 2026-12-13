@@ -116,7 +116,7 @@ export type DevicesView = {
   /** The device whose revoking waits for y or n. */
   confirm?: string;
   /** A ticket just made, shown with its QR code until it expires, is used, or is put away. */
-  ticket?: { text: string; expiresAt: number };
+  ticket?: { text: string; expiresAt: number; worker?: boolean };
   introduce?: IntroduceView;
 };
 

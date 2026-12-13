@@ -7,6 +7,6 @@ date: 2026-12-13
 A device with the flag shows `worker` beside `approver`. At the core's machine `w`
 (`toggleWorker`) sends `set_device { worker }`, hinted as `w - let be a worker` or
 `w - stop working`. Elsewhere the key only says it is changed at the core's machine. The row
-`make a worker ticket`, only at the core's machine, asks `create_ticket { worker: true }`.
+`make a worker invite`, only at the core's machine, leads to the /invite panel.
 **Why:** the flag is the owner's call, made where the core runs (see worker-flag).
 **Rules out:** setting the flag from a phone.

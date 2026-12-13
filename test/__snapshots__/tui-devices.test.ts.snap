@@ -5,7 +5,7 @@ exports[`the devices screen: paired devices with when and whether they approve, 
    laptop            added 2027-01-12   seen 5 min ago   approver
    phone             added 2 h ago   connected now
    + make a pairing ticket
-   + make a worker ticket
+   + make a worker invite
 
  Waiting   approve only a device that shows the same code
    tablet            code 4829 1357   from 192.168.1.31   4:07 left

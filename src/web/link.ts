@@ -1,3 +1,4 @@
+import { workerPushed } from "./where-to.ts";
 import { workersNow } from "../client/workers.ts";
 import { KeyMismatch } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
@@ -118,6 +119,7 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         if (p.type === "session") applySession(state, p.session);
         else if (p.type === "session_deleted") state.sessions = state.sessions.filter((s) => s.id !== p.session);
         else if (p.type === "profiles") state.profiles = p.profiles;
+        else if (p.type === "worker_joined" || p.type === "worker_left" || p.type === "worker_replaced") workerPushed(state, p);
         else if (p.type === "core_info") state.workers = workersNow(state.workers, p.workers);
         else if (p.type === "error") notice(state, p.message, "warn");
         else if (p.type === "introduced") deps.introduced?.(core.name, p.by, p.cores);

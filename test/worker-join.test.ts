@@ -105,7 +105,11 @@ test("join without a ticket names what it needs, and Windows keeps the pairing i
   const root = project("p");
   const none = run([], folder, root);
   expect(await none.done).toBe(1);
-  expect(none.lines[0]).toContain("has not joined a core yet: wisp join <ticket>");
+  expect(none.lines).toEqual([
+    "wisp join lends a folder of this machine to someone's wisp, for their coding agent to work in.",
+    "Ask the person who runs it for an invite: they type /invite in wisp and send you the ticket.",
+    "Then run, in the folder to lend: wisp join <ticket>",
+  ]);
   for (const name of ["a", "b"]) rememberCore(folder, { name, key: (name === "a" ? "aa" : "bb").repeat(32), addresses: ["ws://192.0.2.1:1/"], added: 0 });
   const two = run([], folder, root);
   expect(await two.done).toBe(1);

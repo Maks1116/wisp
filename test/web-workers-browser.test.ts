@@ -50,4 +50,14 @@ test.skipIf(!BROWSER)("the new-session form offers each connected worker, its fo
   expect(await page.evaluate<string>(`document.querySelector(".chips [data-worker]").textContent`)).toBe("on box  Linux");
   box.close();
   await page.until(`document.querySelector(".chips [data-worker]")?.textContent === "on box  Linux, away"`);
+
+  const ticket2 = (await owner.request({ type: "create_ticket", worker: true })) as unknown as { ticket: string };
+  const pi = await device({ ticket: ticket2.ticket, name: "pi" });
+  stops.push(() => pi.close());
+  await pi.next((m) => m.type === "welcome");
+  await pi.request({ type: "offer_worker", name: "pi", os: "linux", root: "/srv/pi" });
+  await page.until(`document.querySelector("button.notice[data-where]")?.textContent.includes("pi joined with /srv/pi")`);
+  await page.click("button.notice[data-where]");
+  await page.until(`document.querySelector("#new-where")?.value === "pi"`);
+  expect(await page.evaluate<string>(`document.querySelector("#new-cwd").value`)).toBe("/srv/pi");
 });

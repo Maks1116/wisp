@@ -59,12 +59,13 @@ function parse(argv: string[]): { ticket?: string; dir?: string; name?: string; 
   return { ...found, ...(ticket ? { ticket } : {}) };
 }
 
+export type JoinTarget = { core: KnownCore; keyPair: KeyPair; root: string; name?: string; first?: Connection };
+
 /**
- * `wisp join`: with a ticket, pairs this device, keeps the core under its own name, and offers the
- * folder. Without one, offers it to the core this device paired with. Then stays, as a worker,
- * until stopped. `--headless` is the only mode for now: the worker runs without a terminal UI.
+ * What `wisp join` works with: the folder, and the core, paired with the ticket or the one stored.
+ * A number is the exit code when it cannot, the reason already said on `io.err`.
  */
-export async function joinCommand(argv: string[], io: JoinIO): Promise<number> {
+export async function joinTarget(argv: string[], io: JoinIO): Promise<JoinTarget | number> {
   const args = parse(argv);
   if (!args) return io.err(JOIN_USAGE), 2;
   let root: string;
@@ -79,16 +80,27 @@ export async function joinCommand(argv: string[], io: JoinIO): Promise<number> {
     const keyPair = deviceKey(folder);
     const found = args.ticket ? await paired(args.ticket, args.name ?? hostname(), keyPair, folder, io) : stored(folder, args.core, io);
     if (!found) return 1;
-    io.out(`joining ${printable(found.core.name)} with ${root}. ctrl+c - stop`);
-    const note = (line: string) => io.out(`${new Date().toISOString().slice(11, 19)} ${line}`);
-    const why = await startWorker({ core: found.core, keyPair, root, note, ...(args.name ? { name: args.name } : {}), ...(io.signal ? { signal: io.signal } : {}), ...(found.first ? { first: found.first } : {}) });
-    if (io.signal?.aborted) return 0;
-    io.err(`wisp join stops: ${why}`);
-    return 1;
+    return { core: found.core, keyPair, root, ...(args.name ? { name: args.name } : {}), ...(found.first ? { first: found.first } : {}) };
   } catch (error) {
     io.err(`wisp join: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
+}
+
+/**
+ * `wisp join --headless`: with a ticket, pairs this device, keeps the core under its own name, and
+ * offers the folder. Without one, offers it to the core this device paired with. Then stays, as a
+ * worker, until stopped. Without `--headless` on a terminal, the UI runs beside it (src/tui/join.ts).
+ */
+export async function joinCommand(argv: string[], io: JoinIO): Promise<number> {
+  const target = await joinTarget(argv, io);
+  if (typeof target === "number") return target;
+  io.out(`joining ${printable(target.core.name)} with ${target.root}. ctrl+c - stop`);
+  const note = (line: string) => io.out(`${new Date().toISOString().slice(11, 19)} ${line}`);
+  const why = await startWorker({ ...target, note, ...(io.signal ? { signal: io.signal } : {}) });
+  if (io.signal?.aborted) return 0;
+  io.err(`wisp join stops: ${why}`);
+  return 1;
 }
 
 /** Pairs with the ticket, then keeps the core under the name it gives itself, made unique here. */
@@ -112,7 +124,11 @@ function stored(folder: string, wanted: string | undefined, io: JoinIO): { core:
   const cores = knownCores(folder);
   const core = wanted ? cores.find((c) => c.name === wanted) : cores.length === 1 ? cores[0] : undefined;
   if (core) return { core };
-  if (!cores.length) return io.err("wisp join: this device has not joined a core yet: wisp join <ticket>, with a ticket from the core's owner"), undefined;
+  if (!cores.length) {
+    io.err("wisp join lends a folder of this machine to someone's wisp, for their coding agent to work in.");
+    io.err("Ask the person who runs it for an invite: they type /invite in wisp and send you the ticket.");
+    return io.err("Then run, in the folder to lend: wisp join <ticket>"), undefined;
+  }
   const names = cores.map((c) => printable(c.name)).join(", ");
   return io.err(wanted ? `wisp join: no core named ${printable(wanted)}. Paired with: ${names}` : `wisp join: paired with more than one core: give one with --core NAME (${names})`), undefined;
 }

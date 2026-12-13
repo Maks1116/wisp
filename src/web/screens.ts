@@ -1,4 +1,4 @@
-import { whereField } from "./where.ts";
+import { whereField, whereRoot } from "./where.ts";
 import { groupCode } from "../client/channel.ts";
 import type { SessionInfo } from "../protocol.ts";
 import { h, type Child } from "./dom.ts";
@@ -100,7 +100,7 @@ export function sessionsScreen(state: WebState): Child[] {
         live.length === 1 && h("input", { type: "hidden", name: "core", value: live[0]!.name }),
         ...whereField(state),
         h("label", { for: "new-cwd", text: "New session in" }),
-        h("input", { id: "new-cwd", name: "cwd", value: here?.cwd ?? "", placeholder: "the core's folder when empty", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }),
+        h("input", { id: "new-cwd", name: "cwd", value: whereRoot(state) ?? here?.cwd ?? "", placeholder: "the core's folder when empty", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }),
         h("div", { class: "actions" }, here && h("button", { type: "button", "data-folder": here.cwd, text: "core's folder" }), here && h("button", { type: "button", "data-folder": here.home, text: "home" }), h("button", { class: "primary", type: "submit", text: "Create" })),
       ),
   ];
@@ -136,5 +136,5 @@ function coreSessions(state: WebState, name: string): Child {
 export function sessionsKey(state: WebState): string {
   const slots = state.cores.map((c) => slotOf(state, c.name));
   const tick = slots.some((s) => s.conn.state === "lost") ? 1000 : 60_000;
-  return JSON.stringify([state.core, Math.floor(state.now / tick), state.cores.map((c, i) => [c.name, slots[i]!.conn, slots[i]!.sessions, slots[i]!.welcome?.cwd, slots[i]!.workers])]);
+  return JSON.stringify([state.core, Math.floor(state.now / tick), state.cores.map((c, i) => [c.name, slots[i]!.conn, slots[i]!.sessions, slots[i]!.welcome?.cwd, slots[i]!.workers]), state.where]);
 }

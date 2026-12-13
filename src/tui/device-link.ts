@@ -13,7 +13,9 @@ export async function deviceRequest(state: State, c: Connection, request: Device
     const result = (await c.request(request)) as { type: string; devices?: never; pending?: never; ticket?: string; expiresAt?: number };
     if (result.type === "devices") devicesArrived(state, result.devices!, result.pending!);
     if (result.type === "ticket" && state.devicesView) {
-      state.devicesView.ticket = { text: result.ticket!, expiresAt: result.expiresAt! };
+      const worker = request.type === "create_ticket" && request.worker === true;
+      state.devicesView.ticket = { text: result.ticket!, expiresAt: result.expiresAt!, ...(worker ? { worker } : {}) };
+      if (worker) state.toCopy = result.ticket!;
       state.devicesView.top = 0;
     }
   } catch (error) {

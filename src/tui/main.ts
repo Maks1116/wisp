@@ -5,7 +5,7 @@ import { connect, connectOrStart, Unpaired, type Connection } from "../client/co
 import { knownCores, rememberCore, storedCores, type KnownCore } from "../client/cores.ts";
 import { cardOf, keptFrom } from "../client/kept.ts";
 import { clientFolder, deviceKey } from "../client/identity.ts";
-import { runApp } from "./app.ts";
+import { runApp, type AppOptions } from "./app.ts";
 import type { OtherCore } from "./links.ts";
 import { Grid } from "./grid.ts";
 import { ansiLines } from "./paint.ts";
@@ -109,7 +109,7 @@ export function remember(folder: string): (core: IntroducedCore) => OtherCore {
  * The UI on a paired core elsewhere. The first dial happens before the screen is taken, so a
  * changed key or a revoked device is said plainly in the terminal.
  */
-async function remoteUi(name: string, session?: string) {
+export async function remoteUi(name: string, session?: string, started?: AppOptions["started"]) {
   const folder = clientFolder();
   const core = knownCores(folder).find((c) => c.name === name);
   if (!core) throw new Error(`no core named ${name}: wisp cores lists them, wisp pair adds one`);
@@ -124,6 +124,7 @@ async function remoteUi(name: string, session?: string) {
     configPath: configPath(),
     core: name,
     extra: { card: cardOf(core), remember: remember(folder), stored: () => knownCores(folder) },
+    ...(started ? { started } : {}),
     connect: () => {
       const c = first ?? connect(dial, "wisp ui");
       first = undefined;

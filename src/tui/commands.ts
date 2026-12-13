@@ -1,3 +1,4 @@
+import { invite } from "./invite.ts";
 import { openOverview, toggleSubagents } from "./overview.ts";
 import type { Action } from "./defaults.ts";
 import { openPanel } from "./panel.ts";
@@ -12,6 +13,9 @@ export function actMore(state: State, action: Action, target: Target, effects: E
   switch (action) {
     case "subagentOverview":
       openOverview(state);
+      return true;
+    case "invite":
+      invite(state, effects);
       return true;
     case "pickWorker":
       openPanel(state, "worker", effects);

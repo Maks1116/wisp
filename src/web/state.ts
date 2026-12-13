@@ -75,7 +75,10 @@ export type WebState = {
   workers?: WorkerInfo[];
   /** Tool calls and thinking blocks unfolded, by id. */
   unfolded: Set<string>;
-  notice?: { text: string; level: "info" | "warn" | "error"; until: number };
+  /** `act`: a worker that joined, whose tap opens the new-session form with it chosen. */
+  notice?: { text: string; level: "info" | "warn" | "error"; until: number; act?: { core: string; worker: string } };
+  /** The place the new-session form starts with, from a tapped notice. */
+  where?: { core: string; worker: string };
   pairing: Pairing;
   devices?: DevicesView;
   offers: WebOffer[];

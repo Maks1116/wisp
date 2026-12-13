@@ -1,4 +1,4 @@
-import { whereChanged, whereTo } from "./where.ts";
+import { chooseWhere, noticeEls, whereChanged, whereTo } from "./where.ts";
 import { channel, STAGGER_MS, unpairFrom, withCore } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
 import { confirmed, openSheet, picked, renameCore, send, startPairing, type Deps } from "./actions.ts";
@@ -122,7 +122,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     address();
     if (state.notice && state.notice.until < state.now) state.notice = undefined;
     region($("top"), `${state.conn.state}|${JSON.stringify(state.conn)}|${state.core}|${Math.floor(state.now / 1000)}`, () => header(state));
-    region($("notice"), JSON.stringify(state.notice ?? null), () => (state.notice ? [h("p", { class: `notice ${state.notice.level}`, text: state.notice.text })] : []));
+    region($("notice"), JSON.stringify(state.notice ?? null), () => noticeEls(state));
     const inSession = state.screen === "session" && !!state.open;
     $("session").hidden = !inSession;
     $("main").hidden = inSession;
@@ -155,7 +155,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   }
 
   const actions: Record<string, (el: HTMLElement) => unknown> = {
-    go: (el) => ((state.screen = el.dataset.go as typeof state.screen), changed()),
+    go: (el) => ((state.screen = el.dataset.go as typeof state.screen), el.dataset.where && chooseWhere(state, ...(el.dataset.where.split("\n") as [string, string])), changed()),
     attach: (el) => (link.attachCore(el.dataset.attach!), void store.set("last", el.dataset.attach), (state.screen = "sessions"), changed()),
     rename: (el) => {
       const to = window.prompt(`A new name for ${el.dataset.rename}`, el.dataset.rename);

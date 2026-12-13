@@ -16,7 +16,7 @@ export type Update = Extract<CoreMessage, { type: "event" | "delta" }>;
  */
 export type Status = Extract<
   CoreMessage,
-  { type: "session" | "session_deleted" | "limits" | "agent_defaults" | "profiles" | "core_info" | "error" | "devices" | "device_paired" | "introduced" }
+  { type: "session" | "session_deleted" | "limits" | "agent_defaults" | "profiles" | "core_info" | "error" | "devices" | "device_paired" | "introduced" | "worker_joined" | "worker_left" | "worker_replaced" }
 >;
 export type AgentDefaults = Extract<CoreMessage, { type: "agent_defaults" }>;
 type Welcome = Extract<CoreMessage, { type: "welcome" }>;

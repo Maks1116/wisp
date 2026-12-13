@@ -86,7 +86,8 @@ export type State = {
   sidebar: boolean;
   help: boolean;
   connection: Connection;
-  notice?: { text: string; role: string; until: number; detail?: string };
+  /** `act`: a worker that joined, whose new session enter with an empty prompt starts. `toCopy`: text for the clipboard at the next frame. */
+  notice?: { text: string; role: string; until: number; detail?: string; act?: { core: string; worker: string; root: string } }; toCopy?: string; lending?: { root: string; placed?: boolean };
   quitArmed?: number;
   now: number;
   graphics: Graphics;

@@ -265,11 +265,12 @@ function coreCommand(args: ReturnType<typeof parse>): string[] {
   return [process.execPath, import.meta.path, "core", "--data", args.data, "--socket", args.socket, ...passed];
 }
 
-async function ui(argv: string[]) {
+async function ui(argv: string[], bare = false) {
   const tui = await import("./tui/main.ts");
   try {
     const flags = tui.uiFlags(argv);
     const args = parse(flags.rest);
+    if (bare && (await import("./tui/first-run.ts")).saidFirstRun(args.data, args.socket)) return;
     const coreCommand = [process.execPath, import.meta.path, "core", "--data", args.data, "--socket", args.socket];
     await tui.ui({ ...flags, socket: args.socket, data: args.data, session: args.flags["--session"] as string | undefined, coreCommand });
   } catch (error) {
@@ -283,7 +284,7 @@ if (command === "relay") {
   process.exit(0);
 }
 if (command === "web") process.exit(await (await import("./web/serve.ts")).webCommand(argv));
-if (command === "join") process.exit(await (await import("./worker/join-main.ts")).joinMain(argv));
+if (command === "join") process.exit(await (await import("./tui/join.ts")).joinEntry(argv));
 if (command === "worker") process.exit(await (await import("./worker/cli.ts")).workerCommand(argv));
 if (command === "pair" || command === "cores") {
   const cli = await import("./client/cli.ts");
@@ -293,6 +294,6 @@ const ticket = async (a: ReturnType<typeof parse>) => process.exit(await (await 
 const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>> = { core, say, sessions, limits, stop, restart, ticket };
 const run = command === undefined ? undefined : commands[command];
 if (command === undefined && !process.stdout.isTTY) process.stdout.write(USAGE + "\n");
-else if (command === undefined || command === "ui" || command.startsWith("--")) await ui(command === undefined || command === "ui" ? argv : [command, ...argv]);
+else if (command === undefined || command === "ui" || command.startsWith("--")) await ui(command === undefined || command === "ui" ? argv : [command, ...argv], command === undefined);
 else if (!run) fail(USAGE);
 else await run(parse(argv));

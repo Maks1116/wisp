@@ -1,3 +1,4 @@
+import { switchCore } from "./cores.ts";
 import { folderProblem, isAway, osName, whereRuns, workersNow } from "../client/workers.ts";
 import type { CoreInfo, WorkerInfo } from "../protocol.ts";
 import { notice, type PanelRow, type SessionView, type State } from "./state.ts";
@@ -5,6 +6,7 @@ import { notice, type PanelRow, type SessionView, type State } from "./state.ts"
 /** The workers the core says are connected now. Its `core_info`, asked on connecting and pushed on each change, carries them. */
 export function workersArrived(state: State, info: CoreInfo) {
   state.workers = workersNow(state.workers, info.workers, state.local);
+  placeLent(state);
 }
 
 const named = (state: State, name: string | undefined) => (name === undefined ? undefined : state.workers?.find((w) => w.name === name));
@@ -15,6 +17,49 @@ export function workerRows(state: State): PanelRow[] {
     { id: "", label: "this machine", description: state.cwd, current: state.newWorker === undefined },
     ...(state.workers ?? []).map((w) => ({ id: w.name, label: w.name, description: `${osName(w.os).padEnd(10)}${w.root}`, current: w.name === state.newWorker })),
   ];
+}
+
+type Pushed = { type: "worker_joined"; name: string; os: string; root: string; device: string; first: boolean } | { type: "worker_left"; name: string; device: string } | { type: "worker_replaced"; message: string };
+
+/**
+ * A worker joining, leaving or replaced, as the core tells it. A first join is a notice that enter
+ * acts on, for `joinedNoticeSeconds`. A rejoin and a leaving are quiet. The list follows, so a
+ * session on a worker that left reads as away.
+ */
+export function workerPushed(state: State, push: Pushed) {
+  if (push.type === "worker_replaced") return notice(state, push.message, "warn", 8000);
+  const others = (state.workers ?? []).filter((w) => w.name !== push.name);
+  if (push.type === "worker_left") {
+    state.workers = others;
+    return notice(state, `${push.name} left`, "textMute", 4000);
+  }
+  const { type: _, first, ...worker } = push;
+  state.workers = [...others, worker];
+  if (placeLent(state) || worker.device === state.device?.id) return notice(state, `this folder is lent as ${push.name}`, "textMute", 4000);
+  if (!first) return notice(state, `${push.name} is back`, "textMute", 3000);
+  notice(state, `${push.name} joined with ${push.root}`, "accent", state.settings.layout.joinedNoticeSeconds * 1000, `${state.settings.keys.send[0] ?? "enter"} - session there`);
+  state.notice!.act = { core: state.at, worker: push.name, root: push.root };
+}
+
+/** Under `wisp join`, the first time this device's own worker for the lent folder is listed: the new session goes there. */
+function placeLent(state: State): boolean {
+  const lent = state.lending;
+  const own = lent && !lent.placed && state.workers?.find((w) => w.device === state.device?.id && w.root === lent.root);
+  if (!own) return false;
+  lent.placed = true;
+  state.open = undefined;
+  state.newWorker = own.name;
+  state.newCwd = own.root;
+  return true;
+}
+
+/** Enter on an empty prompt while a joined notice shows: a new session on that worker, in its root. */
+export function actOnJoined(state: State): boolean {
+  const act = state.notice?.act;
+  if (!act || state.notice!.until <= state.now) return false;
+  switchCore(state, act.core);
+  pickWorker(state, act.worker, act.root);
+  return true;
 }
 
 /** Picks where the next new session runs, its folder the worker's own, and shows that new session. */

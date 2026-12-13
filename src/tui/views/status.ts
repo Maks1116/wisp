@@ -90,7 +90,7 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       return listed ? [[{ text: `${listed} subagent${listed === 1 ? "" : "s"}`, style: { fg: "textMute" } }]] : [];
     }
     case "worker": {
-      const where = state.open === undefined ? (state.newWorker ? sessionWorker(state, undefined, state.newWorker) : undefined) : sessionWorker(state, view);
+      const where = state.open === undefined ? (state.newWorker ? sessionWorker(state, undefined, state.newWorker) : undefined) : sessionWorker(state, view, view?.transcript.worker?.name ?? state.sessions.find((s) => s.id === state.open)?.worker);
       if (!where) return [];
       return [[{ text: `on ${where.text}`, style: { fg: "textDim" } }, ...(where.away ? [{ text: "  away", style: { fg: "warn" } }] : [])]];
     }

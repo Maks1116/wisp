@@ -1,3 +1,4 @@
+import { inviteRows } from "../invite.ts";
 import { decodeTicket, encodeTicket } from "../../wire/pairing.ts";
 import { nameOf, whose } from "../cores.ts";
 import { introduceRows } from "../introduce.ts";
@@ -46,7 +47,7 @@ export function deviceRows(state: State): SettingRow[] {
   if (!state.local && view.devices.length) rows.push({ line: [{ text: `  Who may approve others or run a worker is changed at ${nameOf(state, state.at)}'s machine.`, style: { fg: "textMute" } }] });
   for (const d of view.devices) rows.push(deviceRow(state, d));
   rows.push({ id: "ticket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a pairing ticket`, style: { fg: "text" } }], hint: "enter - new ticket, for one device within 5 minutes" });
-  if (state.local) rows.push({ id: "workerTicket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a worker ticket`, style: { fg: "text" } }], hint: "enter - new ticket, for one device that may run a worker" });
+  if (state.local) rows.push({ id: "workerTicket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a worker invite`, style: { fg: "text" } }], hint: "enter - new invite, for wisp join on one machine within 5 minutes" });
   const pending = view.pending ?? [];
   if (pending.length) rows.push(blank(), { line: [{ text: "Waiting", style: { fg: "accent2", bold: true } }, { text: "   approve only a device that shows the same code", style: { fg: "textMute" } }] });
   for (const p of pending) rows.push(pendingRow(state, p));
@@ -124,7 +125,8 @@ export function qrContent(ticket: string): { text: string; host?: string } {
 
 /** The ticket as a QR code to scan and as text to copy, with the time it has left. */
 function ticketRows(state: State): SettingRow[] {
-  const { text, expiresAt } = state.devicesView!.ticket!;
+  const { text, expiresAt, worker } = state.devicesView!.ticket!;
+  if (worker) return inviteRows(state, text, expiresAt);
   const gone = expiresAt <= state.now;
   const rows: SettingRow[] = [
     { line: [{ text: "Pairing ticket", style: { fg: "accent2", bold: true } }, { text: gone ? "   expired: make a new one" : `   expires in ${left(expiresAt, state.now)}`, style: { fg: gone ? "warn" : "textDim" } }] },

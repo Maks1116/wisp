@@ -1,7 +1,7 @@
 import { CoreError, type Connection } from "../client/connection.ts";
 import { elsewhere, refusal } from "./refusal.ts";
 import { isCurrent } from "./cores.ts";
-import { workersArrived } from "./workers.ts";
+import { workerPushed, workersArrived } from "./workers.ts";
 import { attach as attachPicture } from "./attach.ts";
 import { imageInputs } from "./attach-run.ts";
 import { dialFailure, knownFailure, retryAfter, type Failure } from "../client/failures.ts";
@@ -108,11 +108,9 @@ export function startLink(state: State, opts: LinkOptions) {
       else if (push.type === "error") notice(state, push.message, "warn", 8000);
       else if (push.type === "devices") devicesArrived(state, push.devices, push.pending);
       else if (push.type === "device_paired") devicePaired(state, push);
-      else if (push.type === "core_info") {
-        const { type: _, ...info } = push;
-        infoArrived(state, info);
-        remoteKnown(state, info);
-      } else if (push.type === "introduced") opts.introduced?.(push.by, push.cores);
+      else if (push.type === "core_info") infoArrived(state, push), remoteKnown(state, push);
+      else if (push.type === "worker_joined" || push.type === "worker_left" || push.type === "worker_replaced") workerPushed(state, push);
+      else if (push.type === "introduced") opts.introduced?.(push.by, push.cores);
       else if (push.type === "agent_defaults") state.agentDefaults = { ...state.agentDefaults, [push.backend]: push };
       else if (push.type === "session_deleted") {
         removeSession(state, push.session);

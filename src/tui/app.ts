@@ -22,7 +22,7 @@ import { frame } from "./views/frame.ts";
  * `core`: the name of a paired core elsewhere, when that one is all this UI shows. Absent for the
  * local one. `others`: more cores, each on its own link, none waiting for another.
  */
-export type AppOptions = { connect(): Promise<Connection>; session?: string; configPath: string; core?: string; others?: OtherCore[]; extra?: Extra; notices?: string[] };
+export type AppOptions = { connect(): Promise<Connection>; session?: string; configPath: string; core?: string; others?: OtherCore[]; extra?: Extra; notices?: string[]; started?(state: State, changed: () => void): void };
 
 const size = () => ({ width: process.stdout.columns || 80, height: process.stdout.rows || 24 });
 
@@ -57,6 +57,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     state.now = Date.now();
     const { grid, images: boxes } = frame(state);
     const { imageLimit, imageForgetSeconds } = state.settings.layout;
+    if (state.toCopy) term.write(osc52(state.toCopy)), (state.toCopy = undefined);
     const out = images.send(boxes, state.now, imageLimit, imageForgetSeconds * 1000) + paint(prev, grid, state.settings.colors);
     prev = grid;
     term.write(out);
@@ -69,6 +70,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
   };
 
   const link = startLinks(state, { connect: opts.connect, session: opts.session, changed, core: opts.core, fatal }, opts.others, opts.extra);
+  opts.started?.(state, changed);
 
   /** The core will not have this device: the screen goes and the reason stays in the terminal. */
   function fatal(message: string) {
