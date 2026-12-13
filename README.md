@@ -7,7 +7,7 @@
 <p align="center">Run coding agents across several accounts and computers, and share them with friends.</p>
 
 <p align="center">
-  <img src="docs/images/terminal.png" width="820" alt="The wisp terminal client with a session open">
+  <img src="docs/images/wisp.png" width="820" alt="The wisp terminal client with a session open">
 </p>
 
 ## What it is
@@ -50,10 +50,6 @@ bun run build:windows   # dist/wisp.exe
 
 ## Another computer
 
-<p align="center">
-  <img src="docs/images/sidebar.png" width="820" alt="Sessions grouped by computer and folder">
-</p>
-
 1. On the computer that runs Claude, type `/invite` and choose who it is for.
 2. On the other computer, open `wisp` in a project folder and paste the invite.
 3. The folder appears in the sidebar on both sides. Select it and type.
@@ -64,10 +60,6 @@ and the devices that can reach yours.
 Windows can join as another computer. See [docs/guest-windows.md](docs/guest-windows.md).
 
 ## From a phone
-
-<p align="center">
-  <img src="docs/images/phone.png" width="300" alt="The web client on a phone">
-</p>
 
 `wisp web` serves the web client on this computer. To reach it from outside your network, wisp
 connects through a relay. The relay passes encrypted traffic and cannot read it. You can run
