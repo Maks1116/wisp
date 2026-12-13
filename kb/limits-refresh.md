@@ -12,6 +12,6 @@ asked in the last 30 s is not asked again, so extra requests do nothing. Results
 `limits` hook a turn uses. A failure is logged once per profile per streak, without its text.
 `wisp limits [--json] [--refresh]` prints the kept limits, labelled as the status line labels
 profiles and never with an email. `--refresh` waits up to 12 s for every profile's new numbers.
-`extras/quickshell/WispLimits.qml` is an untested example reading `--json`.
+A bar widget can read `--json`. The owner's lives in their dotfiles, not here.
 **Why:** a status line, a widget or a script can show limits that are minutes old at most.
 **Rules out:** asking every profile at once, and a notice for each failed ask.

@@ -79,7 +79,24 @@ export function usageWindows(response: unknown): LimitWindow[] | undefined {
     const resets = typeof w.resets_at === "string" ? Date.parse(w.resets_at) : NaN;
     windows.push({ name, usedPercent: Math.round(used * 10) / 10, ...(Number.isFinite(resets) ? { resetsAt: resets } : {}) });
   }
+  for (const w of scoped((limits as { limits?: unknown }).limits)) if (!windows.some((had) => had.name === w.name)) windows.push(w);
   return windows;
+}
+
+/** The weekly windows that count one model only, such as Fable: `seven_day_fable`, named after the model as the answer shows it. */
+function scoped(rows: unknown): LimitWindow[] {
+  if (!Array.isArray(rows)) return [];
+  const out: LimitWindow[] = [];
+  for (const row of rows.slice(0, 32) as { kind?: unknown; percent?: unknown; percent_precise?: unknown; resets_at?: unknown; scope?: { model?: { display_name?: unknown } | null } | null }[]) {
+    if (typeof row !== "object" || row === null || row.kind !== "weekly_scoped") continue;
+    const model = row.scope?.model?.display_name;
+    const slug = typeof model === "string" ? model.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 24) : "";
+    const used = percent(row.percent) === 100 ? 100 : (percent(row.percent_precise) ?? percent(row.percent));
+    if (!slug || used === undefined) continue;
+    const resets = typeof row.resets_at === "string" ? Date.parse(row.resets_at) : NaN;
+    out.push({ name: `seven_day_${slug}`, usedPercent: Math.round(used * 10) / 10, ...(Number.isFinite(resets) ? { resetsAt: resets } : {}) });
+  }
+  return out;
 }
 
 function percent(value: unknown): number | undefined {

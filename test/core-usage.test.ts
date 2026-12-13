@@ -77,3 +77,13 @@ test("a timeout or an error rejects and still closes the process, a missing call
   const api = fakeClaude(async () => ({ rate_limits_available: false, rate_limits: null }));
   expect(await claudeUsage({ id: "default" }, { keepApiKey: false, query: api.fake })).toEqual({ nothing: true });
 });
+
+test("a weekly window that counts one model is kept under the model's name, once", () => {
+  const row = (extra: object) => ({ kind: "weekly_scoped", percent: 34, percent_precise: 33.7, resets_at: "2026-12-14T02:00:00+00:00", scope: { model: { id: null, display_name: "Fable" }, surface: null }, ...extra });
+  const answer = (rows: unknown) => usageWindows({ rate_limits_available: true, rate_limits: { limits: rows } });
+  expect(answer([{ kind: "session", percent: 37 }, row({})])).toEqual([{ name: "seven_day_fable", usedPercent: 33.7, resetsAt: Date.parse("2026-12-14T02:00:00+00:00") }]);
+  expect(answer([row({ percent: 100, percent_precise: 99.5 })])).toEqual([{ name: "seven_day_fable", usedPercent: 100, resetsAt: Date.parse("2026-12-14T02:00:00+00:00") }]);
+  expect(answer([row({ scope: null }), row({ percent: "x", percent_precise: null }), null, 4])).toEqual([]);
+  expect(answer("rows")).toEqual([]);
+  expect(usageWindows({ rate_limits_available: true, rate_limits: { seven_day_opus: { utilization: 5, resets_at: null }, limits: [row({ scope: { model: { display_name: "Opus" } } })] } })).toEqual([{ name: "seven_day_opus", usedPercent: 5 }]);
+});

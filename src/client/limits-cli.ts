@@ -44,7 +44,7 @@ export function limitsText(view: LimitsJson, now: number): string {
     if (!p.windows.length) lines.push(`${p.label}   no limits known yet`);
     for (const w of p.windows) {
       const resets = w.resetsAt === null ? "" : `   resets in ${span(w.resetsAt - now)}`;
-      lines.push(`${p.label}   ${WINDOW_NAMES[w.name] ?? w.name}   ${w.used}% used${resets}${age}`);
+      lines.push(`${p.label}   ${WINDOW_NAMES[w.name] ?? (w.name.startsWith("seven_day_") ? `7 days ${w.name.slice(10)}` : w.name)}   ${w.used}% used${resets}${age}`);
     }
   }
   return lines.join("\n") + "\n";
