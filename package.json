@@ -8,7 +8,8 @@
     "typecheck": "bun x tsc --noEmit && bun x tsc --noEmit -p src/web",
     "web:build": "bun src/web/build.ts",
     "relay:build": "bun build --compile --minify --target=bun-linux-x64 src/relay/bin.ts --outfile dist/wisp-relay",
-    "build:windows": "bun tools/build-windows.ts"
+    "build:windows": "bun tools/build-windows.ts",
+    "build:linux": "bun tools/build-windows.ts linux"
   },
   "devDependencies": {
     "@types/bun": "latest",

@@ -17,9 +17,13 @@ export function buildIdOf(root: string): string {
   return hash.digest("hex").slice(0, 12);
 }
 
+declare const WISP_BUILD_ID: string | undefined;
+
 let mine: string | undefined;
 
 /** The build of the code this process is running, computed once. */
 export function buildId(): string {
+  // A compiled program has no checkout to read: its build is written in when it is compiled (tools/build-windows.ts).
+  if (typeof WISP_BUILD_ID === "string") return WISP_BUILD_ID;
   return (mine ??= buildIdOf(join(import.meta.dir, "..")));
 }
