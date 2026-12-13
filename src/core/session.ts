@@ -1,5 +1,6 @@
 import { hideEmails } from "../wire/text.ts";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
   Actor,
@@ -65,6 +66,8 @@ export type SessionHooks = {
   /** Recorded by the core for the agent of every new session. */
   defaults?: AgentChoice;
   /** Runs a tool of a worker session on its worker's device (workers.ts). */
+  /** What a device may touch now, for a worker session's strictness. */
+  deviceReach?(device: string): "all" | "own";
   work?(device: string, cwd: string, tool: WorkTool, input: Record<string, unknown>): Promise<{ ok: boolean; text: string; change?: WorkChange }>;
 };
 
@@ -74,7 +77,7 @@ export class Session {
   readonly agents = new Map<AgentId, Agent>();
   private readonly subscribers = new Set<Subscriber>();
   private cwd = "";
-  private worker: { name: string; os: string; device: string; shell?: string } | undefined;
+  private worker: { name: string; os: string; device: string; shell?: string; reach?: "own" } | undefined;
   private title = "";
   /** Who gave the current title: a person (at creation or later) is never overridden. */
   private titledBy: "none" | "person" | "core" | "agent" = "none";
@@ -99,7 +102,7 @@ export class Session {
    * `like`: choices copied from another session, recorded by `by`. The config defaults fill what
    * it leaves out, recorded by the core.
    */
-  static create(id: SessionId, cwd: string, title: string, by: Actor, hooks: SessionHooks, like: AgentChoice = {}, worker?: { name: string; os: string; device: string; shell?: string }): Session {
+  static create(id: SessionId, cwd: string, title: string, by: Actor, hooks: SessionHooks, like: AgentChoice = {}, worker?: { name: string; os: string; device: string; shell?: string; reach?: "own" }): Session {
     const session = new Session(id, openLog(logPath(hooks.data, id)), hooks);
     session.record(by, { type: "session_created", cwd, title, ...(worker ? { worker } : {}) });
     session.record(CORE, { type: "agent_added", agent: "a1", backend: "claude" });
@@ -417,14 +420,17 @@ export class Session {
   }
 
   /** What the driver of a worker session gets: the worker, and a call that always answers. */
-  private hands(worker: { name: string; os: string; device: string; shell?: string }): NonNullable<DriverContext["worker"]> {
+  private hands(worker: { name: string; os: string; device: string; shell?: string; reach?: "own" }): NonNullable<DriverContext["worker"]> {
     const cwd = this.cwd;
     const work = this.hooks.work;
     return {
       name: worker.name,
       os: worker.os,
       ...(worker.shell ? { shell: worker.shell } : {}),
-      scratch: join(this.hooks.data, "scratch", this.id),
+      // Strict when the device was a guest's at creation or is now: a change never loosens a session.
+      reach: worker.reach === "own" || this.hooks.deviceReach?.(worker.device) === "own" ? "own" : "all",
+      // A path with no user name in it: Claude Code shows the model its own working folder.
+      scratch: scratchFolder(this.id),
       call: (tool, input) => (work ? work(worker.device, cwd, tool, input) : Promise.resolve({ ok: false, text: "This core runs no workers." })),
     };
   }
@@ -607,7 +613,12 @@ export function logPath(data: string, id: SessionId): string {
 
 /** Removes what the core stores for a session: its log, the sidecar and stored images. Nothing of the backend's own. */
 export function removeSessionFiles(data: string, id: SessionId): void {
-  for (const path of [logPath(data, id), sidecarPath(data, id), join(data, "blobs", id), join(data, "scratch", id)]) rmSync(path, { recursive: true, force: true });
+  for (const path of [logPath(data, id), sidecarPath(data, id), join(data, "blobs", id), join(data, "scratch", id), scratchFolder(id)]) rmSync(path, { recursive: true, force: true });
+}
+
+/** A worker session's empty folder for Claude Code itself, in the temp folder, named by session only. */
+export function scratchFolder(id: SessionId): string {
+  return join(tmpdir(), `wisp-${id}`);
 }
 
 function sidecarPath(data: string, id: SessionId): string {

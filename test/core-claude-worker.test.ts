@@ -27,7 +27,7 @@ function recorded(messages: unknown[], seen: { options?: any }) {
   }) as unknown as typeof sdkQuery;
 }
 
-function context(dir: string, calls: unknown[], out: DriverOutput[], mode?: string): DriverContext {
+function context(dir: string, calls: unknown[], out: DriverOutput[], mode?: string, reach: "all" | "own" = "all"): DriverContext {
   return {
     session: "s1",
     agent: "a1",
@@ -36,7 +36,7 @@ function context(dir: string, calls: unknown[], out: DriverOutput[], mode?: stri
     chosen: mode ? { mode } : {},
     remember() {},
     emit: (o) => void out.push(o),
-    worker: { name: "box", os: "linux", shell: "a POSIX shell (sh)", scratch: join(dir, "scratch", "s1"), call: async (tool, input) => (calls.push({ tool, input }), { ok: tool !== "run", text: `${tool} answered` }) },
+    worker: { name: "box", os: "linux", shell: "a POSIX shell (sh)", scratch: join(dir, "scratch", "s1"), reach, call: async (tool, input) => (calls.push({ tool, input }), { ok: tool !== "run", text: `${tool} answered` }) },
   };
 }
 
@@ -73,12 +73,43 @@ test("a worker session starts Claude Code with no local file or shell tool, for 
   expect(o.allowedTools).toBeUndefined();
   expect(o.cwd).toBe(join(dir.path, "scratch", "s1"));
   expect(existsSync(o.cwd) && readdirSync(o.cwd)).toEqual([]);
-  const append: string = o.extraArgs["append-system-prompt"];
+  // A prompt of wisp's own in place of Claude Code's, so no block about the core's machine.
+  expect(o.extraArgs).toBeUndefined();
+  expect(o.systemPrompt.type).toBe("custom");
+  const append: string = o.systemPrompt.prompt;
   expect(append).toContain('the worker "box", running Linux, in the folder /srv/work/app');
   expect(append).toContain("run gives the command to a POSIX shell (sh)");
   expect(append).toContain("you cannot reach that machine's files or shell");
   expect(append).toContain("Use the wisp tools for everything");
   expect(append.endsWith(`\n\n${SUBAGENT_SUMMARIES}`)).toBe(true);
+  // The owner's own machine: user settings (their CLAUDE.md) kept, memory off.
+  expect(o.settingSources).toEqual(["user"]);
+  expect(o.settings).toEqual({ autoMemoryEnabled: false });
+  expect(append).not.toContain("guest");
+  for (const a of Object.values(o.agents) as { omitClaudeMd?: boolean }[]) expect(a.omitClaudeMd).toBeUndefined();
+  await driver.stop();
+});
+
+test("a guest's worker session loads nothing of the owner's: no settings source, no memory, no CLAUDE.md for subagents, a guard in the prompt", async () => {
+  using dir = tempDir();
+  const seen: { options?: any } = {};
+  const driver = claudeDriver(context(dir.path, [], [], undefined, "own"), { keepApiKey: false, append: () => SUBAGENT_SUMMARIES, query: recorded([], seen) });
+  driver.prompt("hi");
+  const end = Date.now() + 2000;
+  while (!seen.options && Date.now() < end) await Bun.sleep(5);
+  const o = seen.options;
+  expect(o.settingSources).toEqual([]);
+  expect(o.settings).toEqual({ autoMemoryEnabled: false });
+  expect(o.strictMcpConfig).toBe(true);
+  expect(o.plugins).toBeUndefined();
+  expect(o.extraArgs).toBeUndefined();
+  expect(o.systemPrompt.type).toBe("custom");
+  expect(o.systemPrompt.prompt).toContain("The person you talk to is a guest");
+  expect(o.systemPrompt.prompt).toContain('the worker "box", running Linux');
+  for (const a of Object.values(o.agents) as { omitClaudeMd?: boolean; prompt: string }[]) {
+    expect(a.omitClaudeMd).toBe(true);
+    expect(a.prompt).toContain("The person you talk to is a guest");
+  }
   await driver.stop();
 });
 

@@ -10,8 +10,8 @@ SendMessage with SubagentHandback, which carry text between the agent and its su
 names every other built-in in the SDK's `BUILTIN_TOOL_NAMES` again in `disallowedTools`, and
 `guard`, a PreToolUse hook, refuses any tool outside the wisp tools and `KEEP` in every mode,
 bypass included, for subagents too. The wisp tools come from an in-process MCP server with
-`strictMcpConfig`. Claude Code's own cwd is an empty `scratch/<session>` folder under the data
-folder, and the appended prompt says where the project is, before the subagent sentence.
+`strictMcpConfig`. Claude Code's own cwd is an empty `wisp-<session>` folder in the temp folder,
+and the prompt says where the project is (kb/worker-privacy.md).
 **Why:** a hook cannot stand in for a built-in: PostToolUse can rewrite a result
 (`updatedToolOutput`), but the built-in has run here by then.
 **Rules out:** keeping built-ins and redirecting them with hooks.

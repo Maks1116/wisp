@@ -63,10 +63,11 @@ export type DriverContext = {
   /** A profile's folder by id, as the config last named it, including one removed since. */
   profileSpec?(id: string): ProfileSpec | undefined;
   /**
-   * Remote hands: every tool runs on this worker, and `cwd` is a path there. `scratch` is an empty
+   * Remote hands: every tool runs on this worker, and `cwd` is a path there. `reach`: `own` for a
+   * guest's machine, whose session loads nothing of the owner's (claude-worker.ts). `scratch` is an empty
    * folder here for the backend's own working directory. `call` always resolves.
    */
-  worker?: { name: string; os: string; shell?: string; scratch: string; call(tool: WorkTool, input: Record<string, unknown>): Promise<{ ok: boolean; text: string; change?: WorkChange }> };
+  worker?: { name: string; os: string; shell?: string; scratch: string; reach: "all" | "own"; call(tool: WorkTool, input: Record<string, unknown>): Promise<{ ok: boolean; text: string; change?: WorkChange }> };
 };
 
 /** The session's view of one agent's backend. The driver starts its process on the first prompt. */

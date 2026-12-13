@@ -34,7 +34,8 @@ export type Event = { seq: number; at: number; by: Actor } & EventBody;
 
 export type EventBody =
   /** `worker`: the agent's tools run on that worker (`offer_worker`), and `cwd` is a path there. */
-  | { type: "session_created"; cwd: string; title: string; worker?: { name: string; os: string; device: string; shell?: string } }
+  /** `worker.reach`: `own` when the worker's device was a guest's when the session was made. */
+  | { type: "session_created"; cwd: string; title: string; worker?: { name: string; os: string; device: string; shell?: string; reach?: "own" } }
   /** The title changed: set by a person, or by the core from the first prompt. */
   | { type: "session_titled"; title: string }
   | { type: "agent_added"; agent: AgentId; backend: string }

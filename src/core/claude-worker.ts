@@ -1,4 +1,5 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
+import { GUEST, workerSystemPrompt } from "./worker-prompt.ts";
 import { BUILTIN_TOOL_NAMES, createSdkMcpServer, tool, type AgentDefinition, type HookCallback, type Options, type SdkMcpToolDefinition } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { FileChange, WorkChange, WorkTool } from "../protocol.ts";
@@ -152,9 +153,10 @@ export function workerTools(worker: Worker, changed?: (tool: WorkTool, input: Re
  * also change files and run commands.
  */
 export function workerAgents(worker: Worker, cwd: string): Record<string, AgentDefinition> {
-  const base = workerPrompt(worker, cwd);
+  // Claude Code still adds its own environment lines to a subagent's prompt: the guard goes there too.
+  const base = [workerPrompt(worker, cwd), worker.reach === "own" ? GUEST : undefined].filter(Boolean).join(" ");
   const looking = ["read", "glob", "grep"].map((t) => PREFIX + t);
-  const agent = (description: string, role: string, tools: string[]): AgentDefinition => ({ description, prompt: `${role} ${base}`, tools, disallowedTools: OFF });
+  const agent = (description: string, role: string, tools: string[]): AgentDefinition => ({ description, prompt: `${role} ${base}`, tools, disallowedTools: OFF, ...(worker.reach === "own" ? { omitClaudeMd: true } : {}) });
   return {
     "general-purpose": agent("A general agent for research and multi-step tasks on the worker's project.", "You are a subagent doing one task in the project. Report what you found or did.", WISP_TOOLS),
     Explore: agent("A fast agent for finding files and code in the worker's project. It changes nothing.", "You are a subagent that finds files and code. You change nothing. Report what you found, with paths.", looking),
@@ -169,6 +171,10 @@ export function workerAgents(worker: Worker, cwd: string): Record<string, AgentD
  */
 export function workerOptions(worker: Worker, cwd: string, append: string | undefined, changed?: Parameters<typeof workerTools>[1]): Partial<Options> & { append: string } {
   mkdirSync(worker.scratch, { recursive: true, mode: 0o700 });
+  // A neutral folder another user could have made first is not used.
+  const made = statSync(worker.scratch);
+  if (!made.isDirectory() || (process.getuid && made.uid !== process.getuid())) throw new Error(`${worker.scratch} is not this user's folder`);
+  const guest = worker.reach === "own";
   return {
     cwd: worker.scratch,
     tools: KEEP,
@@ -179,6 +185,13 @@ export function workerOptions(worker: Worker, cwd: string, append: string | unde
     agents: workerAgents(worker, cwd),
     hooks: { PreToolUse: [{ hooks: [guard] }] },
     planModeInstructions: PLAN_INSTRUCTIONS,
-    append: [workerPrompt(worker, cwd), append].filter(Boolean).join("\n\n"),
+    // A prompt of wisp's own, without Claude Code's block about this machine (worker-prompt.ts).
+    systemPrompt: { type: "custom", prompt: workerSystemPrompt(workerPrompt(worker, cwd), append, guest) },
+    // A guest's session loads nothing of the owner's: no CLAUDE.md, rules, skills, hooks, plugins
+    // or MCP servers from any settings file. The owner's own machine keeps the user settings.
+    settingSources: guest ? [] : ["user"],
+    // Memory kept for a scratch folder is of no use, and for a guest would hold the owner's.
+    settings: { autoMemoryEnabled: false },
+    append: "",
   };
 }

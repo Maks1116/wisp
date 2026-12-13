@@ -91,6 +91,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     limits: limits.reported,
     profiles: settings.hooks.profiles,
     work: (device, cwd, tool, input) => workers.call(device, cwd, tool, input),
+    // The reach of a device by id: the pairing looks only at the id.
+    deviceReach: (device) => reachOf({ local: false, device: { id: device, name: "" } } as Peer),
   };
   const context: HandlerContext = {
     data,
