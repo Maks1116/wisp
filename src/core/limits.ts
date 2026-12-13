@@ -22,7 +22,7 @@ export type CoreLimitsOptions = {
 /**
  * The core's plan limits: kept on disk, learned from turns and asked of Claude Code on a schedule
  * or on request, and sent to every client with when they were learned. An asked answer is newer
- * and whole, so it replaces what a turn reported, as a turn's report replaces an older answer.
+ * and whole, so it replaces what a turn reported. A turn's report replaces only the windows it names.
  */
 export function coreLimits(o: CoreLimitsOptions) {
   const store = limitsStore(o.data, o.clock?.now);
@@ -45,7 +45,10 @@ export function coreLimits(o: CoreLimitsOptions) {
     /** A turn reported a profile's limits. */
     reported(backend: string, profile: string, windows: LimitWindow[]) {
       if (backend === ASKED_BACKEND) refresher?.reported(profile);
-      take(backend, profile, windows);
+      // A turn names only some windows. One it does not name, such as a model's own week, stays as asked until it resets.
+      const now = (o.clock?.now ?? Date.now)();
+      const others = (store.get(backend, profile)?.windows ?? []).filter((w) => !windows.some((n) => n.name === w.name) && (w.resetsAt === undefined || w.resetsAt > now));
+      take(backend, profile, [...windows, ...others]);
     },
     /** Every kept list, as `limits` messages for a client that just connected. */
     messages: (): CoreMessage[] => store.all().map((k) => ({ type: "limits", ...k })),

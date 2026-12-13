@@ -45,3 +45,18 @@ test("a limits file that cannot be read counts as empty and is replaced by the n
   expect(store.set("claude", "default", [{ name: "five_hour", usedPercent: 1 }])).toBe(true);
   expect(limitsStore(dir.path).all()).toHaveLength(1);
 });
+
+test("a turn's report keeps a window it does not name, until that window resets", async () => {
+  const { coreLimits } = await import("../src/core/limits.ts");
+  using dir = tempDir();
+  let now = 1_000_000;
+  const sent: unknown[] = [];
+  const limits = coreLimits({ data: dir.path, note: () => {}, broadcast: (m) => sent.push(m), profiles: () => [{ id: "default" }], needsLogin: () => false, everyMinutes: () => 0, clock: { now: () => now, later: () => ({ cancel() {} }) } });
+  limits.reported("claude", "default", [{ name: "five_hour", usedPercent: 10 }, { name: "seven_day_fable", usedPercent: 34, resetsAt: now + 5000 }]);
+  limits.reported("claude", "default", [{ name: "five_hour", usedPercent: 12 }]);
+  expect(limits.all()[0]!.windows).toEqual([{ name: "five_hour", usedPercent: 12 }, { name: "seven_day_fable", usedPercent: 34, resetsAt: 1_005_000 }]);
+  now += 6000;
+  limits.reported("claude", "default", [{ name: "five_hour", usedPercent: 13 }]);
+  expect(limits.all()[0]!.windows).toEqual([{ name: "five_hour", usedPercent: 13 }]);
+  limits.stop();
+});
