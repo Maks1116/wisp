@@ -12,6 +12,7 @@ import { Session, WispError, logPath, removeSessionFiles, titleFrom, type Sessio
 import type { Settings } from "./settings.ts";
 import type { Workers } from "./workers.ts";
 import { printable } from "../wire/text.ts";
+import { checkOwn, ownCoreInfo, ownProfiles } from "./reach.ts";
 
 /** What the request handler works on. The same for every transport. */
 export type HandlerContext = {
@@ -21,7 +22,8 @@ export type HandlerContext = {
   peers(): Iterable<Peer>;
   settings: Settings;
   hooks: SessionHooks;
-  broadcast(message: CoreMessage): void;
+  /** `owner`: for `session_deleted`, the device whose worker the session ran on. */
+  broadcast(message: CoreMessage, owner?: string): void;
   config?: string;
   allowBypass: boolean;
   /** Requests the device layer answers, for a local peer. Undefined when the request is not one of them. */
@@ -32,6 +34,8 @@ export type HandlerContext = {
   manages?(peer: Peer): boolean;
   /** The connected workers, for remote hands. */
   workers?: Workers;
+  /** What a peer may touch (reach.ts). `all` when left out. */
+  reachOf?(peer: Peer): "all" | "own";
 };
 
 /**
@@ -71,13 +75,16 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
   const localOnly = (what: string) => {
     if (!peer.local) throw new WispError("local_only", `${what} only from the core's own machine`);
   };
+  // A device lending a folder: deny by default, before anything else answers (reach.ts).
+  const own = !peer.local && peer.device && ctx.reachOf?.(peer) === "own" ? peer.device.id : undefined;
+  if (own) checkOwn({ sessions, ...(ctx.workers ? { workers: ctx.workers } : {}) }, own, r);
   const device = ctx.devices?.(peer, r);
   if (device) return device;
   const work = ctx.workers?.request(peer, r);
   if (work) return work;
   switch (r.type) {
     case "list_sessions": {
-      const all = [...sessions.values()].map((s) => s.info()).filter((s) => r.archived === true || !s.archived);
+      const all = [...sessions.values()].filter((s) => !own || s.workerDevice === own).map((s) => s.info()).filter((s) => r.archived === true || !s.archived);
       return { type: "sessions", sessions: all.sort((a, b) => b.updatedAt - a.updatedAt) };
     }
     case "create_session": {
@@ -150,6 +157,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
     case "delete_session": {
       const session = find(ctx, r.session);
       if (session.busy) throw new WispError("turn_running", "a turn is running in this session");
+      const owner = session.workerDevice;
       sessions.delete(r.session);
       for (const p of ctx.peers()) {
         p.attached.delete(r.session);
@@ -158,7 +166,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       return session.close().then(() => {
         removeSessionFiles(ctx.data, r.session);
         ctx.note(`session ${r.session} deleted`);
-        ctx.broadcast({ type: "session_deleted", session: r.session });
+        ctx.broadcast({ type: "session_deleted", session: r.session }, owner);
         return done;
       });
     }
@@ -174,7 +182,10 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       need(optionalString(r.agent), "agent must be a string");
       return find(ctx, r.session)
         .options(r.agent)
-        .then(async (o): Promise<Result> => ({ type: "agent_options", ...o, profiles: profilesFor(peer, await settings.profilesNow(), showEmail) }));
+        .then(async (o): Promise<Result> => {
+          const profiles = await settings.profilesNow();
+          return { type: "agent_options", ...o, profiles: own ? ownProfiles(profiles) : profilesFor(peer, profiles, showEmail) };
+        });
     case "configure_agent": {
       need(optionalString(r.agent), "agent must be a string");
       need(r.model === undefined || (typeof r.model === "string" && r.model !== ""), "model must be a name");
@@ -199,7 +210,10 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       if (ctx.refreshLimits && !ctx.refreshLimits(r.profile)) throw new WispError("bad_request", `no profile ${r.profile}`);
       return { type: "refreshing" };
     case "core_info":
-      return settings.profilesNow().then((profiles): Result => coreInfoFor(peer, settings.coreInfo(profiles), showEmail, ctx.manages?.(peer) ?? false));
+      return settings.profilesNow().then((profiles): Result => {
+        const info = settings.coreInfo(profiles);
+        return own ? ownCoreInfo({ sessions }, own, info) : coreInfoFor(peer, info, showEmail, ctx.manages?.(peer) ?? false);
+      });
     case "refresh_profile": {
       need(typeof r.profile === "string" && r.profile !== "", "profile must be a name");
       const spec = settings.specs.find((s) => s.id === r.profile);

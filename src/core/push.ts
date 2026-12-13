@@ -21,7 +21,8 @@ export const PUSH_TIMING: PushTiming = { coalesceMs: 2000, timeoutMs: 10_000, ma
  */
 export const PUSH_RECORD = 512;
 /** What a push may say of a session, asked when it is sent: `title` only when it is not a prompt's first line. */
-export type PushSession = { id: SessionId; describe(): { title?: string; cwd: string } };
+/** `owner`: the device whose worker the session runs on, the only `own` device told of it. */
+export type PushSession = { id: SessionId; describe(): { title?: string; cwd: string }; owner?: string };
 
 /** The title a push shows. Never a prompt's words: without a title given or summarised, the folder. */
 export function pushTitle(session: { title?: string; cwd: string }, titles: boolean): string {
@@ -211,6 +212,7 @@ export function pushService(o: {
     const payload: PushPayload = { v: 1, kind, session, title, core, tag: `wisp-${core}-${session}` };
     for (const { id, push } of store.pushing()) {
       if (!{ ...DEFAULT_KINDS, ...push.kinds }[SETTING[kind]!] || o.attached(id, session)) continue;
+      if (store.byId(id)?.reach === "own" && p.session.owner !== id) continue;
       for (const sub of push.subs) void deliver(id, sub, payload, kind === "needs_you" ? "high" : "normal");
     }
   }

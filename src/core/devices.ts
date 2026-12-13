@@ -9,7 +9,7 @@ import type { PushKinds } from "../protocol.ts";
 
 /** An approved device as the core stores it. `approver`: it may approve, reject and revoke others and make tickets. */
 /** `worker`: it may run tools for worker sessions, stored only when true. */
-export type StoredDevice = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean; worker?: true; offered?: true };
+export type StoredDevice = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean; worker?: true; offered?: true; reach?: "own" };
 
 /** A Web Push subscription of a device: where to post, and the keys its pushes are sealed to. */
 export type PushSub = { endpoint: string; p256dh: string; auth: string; added: number };
@@ -76,10 +76,11 @@ function readDevices(path: string): Stored[] {
       (d.lastSeen === undefined || typeof d.lastSeen === "number") &&
       typeof d.approver === "boolean" &&
       (d.worker === undefined || d.worker === true) &&
-      (d.offered === undefined || d.offered === true);
+      (d.offered === undefined || d.offered === true) &&
+      (d.reach === undefined || d.reach === "own");
     if (!ok) throw new StoreProblem(`${path}: device ${i + 1} is not valid: fix it or remove it`);
     const push = readPush(d.push);
-    return { id: d.id, key: d.key, name: d.name, added: d.added, ...(d.lastSeen !== undefined ? { lastSeen: d.lastSeen } : {}), approver: d.approver, ...(d.worker ? { worker: true } : {}), ...(d.offered ? { offered: true } : {}), ...(push ? { push } : {}) } as Stored;
+    return { id: d.id, key: d.key, name: d.name, added: d.added, ...(d.lastSeen !== undefined ? { lastSeen: d.lastSeen } : {}), approver: d.approver, ...(d.worker ? { worker: true } : {}), ...(d.offered ? { offered: true } : {}), ...(d.reach === "own" ? { reach: "own" } : {}), ...(push ? { push } : {}) } as Stored;
   });
 }
 
@@ -136,21 +137,23 @@ export class DeviceStore {
    * Approves a key. A key already known is left as it is, name and flag included: those change
    * only through `update`, so no approval can demote or rename a paired device.
    */
-  add(key: Uint8Array, name: string, approver: boolean, worker = false): StoredDevice {
+  add(key: Uint8Array, name: string, approver: boolean, worker = false, reach: "all" | "own" = "all"): StoredDevice {
     const hex = toHex(key);
     const known = this.devices.find((d) => d.key === hex);
     if (known) return bare(known);
-    const device: StoredDevice = { id: deviceId(key), key: toHex(key), name, added: Date.now(), approver, ...(worker ? { worker: true as const } : {}) };
+    const device: StoredDevice = { id: deviceId(key), key: toHex(key), name, added: Date.now(), approver, ...(worker ? { worker: true as const } : {}), ...(reach === "own" ? { reach: "own" as const } : {}) };
     this.devices.push(device);
     this.save();
     return { ...device };
   }
 
-  update(id: string, change: { name?: string; approver?: boolean; worker?: boolean; offered?: true; lastSeen?: number }): StoredDevice | undefined {
+  update(id: string, change: { name?: string; approver?: boolean; worker?: boolean; offered?: true; reach?: "all" | "own"; lastSeen?: number }): StoredDevice | undefined {
     const device = this.devices.find((d) => d.id === id);
     if (!device) return undefined;
-    const { worker, ...rest } = change;
+    const { worker, reach, ...rest } = change;
     Object.assign(device, rest);
+    if (reach === "own") device.reach = "own";
+    else if (reach === "all") delete device.reach;
     if (worker === true) device.worker = true;
     else if (worker === false) delete device.worker;
     this.save();

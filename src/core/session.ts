@@ -154,6 +154,11 @@ export class Session {
     return session;
   }
 
+  /** The device whose worker this session's tools run on, undefined for a session on the core's machine. */
+  get workerDevice(): string | undefined {
+    return this.worker?.device;
+  }
+
   get events(): readonly Event[] {
     return this.log.events;
   }

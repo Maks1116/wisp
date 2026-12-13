@@ -23,6 +23,8 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
   if (!peer.local && (r.type === "approve_device" || r.type === "create_ticket" || r.type === "set_device") && (r.type === "set_device" ? flag !== undefined : flag === true))
     throw new WispError("forbidden", "only the core's machine may make a device an approver or change that flag: do it there");
   if (!peer.local && (r.type === "set_device" || r.type === "create_ticket") && r.worker !== undefined) throw new WispError("forbidden", "only the core's machine may let a device take work: do it there");
+  if (!peer.local && (r.type === "set_device" || r.type === "create_ticket") && r.reach !== undefined) throw new WispError("forbidden", "only the core's machine may set what a device reaches: do it there");
+  if ((r.type === "set_device" || r.type === "create_ticket") && r.reach !== undefined && r.reach !== "all" && r.reach !== "own") throw new WispError("bad_request", "reach is all or own");
   const done: Result = { type: "done" };
   const approverFlag = (asked: unknown) => (typeof asked === "boolean" ? asked : peer.local);
   const { around, store } = pairing;
@@ -36,9 +38,14 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
         id: crypto.getRandomValues(new Uint8Array(8)),
         secret: crypto.getRandomValues(new Uint8Array(16)),
         expiresAt: Date.now() + pairing.limits.pairingMs,
-        approver: approverFlag(r.approver),
+        approver: false,
         ...(r.worker === true ? { worker: true } : {}),
       };
+      // A worker ticket is for someone else's machine unless the owner says it is theirs: `own` reach.
+      const reach = r.reach ?? (r.worker === true ? "own" : "all");
+      if (reach === "own" && r.approver === true) throw new WispError("bad_request", "a device that reaches only its own sessions cannot be an approver");
+      ticket.approver = reach === "own" ? false : approverFlag(r.approver);
+      if (reach === "own") ticket.reach = "own";
       pairing.tickets.push(ticket);
       around.note(`ticket made by ${who(peer)}`);
       return { type: "ticket", ticket: encodeTicket({ id: ticket.id, secret: ticket.secret, coreKey: around.coreKey, addresses: around.addresses() }), expiresAt: ticket.expiresAt };
@@ -83,7 +90,7 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
       return done;
     }
     case "set_device": {
-      const change: { name?: string; approver?: boolean; worker?: boolean } = {};
+      const change: { name?: string; approver?: boolean; worker?: boolean; reach?: "all" | "own" } = {};
       if (r.name !== undefined) {
         const name = cleanName(r.name);
         if (!name) throw new WispError("bad_request", "a device needs a name");
@@ -93,6 +100,10 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
         if (typeof r.approver !== "boolean") throw new WispError("bad_request", "approver is true or false");
         change.approver = r.approver;
       }
+      if (r.reach !== undefined) change.reach = r.reach;
+      const stored = store.byId(r.device);
+      const approver = change.approver ?? stored?.approver;
+      if (approver && (change.reach ?? stored?.reach ?? "all") === "own") throw new WispError("bad_request", "a device that reaches only its own sessions cannot be an approver");
       if (r.worker !== undefined) {
         if (typeof r.worker !== "boolean") throw new WispError("bad_request", "worker is true or false");
         change.worker = r.worker;

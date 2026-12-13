@@ -38,6 +38,8 @@ export type RemoteLayer = {
   manages(peer: Peer): boolean;
   /** Whether `peer` is a device the core's machine let take work. */
   mayWork(peer: Peer): boolean;
+  /** What `peer` may touch (reach.ts). `all` for a local peer. */
+  reachOf(peer: Peer): "all" | "own";
   /** True the first time this device offers a worker since it was paired, false after. */
   firstOffer(peer: Peer): boolean;
   /** An event recorded in a session, for push notifications. */

@@ -16,6 +16,7 @@ import { Session, WispError, type SessionHooks } from "./session.ts";
 import { coreSettings } from "./settings.ts";
 import { coreLimits } from "./limits.ts";
 import { Workers } from "./workers.ts";
+import { forOwn, ownProfiles } from "./reach.ts";
 
 export type { Baseline };
 export { MAX_BUFFERED } from "./peer.ts";
@@ -84,9 +85,9 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     recorded(session, event) {
       // Only what may become a push: the rest costs one comparison.
       if (remote && (event.type === "asked" || event.type === "answered" || event.type === "turn_ended" || event.type === "agent_profile"))
-        remote.sessionEvent({ id: session.id, describe: () => session.pushable }, event);
+        remote.sessionEvent({ id: session.id, describe: () => session.pushable, ...(session.workerDevice ? { owner: session.workerDevice } : {}) }, event);
     },
-    limited: (session) => remote?.limit({ id: session.id, describe: () => session.pushable }),
+    limited: (session) => remote?.limit({ id: session.id, describe: () => session.pushable, ...(session.workerDevice ? { owner: session.workerDevice } : {}) }),
     limits: limits.reported,
     profiles: settings.hooks.profiles,
     work: (device, cwd, tool, input) => workers.call(device, cwd, tool, input),
@@ -105,6 +106,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     manages,
     refreshLimits: limits.request,
     workers,
+    reachOf,
   };
 
   claimSocket(path);
@@ -214,21 +216,31 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   function welcome(peer: Peer) {
     peers.add(peer);
     if (peer.device) note(`device ${printable(peer.device.name)} connected`);
-    const profiles = profilesFor(peer, settings.withKnown(settings.hooks.profiles.list()), settings.remote.showEmail === true);
+    const reach = peer.local ? undefined : reachOf(peer);
+    const own = reach === "own";
+    const known = settings.withKnown(settings.hooks.profiles.list());
+    const profiles = own ? ownProfiles(known) : profilesFor(peer, known, settings.remote.showEmail === true);
     peer.send({
       type: "welcome",
       protocol: PROTOCOL,
       core: build,
-      user,
+      // The owner's user name and folders are not for a device that only lends a folder.
+      user: own ? "" : user,
       modes: options.modes ?? {},
       profiles,
       local: peer.local,
       ...(peer.device ? { device: peer.device } : {}),
-      name: hostname(), home: homedir(), cwd: process.cwd(),
+      ...(reach ? { reach } : {}),
+      name: hostname(),
+      home: own ? "" : homedir(),
+      cwd: own ? "" : process.cwd(),
     });
-    for (const message of limits.messages()) peer.send(message);
-    const known = settings.agentDefaults();
-    if (known) peer.send(known);
+    for (const message of limits.messages()) {
+      const shown = own ? forOwn({ sessions, workers }, peer.device!.id, message) : message;
+      if (shown) peer.send(shown);
+    }
+    const defaults = settings.agentDefaults();
+    if (defaults) peer.send(defaults);
     else settings.baselineOf(settings.defaultProfile()); // asked again if the warm-up failed: pushed when it answers
   }
 
@@ -236,10 +248,18 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     return peer.local || (remote?.manages(peer) ?? false);
   }
 
-  function broadcast(message: CoreMessage) {
+  function reachOf(peer: Peer): "all" | "own" {
+    return peer.local ? "all" : (remote?.reachOf(peer) ?? "own");
+  }
+
+  /** To every client, as each may see it. `owner`: for `session_deleted`, the device of the session's worker. */
+  function broadcast(message: CoreMessage, owner?: string) {
     const showEmail = settings.remote.showEmail === true;
     for (const peer of peers) {
-      if (!peer.local && message.type === "core_info") peer.send(coreInfoFor(peer, message, showEmail, manages(peer)));
+      if (!peer.local && peer.device && reachOf(peer) === "own") {
+        const shown = forOwn({ sessions, workers }, peer.device.id, message, owner);
+        if (shown) peer.send(shown);
+      } else if (!peer.local && message.type === "core_info") peer.send(coreInfoFor(peer, message, showEmail, manages(peer)));
       else if (!peer.local && message.type === "profiles") peer.send({ ...message, profiles: profilesFor(peer, message.profiles, showEmail) });
       else peer.send(message);
     }

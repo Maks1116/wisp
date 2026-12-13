@@ -23,7 +23,7 @@ export const PAIRING_LIMITS: PairingLimits = { pairingMs: 5 * 60_000, tickets: 4
 /** A connection that finished the handshake: what the core knows of the other side. `settle` ends its deadline. */
 export type ChannelPeer = Peer & { key: Uint8Array; hash: Uint8Array; address: string; settle?(): void };
 
-export type Ticket = { id: Uint8Array; secret: Uint8Array; expiresAt: number; approver: boolean; worker?: boolean };
+export type Ticket = { id: Uint8Array; secret: Uint8Array; expiresAt: number; approver: boolean; worker?: boolean; reach?: "all" | "own" };
 /** A device pairing by code. Until it reveals its nonce, `code` is empty and it is not listed. */
 export type Waiting = PendingDevice & { peer: ChannelPeer; timer: ReturnType<typeof setTimeout>; commit: Uint8Array; nonce: Uint8Array };
 
@@ -68,9 +68,16 @@ export class Pairing {
     return true;
   }
 
+  /** What `peer` may touch: all on the core's machine and for a device stored without `reach`. */
+  reachOf(peer: Peer): "all" | "own" {
+    return peer.device ? (this.store.byId(peer.device.id)?.reach ?? "all") : "all";
+  }
+
   /** Whether `peer` may manage devices: always on the core's machine, else by its stored flag. */
   mayApprove(peer: Peer): boolean {
-    return peer.local || (peer.device !== undefined && this.store.byId(peer.device.id)?.approver === true);
+    if (peer.local) return true;
+    const d = peer.device && this.store.byId(peer.device.id);
+    return d?.approver === true && d.reach !== "own";
   }
 
   /**
@@ -143,7 +150,7 @@ export class Pairing {
     const connected = new Set([...this.around.live()].flatMap((p) => (p.device ? [p.device.id] : [])));
     return {
       type: "devices",
-      devices: this.store.list().map((d) => ({ ...d, connected: connected.has(d.id) })),
+      devices: this.store.list().map(({ offered: _, ...d }) => ({ ...d, reach: d.reach ?? "all", connected: connected.has(d.id) })),
       pending: [...this.waiting.values()].filter((w) => w.code).map(({ peer: _, timer: __, commit: ___, nonce: ____, ...w }) => w),
     };
   }
@@ -161,7 +168,7 @@ export class Pairing {
       return undefined;
     }
     if (this.store.byKey(peer.key)) return undefined;
-    return this.store.add(peer.key, name ?? `device ${deviceId(peer.key).slice(0, 6)}`, ticket.approver, ticket.worker === true);
+    return this.store.add(peer.key, name ?? `device ${deviceId(peer.key).slice(0, 6)}`, ticket.approver, ticket.worker === true, ticket.reach ?? "all");
   }
 
   admit(peer: ChannelPeer, device: StoredDevice) {
@@ -173,7 +180,8 @@ export class Pairing {
 
   paired(device: StoredDevice, how: "ticket" | "code" | "key", connected = how !== "key") {
     this.around.note(`device ${device.id} "${printable(device.name)}" paired by ${how}`);
-    this.toManagers({ type: "device_paired", device: { ...device, connected }, how });
+    const { offered: _, ...shown } = device;
+    this.toManagers({ type: "device_paired", device: { ...shown, reach: device.reach ?? "all", connected }, how });
     this.push();
   }
 

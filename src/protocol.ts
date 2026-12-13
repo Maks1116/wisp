@@ -318,12 +318,12 @@ export type RequestBody =
    */
   | { type: "unpair" }
   /** `approver` and `worker` change only from the core's machine. */
-  | { type: "set_device"; device: string; name?: string; approver?: boolean; worker?: boolean }
+  | { type: "set_device"; device: string; name?: string; approver?: boolean; worker?: boolean; reach?: Reach }
   /**
    * A one-use ticket for pairing a device, live five minutes. `approver` as for `approve_device`.
    * `worker`: the device may offer a worker at once. Both only from the core's machine. Replies `ticket`.
    */
-  | { type: "create_ticket"; approver?: boolean; worker?: boolean }
+  | { type: "create_ticket"; approver?: boolean; worker?: boolean; reach?: Reach }
   /**
    * Tells the paired device `device` of other cores, as `introduced`: at once if it is connected,
    * else when it next connects within ten minutes. The core checks and carries them, nothing more.
@@ -406,6 +406,8 @@ export type CoreMessage =
       device?: { id: string; name: string };
       /** The core machine's own name (its host name), for a device to keep the core under. */
       name?: string;
+      /** A remote device's reach, so a client can shape itself. Absent on the local socket. */
+      reach?: Reach;
       home: string;
       cwd: string;
     }
@@ -639,7 +641,14 @@ export type FileChange = { path: string; added: number; removed: number; hunks?:
 export type IntroducedCore = { name: string; key: string; addresses?: string[]; relay?: string };
 
 /** A device approved to reach the core. `id` is short, `key` its static public key in hex. */
-export type Device = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean; worker?: true; connected: boolean };
+export type Device = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean; worker?: true; reach?: Reach; connected: boolean };
+
+/**
+ * What a paired device may touch. `all`: every session, as the owner's own devices. `own`: only
+ * sessions bound to a worker this same device offers, for a machine lent by someone else. Set by
+ * the core's machine only. A worker ticket makes `own` devices unless it says `all`.
+ */
+export type Reach = "all" | "own";
 
 /** A device that completed the handshake and waits. `code` is what it shows. `address` is where it came from. */
 export type PendingDevice = { pending: string; device: string; key: string; name?: string; code: string; address: string; at: number; expiresAt: number };
