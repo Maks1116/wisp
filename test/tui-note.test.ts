@@ -19,64 +19,99 @@ function guest(): State {
   return state;
 }
 
-test("a guest's note is one line at the top of a new session or a notice over an open one, n reads it whole, and a changed note shows again", async () => {
+const pane = (state: State) =>
+  shot(state)
+    .text.split("\n")
+    .map((l) => l.slice(l.indexOf("│") + 1).trimEnd());
+
+test("a guest's note is wrapped at the top of a new session, its line breaks kept, with no hint when it fits", async () => {
   const state = guest();
   const { backend } = fakeBackend(state);
   noteArrived(state, NOTE);
   expect(state.notice).toBeUndefined();
-  const s = shot(state);
-  expect(s.text).toMatchSnapshot();
-  expect(s.line(0)).toContain("note from paws   Work only in the app folder.   n - read");
-  expect(await send(state, backend, press("n", { text: "n" }))).toEqual([]);
-  expect(state.panel?.title).toBe("note from paws");
-  expect(state.panel?.rows?.map((r) => r.label)).toEqual([
-    "Work only in the app folder.",
-    "Ask before installing anything.",
-    "Thanks!",
-  ]);
   expect(shot(state).text).toMatchSnapshot();
-  await send(state, backend, press("escape"));
-  expect(state.panel).toBeUndefined();
+  expect(pane(state).slice(0, 4)).toEqual([
+    "  note from paws   Work only in the app folder.",
+    "                   Ask before installing anything.",
+    "                   Thanks!",
+    "",
+  ]);
+  expect(shot(state).text).not.toContain("/note - read");
+  expect(shot(state).text).toContain("No session open.");
   await typeText(state, backend, "n");
   expect(state.editor.text).toBe("n");
-  state.editor = { text: "", cursor: 0 };
-  expect(shot(state).line(0)).toEndWith("Work only in the app folder.");
-
-  opened(state, session("s1", "C:\\proj", "tidy", 1));
-  noteArrived(state, NOTE);
-  expect(state.notice).toBeUndefined();
-  noteArrived(state, { text: "Back at six.\nThe key is under the mat.", version: "v2" });
-  expect(state.notice).toMatchObject({ text: "note from paws   Back at six.", detail: "n - read" });
-  expect(shot(state).text.split("\n").at(-1)).toContain("note from paws   Back at six.   n - read");
-  await send(state, backend, press("n", { text: "n" }));
-  expect(state.panel?.rows?.map((r) => r.label)).toEqual(["Back at six.", "The key is under the mat."]);
-  expect(state.notice).toBeUndefined();
-  await send(state, backend, press("escape"));
-  noteArrived(state, { text: "One line.", version: "v3" });
-  expect(state.notice).toMatchObject({ text: "note from paws   One line." });
-  expect(state.notice?.detail).toBeUndefined();
-  noteArrived(state, undefined);
-  state.open = undefined;
-  expect(shot(state).line(0)).not.toContain("note from");
+  expect(state.panel).toBeUndefined();
 });
 
-test("a guest keeps /note while a note exists, and the first line is cut to the width", async () => {
+test("one long line wraps under its head, and a note too long for the pane ends in an ellipsis and /note - read", () => {
+  const state = guest();
+  noteArrived(state, { text: "word ".repeat(60).trim(), version: "v1" });
+  const lines = pane(state);
+  expect(lines[0]).toStartWith("  note from paws   word word");
+  expect(lines[1]).toStartWith("                   word word");
+  expect(lines.slice(0, 6).every((l) => l.length <= 62)).toBe(true);
+  expect(lines[5]).toEndWith("…   /note - read");
+  expect(lines[6]).toBe("");
+  expect(shot(state).text).toContain("No session open.");
+  expect(shot(state).text).toMatchSnapshot();
+  const short = guest();
+  short.size = { width: 90, height: 9 };
+  noteArrived(short, { text: "word ".repeat(60).trim(), version: "v1" });
+  const top = pane(short);
+  const hinted = top.findIndex((l) => l.endsWith("…   /note - read"));
+  expect(hinted).toBeGreaterThanOrEqual(0);
+  expect(hinted).toBeLessThan(5);
+  expect(top[hinted + 1]).toBe("");
+  expect(short.size.height).toBe(9);
+  expect(shot(short).text).toContain("No session open.");
+  const url = guest();
+  noteArrived(url, { text: `see https://example.org/${"a".repeat(120)}`, version: "v1" });
+  const broken = pane(url);
+  expect(broken[1]).toStartWith("                   https://example.org/aaa");
+  expect(broken.slice(0, 4).every((l) => l.length <= 62)).toBe(true);
+});
+
+test("/note reads the whole note, wrapped to the width now, a long word broken, and keeps wrapping after a resize", async () => {
   const state = guest();
   const { backend } = fakeBackend(state);
   await typeText(state, backend, "/no");
   expect(state.panel?.rows?.map((r) => r.label)).not.toContain("/note");
   state.panel = undefined;
   state.editor = { text: "", cursor: 0 };
-  noteArrived(state, { text: `${"long words ".repeat(20)}\nmore`, version: "v3" });
-  state.noteRead = "v3";
-  state.notice = undefined;
-  const top = shot(state).line(0);
-  expect(top).toEndWith("…");
-  expect(top.length).toBeLessThanOrEqual(90);
+  noteArrived(state, { text: `First.\nhttps://example.org/${"b".repeat(100)}`, version: "v3" });
   await typeText(state, backend, "/note");
   expect(panelOf(state)?.rows?.map((r) => r.label)).toContain("/note");
   await send(state, backend, press("enter"));
   expect(panelOf(state)?.kind).toBe("note");
+  const panelPart = () => shot(state).text.split("├").at(-1)!;
+  expect(panelPart()).toContain("https://example.org/bbb");
+  expect(panelPart()).not.toContain("…");
+  expect(shot(state).text).toMatchSnapshot();
+  state.size = { width: 70, height: 16 };
+  expect(panelPart()).not.toContain("…");
+  expect(
+    shot(state)
+      .text.split("\n")
+      .every((l) => Bun.stringWidth(l) <= 70),
+  ).toBe(true);
+  expect(shot(state).text).toContain("bbbb");
+});
+
+test("over an open session the note is one notice, with /note - read when it has more lines or does not fit", async () => {
+  const state = guest();
+  opened(state, session("s1", "C:\\proj", "tidy", 1));
+  noteArrived(state, { text: "Back at six.\nThe key is under the mat.", version: "v2" });
+  expect(state.notice).toMatchObject({ text: "note from paws   Back at six.", detail: "/note - read" });
+  noteArrived(state, { text: "One line.", version: "v3" });
+  expect(state.notice).toMatchObject({ text: "note from paws   One line." });
+  expect(state.notice?.detail).toBeUndefined();
+  noteArrived(state, { text: "long ".repeat(30).trim(), version: "v4" });
+  expect(state.notice?.detail).toBe("/note - read");
+  noteArrived(state, NOTE);
+  const { backend } = fakeBackend(state);
+  state.notice = undefined;
+  await typeText(state, backend, "n");
+  expect(state.editor.text).toBe("n");
 });
 
 test("at the computer that runs Claude /note writes the note for every guest in the prompt box", async () => {
@@ -173,4 +208,22 @@ test("on the devices screen p picks a guest's accounts in order, and the row and
   expect(state.devicesView!.accounts?.rows[0]).toEqual({ id: "work", on: true });
   await send(state, backend, press("escape"));
   expect(state.devicesView!.accounts).toBeUndefined();
+});
+
+test("the owner's note editor wraps a long line in the prompt box", async () => {
+  const state = testState(90, 16);
+  state.notes = { type: "notes", devices: {} };
+  const { backend } = fakeBackend(state);
+  state.editor = { text: "/note", cursor: 5 };
+  await send(state, backend, press("enter"));
+  const long = "words that keep going ".repeat(8).trim();
+  state.editor = { text: long, cursor: long.length };
+  const shown = shot(state).text;
+  expect(shown.split("\n").every((l) => Bun.stringWidth(l) <= 90)).toBe(true);
+  const rows = shown.split("\n");
+  const from = rows.findIndex((l) => l.includes("Note for every guest")) + 1;
+  // As every prompt does, it breaks at the edge, and nothing is cut.
+  const typed = rows.slice(from, from + 4).map((l) => l.slice(l.indexOf("│") + 4).trimEnd());
+  expect(typed.join("").replaceAll(" ", "")).toBe(long.replaceAll(" ", ""));
+  expect(shown).not.toContain("…");
 });

@@ -7,6 +7,7 @@ import * as ed from "./editor.ts";
 import { INVITE_ROWS, makeInvite } from "./invite.ts";
 import { chord, type Input, type Key } from "./keys.ts";
 import { dismissMention, insertMention } from "./mentions.ts";
+import { noteRows } from "./note.ts";
 import { openOverview, overviewKey, overviewRows, showSubagent } from "./overview.ts";
 import { profileRows } from "./pickers.ts";
 import { offered } from "./reach.ts";
@@ -110,6 +111,7 @@ export function shownRows(state: State): PanelRow[] {
   const panel = state.panel;
   if (!panel?.rows) return [];
   if (panel.kind === "files") return panel.rows;
+  if (panel.kind === "note") return noteRows(state);
   const text = state.editor.text.toLowerCase();
   const filter = panel.kind === "slash" ? text.slice(1) : text.trim();
   if (!filter) {

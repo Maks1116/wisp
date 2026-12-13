@@ -47,10 +47,20 @@ export type Geometry = {
   panel?: { x: number; y: number; width: number; height: number };
 };
 
+/** The sidebar's width now, 0 when hidden or when the terminal is too narrow for it. */
+function sideWidth(state: State): number {
+  const { layout } = state.settings;
+  const { width } = state.size;
+  return state.sidebar && layout.sidebarWidth > 0 && width >= layout.sidebarWidth + 40 ? layout.sidebarWidth : 0;
+}
+
+/** The width beside the sidebar, the conversation's and the picker's with their margins. */
+export const mainWidth = (state: State) => state.size.width - sideWidth(state);
+
 export function geometry(state: State): Geometry {
   const { width, height } = state.size;
   const { layout } = state.settings;
-  const side = state.sidebar && layout.sidebarWidth > 0 && width >= layout.sidebarWidth + 40 ? layout.sidebarWidth : 0;
+  const side = sideWidth(state);
   const mainX = layout.sidebar === "left" ? side : 0;
   const mainW = width - side;
   const panelH = state.panel ? 2 + panelWindow(state).visible : 0;
@@ -254,19 +264,22 @@ function empty(state: State, grid: Grid, g: Geometry) {
     lines.push([{ text: `${keys.send[0] ?? "enter"} - start one in ${where}`, style: { fg: "textMute" } }]);
     if (state.placeFocus) lines.push([{ text: `${keys.newFolder[0] ?? ""} - new folder`, style: { fg: "textMute" } }]);
   }
-  const y0 = Math.max(0, Math.floor((g.pane.height - lines.length) / 2));
+  // The note at the top, then a blank row, and the lines above centred below it, never overlapped.
+  const most = Math.min(6, g.pane.height - lines.length - 1);
+  const note = shut(state) ? [] : noteHead(state, g.pane.width - 2, most);
+  for (const [i, line] of note.entries()) grid.line(g.pane.x + 1, g.pane.y + i, line, g.pane.x + g.pane.width);
+  const below = note.length ? note.length + 1 : 0;
+  const y0 = g.pane.y + Math.max(below, Math.floor((g.pane.height - lines.length) / 2));
   lines.forEach((line, i) => {
     const text = line.map((s) => s.text).join("");
     const x = g.pane.x + Math.max(0, Math.floor((g.pane.width - Bun.stringWidth(text)) / 2));
-    if (y0 + i >= g.pane.height) return;
+    if (y0 + i >= g.pane.y + g.pane.height) return;
     const cut = line.map((s) => ({ ...s, text: truncate(s.text, g.pane.width, glyphs.ellipsis) }));
     grid.line(x, y0 + i, cut, g.pane.x + g.pane.width);
     const typing = state.newFolder?.here && i === lines.length - 1 ? state.newFolder.editor : undefined;
     if (typing)
       grid.cursor = { x: x + Bun.stringWidth(text) - Bun.stringWidth(typing.text.slice(typing.cursor)), y: y0 + i };
   });
-  const note = shut(state) ? undefined : noteHead(state, g.pane.width - 2);
-  if (note) grid.line(g.pane.x + 1, g.pane.y, note, g.pane.x + g.pane.width);
 }
 
 /** The keys overlay in as many columns as fit at 40 cells or more, scrolled by `helpTop`. */

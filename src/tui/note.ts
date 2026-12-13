@@ -1,5 +1,5 @@
-// The owner's note to guests. A guest reads it in one line and opens the rest with /note. At the
-// computer that runs Claude, /note and the devices screen write it in the prompt box.
+// The owner's note to guests. A guest reads it at the top of a new session and in full with /note.
+// At the computer that runs Claude, /note and the devices screen write it in the prompt box.
 import type { Connection } from "../client/connection.ts";
 import type { GuestNote } from "../protocol.ts";
 import { nameOf } from "./cores.ts";
@@ -11,16 +11,16 @@ import { chord, type Key } from "./keys.ts";
 import { isOwn } from "./reach.ts";
 import { type Effect, notice, type State } from "./state.ts";
 import { truncate, width } from "./text.ts";
+import { geometry, mainWidth } from "./views/frame.ts";
 
 export type NoteEffect = Extract<Effect, { kind: "note" }>;
 
 const firstLine = (text: string) => text.split("\n")[0] ?? "";
-const hasMore = (note: GuestNote) => note.text.includes("\n");
-const unread = (state: State) => !!state.note && state.note.version !== state.noteRead;
+const READ = "/note - read";
 
 /**
  * A guest's note from the welcome or a push. A note not seen before is said in one line: in a
- * notice over an open session, else by the empty pane's top line.
+ * notice over an open session, else at the top of the empty pane.
  */
 export function noteArrived(state: State, note: GuestNote | undefined) {
   const before = state.note?.version;
@@ -30,43 +30,55 @@ export function noteArrived(state: State, note: GuestNote | undefined) {
 
 function sayNote(state: State) {
   const note = state.note!;
-  const read = hasMore(note) ? `${state.settings.keys.note[0] ?? ""} - read` : undefined;
-  notice(state, `note from ${nameOf(state, state.at)}   ${firstLine(note.text)}`, "accent2", 12_000, read);
+  const text = `note from ${nameOf(state, state.at)}   ${firstLine(note.text)}`;
+  // The status line holds the notice and its detail: past that it is cut.
+  const room = geometry(state).status.width - width(READ) - 4;
+  const cut = note.text.includes("\n") || width(text) > room;
+  notice(state, text, "accent2", 12_000, cut ? READ : undefined);
 }
 
-/** The note's line for the top of a new session, cut to `room` cells. */
-export function noteHead(state: State, room: number): Line | undefined {
-  const note = state.note;
-  if (!note || !isOwn(state)) return undefined;
-  const { glyphs, keys } = state.settings;
-  const head = `note from ${nameOf(state, state.at)}   `;
-  const read = hasMore(note) && unread(state) ? `   ${keys.note[0] ?? ""} - read` : "";
-  const text = truncate(firstLine(note.text), Math.max(1, room - width(head) - width(read)), glyphs.ellipsis);
-  return [
-    { text: head, style: { fg: "accent2" } },
-    { text, style: { fg: "text" } },
-    { text: read, style: { fg: "textMute" } },
-  ];
-}
-
-/** Whether `n` on an empty prompt opens the note: a guest's unread note of more than one line, in view. */
-function readKey(state: State): boolean {
-  const note = state.note;
-  if (!note || !isOwn(state) || !unread(state) || !hasMore(note)) return false;
-  if (state.editor.text || state.panel) return false;
-  return state.open === undefined || !!state.notice?.text.startsWith("note from ");
+/** The note's lines, `room` cells wide: its own line breaks kept, long words broken. */
+function wrapped(text: string, room: number, first: Line, rest: Line): Line[] {
+  return text.split("\n").flatMap((para, i) => {
+    const lead = i === 0 ? first : rest;
+    if (!para) return [lead];
+    return wrap([{ text: para, style: { fg: "text" } }], room, lead, rest);
+  });
 }
 
 /**
- * The note action: from a key, only where `readKey` allows. From /note, a guest reads the note and
- * the computer that runs Claude writes the note for every guest.
+ * The note for the top of a new session, word-wrapped under its `note from` head, at most `most`
+ * lines. Only a note that does not fit ends in an ellipsis and `/note - read`.
  */
-export function noteAction(state: State, typed: boolean, effects: Effect[]): boolean {
-  if (typed) {
-    if (!readKey(state)) return false;
-    openNote(state);
-    return true;
-  }
+export function noteHead(state: State, room: number, most: number): Line[] {
+  const note = state.note;
+  if (!note || !isOwn(state) || most < 1) return [];
+  const head = `note from ${nameOf(state, state.at)}   `;
+  const indent: Line = [{ text: " ".repeat(Math.min(width(head), Math.floor(room / 2))) }];
+  const lines = wrapped(note.text, room, [{ text: head, style: { fg: "accent2" } }], indent);
+  if (lines.length <= most) return lines;
+  const kept = lines.slice(0, most);
+  // Each line starts with the head or the indent, as `wrap` was given them.
+  const [lead, ...rest] = kept[most - 1]!;
+  const hint = `   ${READ}`;
+  const body = rest.map((s) => s.text).join("");
+  const fits = Math.max(1, room - width(lead?.text ?? "") - width(hint) - 1);
+  const text = `${truncate(body, fits, "").trimEnd()}${state.settings.glyphs.ellipsis}`;
+  kept[most - 1] = [lead!, { text, style: { fg: "text" } }, { text: hint, style: { fg: "textMute" } }];
+  return kept;
+}
+
+/** The note as the /note panel shows it, wrapped to the panel's width now. */
+export function noteRows(state: State): { id: string; label: string }[] {
+  const room = Math.max(10, mainWidth(state) - 2 - Math.max(width(state.settings.glyphs.current), 1) - 2);
+  return wrapped(state.note?.text ?? "", room, [], []).map((line, i) => ({
+    id: String(i),
+    label: line.map((s) => s.text).join(""),
+  }));
+}
+
+/** /note: a guest reads the note, and the computer that runs Claude writes the note for every guest. */
+export function noteAction(state: State, effects: Effect[]): boolean {
   if (state.local) startNoteEdit(state, effects);
   else if (state.note) openNote(state);
   else notice(state, "no note", "textDim");
@@ -74,22 +86,15 @@ export function noteAction(state: State, typed: boolean, effects: Effect[]): boo
 }
 
 function openNote(state: State) {
-  const note = state.note!;
-  const room = Math.max(20, state.size.width - 6);
-  const lines = note.text
-    .split("\n")
-    .flatMap((line) => (line ? wrap([{ text: line }], room) : [[]]))
-    .map((spans) => spans.map((s) => s.text).join(""));
   state.panel = {
     kind: "note",
     title: `note from ${nameOf(state, state.at)}`,
-    rows: lines.map((label, i) => ({ id: String(i), label })),
+    rows: noteRows(state),
     selected: 0,
     top: 0,
     saved: state.editor,
   };
   state.editor = ed.emptyEditor();
-  state.noteRead = note.version;
   if (state.notice?.text.startsWith("note from ")) state.notice = undefined;
 }
 

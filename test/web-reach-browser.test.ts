@@ -77,5 +77,17 @@ test.skipIf(!BROWSER)(
     await page.until(`!document.querySelector(".note")`);
     await owner.request({ type: "set_note", text: "Back at six." });
     await page.until(`document.querySelector(".note p")?.textContent.endsWith("   Back at six.")`);
+    const long = `Read this first: https://example.org/${"x".repeat(200)} ${"and then some more words ".repeat(12)}`;
+    await owner.request({ type: "set_note", text: long.trim() });
+    await page.until(`document.querySelector(".note p")?.textContent.endsWith("more words")`);
+    // A phone's width: the whole note shows, folded onto lines, never past the edge.
+    const fit = await page.evaluate<{ right: number; width: number; scroll: number; client: number; lines: number }>(
+      `(() => { const p = document.querySelector(".note p"); const r = p.getBoundingClientRect();
+        return { right: r.right, width: innerWidth, scroll: p.scrollWidth, client: p.clientWidth,
+          lines: Math.round(r.height / parseFloat(getComputedStyle(p).lineHeight || "20")) }; })()`,
+    );
+    expect(fit.right).toBeLessThanOrEqual(fit.width);
+    expect(fit.scroll).toBeLessThanOrEqual(fit.client);
+    expect(fit.lines).toBeGreaterThan(3);
   },
 );

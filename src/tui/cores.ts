@@ -34,7 +34,6 @@ export const PER_CORE = [
   "settingsView",
   "devicesView",
   "note",
-  "noteRead",
   "notes",
   "guestAccounts",
 ] as const;

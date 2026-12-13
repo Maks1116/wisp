@@ -1,9 +1,9 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`a guest's note is one line at the top of a new session or a notice over an open one, n reads it whole, and a changed note shows again 1`] = `
-"                           │  note from paws   Work only in the app folder.   n - read
-                           │
-                           │
+exports[`a guest's note is wrapped at the top of a new session, its line breaks kept, with no hint when it fits 1`] = `
+"                           │  note from paws   Work only in the app folder.
+                           │                   Ask before installing anything.
+                           │                   Thanks!
                            │
                            │
                            │                       No session open.
@@ -19,9 +19,13 @@ exports[`a guest's note is one line at the top of a new session or a notice over
                            │ ~/Projects/wisp   on paws"
 `;
 
-exports[`a guest's note is one line at the top of a new session or a notice over an open one, n reads it whole, and a changed note shows again 2`] = `
-"                           │  note from paws   Work only in the app folder.
-                           │
+exports[`one long line wraps under its head, and a note too long for the pane ends in an ellipsis and /note - read 1`] = `
+"                           │  note from paws   word word word word word word word word
+                           │                   word word word word word word word word
+                           │                   word word word word word word word word
+                           │                   word word word word word word word word
+                           │                   word word word word word word word word
+                           │                   word word word word word…   /note - read
                            │
                            │                       No session open.
                            │             enter - start one in ~/Projects/wisp
@@ -31,11 +35,26 @@ exports[`a guest's note is one line at the top of a new session or a notice over
                            │
                            ├──────────────────────────────────────────────────────────────
                            │ › enter - send   shift+enter - new line
+                           │ ~/Projects/wisp   on paws"
+`;
+
+exports[`/note reads the whole note, wrapped to the width now, a long word broken, and keeps wrapping after a resize 1`] = `
+"                           │  note from paws   First.
+                           │                   https://example.org/bbbbbbbbbbbbbbbbbbbbb
+                           │                   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                           │                   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                           │
+                           │                       No session open.
+                           │             enter - start one in ~/Projects/wisp
+                           │
+                           ├──────────────────────────────────────────────────────────────
+                           │ › enter - send   shift+enter - new line
                            ├──────────────────────────────────────────────────────────────
                            │ note from paws
-                           │   Work only in the app folder.
-                           │   Ask before installing anything.
-                           │   Thanks!"
+                           │   First.
+                           │   https://example.org/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                           │   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                           │   bbbbbb"
 `;
 
 exports[`at the computer that runs Claude /note writes the note for every guest in the prompt box 1`] = `

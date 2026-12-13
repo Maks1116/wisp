@@ -166,9 +166,10 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       state.editor = { text: "/folder ", cursor: 8 };
       return true;
     case "note":
-      if (state.noteEdit) return false;
-      if (!typing && ownRefuses(state, "note")) return true;
-      return noteAction(state, typing, effects);
+      // A letter never reads the note: /note does, so no prompt loses its first letter.
+      if (state.noteEdit || typing) return false;
+      if (ownRefuses(state, "note")) return true;
+      return noteAction(state, effects);
     case "settings":
       if (typing && state.editor.text) return false;
       openSettings(state, effects);

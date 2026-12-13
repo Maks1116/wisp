@@ -320,7 +320,7 @@ export const DESCRIPTIONS: Record<Action, string> = {
   toggleReach: "guest or mine",
   newTicket: "pairing ticket",
   introduce: "introduce, or join",
-  note: "read the note, or a guest's note",
+  note: "a guest's note, on the devices screen",
   saveNote: "save the note",
   newFolder: "new folder in the picked one",
   guestAccounts: "a guest's accounts",

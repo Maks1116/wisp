@@ -157,7 +157,7 @@ export type State = {
   renaming?: { session: SessionId; editor: Editor };
   /** A guest's note from this core, and the version of it this person opened. */
   note?: GuestNote;
-  noteRead?: string;
+
   /** At the computer that runs Claude: the notes for guests, as `list_notes` gave them. */
   notes?: Extract<Result, { type: "notes" }>;
   guestAccounts?: Extract<Result, { type: "guest_accounts" }>;

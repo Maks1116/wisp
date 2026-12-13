@@ -804,7 +804,14 @@ button.notice {
 .note > details,
 .note > p {
   flex: 1;
+  min-width: 0;
   margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note summary {
+  display: block;
+  color: var(--accent2);
 }
 .note-text {
   margin: 6px 0 0;
