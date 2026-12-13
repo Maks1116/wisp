@@ -1,0 +1,150 @@
+<p align="center">
+  <img src="assets/wisp-icon.svg" width="96" alt="wisp">
+</p>
+
+<h1 align="center">wisp</h1>
+
+<p align="center">Run coding agents across several accounts and computers, and share them with friends.</p>
+
+<p align="center">
+  <img src="docs/images/terminal.png" width="820" alt="The wisp terminal client with a session open">
+</p>
+
+## What it is
+
+wisp runs coding agent sessions on one computer and lets your other computers attach to them.
+Claude Code is the agent it supports today. Others can be added, and ACP is planned.
+
+- **Sessions outlive the window.** Close the terminal and the session keeps running.
+- **One sign-in, many computers.** Claude runs on one computer of yours. Other computers join
+  it with an invite and never hold your credentials.
+- **Work where the code is.** A session runs in a folder on a computer. Pick the folder in the
+  sidebar and Claude works there. That computer does not have to be the one Claude runs on.
+- **Guests.** Invite a friend and they work on their own computer through your Claude account.
+  They see nothing of yours.
+- **A terminal client first.** There is also a web page for a phone or for people who prefer a
+  browser.
+
+wisp uses your own Claude Code sign-in. It never reads or stores your Claude credentials.
+
+## Quick start
+
+You need [Bun](https://bun.sh) 1.4 or newer and [Claude Code](https://claude.com/claude-code),
+signed in, on the computer that will run Claude. Linux is supported there today.
+
+```sh
+git clone https://github.com/atvalerie/wisp
+cd wisp
+bun install
+bun src/main.ts
+```
+
+That opens the terminal client in the current folder. Type a prompt and press enter.
+
+To get a single file with no Bun needed:
+
+```sh
+bun run build:linux     # dist/wisp
+bun run build:windows   # dist/wisp.exe
+```
+
+## Another computer
+
+<p align="center">
+  <img src="docs/images/sidebar.png" width="820" alt="Sessions grouped by computer and folder">
+</p>
+
+1. On the computer that runs Claude, type `/invite` and choose who it is for.
+2. On the other computer, open `wisp` in a project folder and paste the invite.
+3. The folder appears in the sidebar on both sides. Select it and type.
+
+An invite works once, within five minutes. `/devices` lists the computers you are connected to
+and the devices that can reach yours.
+
+Windows can join as another computer. See [docs/guest-windows.md](docs/guest-windows.md).
+
+## From a phone
+
+<p align="center">
+  <img src="docs/images/phone.png" width="300" alt="The web client on a phone">
+</p>
+
+`wisp web` serves the web client on this computer. To reach it from outside your network, wisp
+connects through a relay. The relay passes encrypted traffic and cannot read it. You can run
+your own: see [deploy/README](deploy/README).
+
+## What a guest can and cannot do
+
+| | Guest | Your own computer |
+|---|---|---|
+| Sessions in its own folder | yes | yes |
+| Your sessions and folders | no | yes |
+| Your settings, devices and invites | no | at the computer that runs Claude |
+| Your instructions and memory in its sessions | not loaded | loaded |
+
+Two things to know before you invite someone:
+
+- They use your Claude plan.
+- Claude Code tells the model which account is signed in. wisp instructs the model not to
+  repeat it to a guest, but that is an instruction and not a boundary.
+
+And before you accept an invite: commands run on your computer as you. File tools stay inside
+the folder you opened wisp in. Commands do not.
+
+## More
+
+- **Several accounts.** Profiles, with usage limits shown in the bar. `wisp limits --json`
+  prints them for a status bar widget.
+- **Pictures in prompts.** Paste one, or `wisp say --image PATH`.
+- **Subagents and plan mode** as in Claude Code.
+- **A tray icon** on Linux that marks sessions waiting for you.
+
+## Commands
+
+| | |
+|---|---|
+| `wisp` | the terminal client |
+| `wisp join <invite>` | join another computer in one line |
+| `wisp web` | the web client, on this computer |
+| `wisp limits` | usage of each account |
+| `wisp cores` | the computers this one is connected to |
+| `wisp say "..."` | send one prompt without the client |
+
+Inside the client, `f1` lists the keys and `/` lists the commands.
+
+## How it is built
+
+TypeScript on Bun, with the [Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk).
+
+```
+src/core      owns sessions and runs Claude Code
+src/tui       the terminal client
+src/web       the web client
+src/worker    file and shell tools on another computer
+src/relay     passes encrypted traffic between devices
+src/tray      the tray icon
+src/wire      pairing and encryption (Noise XX)
+src/protocol.ts   every message, in one file
+kb/           one short note per design decision, each anchored to code
+```
+
+Clients never import from `src/core`. They share `src/protocol.ts` with it and nothing else.
+
+```sh
+bun test            # never calls a real model
+bun run test        # the same, its files in parallel
+bun run typecheck
+bun kb check        # every note still points at real code
+```
+
+`CLAUDE.md` holds the rules for people and coding agents working on wisp. Start with `kb/` to
+find out why something is the way it is.
+
+## Status
+
+Early. The terminal client on Linux is used daily. Windows as another computer works and is
+young. macOS is untested.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

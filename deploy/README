@@ -11,7 +11,7 @@ in the unit. A core's key is the "core key" line of the terminal UI's remote set
 These steps assume a Debian 12 or Ubuntu 24.04 VPS reached as root over ssh, with nothing set up
 but systemd, and wisp checked out on your own machine with Bun installed. The relay listens on
 127.0.0.1:7811 in plain HTTP. Caddy in front of it gets the certificate, serves HTTPS and passes
-WebSockets through. Replace wisp.example.org with your name everywhere, the Caddyfile included.
+WebSockets through. Replace wisp.example.org with your own name everywhere, the Caddyfile included.
 
 1. DNS: at your DNS provider, add an A record for wisp.example.org pointing to the server's IPv4
    address, and an AAAA record for its IPv6 address if it has one. Wait until

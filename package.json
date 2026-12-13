@@ -2,6 +2,8 @@
   "name": "wisp",
   "type": "module",
   "private": true,
+  "license": "MIT",
+  "description": "Run coding agents across several accounts and computers, and share them with friends.",
   "scripts": {
     "wisp": "bun src/main.ts",
     "test": "bun test --parallel",
