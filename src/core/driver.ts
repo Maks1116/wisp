@@ -1,5 +1,5 @@
 import type { ProfileSpec } from "./profiles.ts";
-import type { WorkTool } from "../protocol.ts";
+import type { WorkChange, WorkTool } from "../protocol.ts";
 import type { AgentId, AskId, CallId, SubagentId, Command, EventBody, Image, LimitWindow, ModelOption, Option, SessionId } from "../protocol.ts";
 
 type WithoutAgent<T> = T extends unknown ? Omit<T, "agent"> : never;
@@ -66,7 +66,7 @@ export type DriverContext = {
    * Remote hands: every tool runs on this worker, and `cwd` is a path there. `scratch` is an empty
    * folder here for the backend's own working directory. `call` always resolves.
    */
-  worker?: { name: string; os: string; scratch: string; call(tool: WorkTool, input: Record<string, unknown>): Promise<{ ok: boolean; text: string }> };
+  worker?: { name: string; os: string; shell?: string; scratch: string; call(tool: WorkTool, input: Record<string, unknown>): Promise<{ ok: boolean; text: string; change?: WorkChange }> };
 };
 
 /** The session's view of one agent's backend. The driver starts its process on the first prompt. */

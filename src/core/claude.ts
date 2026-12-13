@@ -19,7 +19,7 @@ import { claudeConfigDir, readCatalog, type CatalogMarks } from "./catalog.ts";
 import { carryConversation, DEFAULT_PROFILE, signInCommand, type ProfileSpec } from "./profiles.ts";
 import { fileChange, limitWindows, resultContent, toolTitle } from "./claude-results.ts";
 import { ClaudeSubagents } from "./claude-subagents.ts";
-import { shownTool, workerDecision, workerOptions } from "./claude-worker.ts";
+import { shownTool, workerDecision, workerOptions, WorkerChanges } from "./claude-worker.ts";
 
 export { fileChange, toolTitle } from "./claude-results.ts";
 
@@ -209,6 +209,9 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const asked = new Set<CallId>();
   /** Tool names by call, to read each result's structured output. */
   const names = new Map<CallId, string>();
+  /** A worker session's tool inputs by call, and the file changes its worker reported (claude-worker.ts). */
+  const inputs = new Map<CallId, unknown>();
+  const workerChanges = new WorkerChanges();
   let claudeSession: string | undefined;
   let context: { model: string; used: number } | undefined;
   let window: number | undefined;
@@ -243,7 +246,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     starting = true;
     ctx.emit({ type: "agent_state", state: "starting" });
     // A worker session: its tools run on the worker, none here (claude-worker.ts).
-    const { append, ...hands } = ctx.worker ? workerOptions(ctx.worker, ctx.cwd, options.append?.()) : { append: options.append?.() };
+    const { append, ...hands } = ctx.worker ? workerOptions(ctx.worker, ctx.cwd, options.append?.(), (tool, input, change) => workerChanges.add(tool, input, change)) : { append: options.append?.() };
     const q = (options.query ?? query)({
       prompt: inbox,
       options: {
@@ -392,6 +395,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           else if (block.type === "thinking" && block.thinking) ctx.emit({ type: "thinking", id, text: block.thinking, ...from });
           else if (block.type === "tool_use") {
             names.set(block.id, block.name);
+            if (ctx.worker) inputs.set(block.id, block.input);
             if (subagent) subagents.calledBy(block.id, subagent);
             ctx.emit({
               type: "tool_call",
@@ -412,7 +416,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             const call = block.tool_use_id;
             const marker = denied.has(call) ? { denied: denied.get(call) ? { reason: denied.get(call) } : {} } : {};
             denied.delete(call);
-            const change = block.is_error ? undefined : fileChange(names.get(call) ?? "", m.tool_use_result, ctx.cwd);
+            const change = block.is_error ? undefined : ctx.worker ? workerChanges.take(names.get(call) ?? "", inputs.get(call), ctx.cwd) : fileChange(names.get(call) ?? "", m.tool_use_result, ctx.cwd);
+            inputs.delete(call);
             names.delete(call);
             subagents.result(call, !block.is_error);
             ctx.emit({

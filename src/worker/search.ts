@@ -1,5 +1,5 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { capped, confine, WorkFailure } from "./paths.ts";
 
 type Where = { root: string; cwd: string };
@@ -75,7 +75,8 @@ function walk(root: string, base: string, q: Query): string {
       for (const name of readdirSync(path).sort()) visit(join(path, name));
       return;
     }
-    const rel = relative(base, path) || basename(path);
+    // Forward slashes, so a glob such as src/*.ts matches on Windows too.
+    const rel = (relative(base, path) || basename(path)).split(sep).join("/");
     if (!stat.isFile() || stat.size > SEARCH_FILE_MAX || (only && !only.match(rel) && !only.match(basename(path)))) return;
     const content = readFileSync(path);
     if (content.subarray(0, 8192).includes(0)) return;

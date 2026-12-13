@@ -23,7 +23,7 @@ export const PAIRING_LIMITS: PairingLimits = { pairingMs: 5 * 60_000, tickets: 4
 /** A connection that finished the handshake: what the core knows of the other side. `settle` ends its deadline. */
 export type ChannelPeer = Peer & { key: Uint8Array; hash: Uint8Array; address: string; settle?(): void };
 
-export type Ticket = { id: Uint8Array; secret: Uint8Array; expiresAt: number; approver: boolean };
+export type Ticket = { id: Uint8Array; secret: Uint8Array; expiresAt: number; approver: boolean; worker?: boolean };
 /** A device pairing by code. Until it reveals its nonce, `code` is empty and it is not listed. */
 export type Waiting = PendingDevice & { peer: ChannelPeer; timer: ReturnType<typeof setTimeout>; commit: Uint8Array; nonce: Uint8Array };
 
@@ -153,7 +153,7 @@ export class Pairing {
       return undefined;
     }
     if (this.store.byKey(peer.key)) return undefined;
-    return this.store.add(peer.key, name ?? `device ${deviceId(peer.key).slice(0, 6)}`, ticket.approver);
+    return this.store.add(peer.key, name ?? `device ${deviceId(peer.key).slice(0, 6)}`, ticket.approver, ticket.worker === true);
   }
 
   admit(peer: ChannelPeer, device: StoredDevice) {

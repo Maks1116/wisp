@@ -20,6 +20,8 @@ function written(path: string, text: string): string {
 }
 
 function syncFolder(path: string) {
+  // Windows cannot open a folder to flush it: the rename there is as durable as it gets.
+  if (process.platform === "win32") return;
   const dir = openSync(dirname(path), "r");
   try {
     fsyncSync(dir);

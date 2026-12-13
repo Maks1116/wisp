@@ -260,7 +260,7 @@ function optionalString(value: unknown): boolean {
  * The worker a new session runs its tools on, checked: connected now, and `cwd` an absolute path
  * inside its root by the worker's own path rules. The worker checks again, links resolved.
  */
-function workerFor(ctx: HandlerContext, name: unknown, cwd: unknown): { name: string; os: string; device: string } {
+function workerFor(ctx: HandlerContext, name: unknown, cwd: unknown): { name: string; os: string; device: string; shell?: string } {
   need(typeof name === "string", "worker must be a name");
   const w = ctx.workers?.byName(name);
   if (!w) throw new WispError("bad_request", `no worker named ${printable(name)} is connected`);
@@ -268,7 +268,7 @@ function workerFor(ctx: HandlerContext, name: unknown, cwd: unknown): { name: st
   const rel = typeof cwd === "string" ? path.relative(w.root, cwd) : "..";
   const inside = typeof cwd === "string" && path.isAbsolute(cwd) && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
   need(inside, `cwd must be an absolute path inside the worker's root, ${w.root}`);
-  return { name: w.name, os: w.os, device: w.device };
+  return { name: w.name, os: w.os, device: w.device, ...(w.shell ? { shell: w.shell } : {}) };
 }
 
 function isDir(path: string): boolean {

@@ -34,7 +34,7 @@ export type Event = { seq: number; at: number; by: Actor } & EventBody;
 
 export type EventBody =
   /** `worker`: the agent's tools run on that worker (`offer_worker`), and `cwd` is a path there. */
-  | { type: "session_created"; cwd: string; title: string; worker?: { name: string; os: string; device: string } }
+  | { type: "session_created"; cwd: string; title: string; worker?: { name: string; os: string; device: string; shell?: string } }
   /** The title changed: set by a person, or by the core from the first prompt. */
   | { type: "session_titled"; title: string }
   | { type: "agent_added"; agent: AgentId; backend: string }
@@ -319,8 +319,11 @@ export type RequestBody =
   | { type: "unpair" }
   /** `approver` and `worker` change only from the core's machine. */
   | { type: "set_device"; device: string; name?: string; approver?: boolean; worker?: boolean }
-  /** A one-use ticket for pairing a device, live five minutes. `approver` as for `approve_device`. Replies `ticket`. */
-  | { type: "create_ticket"; approver?: boolean }
+  /**
+   * A one-use ticket for pairing a device, live five minutes. `approver` as for `approve_device`.
+   * `worker`: the device may offer a worker at once. Both only from the core's machine. Replies `ticket`.
+   */
+  | { type: "create_ticket"; approver?: boolean; worker?: boolean }
   /**
    * Tells the paired device `device` of other cores, as `introduced`: at once if it is connected,
    * else when it next connects within ten minutes. The core checks and carries them, nothing more.
@@ -339,15 +342,22 @@ export type RequestBody =
   | { type: "push_test" }
   // Remote hands. A paired device the core's machine marked `worker` only.
   /** This connection runs tools for worker sessions under `root` until it closes. One per device. */
-  | { type: "offer_worker"; name: string; os: string; root: string }
-  /** The answer to a `work` message. `text` is all the agent sees of it. */
-  | { type: "work_done"; call: string; ok: boolean; text: string };
+  /** `shell`: what `run` runs commands in there, said to the model, such as "Windows PowerShell". */
+  | { type: "offer_worker"; name: string; os: string; root: string; shell?: string }
+  /**
+   * The answer to a `work` message. `text` is all the agent sees of it. `change`: what a write or
+   * edit did to the file, for the transcript's diff, `file` absolute on the worker.
+   */
+  | { type: "work_done"; call: string; ok: boolean; text: string; change?: WorkChange };
+
+/** A file a worker's write or edit changed, as hunks in Claude Code's own shape. */
+export type WorkChange = { file: string; created: boolean; hunks: Hunk[] };
 
 /** A tool a worker runs, with Claude Code's own input names (file_path, old_string, command...). */
 export type WorkTool = "read" | "write" | "edit" | "glob" | "grep" | "run";
 
 /** A connected worker, in `core_info` for local connections and approvers. `device` is its device id. */
-export type WorkerInfo = { name: string; os: string; root: string; device: string };
+export type WorkerInfo = { name: string; os: string; root: string; device: string; shell?: string };
 
 /** What a browser's `PushSubscription.toJSON()` gives, `expirationTime` aside. Keys are base64url. */
 export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };

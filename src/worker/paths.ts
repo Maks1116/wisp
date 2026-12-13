@@ -1,5 +1,5 @@
 import { lstatSync, realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, dirname, posix, resolve, win32 } from "node:path";
 
 /** A tool that could not do what it was asked. Its message is what the agent reads. */
 export class WorkFailure extends Error {}
@@ -12,11 +12,18 @@ export function capped(text: string, max = OUTPUT_MAX): string {
   return text.length > max ? `${text.slice(0, max)}\n[cut at ${max} characters]` : text;
 }
 
-/** Whether `path`, already real, is `root` or inside it. */
-function within(root: string, path: string): boolean {
-  const rel = relative(root, path);
-  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+/**
+ * Whether `path`, already real, is `root` or inside it, compared as the platform compares paths:
+ * on Windows without regard to case, across `\` and `/`, and never across drives.
+ */
+export function inside(root: string, path: string, platform: string = process.platform): boolean {
+  const p = platform === "win32" ? win32 : posix;
+  const rel = p.relative(root, path);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${p.sep}`) && !p.isAbsolute(rel));
 }
+
+/** Links resolved: on Windows the native call, which also resolves junctions and gives the real case. */
+const real = (path: string) => (process.platform === "win32" ? realpathSync.native(path) : realpathSync(path));
 
 /**
  * The real path `path` names, relative to `cwd`, which must stay inside `root` once every link is
@@ -36,14 +43,14 @@ export function confine(root: string, cwd: string, path: unknown): string {
     rest.unshift(basename(existing));
     existing = up;
   }
-  let real: string;
+  let found: string;
   try {
-    real = resolve(realpathSync(existing), ...rest);
+    found = resolve(real(existing), ...rest);
   } catch {
     throw new WorkFailure(`${path} cannot be resolved`);
   }
-  if (!within(root, real)) throw new WorkFailure(`${path} is outside the worker's root ${root}: refused`);
-  return real;
+  if (!inside(root, found)) throw new WorkFailure(`${path} is outside the worker's root ${root}: refused`);
+  return found;
 }
 
 function present(path: string): boolean {
@@ -57,5 +64,5 @@ function present(path: string): boolean {
 
 /** The root with every link resolved. Throws when it does not exist. */
 export function realRoot(root: string): string {
-  return realpathSync(resolve(root));
+  return real(resolve(root));
 }

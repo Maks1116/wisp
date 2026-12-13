@@ -24,6 +24,7 @@ const USAGE = `usage:
   wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] [--image PATH]... <text>
   wisp sessions [--socket PATH]                             list sessions
   wisp limits [--socket PATH] [--json] [--refresh]          each account's usage limits
+  wisp ticket [--socket PATH] [--worker] [--approver]       a one-use pairing ticket from this machine's core
   wisp worker --core NAME --dir PATH [--name LABEL]          let a paired core's worker sessions run their tools in PATH
   wisp stop [--socket PATH]                                 stop the core
   wisp restart [--socket PATH] [--data DIR] [--force]       stop the core and start it again
@@ -39,7 +40,7 @@ function parse(argv: string[]) {
     const arg = argv[i]!;
     if (arg === "--image" && i + 1 < argv.length) images.push(resolve(argv[++i]!));
     else if (VALUED.has(arg) && i + 1 < argv.length) flags[arg] = argv[++i]!;
-    else if (["--keep-api-key", "--allow-bypass", "--force", "--json", "--refresh"].includes(arg)) flags[arg] = true;
+    else if (["--keep-api-key", "--allow-bypass", "--force", "--json", "--refresh", "--worker", "--approver"].includes(arg)) flags[arg] = true;
     else if (arg.startsWith("--")) fail(`unknown option ${arg}\n${USAGE}`);
     else rest.push(arg);
   }
@@ -286,7 +287,8 @@ if (command === "pair" || command === "cores") {
   const cli = await import("./client/cli.ts");
   process.exit(command === "pair" ? await cli.pairCommand(argv) : await cli.coresCommand(argv));
 }
-const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>> = { core, say, sessions, limits, stop, restart };
+const ticket = async (a: ReturnType<typeof parse>) => process.exit(await (await import("./worker/ticket-cli.ts")).ticketCommand(a.socket, a.flags));
+const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>> = { core, say, sessions, limits, stop, restart, ticket };
 const run = command === undefined ? undefined : commands[command];
 if (command === undefined && !process.stdout.isTTY) process.stdout.write(USAGE + "\n");
 else if (command === undefined || command === "ui" || command.startsWith("--")) await ui(command === undefined || command === "ui" ? argv : [command, ...argv]);

@@ -60,7 +60,7 @@ test("wisp worker pairs as a device, offers its folder, runs a session's tools t
     stderr: "pipe",
   });
   const listed = await until(async () => (await owner.request({ type: "core_info" })).workers);
-  expect(listed).toEqual([{ name: "box", os: process.platform, root, device: id.devices[0]!.id }]);
+  expect(listed).toEqual([{ name: "box", os: process.platform, root, device: id.devices[0]!.id, shell: "a POSIX shell (sh)" }]);
 
   const { session } = await owner.request({ type: "create_session", cwd: join(root, "app"), worker: "box" });
   await owner.request({ type: "attach", session: session.id, from: 0 });

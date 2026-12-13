@@ -31,7 +31,7 @@ test("read numbers lines from an offset, write makes folders, edit follows the b
   expect((await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "x", new_string: "z" })).text).toContain("occurs 2 times");
   expect((await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "q", new_string: "z" })).text).toContain("not found");
   expect((await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "x", new_string: "x" })).ok).toBe(false);
-  expect(await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "y", new_string: "$&$&" })).toEqual({ ok: true, text: "Edited c.txt: one place." });
+  expect(await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "y", new_string: "$&$&" })).toMatchObject({ ok: true, text: "Edited c.txt: one place." });
   expect(readFileSync(join(cwd, "c.txt"), "utf8")).toBe("x $&$& x");
   expect((await runTool(root, cwd, "edit", { file_path: "c.txt", old_string: "x", new_string: "w", replace_all: true })).text).toBe("Edited c.txt: 2 places.");
   expect(readFileSync(join(cwd, "c.txt"), "utf8")).toBe("w $&$& w");
@@ -92,8 +92,14 @@ test("run uses the user's shell in the session's folder, reports failure, and is
   const slow = await runTool(root, cwd, "run", { command: "sleep 5; echo never", timeout: 200 });
   expect(slow).toEqual({ ok: false, text: "[stopped after 200 ms]" });
   expect(Date.now() - started).toBeLessThan(3000);
-  expect((await runTool(root, cwd, "run", { command: "yes | head -c 200000" })).text).toContain("[cut at 50000 characters]");
-  expect(shellFor("dir", "win32", { ComSpec: "C:\\Windows\\system32\\cmd.exe" })).toEqual(["C:\\Windows\\system32\\cmd.exe", "/d", "/s", "/c", "dir"]);
+  // Kept to size as it comes: 50 MB of output holds no more than the cap in memory.
+  const flood = await runTool(root, cwd, "run", { command: "yes | head -c 50000000" });
+  expect(flood.text).toContain("more bytes not kept");
+  expect(flood.text.length).toBeLessThan(51_000);
+  // A timeout ends what the command started, not only its shell.
+  const before = Date.now();
+  expect((await runTool(root, cwd, "run", { command: "sh -c 'sleep 30' & sleep 30", timeout: 200 })).text).toBe("[stopped after 200 ms]");
+  expect(Date.now() - before).toBeLessThan(3000);
   expect(shellFor("ls", "linux", {})).toEqual(["/bin/sh", "-c", "ls"]);
 });
 

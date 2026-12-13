@@ -16,7 +16,8 @@ export function fileChange(name: string, result: unknown, cwd: string): FileChan
   if (typeof result !== "object" || result === null) return undefined;
   const r = result as Record<string, unknown>;
   if (r.staged === true) return undefined;
-  const where = (path: string) => (path.startsWith(cwd + "/") ? relative(cwd, path) : path);
+  // A worker's paths may be Windows ones, under a folder named with backslashes.
+  const where = (path: string) => (path.startsWith(cwd + "/") ? relative(cwd, path) : path.startsWith(cwd + "\\") ? path.slice(cwd.length + 1) : path);
   if (name === "NotebookEdit") {
     if (typeof r.notebook_path !== "string" || typeof r.new_source !== "string") return undefined;
     const [added, removed] = lineCounts(typeof r.old_source === "string" ? r.old_source : "", r.new_source);

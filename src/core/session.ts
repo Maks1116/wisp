@@ -19,6 +19,7 @@ import type {
   SessionId,
   SessionInfo,
   SubagentId,
+  WorkChange,
   WorkTool,
 } from "../protocol.ts";
 import type { AgentChoice, Baseline, Driver, DriverContext, DriverFactory, DriverOutput } from "./driver.ts";
@@ -64,7 +65,7 @@ export type SessionHooks = {
   /** Recorded by the core for the agent of every new session. */
   defaults?: AgentChoice;
   /** Runs a tool of a worker session on its worker's device (workers.ts). */
-  work?(device: string, cwd: string, tool: WorkTool, input: Record<string, unknown>): Promise<{ ok: boolean; text: string }>;
+  work?(device: string, cwd: string, tool: WorkTool, input: Record<string, unknown>): Promise<{ ok: boolean; text: string; change?: WorkChange }>;
 };
 
 const CORE: Actor = { kind: "core" };
@@ -73,7 +74,7 @@ export class Session {
   readonly agents = new Map<AgentId, Agent>();
   private readonly subscribers = new Set<Subscriber>();
   private cwd = "";
-  private worker: { name: string; os: string; device: string } | undefined;
+  private worker: { name: string; os: string; device: string; shell?: string } | undefined;
   private title = "";
   /** Who gave the current title: a person (at creation or later) is never overridden. */
   private titledBy: "none" | "person" | "core" | "agent" = "none";
@@ -98,7 +99,7 @@ export class Session {
    * `like`: choices copied from another session, recorded by `by`. The config defaults fill what
    * it leaves out, recorded by the core.
    */
-  static create(id: SessionId, cwd: string, title: string, by: Actor, hooks: SessionHooks, like: AgentChoice = {}, worker?: { name: string; os: string; device: string }): Session {
+  static create(id: SessionId, cwd: string, title: string, by: Actor, hooks: SessionHooks, like: AgentChoice = {}, worker?: { name: string; os: string; device: string; shell?: string }): Session {
     const session = new Session(id, openLog(logPath(hooks.data, id)), hooks);
     session.record(by, { type: "session_created", cwd, title, ...(worker ? { worker } : {}) });
     session.record(CORE, { type: "agent_added", agent: "a1", backend: "claude" });
@@ -411,12 +412,13 @@ export class Session {
   }
 
   /** What the driver of a worker session gets: the worker, and a call that always answers. */
-  private hands(worker: { name: string; os: string; device: string }): NonNullable<DriverContext["worker"]> {
+  private hands(worker: { name: string; os: string; device: string; shell?: string }): NonNullable<DriverContext["worker"]> {
     const cwd = this.cwd;
     const work = this.hooks.work;
     return {
       name: worker.name,
       os: worker.os,
+      ...(worker.shell ? { shell: worker.shell } : {}),
       scratch: join(this.hooks.data, "scratch", this.id),
       call: (tool, input) => (work ? work(worker.device, cwd, tool, input) : Promise.resolve({ ok: false, text: "This core runs no workers." })),
     };

@@ -22,7 +22,7 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
   const flag = (r as { approver?: unknown }).approver;
   if (!peer.local && (r.type === "approve_device" || r.type === "create_ticket" || r.type === "set_device") && (r.type === "set_device" ? flag !== undefined : flag === true))
     throw new WispError("forbidden", "only the core's machine may make a device an approver or change that flag: do it there");
-  if (!peer.local && r.type === "set_device" && r.worker !== undefined) throw new WispError("forbidden", "only the core's machine may let a device take work: do it there");
+  if (!peer.local && (r.type === "set_device" || r.type === "create_ticket") && r.worker !== undefined) throw new WispError("forbidden", "only the core's machine may let a device take work: do it there");
   const done: Result = { type: "done" };
   const approverFlag = (asked: unknown) => (typeof asked === "boolean" ? asked : peer.local);
   const { around, store } = pairing;
@@ -37,6 +37,7 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
         secret: crypto.getRandomValues(new Uint8Array(16)),
         expiresAt: Date.now() + pairing.limits.pairingMs,
         approver: approverFlag(r.approver),
+        ...(r.worker === true ? { worker: true } : {}),
       };
       pairing.tickets.push(ticket);
       around.note(`ticket made by ${who(peer)}`);

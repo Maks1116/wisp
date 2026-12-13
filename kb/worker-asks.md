@@ -8,7 +8,7 @@ MCP tools reach `canUseTool` as the built-ins do. `workerDecision` lets read, gl
 ahead without asking, as Read, Glob and Grep do. Write and edit go ahead in `acceptEdits`, run is
 asked in every mode but bypass, and plan mode refuses all three. The rest is the usual ask, with
 the same choices. A worker session's tool calls and asks carry the built-in's name and title,
-`mcp__wisp__run` as `Bash: <command>`, so clients show them unchanged. Paths in titles are
-relative to the session folder on the worker.
+`mcp__wisp__run` as `Bash: <command>`, so clients show them unchanged. Any tool outside the wisp
+tools and the kept built-ins is refused.
 **Why:** the person approves edits and commands on the worker as they do here.
 **Rules out:** client code that knows of workers to show their calls.

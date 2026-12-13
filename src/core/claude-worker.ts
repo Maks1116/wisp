@@ -1,7 +1,8 @@
 import { mkdirSync } from "node:fs";
-import { createSdkMcpServer, tool, type Options, type SdkMcpToolDefinition } from "@anthropic-ai/claude-agent-sdk";
+import { BUILTIN_TOOL_NAMES, createSdkMcpServer, tool, type AgentDefinition, type HookCallback, type Options, type SdkMcpToolDefinition } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import type { WorkTool } from "../protocol.ts";
+import type { FileChange, WorkChange, WorkTool } from "../protocol.ts";
+import { fileChange } from "./claude-results.ts";
 import type { DriverContext } from "./driver.ts";
 
 type Worker = NonNullable<DriverContext["worker"]>;
@@ -9,12 +10,21 @@ type Worker = NonNullable<DriverContext["worker"]>;
 /** Each wisp tool as Claude Code names it, and the built-in it stands for in the transcript. */
 const BUILT_IN: Record<WorkTool, string> = { read: "Read", write: "Write", edit: "Edit", glob: "Glob", grep: "Grep", run: "Bash" };
 const PREFIX = "mcp__wisp__";
+export const WISP_TOOLS = Object.keys(BUILT_IN).map((t) => PREFIX + t);
 
 /**
- * Built-ins switched off by name as well as by `tools: []`: what reads or changes this machine,
- * reaches the network from it, or starts a subagent.
+ * The built-ins a worker session keeps. None reads or writes a file or runs a command here:
+ * Agent starts subagents, held to the wisp tools by `workerAgents`. AskUserQuestion asks the
+ * person. EnterPlanMode and ExitPlanMode switch the mode, the latter asked of the person.
+ * TodoWrite and the Task list tools keep the agent's own to-do list inside Claude Code.
+ * SendMessage and SubagentHandback carry text between the agent and its subagents.
  */
-export const OFF = ["Agent", "Task", "Bash", "BashOutput", "KillShell", "Monitor", "Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Glob", "Grep", "LS", "WebFetch", "WebSearch", "Skill", "EnterWorktree", "ExitWorktree"];
+export const KEEP = ["Agent", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "SendMessage", "SubagentHandback"];
+
+/** Every other built-in this SDK names, switched off by name as well (the Task alias of Agent too). */
+export const OFF = [...BUILTIN_TOOL_NAMES.filter((t) => !KEEP.includes(t)), "Task", "BashOutput", "KillShell", "MultiEdit", "LS"];
+
+const allowed = (name: string) => name.startsWith(PREFIX) || KEEP.includes(name);
 
 /** The built-in name a wisp tool reads as in the transcript, so clients show it the same way. Other names pass. */
 export function shownTool(name: string): string {
@@ -22,8 +32,14 @@ export function shownTool(name: string): string {
   return (tool && BUILT_IN[tool]) || name;
 }
 
-/** The decision for a wisp tool before anyone is asked: reads and searches as the built-ins, writes and commands by mode. */
+/**
+ * What a worker session does with a tool before anyone is asked: reads and searches go ahead as
+ * the built-ins do, writes and commands by mode. Kept built-ins take the usual way (`ask`), and
+ * any other tool is refused, should one reach here.
+ */
 export function workerDecision(name: string, mode: string | undefined): "allow" | "deny" | "ask" {
+  if (!allowed(name)) return "deny";
+  if (!name.startsWith(PREFIX)) return "ask";
   const tool = shownTool(name);
   if (tool === "Read" || tool === "Glob" || tool === "Grep") return "allow";
   if (mode === "plan") return "deny";
@@ -31,58 +47,138 @@ export function workerDecision(name: string, mode: string | undefined): "allow" 
   return "ask";
 }
 
+/** Refuses, in every permission mode and for every subagent, any tool but the wisp tools and `KEEP`. */
+export const guard: HookCallback = async (input) => {
+  if (input.hook_event_name !== "PreToolUse" || allowed(input.tool_name)) return {};
+  return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: `${input.tool_name} would act on the core's machine, not the project: use the wisp tools.` } };
+};
+
+const OS_NAMES: Record<string, string> = { win32: "Windows", darwin: "macOS", linux: "Linux" };
+
+/**
+ * The file changes of worker calls, kept from the tool's answer until its result reaches the
+ * transcript. The MCP call does not carry Claude Code's call id, so they are matched by tool and
+ * file, in order.
+ */
+export class WorkerChanges {
+  private readonly waiting = new Map<string, WorkChange[]>();
+
+  add(tool: WorkTool, input: Record<string, unknown>, change: WorkChange) {
+    const key = `${tool}\0${String(input.file_path)}`;
+    this.waiting.set(key, [...(this.waiting.get(key) ?? []), change]);
+  }
+
+  /** The change for a call's result, as a built-in Edit or Write reports it, if one waits. */
+  take(name: string, input: unknown, cwd: string): FileChange | undefined {
+    if (!name.startsWith(PREFIX)) return undefined;
+    const key = `${name.slice(PREFIX.length)}\0${String((input as { file_path?: unknown } | undefined)?.file_path)}`;
+    const change = this.waiting.get(key)?.shift();
+    if (!this.waiting.get(key)?.length) this.waiting.delete(key);
+    if (!change) return undefined;
+    return fileChange(change.created ? "Write" : "Edit", { filePath: change.file, structuredPatch: change.hunks, type: change.created ? "create" : "update" }, cwd);
+  }
+}
+
 /** What wisp adds to the system prompt of a worker session, before the rest of the append. */
 export function workerPrompt(worker: Worker, cwd: string): string {
   return [
-    `The project of this session is on another machine: the worker "${worker.name}", running ${worker.os}, in the folder ${cwd}.`,
+    `The project of this session is on another machine: the worker "${worker.name}", running ${OS_NAMES[worker.os] ?? worker.os}, in the folder ${cwd}.`,
     "The files and the shell of the machine you run on are not the project, and you cannot reach that machine's files or shell.",
     "Use the wisp tools for everything: read, write, edit, glob, grep and run all act on the worker.",
+    "Read files with read and search with glob and grep, not with commands through run: they need no approval and show the person what you looked at.",
+    `run gives the command to ${worker.shell ?? "the worker's shell"}, so write commands for that shell.`,
     `Give paths on the worker, absolute under ${cwd} or relative to it. A path outside the worker's root folder is refused.`,
   ].join(" ");
 }
 
-/** The six tools, each forwarding its input to the worker as it came and giving back only its text. */
-export function workerTools(worker: Worker): SdkMcpToolDefinition<any>[] {
+/** What plan mode asks for in a worker session, where no plan file can be written. */
+export const PLAN_INSTRUCTIONS =
+  "Explore the project on the worker with the read, glob and grep tools, which are the only ones that work in plan mode. You cannot write a plan file here. When the plan is ready, write the whole plan in your reply, then call ExitPlanMode so the person can approve it.";
+
+/**
+ * The six tools, each forwarding its input to the worker as it came. The agent gets the text, and
+ * `changed` the file change of a write or edit, for the transcript.
+ */
+export function workerTools(worker: Worker, changed?: (tool: WorkTool, input: Record<string, unknown>, change: WorkChange) => void): SdkMcpToolDefinition<any>[] {
   const forward = (name: WorkTool) => async (input: Record<string, unknown>) => {
     const r = await worker.call(name, input);
+    if (r.ok && r.change) changed?.(name, input, r.change);
     return { content: [{ type: "text" as const, text: r.text }], ...(r.ok ? {} : { isError: true }) };
   };
-  const path = z.string().describe("A path on the worker, absolute or relative to the session's folder");
+  const path = z.string().describe("A path on the worker: absolute, or relative to the session's folder");
   const readOnly = { annotations: { readOnlyHint: true } };
+  const shell = worker.shell ?? "the worker's shell";
   return [
-    tool("read", "Reads a file on the worker, with line numbers. offset is the first line (1 based), limit the number of lines (2000 by default).", { file_path: path, offset: z.number().int().optional(), limit: z.number().int().optional() }, forward("read"), readOnly),
-    tool("write", "Writes a whole file on the worker, making its folders. Replaces a file that exists.", { file_path: path, content: z.string() }, forward("write")),
+    tool(
+      "read",
+      "Read a file on the worker. Gives its lines numbered from 1. Use this whenever you need a file's contents, rather than cat, type or Get-Content through run, and read a file before you edit it. offset is the first line to give (1 based) and limit how many, 2000 by default: use them for long files.",
+      { file_path: path, offset: z.number().int().optional(), limit: z.number().int().optional() },
+      forward("read"),
+      readOnly,
+    ),
+    tool("write", "Write a whole file on the worker, making its folders, replacing it if it exists. To change part of a file that exists, use edit instead.", { file_path: path, content: z.string() }, forward("write")),
     tool(
       "edit",
-      "Replaces old_string with new_string in a file on the worker. old_string must occur exactly once unless replace_all is true.",
+      "Change a file on the worker by replacing old_string with new_string. Copy old_string exactly from what read showed, indentation included and without the line numbers. It must occur once unless replace_all is true: give more surrounding lines to make it unique.",
       { file_path: path, old_string: z.string(), new_string: z.string(), replace_all: z.boolean().optional() },
       forward("edit"),
     ),
-    tool("glob", "Lists files on the worker matching a glob pattern such as src/**/*.ts, under path or the session's folder.", { pattern: z.string(), path: path.optional() }, forward("glob"), readOnly),
+    tool(
+      "glob",
+      "Find files on the worker by name pattern, such as **/*.ts or src/**/test_*.py, under path or the session's folder. Use this to find files, rather than ls, dir or find through run.",
+      { pattern: z.string(), path: path.optional() },
+      forward("glob"),
+      readOnly,
+    ),
     tool(
       "grep",
-      "Searches file contents on the worker for a regular expression. output_mode: files_with_matches (default), content or count. glob filters the files.",
+      "Search file contents on the worker for a regular expression. output_mode: files_with_matches (the default) lists files, content gives matching lines with numbers, count counts them. glob limits the files searched, -i ignores case. Use this to search, rather than grep, rg, findstr or Select-String through run.",
       { pattern: z.string(), path: path.optional(), glob: z.string().optional(), output_mode: z.enum(["files_with_matches", "content", "count"]).optional(), "-i": z.boolean().optional() },
       forward("grep"),
       readOnly,
     ),
-    tool("run", "Runs a shell command on the worker in the session's folder. timeout in ms, 120000 by default, at most 600000.", { command: z.string(), timeout: z.number().int().optional() }, forward("run")),
+    tool(
+      "run",
+      `Run a command on the worker in the session's folder, with ${shell}. For building, testing, git and the like. Not for reading or searching files: read, glob and grep do that. timeout is in ms, 120000 by default and at most 600000. Output is cut when long.`,
+      { command: z.string(), timeout: z.number().int().optional() },
+      forward("run"),
+    ),
   ];
 }
 
 /**
- * The query options of a worker session: every built-in tool off, the wisp tools in their place,
- * no MCP server from any config, and an empty folder of the core's as Claude Code's own cwd.
+ * Subagents of a worker session: the built-in types by their own names, so none brings a local
+ * tool back, each with the wisp tools only. Explore and Plan read and search, general-purpose may
+ * also change files and run commands.
  */
-export function workerOptions(worker: Worker, cwd: string, append: string | undefined): Partial<Options> & { append: string } {
+export function workerAgents(worker: Worker, cwd: string): Record<string, AgentDefinition> {
+  const base = workerPrompt(worker, cwd);
+  const looking = ["read", "glob", "grep"].map((t) => PREFIX + t);
+  const agent = (description: string, role: string, tools: string[]): AgentDefinition => ({ description, prompt: `${role} ${base}`, tools, disallowedTools: OFF });
+  return {
+    "general-purpose": agent("A general agent for research and multi-step tasks on the worker's project.", "You are a subagent doing one task in the project. Report what you found or did.", WISP_TOOLS),
+    Explore: agent("A fast agent for finding files and code in the worker's project. It changes nothing.", "You are a subagent that finds files and code. You change nothing. Report what you found, with paths.", looking),
+    Plan: agent("An agent that studies the worker's project and designs a plan. It changes nothing.", "You are a subagent that studies the project and writes a plan. You change nothing.", looking),
+  };
+}
+
+/**
+ * The query options of a worker session: only the kept built-ins, the wisp tools in place of the
+ * rest, subagents held to the wisp tools, a hook refusing anything else, no MCP server from any
+ * config, and an empty folder of the core's as Claude Code's own cwd.
+ */
+export function workerOptions(worker: Worker, cwd: string, append: string | undefined, changed?: Parameters<typeof workerTools>[1]): Partial<Options> & { append: string } {
   mkdirSync(worker.scratch, { recursive: true, mode: 0o700 });
   return {
     cwd: worker.scratch,
-    tools: [],
+    tools: KEEP,
     disallowedTools: OFF,
     toolAliases: Object.fromEntries(Object.entries(BUILT_IN).map(([tool, builtIn]) => [builtIn, PREFIX + tool])),
-    mcpServers: { wisp: createSdkMcpServer({ name: "wisp", version: "1", tools: workerTools(worker), alwaysLoad: true }) },
+    mcpServers: { wisp: createSdkMcpServer({ name: "wisp", version: "1", tools: workerTools(worker, changed), alwaysLoad: true }) },
     strictMcpConfig: true,
+    agents: workerAgents(worker, cwd),
+    hooks: { PreToolUse: [{ hooks: [guard] }] },
+    planModeInstructions: PLAN_INSTRUCTIONS,
     append: [workerPrompt(worker, cwd), append].filter(Boolean).join("\n\n"),
   };
 }

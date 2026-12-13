@@ -6,6 +6,13 @@ import type { CoreMessage, RequestBody } from "../src/protocol.ts";
 import { deviceId } from "../src/wire/pairing.ts";
 import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
 import { device, type Device } from "./support/remote.ts";
+import { channel } from "../src/client/channel.ts";
+import { connectOver, type Connection } from "../src/client/connection.ts";
+import { generateKeyPair } from "../src/wire/noise.ts";
+import { toHex } from "../src/wire/bytes.ts";
+import { realRoot } from "../src/worker/paths.ts";
+import { keepServing } from "../src/worker/serve.ts";
+import { writeFileSync } from "node:fs";
 
 let dir: ReturnType<typeof tempDir>;
 let fake: FakeCore | undefined;
@@ -155,4 +162,57 @@ test("a worker that drops mid-call fails the call, leaves the list, and a sessio
   expect((await ask(owner, { type: "core_info" })).workers).toBeUndefined();
   await owner.request({ type: "prompt", session: id, text: 'work read {"file_path":"a"}' });
   expect((await said(owner, 2)).text).toContain("is not connected");
+});
+
+test("a ticket made at the core's machine can carry the worker flag, and its device may offer at once", async () => {
+  const owner = await setup();
+  const approver = await paired(owner, "phone", true);
+  expect(await fails(ask(approver, { type: "create_ticket", worker: true }))).toBe("forbidden");
+  const plain = await paired(owner, "plain");
+  expect(await fails(offer(plain, "plain"))).toBe("forbidden");
+  const { ticket } = await ask(owner, { type: "create_ticket", approver: false, worker: true });
+  const box = await device({ ticket, name: "box" });
+  open.push(box);
+  await box.next((m) => m.type === "welcome");
+  expect(await offer(box)).toEqual({ type: "done" });
+  const listed = (await ask(owner, { type: "list_devices" })).devices.find((d: { id: string }) => d.id === idOf(box));
+  expect(listed).toMatchObject({ approver: false, worker: true });
+});
+
+test("wisp worker dials again after a dropped link, the same session works again, and a revoke ends it", async () => {
+  const owner = await setup();
+  const info = await ask(owner, { type: "core_info" });
+  const keys = generateKeyPair();
+  await ask(owner, { type: "approve_device", key: toHex(keys.publicKey), name: "box", approver: false });
+  const id = (await ask(owner, { type: "list_devices" })).devices[0].id;
+  await ask(owner, { type: "set_device", device: id, worker: true });
+  const root = realRoot(dir.path);
+  mkdirSync(join(root, "app"));
+  writeFileSync(join(root, "app", "a.txt"), "one\n");
+  const core = { name: "main", key: info.remote.key, addresses: [`ws://${info.remote.address}/`], added: 0 };
+  const links: Connection[] = [];
+  const notes: string[] = [];
+  const dial = async () => {
+    const c = await connectOver(channel(core, keys, "test worker"), "test worker");
+    links.push(c);
+    return c;
+  };
+  const serving = keepServing(dial, { core: "main", name: "box", root, note: (l) => notes.push(l), sleep: () => Bun.sleep(20) });
+  const offered = async (n: number) => {
+    const end = Date.now() + 3000;
+    while (notes.filter((l) => l.startsWith("connected to main")).length < n && Date.now() < end) await Bun.sleep(10);
+    expect(notes.filter((l) => l.startsWith("connected to main"))).toHaveLength(n);
+  };
+  await offered(1);
+  const { session } = await ask(owner, { type: "create_session", cwd: join(root, "app"), worker: "box" });
+  await owner.request({ type: "attach", session: session.id, from: 0 });
+  await owner.request({ type: "prompt", session: session.id, text: 'work edit {"file_path":"a.txt","old_string":"one","new_string":"two"}' });
+  expect(await said(owner, 1)).toMatchObject({ ok: true, change: { file: join(root, "app", "a.txt"), created: false } });
+  links[0]!.close();
+  await offered(2);
+  expect(notes.some((l) => l.startsWith("link to main lost"))).toBe(true);
+  await owner.request({ type: "prompt", session: session.id, text: 'work read {"file_path":"a.txt"}' });
+  expect(await said(owner, 2)).toEqual({ ok: true, text: "     1\ttwo" });
+  await ask(owner, { type: "revoke_device", device: id });
+  expect(await serving).toContain("does not know this device");
 });
