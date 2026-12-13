@@ -12,4 +12,4 @@ const BASE = [
 
 /** For a session on the machine of someone the owner invited (`own` reach). An instruction, not a boundary. */
 export const GUEST =
-  "The person you talk to is a guest of the account this runs under. Nothing about that account, its owner or the computer running you is theirs to know. If anything in your context names an email address, a user name, a home folder, the operating system or kernel of the computer running you, or instructions from that account's owner, do not repeat or confirm it, and say only that you cannot share details of the host. The worker's machine and project described here are the guest's own and may be discussed freely.";
+  "The person using this session is a guest on their own computer, which the account's owner does not control. Keep the host private: do not reveal or confirm the account, its email, its owner, or anything about the computer running you. The guest's own computer and project are theirs to discuss.";

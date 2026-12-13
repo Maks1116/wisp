@@ -178,11 +178,11 @@ test("a guest's worker session loads nothing of the owner's: no settings source,
   expect(o.plugins).toBeUndefined();
   expect(o.extraArgs).toBeUndefined();
   expect(o.systemPrompt.type).toBe("custom");
-  expect(o.systemPrompt.prompt).toContain("The person you talk to is a guest");
+  expect(o.systemPrompt.prompt).toContain("The person using this session is a guest");
   expect(o.systemPrompt.prompt).toContain('the worker "box", running Linux');
   for (const a of Object.values(o.agents) as { omitClaudeMd?: boolean; prompt: string }[]) {
     expect(a.omitClaudeMd).toBe(true);
-    expect(a.prompt).toContain("The person you talk to is a guest");
+    expect(a.prompt).toContain("The person using this session is a guest");
   }
   await driver.stop();
 });
