@@ -12,14 +12,14 @@ export function header(state: WebState): Child[] {
   return [
     h("button", { class: "brand", "data-go": "cores" }, h("img", { class: "mark", src: "mark.svg", alt: "" }), "wisp"),
     h("span", { class: `conn ${state.conn.state}`, role: "status", text: connText(state) }),
-    (state.conn.state === "refused" || state.conn.state === "removed") && h("span", { class: "conn-why", text: state.conn.reason }),
+    state.conn.state === "refused" && h("span", { class: "conn-why", text: state.conn.reason }),
   ];
 }
 
 export function coresScreen(state: WebState): Child[] {
   return [
     h("h1", { text: "Computers" }),
-    state.cores.length === 0 && h("p", { class: "c-textDim", text: "This browser has not paired with a computer yet." }),
+    state.cores.length === 0 && h("p", { class: "c-textDim", text: "No computer yet." }),
     h(
       "ul",
       { class: "rows" },
@@ -46,27 +46,26 @@ export function pairScreen(state: WebState, opts: { local: boolean; host: string
     return [
       h("h1", { text: "Check the code" }),
       h("p", { class: "big-code", text: groupCode(p.confirm) }),
-      h("p", { text: `Did ${p.coreLabel ?? "the computer"} show ${groupCode(p.confirm)}, and did you approve it there?` }),
-      h("div", { class: "choices" }, h("button", { class: "choice allow", "data-confirm": "yes", text: "Yes, it showed this code and I approved it" }), h("button", { class: "choice reject", "data-confirm": "no", text: "No" })),
+      h("p", { text: `Did ${p.coreLabel ?? "the computer"} show this code, and did you approve it?` }),
+      h("div", { class: "choices" }, h("button", { class: "choice allow", "data-confirm": "yes", text: "Yes" }), h("button", { class: "choice reject", "data-confirm": "no", text: "No" })),
     ];
   return [
     h("h1", { text: "Pair this browser" }),
-    !opts.local && h("p", { class: "warning", text: `This page was loaded from ${opts.host}. Whoever runs it could change this page.` }),
+    !opts.local && h("p", { class: "warning", text: `Loaded from ${opts.host}, which could change this page.` }),
     h("label", { for: "pair-name", text: "This device's name" }),
     h("input", { id: "pair-name", "data-field": "name", value: p.name, autocomplete: "off", autocapitalize: "off" }),
-    h("label", { for: "pair-core", text: "A name for the computer, as you will see it here" }),
+    h("label", { for: "pair-core", text: "Name for the computer" }),
     h("input", { id: "pair-core", "data-field": "coreName", value: p.coreName, placeholder: "from its address", autocomplete: "off" }),
-    h("label", { for: "pair-ticket", text: "Ticket, from the devices screen of the computer that runs Claude" }),
+    h("label", { for: "pair-ticket", text: "Ticket" }),
     h("textarea", { id: "pair-ticket", "data-field": "ticket", rows: "3", placeholder: "wisp1:...", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }, p.ticket ?? ""),
     h("div", { class: "actions" }, h("button", { class: "primary", "data-pair": "ticket", disabled: p.busy, text: "Pair" }), opts.scan && h("button", { "data-scan": "1", disabled: p.busy, text: "Scan the QR code" })),
     h("video", { class: "scan", muted: true, playsinline: true, hidden: !p.scanning }),
     h("details", { class: "fallback" }, h("summary", { text: "No ticket? Pair by code" }),
-      h("label", { for: "pair-address", text: opts.local ? "The computer's address, such as 192.168.1.20:7420" : "The computer's key, from its settings under Remote" }),
-      h("input", { id: "pair-address", "data-field": "address", value: p.address, autocomplete: "off", autocapitalize: "off", spellcheck: "false" }),
+      h("label", { for: "pair-address", text: opts.local ? "Address" : "Key" }),
+      h("input", { id: "pair-address", "data-field": "address", value: p.address, placeholder: opts.local ? "192.168.1.20:7420" : "64 characters", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }),
       h("button", { "data-pair": "code", disabled: p.busy, text: "Ask to pair" }),
     ),
     p.code && h("p", { class: "big-code", text: groupCode(p.code) }),
-    p.code && h("p", { class: "c-textDim", text: "Approve this device on the devices screen of the computer that runs Claude if it shows the same code." }),
     p.busy && !p.code && h("p", { class: "c-textMute", text: "pairing" }),
     p.error && h("p", { class: "c-error", role: "alert", text: p.error }),
   ];
@@ -126,7 +125,6 @@ function coreSessions(state: WebState, name: string): Child {
     { class: "core-group", "data-core-group": name },
     h("h2", { class: "core-head" }, h("span", { text: name }), how && h("span", { class: `core-state ${how.cls}`, text: how.text })),
     slot.conn.state === "connected" && slot.sessions.length === 0 && h("p", { class: "c-textDim", text: "No sessions yet." }),
-    slot.conn.state === "removed" && h("p", { class: "c-textDim", text: slot.conn.reason }),
     slot.conn.state === "removed" && h("button", { "data-forget": name, text: `Forget ${name}` }),
     ...(slot.conn.state === "removed" ? [] : placeList(state, name, row)),
   );

@@ -1,12 +1,8 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`/invite at the core's machine asks for a worker ticket, copied as one line and shown with the command to run 1`] = `
-" Invite for a guest   expires in 5:00
-   The invite is on the clipboard. Send it to the person you invite.
-   They paste it into wisp, or run this in their project folder:
-   wisp join wisp1:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-   A guest sees and uses only its own computer.
-   It works once, within five minutes. Their computer then shows up in the sidebar.
+" Invite for a guest   copied   5:00
+ wisp join wisp1:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
 
 
@@ -20,5 +16,9 @@ exports[`/invite at the core's machine asks for a worker ticket, copied as one l
 
 
 
- enter - copy ticket   escape - back"
+
+
+
+
+ enter - copy   escape - back"
 `;

@@ -62,18 +62,18 @@ export function settingsRows(state: State): SettingRow[] {
   rows.push(row("layout.account", "account pill", shown(layout.status.includes("account")), { kind: "segment" }));
   for (const key of NUMBERS) {
     const input = view.input?.id === `layout.${key}` ? view.input : undefined;
-    const r = row(`layout.${key}`, key, input ? input.editor.text : String(layout[key]), { kind: "number", key, now: layout[key] }, "left/right - change   or type a number");
+    const r = row(`layout.${key}`, key, input ? input.editor.text : String(layout[key]), { kind: "number", key, now: layout[key] }, "left/right - change");
     rows.push(input ? { ...r, cursor: LABEL + width(input.editor.text.slice(0, input.editor.cursor)), hint: "enter - keep   escape - drop" } : r);
   }
   if (view.hint) rows.push({ line: [{ text: "by hand:  ", style: { fg: "warn" } }, { text: view.hint, style: { fg: "text" } }], copy: view.hint });
-  rows.push(blank(), heading("Keys"), row("keys", "keys", "/keys lists them, [keys] in the config file changes them", { kind: "keys" }));
+  rows.push(blank(), heading("Keys"), row("keys", "keys", "/keys", { kind: "keys" }));
   rows.push(blank(), heading("About"));
   rows.push(fact("about.build", "build", info.core));
   if (isOwn(state)) return rows;
   if (info.config) rows.push(fact("about.config", "config file", home(info.config, state.home), info.config));
   rows.push(fact("about.data", "data folder", home(info.data, state.home), info.data), fact("about.socket", "socket", home(info.socket, state.home), info.socket));
-  rows.push(fact("about.bypass", "allow bypass", `${shown(info.allowBypass)}   set when Claude's side starts: wisp core --allow-bypass`));
-  rows.push(fact("about.apiKey", "keep API key", `${shown(info.keepApiKey)}   set when Claude's side starts: wisp core --keep-api-key`));
+  rows.push(fact("about.bypass", "allow bypass", shown(info.allowBypass)));
+  rows.push(fact("about.apiKey", "keep API key", shown(info.keepApiKey)));
   return rows;
 }
 

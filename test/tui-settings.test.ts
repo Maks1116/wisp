@@ -100,9 +100,9 @@ test("problems are a short notice that fades, and the settings screen lists each
   const state = testState(110, 24);
   expect(configProblems(state, ["unknown key keys.fly", "layout.sidebarWidth should be a number"])).toBe(true);
   let s = shot(state);
-  expect(s.line(23)).toContain("the config file has 2 problems, /settings lists them");
+  expect(s.line(23)).toContain("config file: 2 problems   /settings - see");
   expect(s.line(23)).not.toContain("keys.fly");
-  expect(s.grid.roleOf("the config file")).toBe("warn");
+  expect(s.grid.roleOf("config file: 2 problems")).toBe("warn");
   state.now += 6000;
   expect(shot(state).line(23)).not.toContain("config");
   openSettings(state, []);

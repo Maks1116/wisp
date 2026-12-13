@@ -14,7 +14,9 @@ async function linked(local = false) {
   const state = initialState(testSettings({ layout: { sidebarShown: false } }), { width: 90, height: 24 }, "/home/me/laptop-folder", "/home/me");
   state.graphics = { ...state.graphics, supported: true };
   const link = startLink(state, { connect: () => connect(core.dial, "test"), changed: () => {} });
-  for (let waited = 0; waited < 2000 && !state.views.get("s1")?.transcript.turns.length; waited += 5) await Bun.sleep(5);
+  // Elsewhere the client opens the core's session and fetches its picture. Here it opens none, so the list is what comes.
+  const ready = () => (local ? state.sessions.length > 0 : !!state.views.get("s1")?.transcript.turns.length);
+  for (let waited = 0; waited < 2000 && !ready(); waited += 5) await Bun.sleep(5);
   await Bun.sleep(20);
   return { core, state, link };
 }

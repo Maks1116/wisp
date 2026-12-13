@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -20,29 +20,42 @@ export function browserPath(): string | undefined {
   return undefined;
 }
 
-type Call = <T>(method: string, params?: object) => Promise<T>;
+type Call = <T>(method: string, params?: object, sessionId?: string) => Promise<T>;
 
 /**
- * Waits for a built-in content blocker (Helium ships uBlock Origin) to finish starting: it reloads
- * every tab that loaded before it was ready, and holds new connections meanwhile.
+ * Turns off every extension the browser ships with, from its own extensions page. Helium ships
+ * uBlock Origin, which sees every request, holds them all while it starts, and stalls a page's
+ * first ones for seconds at a time afterwards: waiting it out cost seconds per test.
  */
-async function settled(call: Call) {
-  const extension = async () =>
-    (await call<{ targetInfos: { url: string }[] }>("Target.getTargets")).targetInfos.some((t) => t.url.startsWith("chrome-extension://"));
-  for (const end = Date.now() + 3000; Date.now() < end && !(await extension()); ) await Bun.sleep(50);
-  if (await extension()) await Bun.sleep(Number(process.env.WISP_BROWSER_SETTLE ?? 2000));
+async function quiet(call: Call) {
+  const { targetInfos } = await call<{ targetInfos: { targetId: string; type: string }[] }>("Target.getTargets");
+  const targetId = targetInfos.find((t) => t.type === "page")?.targetId ?? (await call<{ targetId: string }>("Target.createTarget", { url: "about:blank" })).targetId;
+  const { sessionId } = await call<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
+  const run = (expression: string) => call<{ result: { value?: unknown } }>("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId).then((r) => r.result?.value);
+  await call("Page.navigate", { url: "chrome://extensions/" }, sessionId);
+  for (const end = Date.now() + 5000; Date.now() < end && !(await run(`location.href.startsWith("chrome://extensions") && !!globalThis.chrome?.management`)); ) await Bun.sleep(20);
+  const off = await run(`new Promise((done) => chrome.management.getAll((all) => Promise.all(all.filter((e) => e.enabled && e.type === "extension").map((e) => new Promise((r) => chrome.management.setEnabled(e.id, false, r)))).then(() => done(all.filter((e) => e.enabled).length))))`);
+  if (typeof off !== "number") throw new Error("the browser's extensions page did not answer");
+  await call("Page.navigate", { url: "about:blank" }, sessionId);
+  await call("Target.detachFromTarget", { sessionId });
 }
 
+type Browser = { call: Call & ((method: string, params?: object, sessionId?: string) => Promise<never>); listen(sessionId: string, on: (m: { method: string; params: any }) => void): () => void; stderr(): string; profile: string };
+
+let running: Promise<Browser> | undefined;
+
 /**
- * A headless Chromium of our own, driven over the DevTools protocol with no library: a temp
- * profile, a 390 px wide phone viewport, and the page's console and CSP reports collected.
+ * One headless Chromium per test process, started at the first `launch` and ended with the
+ * process: starting one and waiting for its content blocker costs seconds every time.
  */
-export async function launch(path: string) {
+async function start(path: string): Promise<Browser> {
   const profile = mkdtempSync(join(tmpdir(), "wisp-browser-"));
-  const proc = Bun.spawn(
-    [path, "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--mute-audio", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "about:blank"],
-    { stdout: "ignore", stderr: "pipe" },
-  );
+  const args = [path, "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--mute-audio", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "about:blank"];
+  // bun test runs no exit handlers, and a parallel worker's end kills its own children. So a shell
+  // it does not know of holds the browser and ends it, profile and all, once the test process is
+  // gone and its end of stdin closes.
+  const watched = ["exec 3<&0", "(", '"$@" & b=$!', "read -r _ <&3", 'kill "$b"', 'wait "$b"', `rm -rf '${profile}'`, ") &", "wait"].join("\n");
+  const proc = Bun.spawn(process.platform === "win32" ? args : ["setsid", "sh", "-c", watched, "sh", ...args], { stdin: "pipe", stdout: "ignore", stderr: "pipe" });
   let err = "";
   const decoder = new TextDecoder();
   const reader = proc.stderr.getReader();
@@ -61,9 +74,7 @@ export async function launch(path: string) {
   await new Promise((r, j) => ((ws.onopen = r), (ws.onerror = j)));
   let next = 1;
   const waiting = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
-  const registrations: { registrationId: string; scopeURL: string; isDeleted: boolean }[] = [];
-  const logs: string[] = [];
-  let paused: ((stack: string) => void) | undefined;
+  const listeners = new Map<string, (m: { method: string; params: any }) => void>();
   ws.onmessage = (e) => {
     const m = JSON.parse(String(e.data));
     if (m.id) {
@@ -71,12 +82,7 @@ export async function launch(path: string) {
       waiting.delete(m.id);
       if (m.error) w?.reject(new Error(m.error.message));
       else w?.resolve(m.result);
-    } else if (m.method === "Debugger.paused") paused?.(m.params.callFrames.map((f: { functionName: string; location: { lineNumber: number } }) => `${f.functionName}:${f.location.lineNumber}`).join(" < "));
-    else if (m.method === "ServiceWorker.workerRegistrationUpdated") registrations.push(...m.params.registrations);
-    else if (m.method === "Log.entryAdded") logs.push(`${m.params.entry.level}: ${m.params.entry.text}`);
-    else if (m.method === "Runtime.exceptionThrown") logs.push(`exception: ${m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text}`);
-    else if (/^(Page|Inspector|Target)\./.test(m.method ?? "") && !/lifecycle|frameStoppedLoading|domContent|loadEvent|frameStartedLoading/.test(m.method)) logs.push(`${m.method}: ${JSON.stringify(m.params).slice(0, 300)}`);
-    else if (m.method === "Runtime.consoleAPICalled") logs.push(`console.${m.params.type}: ${m.params.args.map((a: { value?: unknown; description?: string }) => a.value ?? a.description).join(" ")}`);
+    } else if (m.sessionId) listeners.get(m.sessionId)?.(m);
   };
   const call = <T = Record<string, unknown>>(method: string, params: object = {}, sessionId?: string) =>
     new Promise<T>((resolve, reject) => {
@@ -84,10 +90,49 @@ export async function launch(path: string) {
       waiting.set(id, { resolve: resolve as (v: unknown) => void, reject });
       ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
-  await settled(call);
-  const { targetInfos } = await call<{ targetInfos: { targetId: string; type: string }[] }>("Target.getTargets");
-  const targetId = targetInfos.find((t) => t.type === "page")?.targetId ?? (await call<{ targetId: string }>("Target.createTarget", { url: "about:blank" })).targetId;
+  await quiet(call);
+  return { call: call as Browser["call"], listen: (id, on) => (listeners.set(id, on), () => void listeners.delete(id)), stderr: () => err, profile };
+}
+
+let built: Promise<{ out: string; sizes: Record<string, number> }> | undefined;
+
+/**
+ * The page built once per test process, beside the browser's profile so it goes with it: every
+ * build is the same, and each took a quarter of a second. Tests only read it.
+ */
+export async function builtWeb(path: string) {
+  built ??= (async () => {
+    const out = join((await (running ??= start(path))).profile, "wisp-web");
+    return { out, sizes: await (await import("../../src/web/build.ts")).buildWeb(out) };
+  })();
+  return built;
+}
+
+/**
+ * A page of the test process's headless Chromium, driven over the DevTools protocol with no
+ * library: in a browser context of its own, so nothing it stores outlives it, at a 390 px wide
+ * phone viewport, with the page's console and CSP reports collected.
+ */
+export async function launch(path: string) {
+  running ??= start(path);
+  const browser = await running;
+  const call = browser.call as <T = Record<string, unknown>>(method: string, params?: object, sessionId?: string) => Promise<T>;
+  const { browserContextId } = await call<{ browserContextId: string }>("Target.createBrowserContext", { disposeOnDetach: false });
+  const { targetId } = await call<{ targetId: string }>("Target.createTarget", { url: "about:blank", browserContextId });
   const { sessionId } = await call<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
+  const registrations: { registrationId: string; scopeURL: string; isDeleted: boolean }[] = [];
+  const logs: string[] = [];
+  let paused: ((stack: string) => void) | undefined;
+  const unlisten = browser.listen(sessionId, (m) => {
+    if (m.method === "Debugger.paused") paused?.((m.params.callFrames as { functionName: string; location: { lineNumber: number } }[]).map((f) => `${f.functionName}:${f.location.lineNumber}`).join(" < "));
+    else if (m.method === "ServiceWorker.workerRegistrationUpdated") registrations.push(...(m.params.registrations as typeof registrations));
+    else if (m.method === "Log.entryAdded") logs.push(`${(m.params.entry as { level: string }).level}: ${(m.params.entry as { text: string }).text}`);
+    else if (m.method === "Runtime.exceptionThrown") {
+      const d = m.params.exceptionDetails as { text: string; exception?: { description?: string } };
+      logs.push(`exception: ${d.exception?.description ?? d.text}`);
+    } else if (/^(Page|Inspector|Target)\./.test(m.method ?? "") && !/lifecycle|frameStoppedLoading|domContent|loadEvent|frameStartedLoading/.test(m.method)) logs.push(`${m.method}: ${JSON.stringify(m.params).slice(0, 300)}`);
+    else if (m.method === "Runtime.consoleAPICalled") logs.push(`console.${m.params.type}: ${(m.params.args as { value?: unknown; description?: string }[]).map((a) => a.value ?? a.description).join(" ")}`);
+  });
   const on = (method: string, params: object = {}) => call(method, params, sessionId);
   await call("Target.activateTarget", { targetId });
   await on("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -107,10 +152,10 @@ export async function launch(path: string) {
     logs,
     /** Worker registrations as the browser reported them, once `ServiceWorker.enable` was sent. */
     registrations,
-    /** A DevTools command to the page, or with `browser` to the browser itself. */
-    cdp: <T = Record<string, unknown>>(method: string, params: object = {}, browser = false) => (browser ? call<T>(method, params) : call<T>(method, params, sessionId)),
+    /** A DevTools command to the page, or with `toBrowser` to the browser, for this page's context. */
+    cdp: <T = Record<string, unknown>>(method: string, params: object = {}, toBrowser = false) => (toBrowser ? call<T>(method, { ...params, browserContextId }) : call<T>(method, params, sessionId)),
     /** What the browser printed, for a failure that is the browser's own. */
-    stderr: () => err,
+    stderr: browser.stderr,
     goto: (url: string) => on("Page.navigate", { url }),
     /** Freezes the page as a phone does a tab in the background, or wakes it: its timers stop meanwhile. */
     lifecycle: (state: "frozen" | "active") => on("Page.setWebLifecycleState", { state }),
@@ -140,10 +185,8 @@ export async function launch(path: string) {
       return s;
     },
     async close() {
-      ws.close();
-      proc.kill();
-      await proc.exited;
-      rmSync(profile, { recursive: true, force: true });
+      unlisten();
+      await call("Target.disposeBrowserContext", { browserContextId });
     },
   };
 }

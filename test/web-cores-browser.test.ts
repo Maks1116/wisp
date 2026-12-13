@@ -1,10 +1,9 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { remoteLayer } from "../src/core/remote.ts";
-import { buildWeb } from "../src/web/build.ts";
 import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
 import { relay } from "./support/relay.ts";
-import { browserFor, launch } from "./support/web-browser.ts";
+import { browserFor, builtWeb, launch } from "./support/web-browser.ts";
 
 setDefaultTimeout(90_000);
 
@@ -30,8 +29,7 @@ async function core(name: string, relayUrl: string): Promise<{ fake: FakeCore; o
 
 test.skipIf(!BROWSER)("on the phone, two cores through one relay: the list is grouped by core, each with its state, and an introduction asks first", async () => {
   dir = tempDir();
-  const out = join(dir.path, "web");
-  await buildWeb(out);
+  const { out } = await builtWeb(BROWSER!);
   const r = relay({ files: out });
   stops.push(() => r.stop());
   const desk = await core("desk", r.url);

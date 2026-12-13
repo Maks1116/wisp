@@ -5,6 +5,7 @@ import { joinTarget, type JoinIO, type JoinTarget } from "../worker/join.ts";
 import { firstRunScreen } from "./first-run-screen.ts";
 import { remoteUi } from "./main.ts";
 import { lendHere } from "./lend.ts";
+import { claudeHere } from "./platform.ts";
 
 /** As long as pairing may take before the screen says so: the welcome's own deadline. */
 export const PAIR_MS = 15_000;
@@ -25,25 +26,24 @@ export async function pairInvite(ticket: string, cwd: string, folder?: string): 
  * The client on the computer just joined, this folder made available to it while the client is
  * open (lend.ts). The pairing's connection serves the folder first.
  */
-export async function runJoined(target: JoinTarget): Promise<void> {
-  await remoteUi(target.core.name, undefined, (state, changed) => void lendHere(state, changed, state.at, target.core.name, undefined, target));
+export async function runJoined(target: JoinTarget): Promise<"local" | void> {
+  return remoteUi(target.core.name, undefined, (state, changed) => void lendHere(state, changed, state.at, target.core.name, undefined, target));
 }
 
 /** `wisp join` on a terminal: pairs or finds the core, then the client beside the worker. */
-export async function joinUi(argv: string[], io: JoinIO): Promise<number> {
+export async function joinUi(argv: string[], io: JoinIO): Promise<number | "local"> {
   const target = await joinTarget(argv, io);
   if (typeof target === "number") return target;
-  await runJoined(target);
-  return 0;
+  return (await runJoined(target)) ?? 0;
 }
 
 /**
  * `wisp join`: the client beside the worker on a terminal, the worker alone with --headless or
  * without one. With no invite and nothing paired, the first-run screen asks for one.
  */
-export async function joinEntry(argv: string[]): Promise<number> {
+export async function joinEntry(argv: string[]): Promise<number | "local"> {
   if (argv.includes("--headless") || !process.stdin.isTTY || !process.stdout.isTTY) return (await import("../worker/join-main.ts")).joinMain(argv);
-  if (!argv.some((a) => a.startsWith("wisp1:")) && !knownCores(clientFolder()).length) return await firstRun(false), 0;
+  if (!argv.some((a) => a.startsWith("wisp1:")) && !knownCores(clientFolder()).length) return (await firstRun(claudeHere())) === "local" ? "local" : 0;
   return joinUi(argv, { out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`) });
 }
 
@@ -51,6 +51,6 @@ export async function joinEntry(argv: string[]): Promise<number> {
 export async function firstRun(local: boolean): Promise<"local" | "done"> {
   const chosen = await firstRunScreen({ local, cwd: process.cwd(), pair: (ticket, cwd) => pairInvite(ticket, cwd) });
   if (chosen.kind === "local") return "local";
-  if (chosen.kind === "joined") await runJoined(chosen.target);
+  if (chosen.kind === "joined" && (await runJoined(chosen.target)) === "local") return "local";
   return "done";
 }

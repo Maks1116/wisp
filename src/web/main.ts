@@ -75,7 +75,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     return true;
   };
   const d: Deps = { state, link, store, keyPair, page, changed };
-  if (!kept) notice(state, "This browser keeps nothing for this page: pairing will not survive a reload.", "warn", 15_000);
+  if (!kept) notice(state, "This browser keeps nothing: pairing ends on reload.", "warn", 15_000);
 
   if (fromLink) {
     state.pairing.ticket = fromLink;
@@ -165,14 +165,14 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     forget: async (el) => {
       const name = el.dataset.forget!;
       const core = state.cores.find((c) => c.name === name);
-      if (!core || !confirm(`Forget ${name}? It is asked to forget this device too. An invite is the way back.`)) return;
+      if (!core || !confirm(`Forget ${name}?`)) return;
       link.detachCore(name);
-      notice(state, `asking ${name} to forget this device`);
+      notice(state, `forgetting ${name}`);
       changed();
       await push.forget(core);
       const told = await unpairFrom(core, keyPair, "wisp web");
       state.cores = await dropCore(store, name);
-      notice(state, told ? `forgot ${name}, and it forgot this device` : `forgot ${name}. It could not be reached, so it may still list this device: revoke it there.`, told ? "info" : "warn", 12_000);
+      notice(state, told ? `forgot ${name}` : `forgot ${name}, which was not reached and may still list this device`, told ? "info" : "warn", 12_000);
       changed();
     },
     pair: (el) => startPairing(d, el.dataset.pair as "ticket" | "code"),

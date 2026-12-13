@@ -27,14 +27,14 @@ export function placeOwn(state: State) {
 }
 
 const OWN_CLOSED: Partial<Record<Action, string>> = {
-  invite: "this computer is a guest, so invites are made on the computer that runs Claude",
-  profilePicker: "the accounts belong to the computer that runs Claude, so they are picked there",
+  invite: "a guest cannot invite",
+  profilePicker: "a guest cannot pick the account",
 };
 
 /** Why this device may not do `action` here: a guest, or a client away from the computer that runs Claude. */
 function closedWhy(state: State, action: Action): string | undefined {
   if (isOwn(state) && OWN_CLOSED[action]) return OWN_CLOSED[action];
-  if (!state.local && action === "invite") return `invites are made on ${nameOf(state, state.at)}, the computer that runs Claude, with /invite there`;
+  if (!state.local && action === "invite") return `invites are made on ${nameOf(state, state.at)}`;
   return undefined;
 }
 

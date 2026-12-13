@@ -47,7 +47,7 @@ test("let a device into my other cores: each core picked approves its key, then 
   await until(() => intro.rows.every((r) => r.status !== "checking"));
   expect(intro.rows.map((r) => [r.name, r.status])).toEqual([
     ["this machine", "ready"],
-    ["lab", "this device may not approve others there"],
+    ["lab", "not an approver there"],
   ]);
   expect(shot(state).text).toMatchSnapshot();
   k(state, "down");
@@ -58,7 +58,7 @@ test("let a device into my other cores: each core picked approves its key, then 
   await runAll(links, k(state, "enter"));
   await until(() => !!intro.result);
   expect(intro.rows[0]!.outcome).toEqual({ text: "approved", ok: true });
-  expect(intro.result).toEqual({ text: "tablet was told just now and asks its person before keeping them", ok: true });
+  expect(intro.result).toEqual({ text: "tablet was told", ok: true });
   const said = (await tablet.next((m) => m.type === "introduced")) as unknown as { by: string; cores: IntroducedCore[] };
   const localKey = (await ask(localOwner, { type: "core_info" })).remote.key;
   expect(said.by).toBe("laptop");
@@ -76,8 +76,8 @@ test("on a core elsewhere the approver flag is read-only, and its key says where
   const me = state.devicesView!.devices![0]!;
   state.devicesView!.selected = `device.${me.id}`;
   expect(k(state, "a")).toEqual([]);
-  expect(state.notice?.text).toBe("what a device may do is changed on home, the computer that runs Claude");
-  expect(shot(state).text).toContain("What a device may do is changed on home, the computer that runs Claude.");
+  expect(state.notice?.text).toBe("changed only on home");
+  expect(shot(state).text).toContain("\n changed only on home\n");
   expect(shot(state).text).not.toContain("may approve   ");
   expect((await ask(cores.home!.owner, { type: "list_devices" })).devices[0].approver).toBe(true);
 });

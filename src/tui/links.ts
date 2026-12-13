@@ -86,7 +86,7 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
             row.status = "ready";
           } catch (error) {
             const { code, message } = error as { code?: string; message: string };
-            row.status = code === "forbidden" ? "this device may not approve others there" : message;
+            row.status = code === "forbidden" ? "not an approver there" : message;
           }
         changed();
       }),
@@ -114,13 +114,13 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
       }),
     );
     const cores = taken.sort((a, b) => a.at - b.at).map((t) => t.card);
-    if (!cores.length) intro.result = { text: "no computer let it in, so nothing was sent", ok: false };
+    if (!cores.length) intro.result = { text: "no computer let it in", ok: false };
     else
       try {
         const { delivered } = await deadline(links.get(origin)!.ask({ type: "introduce", device: device.id, cores }), extra.askMs);
         intro.result = delivered
-          ? { text: `${device.name} was told just now and asks its person before keeping them`, ok: true }
-          : { text: `${nameOf(state, origin)} tells ${device.name} when it next connects, within 10 minutes`, ok: true };
+          ? { text: `${device.name} was told`, ok: true }
+          : { text: `${device.name} is told when it connects`, ok: true };
       } catch (error) {
         intro.result = { text: `could not tell ${device.name}: ${(error as Error).message}`, ok: false };
       }

@@ -2,10 +2,10 @@
 
 exports[`let a device into my other cores: each core picked approves its key, then the core of the screen tells it 1`] = `
 " Let tablet into my other computers
-   Each computer picked approves tablet's key, then home tells tablet of them.
 
      this machine
-     lab               not available: this device may not approve others there
+     lab               not available: not an approver there
+
 
 
 
@@ -29,14 +29,14 @@ exports[`let a device into my other cores: each core picked approves its key, th
 
 exports[`an introduction is shown, with each core's key and how it stands here, and nothing is kept before the person agrees 1`] = `
 " An introduction
-   this machine lets this device into these computers, through home.
-   Keep only computers you expect: each key is trusted as an invite's would be.
+   from this machine, through home
+   keep only computers you expect
 
    lab                 key lab's key here   new here
    home                key cdcd cdcd cdcd cdcd   conflict: clashes with a kept computer
    old home            key home's key   conflict: clashes with a kept computer
 
-   A conflict is never kept: the computer known by that name stays as it is.
+
 
 
 

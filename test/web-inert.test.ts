@@ -2,11 +2,10 @@ import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import type { DriverContext } from "../src/core/driver.ts";
 import { remoteLayer } from "../src/core/remote.ts";
-import { buildWeb } from "../src/web/build.ts";
 import { serveWeb } from "../src/web/serve.ts";
 import { fakeFactory, USAGE } from "./support/fake.ts";
 import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
-import { browserFor, launch } from "./support/web-browser.ts";
+import { browserFor, builtWeb, launch } from "./support/web-browser.ts";
 
 setDefaultTimeout(90_000);
 
@@ -48,8 +47,7 @@ const ELEMENTS = `[...document.body.querySelectorAll("img, script, a, iframe, ob
 
 test.skipIf(!BROWSER)("markup in an answer, a tool's output, a session title, a device name and a core name stays text", async () => {
   dir = tempDir();
-  const out = join(dir.path, "web");
-  await buildWeb(out);
+  const { out } = await builtWeb(BROWSER!);
   fake = await startFake(join(dir.path, "core"), { makeDriver: markupAgent(), remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 4000 }) });
   const owner = await fake.client();
   const { ticket } = (await owner.request({ type: "create_ticket" })) as unknown as { ticket: string };
@@ -93,8 +91,7 @@ test.skipIf(!BROWSER)("markup in an answer, a tool's output, a session title, a 
 
 test.skipIf(!BROWSER)("a ticket in the link leaves the address before the start can fail, and a failed start says so", async () => {
   dir = tempDir();
-  const out = join(dir.path, "web");
-  await buildWeb(out);
+  const { out } = await builtWeb(BROWSER!);
   const server = serveWeb(out, 0);
   stops.push(() => server.stop(true));
   const origin = `http://127.0.0.1:${server.port}`;

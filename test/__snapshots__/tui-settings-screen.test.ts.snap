@@ -38,13 +38,13 @@ exports[`the screen: accounts by label with plan and meters, the open profile ma
    summaryWidth      48
 
  Keys
-   keys              /keys lists them, [keys] in the config file changes them
+   keys              /keys
 
  About
    build             0.1.0+abc123
    config file       ~/.config/wisp/config.toml
    data folder       ~/.local/share/wisp
- enter - switch   r - rename   escape - back                                                     ↓ more below"
+ enter - switch   r - rename   escape - back                                                           ↓ more"
 `;
 
 exports[`elsewhere: the core's listener has its place, and what needs the core's machine says so 1`] = `
@@ -54,7 +54,6 @@ exports[`elsewhere: the core's listener has its place, and what needs the core's
  ✓ Ann               max   Ann's Organization   profile default
    acc 2             team   Corp Example   profile work
    acc 3             not signed in   CLAUDE_CONFIG_DIR=~/.claude-spare claude   profile spare
-   adding an account happens only on the computer where Claude runs
 
  Agent defaults
    model             sonnet
@@ -67,12 +66,12 @@ exports[`elsewhere: the core's listener has its place, and what needs the core's
 
  Remote
    remote access     on, but not listening on 0.0.0.0:7420
-                     anyone who reaches the address can ask to pair, and a paired device runs commands here
+                     a paired device runs commands here
    relay             none
                      the port is taken
    core key          k3y-made-up
-   showEmail         off   only on the computer where Claude runs
-   devices           paired devices, waiting ones, and pairing tickets
+   showEmail         off
+   devices           /devices
 
  Interface
    sidebarShown      on
@@ -91,5 +90,6 @@ exports[`elsewhere: the core's listener has its place, and what needs the core's
    wheelLines        3
    imageMaxRows      14
    summaryWidth      48
- enter - switch   r - rename   escape - back                                                     ↓ more below"
+
+ enter - switch   r - rename   escape - back                                                           ↓ more"
 `;

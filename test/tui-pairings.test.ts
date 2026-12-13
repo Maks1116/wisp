@@ -37,7 +37,7 @@ test("on a pairing row f asks once and y forgets it, enter switches to it, and t
   await typeText(state, backend, "/devices");
   await send(state, backend, press("enter"));
   expect(handle(state, press("f"))).toEqual([]);
-  expect(shot(state).text).toContain("forget nook? this folder stops being shared with it   y/n");
+  expect(shot(state).text).toContain("forget nook?   y/n");
   expect(handle(state, press("n"))).toEqual([]);
   expect(state.devicesView!.forgetting).toBeUndefined();
   handle(state, press("f"));
@@ -60,11 +60,11 @@ test("the only computer removed this device: the sidebar and the main pane say s
   state.local = false;
   state.core = "nook";
   state.open = undefined;
-  state.connection = { state: "removed", reason: "nook no longer lets this device in: it was removed there, or its devices were reset", retryAt: state.now + 60_000 };
+  state.connection = { state: "removed", reason: "nook removed this device", retryAt: state.now + 60_000 };
   expect(shot(state).text).toMatchSnapshot();
   await typeText(state, backend, "hello");
   await send(state, backend, press("enter"));
-  expect([state.notice?.text, state.editor.text]).toEqual([state.connection.reason, "hello"]);
+  expect([state.notice?.text, state.editor.text]).toEqual(["nook removed this device", "hello"]);
   state.editor = { text: "", cursor: 0 };
   expect(handle(state, press("f"))).toEqual([{ kind: "forgetCore", name: "nook" }]);
 });
@@ -81,5 +81,5 @@ test("a device away from the computer that runs Claude is not offered /invite, a
   state.panel = undefined;
   state.editor = { text: "/invite", cursor: 7 };
   await send(state, backend, press("enter"));
-  expect(state.notice?.text).toBe("invites are made on nook, the computer that runs Claude, with /invite there");
+  expect(state.notice?.text).toBe("invites are made on nook");
 });

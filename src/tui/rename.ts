@@ -9,7 +9,7 @@ export function startRename(state: State, session: string) {
   const info = state.sessions.find((s) => s.id === session);
   if (!info) return;
   state.sidebar = true;
-  if (!geometry(state).sidebar) return notice(state, "the window is too narrow for the sidebar, where a title is edited", "warn");
+  if (!geometry(state).sidebar) return notice(state, "too narrow to rename here", "warn");
   const title = titleOf(state, info);
   state.renaming = { session, editor: { text: title, cursor: title.length } };
 }

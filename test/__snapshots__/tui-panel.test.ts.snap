@@ -71,14 +71,14 @@ exports[`typing / lists wisp's commands, then the backend's; enter runs ours and
                            │ › /
                            ├────────────────────────────────────────────────────────────────────────
                            │ Commands
-                           │   /model      pick the model and its effort
-                           │   /mode       pick the permission mode
-                           │   /profile    pick the account profile
-                           │   /rename     rename this session
-                           │   /new        start a new session in this folder
-                           │   /join       join another computer with an invite
-                           │   /invite     invite another computer, a guest or your own
-                           │   /clear      start a fresh session here with the same model and mode"
+                           │   /model      model and effort
+                           │   /mode       permission mode
+                           │   /profile    account
+                           │   /rename     rename the session
+                           │   /new        new session here
+                           │   /join       join with an invite
+                           │   /invite     invite a guest or your own computer
+                           │   /clear      fresh session, same model and mode"
 `;
 
 exports[`the picker on a narrow terminal, capped in height and scrolled to the selection 1`] = `
@@ -94,8 +94,8 @@ exports[`the picker on a narrow terminal, capped in height and scrolled to the s
  › /
 ────────────────────────────────────────
  Commands
-   /rename     rename this session
-   /new        start a new session in …"
+   /rename     rename the session
+   /new        new session here"
 `;
 
 exports[`leaving plan mode shows the plan as Markdown and asks to approve it or keep planning 1`] = `

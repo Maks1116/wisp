@@ -2,13 +2,12 @@ import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { remoteLayer } from "../src/core/remote.ts";
-import { buildWeb } from "../src/web/build.ts";
 import { serveWeb } from "../src/web/serve.ts";
 import { decodeTicket, encodeTicket } from "../src/wire/pairing.ts";
 import { startFake, tempDir, type FakeCore, type Watched } from "./support/harness.ts";
 import { relay } from "./support/relay.ts";
 import { tcpProxy } from "./support/tcp-proxy.ts";
-import { browserFor, launch } from "./support/web-browser.ts";
+import { browserFor, builtWeb, launch } from "./support/web-browser.ts";
 
 setDefaultTimeout(90_000);
 
@@ -64,8 +63,7 @@ async function pairPromptApprove(page: Page, origin: string, ticket: string, cwd
 /** The built page, then a core with `remote` settings, which may name a relay serving that page. */
 async function built() {
   dir = tempDir();
-  const out = join(dir.path, "web");
-  const sizes = await buildWeb(out);
+  const { out, sizes } = await builtWeb(BROWSER!);
   expect(sizes["app.js"]!).toBeLessThan(200 * 1024);
   expect(sizes["sw.js"]!).toBeLessThan(8 * 1024);
   return out;
@@ -147,7 +145,8 @@ test.skipIf(!BROWSER)("pairing by code keeps the core's key only after the perso
     expect(shown).toBe(`${waiting.code.slice(0, 4)} ${waiting.code.slice(4)}`);
     await owner.request({ type: "approve_device", pending: waiting.pending, name: "phone" } as never);
     await page.until(`document.querySelector('[data-confirm="${answer}"]')`);
-    expect(await page.evaluate<string>(`document.querySelector("#main p:not(.big-code)").textContent`)).toBe(`Did 127.0.0.1 show ${shown}, and did you approve it there?`);
+    expect(await page.evaluate<string>(`document.querySelector("#main .big-code").textContent`)).toBe(shown);
+    expect(await page.evaluate<string>(`document.querySelector("#main p:not(.big-code)").textContent`)).toBe("Did 127.0.0.1 show this code, and did you approve it?");
     await page.click(`[data-confirm="${answer}"]`);
     if (answer === "no") {
       await page.until(`document.querySelector("[role=alert]")`);
@@ -213,7 +212,7 @@ test.skipIf(!BROWSER)("the pickers' sheets, a tool unfolded, a queued prompt tak
   expect(await page.evaluate<string>(`document.querySelector(".row-sub").textContent`)).toMatch(/^(connected|connecting)   key [0-9a-f]{12}$/);
   await page.evaluate(`window.confirm = () => true`);
   await page.click('[data-forget="desk"]');
-  await page.until(`document.querySelector(".notice")?.textContent === "forgot desk, and it forgot this device"`);
+  await page.until(`document.querySelector(".notice")?.textContent === "forgot desk"`);
   expect(((await owner.request({ type: "list_devices" })) as unknown as { devices: unknown[] }).devices).toEqual([]);
   expect(await page.evaluate<number>(`document.querySelectorAll("[data-forget]").length`)).toBe(0);
   expect(page.logs.filter((l) => /Content.Security.Policy|exception|^error/i.test(l))).toEqual([]);

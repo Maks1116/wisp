@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "wisp": "bun src/main.ts",
+    "test": "bun test --parallel",
     "kb": "bun tools/kb.ts",
     "typecheck": "bun x tsc --noEmit && bun x tsc --noEmit -p src/web",
     "web:build": "bun src/web/build.ts",

@@ -120,7 +120,10 @@ test("connectOrStart starts a detached core that logs to <data>/core.log", async
   }
   for (let i = 0; i < 100 && existsSync(socket); i++) await Bun.sleep(20);
   expect(existsSync(socket)).toBe(false);
-  expect(readFileSync(join(data, "core.log"), "utf8")).toContain("core stopped");
+  // The socket goes before the last line is written, which a loaded machine shows.
+  const log = () => readFileSync(join(data, "core.log"), "utf8");
+  for (let i = 0; i < 100 && !log().includes("core stopped"); i++) await Bun.sleep(20);
+  expect(log()).toContain("core stopped");
 });
 
 test("bare wisp prints usage", async () => {

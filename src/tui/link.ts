@@ -183,7 +183,7 @@ export function startLink(state: State, opts: LinkOptions) {
     const c = conn;
     if (!c) {
       if (effect.kind === "prompt" && !state.editor.text && isCurrent(state)) state.editor = { text: effect.text, cursor: effect.text.length };
-      return notice(state, "not connected to the computer that runs Claude", "warn");
+      return notice(state, "not connected", "warn");
     }
     try {
       switch (effect.kind) {

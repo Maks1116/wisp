@@ -27,7 +27,7 @@ test("the tray says how many sessions there are and how many need you, and lists
     ["open", "Open wisp", undefined, undefined],
     ["browser", "Open in browser", undefined, undefined],
     ["remote", "Remote access", true, undefined],
-    ["workers", "Workers: box", undefined, false],
+    ["workers", "Computers: box", undefined, false],
     ["sep2", "", undefined, undefined],
     ["quit", "Quit wisp", undefined, undefined],
   ]);
@@ -95,7 +95,7 @@ test("on Windows the menu becomes AppendMenuW calls with a submenu, and the stru
     [0, MF_SEPARATOR, 0, undefined, ""],
     [0, 0, 2, undefined, "Open wisp"],
     [0, MF_CHECKED, 3, undefined, "Remote access"],
-    [0, MF_GRAYED, 4, undefined, "No workers connected"],
+    [0, MF_GRAYED, 4, undefined, "No other computer"],
     [0, MF_SEPARATOR, 0, undefined, ""],
     [1, 0, 5, undefined, "Stop wisp and end every session"],
     [0, MF_POPUP, 0, 1, "Quit wisp"],

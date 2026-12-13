@@ -21,7 +21,7 @@ export async function forgetPairing(state: State, name: string, changed: () => v
   const at = key === undefined ? undefined : scoped(state, key);
   at?.lending?.stop?.();
   const removed = at?.connection.state === "removed";
-  notice(state, removed ? `forgetting ${name}` : `asking ${name} to forget this device`, "textDim", 6000);
+  notice(state, `forgetting ${name}`, "textDim", 6000);
   changed();
   const core = knownCores(folder).find((c) => c.name === name);
   const told = core && !removed ? await unpairFrom(core, deviceKey(folder), "wisp", 4000).catch(() => false) : false;
@@ -29,7 +29,7 @@ export async function forgetPairing(state: State, name: string, changed: () => v
   const last = key !== undefined && drop(key);
   if (state.devicesView) state.devicesView.pairings = state.pairings?.() ?? [];
   if (state.devicesView?.selected === `pairing.${name}`) state.devicesView.selected = undefined;
-  notice(state, told || removed ? `forgot ${name}` : `forgot ${name}. It could not be reached, so it may still list this device`, told || removed ? "success" : "warn", 10_000);
+  notice(state, told || removed ? `forgot ${name}` : `forgot ${name}, which was not reached and may still list this device`, told || removed ? "success" : "warn", 10_000);
   changed();
   return last;
 }

@@ -287,7 +287,11 @@ const [command, ...argv] = process.argv.slice(2);
 if (command === "relay") process.exit((await (await import("./relay/main.ts")).relayMain(argv), 0));
 if (command === "web") process.exit(await (await import("./web/serve.ts")).webCommand(argv));
 if (command === "tray") process.exit(await (await import("./tray/main.ts")).trayCommand(argv));
-if (command === "join") process.exit(await (await import("./tui/join.ts")).joinEntry(argv));
+if (command === "join") {
+  const joined = await (await import("./tui/join.ts")).joinEntry(argv);
+  if (joined !== "local") process.exit(joined);
+  await ui([]);
+}
 if (command === "worker") process.exit(await (await import("./worker/cli.ts")).workerCommand(argv));
 if (command === "pair" || command === "cores") process.exit(await (await import("./client/cli.ts"))[command === "pair" ? "pairCommand" : "coresCommand"](argv));
 const ticket = async (a: ReturnType<typeof parse>) => process.exit(await (await import("./worker/ticket-cli.ts")).ticketCommand(a.socket, a.flags));

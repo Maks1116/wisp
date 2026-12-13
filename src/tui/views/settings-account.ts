@@ -4,7 +4,6 @@ import type { Line, Span } from "../grid.ts";
 import { openAgent, type State } from "../state.ts";
 import { truncate, width } from "../text.ts";
 import { LABEL, type SettingRow } from "./settings.ts";
-import { AT_MACHINE } from "./settings-remote.ts";
 import { limitGroups } from "./status.ts";
 
 /** The command that signs a profile in, run by hand. */
@@ -26,16 +25,14 @@ export function accountRows(state: State): SettingRow[] {
         { text: prompt, style: { fg: "textDim" } },
         { text: name, style: { fg: "text" } },
         { text: `   folder ~/.claude-${name || "<name>"}`, style: { fg: "textMute" } },
-        { text: "   letters, digits and dashes", style: { fg: "textMute" } },
       ],
     });
-  } else if (!state.local) rows.push({ line: [{ text: `  adding an account happens ${AT_MACHINE}`, style: { fg: "textMute" } }] });
-  else rows.push({ id: "account.add", act: { kind: "add" }, line: [{ text: `  ${state.settings.glyphs.plus} add an account`, style: { fg: "text" } }], hint: "enter - name it" });
+  } else if (state.local) rows.push({ id: "account.add", act: { kind: "add" }, line: [{ text: `  ${state.settings.glyphs.plus} add an account`, style: { fg: "text" } }], hint: "enter - name it" });
   if (view.offer)
     rows.push({
       id: "account.offer",
       act: { kind: "signIn", profile: view.offer.profile, dir: view.offer.dir },
-      line: [{ text: `  open Claude Code in ${view.offer.dir} to sign in there`, style: { fg: "text" } }],
+      line: [{ text: `  sign in to ${view.offer.dir}`, style: { fg: "text" } }],
       hint: "enter - open, then /login and exit",
     });
   return rows;

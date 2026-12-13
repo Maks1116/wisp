@@ -93,7 +93,7 @@ test("a computer that removed this device reads as removed, with what to do, and
   const { devices } = (await owner.request({ type: "list_devices" })) as unknown as { devices: { id: string }[] };
   await owner.request({ type: "revoke_device", device: devices[0]!.id });
   await until(() => state.conn.state === "removed");
-  expect(state.conn).toMatchObject({ state: "removed", reason: "home no longer lets this device in: it was removed there, or its devices were reset. Forget it under Computers." });
+  expect(state.conn).toMatchObject({ state: "removed", reason: "home removed this device" });
   expect((state.conn as { retryAt: number }).retryAt - Date.now()).toBeGreaterThan(50_000);
   expect(connText(state)).toBe("home removed this device");
 });

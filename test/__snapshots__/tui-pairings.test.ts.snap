@@ -1,13 +1,13 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`/devices lists the computers this device is connected to, each with how it is reached and how it stands, and a guest sees nothing more 1`] = `
-" Computers you are connected to
+" Computers
    nook              through relay.example   connected   guest
    lab               at 192.168.1.20:7420   away
    box               at 10.0.0.2:7420   removed you
    pi                at 10.0.0.3:7420   waiting for approval
-   old               at 10.0.0.4:7420   not open in this wisp
-   + join another computer with an invite
+   old               at 10.0.0.4:7420   not open
+   + join with an invite
 
 
 
@@ -40,10 +40,10 @@ exports[`the only computer removed this device: the sidebar and the main pane sa
                            │
                            │
                            │
-                           │                       nook removed this device.
                            │
-                           │ nook no longer lets this device in: it was removed there, or its devi…
+                           │                        nook removed this device
                            │                      f - forget and join another
+                           │
                            │
                            │
                            │

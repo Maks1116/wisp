@@ -46,7 +46,7 @@ function placeLent(state: State): boolean {
   const own = lent && !lent.placed && mine?.root === lent.root ? mine : undefined;
   if (!own || !lent) return false;
   lent.placed = true;
-  notice(state, `this folder is available to ${state.core || "the computer that runs Claude"} while wisp is open`, "textMute", 6000);
+  notice(state, `folder shared${state.core ? ` with ${state.core}` : ""}`, "textMute", 6000);
   state.open = undefined;
   state.newWorker = own.name;
   state.newCwd = own.root;

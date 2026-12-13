@@ -45,12 +45,18 @@ test("many MiB each way in a burst arrive whole and in order, or the device is t
   const pictures = sizes.map((size, i) => picture(size, i));
   // Upstream: five prompts of about 3.3 MiB each are sent at once, without waiting for replies.
   await Promise.all(pictures.map((p, i) => ask({ type: "prompt", session: session.id, text: `p${i}`, images: [{ mime: "image/png", data: p.toString("base64") }] })));
+  // The first prompt starts a turn that does not end, so the other four wait behind it, queued.
   const until = Date.now() + 10_000;
-  const prompts = () => phone.events().filter((e): e is Extract<Event, { type: "prompt" }> => e.type === "prompt");
-  while (prompts().length < pictures.length && Date.now() < until) await Bun.sleep(10);
+  const prompts = () => phone.events().filter((e): e is Extract<Event, { type: "prompt" | "prompt_queued" }> => e.type === "prompt" || e.type === "prompt_queued");
+  while (prompts().length < pictures.length) {
+    if (Date.now() > until) throw new Error(`only ${prompts().length} of ${pictures.length} prompts arrived`);
+    await Bun.sleep(10);
+  }
+  expect(prompts().map((e) => e.text)).toEqual(pictures.map((_, i) => `p${i}`));
   const paths = prompts().map((e) => e.images![0]!.path);
   // Downstream: all five pictures asked back at once, about 16 MiB of replies queued in one go.
   const back = await Promise.all(paths.map((path) => ask({ type: "read_image", session: session.id, path }).then((r) => Buffer.from(r.data, "base64"))));
+  expect(back.length).toBe(pictures.length);
   back.forEach((b, i) => expect(b.equals(pictures[i]!)).toBe(true));
 }, 30_000);
 

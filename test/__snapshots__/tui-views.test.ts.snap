@@ -13,10 +13,10 @@ exports[`empty state: says what to do, and the sidebar marks the folder the new 
                            │
                            │
                            │
-                           │                                 No session open.
                            │
-                           │          Type a prompt and press enter to start one in ~/Projects/wisp.
-                           │                      alt+down/alt+up - sessions   f1 - keys
+                           │                                 No session open.
+                           │                       enter - start one in ~/Projects/wisp
+                           │
                            │
                            │
                            │
@@ -48,10 +48,10 @@ border@27
 border@27
 border@27
 border@27
-border@27 text@61
 border@27
-border@27 textDim@38
-border@27 textMute@50
+border@27 text@61
+border@27 textMute@51
+border@27
 border@27
 border@27
 border@27

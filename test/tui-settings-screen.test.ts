@@ -171,8 +171,8 @@ test("elsewhere: the core's listener has its place, and what needs the core's ma
   infoArrived(state, { ...structuredClone(INFO), remote: { listen: "0.0.0.0:7420", listening: false, key: "k3y-made-up", problem: "the port is taken", showEmail: false } });
   const s = shot(state);
   expect(s.text).toMatchSnapshot();
-  expect(s.text).toContain("adding an account happens only on the computer where Claude runs");
-  expect(s.text).toContain("showEmail         off   only on the computer where Claude runs");
+  expect(s.text).not.toContain("add an account");
+  expect(s.text).toContain("showEmail         off\n");
   expect(s.grid.roleOf("the port is taken")).toBe("warn");
   state.settingsView!.selected = "profile.work";
   const work = shot(state).text;
@@ -182,16 +182,17 @@ test("elsewhere: the core's listener has its place, and what needs the core's ma
     state.notice = undefined;
     expect(await send(state, backend, press(name))).toEqual([]);
     expect(state.settingsView!.confirm).toBeUndefined();
-    expect((state as { notice?: { text: string } }).notice?.text).toBe("removing an account and signing in happen only on the computer where Claude runs");
+    expect((state as { notice?: { text: string } }).notice?.text).toBe("changed only where Claude runs");
   }
   state.settingsView!.selected = "remote.showEmail";
+  expect(shot(state).text.split("\n").at(-1)).toStartWith(" changed only where Claude runs");
   expect(await send(state, backend, press("enter"))).toEqual([]);
 });
 
 test("on the core's machine remote access turns on at an address and off, and the devices screen opens from here", async () => {
   const { state, backend } = await opened(110, 44);
   infoArrived(state, { ...structuredClone(INFO), remote: { listening: false, key: "k3y-made-up", showEmail: false } });
-  expect(shot(state).text).toContain("remote access     off\n                     anyone who reaches the address can ask to pair, and a paired device runs commands here");
+  expect(shot(state).text).toContain("remote access     off\n                     a paired device runs commands here");
   state.settingsView!.selected = "remote.showEmail";
   expect(await send(state, backend, press("enter"))).toEqual([{ kind: "setConfig", edits: [{ table: "remote", key: "showEmail", value: true }] }]);
   state.settingsView!.selected = "remote.access";

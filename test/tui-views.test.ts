@@ -11,7 +11,7 @@ test("empty state: says what to do, and the sidebar marks the folder the new ses
   const s = shot(testState());
   expect(s.text).toMatchSnapshot();
   expect(s.roles).toMatchSnapshot();
-  expect(s.text).toContain("Type a prompt and press enter to start one in ~/Projects/wisp.");
+  expect(s.text).toContain("enter - start one in ~/Projects/wisp");
   expect(s.grid.roleOf("~/Projects/wisp")).toBe("accent");
 });
 

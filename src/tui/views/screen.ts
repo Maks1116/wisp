@@ -22,7 +22,7 @@ function hints(state: State, scrolls: boolean): string {
   if (state.offers?.length) return state.offers[0]!.cores.some((c) => c.standing === "new") ? "y - keep and connect   n - decline" : "any key - close";
   if (state.devicesView?.introduce) return deviceRows(state).find((r) => r.id === `intro.${state.devicesView!.introduce!.rows[state.devicesView!.introduce!.selected]?.key}`)?.hint ?? (state.devicesView.introduce.result ? "enter/escape - back" : "escape - back");
   const leave = "escape - back";
-  if (state.devicesView?.ticket) return ["enter - copy ticket", scrolls && scroll, leave].filter(Boolean).join("   ");
+  if (state.devicesView?.ticket) return [state.devicesView.ticket.expiresAt > state.now && "enter - copy", scrolls && scroll, leave].filter(Boolean).join("   ");
   const view = state.settingsView ?? state.devicesView;
   if (!view) return leave;
   if (view.confirm) return "y - confirm   any other key - keep";
@@ -55,7 +55,7 @@ export function drawFooter(state: State, grid: Grid, pane: Pane) {
   const alert = screenAlert(state);
   if (alert.length) grid.line(pane.x, y, alert, pane.x + pane.width);
   const { above, below } = hidden(state, pane);
-  const mark = above && below ? `${glyphs.moreAbove}${glyphs.newBelow} more` : above ? `${glyphs.moreAbove} more above` : below ? `${glyphs.newBelow} more below` : "";
+  const mark = above && below ? `${glyphs.moreAbove}${glyphs.newBelow} more` : above ? `${glyphs.moreAbove} more` : below ? `${glyphs.newBelow} more` : "";
   const room = pane.width - (mark ? Bun.stringWidth(mark) + 3 : 0);
   const line: Line = [{ text: truncate(hints(state, above || below), Math.max(0, room), glyphs.ellipsis), style: { fg: "textMute" } }];
   grid.line(pane.x, y + (alert.length ? 1 : 0), line, pane.x + pane.width);

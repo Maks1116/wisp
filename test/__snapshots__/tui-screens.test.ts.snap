@@ -3,15 +3,15 @@
 exports[`a screen takes the whole pane: no prompt box and no bar, one dim line of keys at the bottom 1`] = `
 "   meterUsedFirst    on
    showEmail         off
- enter - switch   r - rename   escape - back                       ↓ more below"
+ enter - switch   r - rename   escape - back                             ↓ more"
 `;
 
 exports[`a notice and a connection in trouble still show on a screen, just above its keys 1`] = `
 " tablet is paired with a ticket
- enter - switch   r - rename   escape - back                       ↓ more below"
+ enter - switch   r - rename   escape - back                             ↓ more"
 `;
 
 exports[`a notice and a connection in trouble still show on a screen, just above its keys 2`] = `
 " home lost: it cannot be reached, retrying in 3s
- enter - switch   r - rename   escape - back                       ↓ more below"
+ enter - switch   r - rename   escape - back                             ↓ more"
 `;

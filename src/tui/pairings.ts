@@ -22,7 +22,7 @@ export function reached(addresses: string[]): string {
 /** How the computer stands with this device now, in words. */
 export function standing(state: State, name: string): { text: string; fg: string } {
   const key = keyOfName(state, name);
-  if (key === undefined) return { text: "not open in this wisp", fg: "textMute" };
+  if (key === undefined) return { text: "not open", fg: "textMute" };
   const c = scoped(state, key).connection;
   if (c.state === "connected") return { text: "connected", fg: "success" };
   if (c.state === "connecting") return { text: "connecting", fg: "textMute" };
@@ -38,12 +38,12 @@ export function pairingRows(state: State): SettingRow[] {
   const list = view.pairings ?? [];
   if (!list.length) return [];
   const { keys, glyphs } = state.settings;
-  const rows: SettingRow[] = [{ line: [{ text: "Computers you are connected to", style: { fg: "accent2", bold: true } }] }];
+  const rows: SettingRow[] = [{ line: [{ text: "Computers", style: { fg: "accent2", bold: true } }] }];
   for (const p of list) {
     const id = `pairing.${p.name}`;
     const head = { text: "  " + p.name + " ".repeat(Math.max(1, LABEL - 2 - width(p.name))), style: { fg: "text" } };
     if (view.forgetting === p.name) {
-      rows.push({ id, act: { kind: "keys" }, line: [head, { text: `forget ${p.name}? this folder stops being shared with it   y/n`, style: { fg: "warn" } }] });
+      rows.push({ id, act: { kind: "keys" }, line: [head, { text: `forget ${p.name}?   y/n`, style: { fg: "warn" } }] });
       continue;
     }
     const key = keyOfName(state, p.name);
@@ -57,7 +57,7 @@ export function pairingRows(state: State): SettingRow[] {
       line: [head, { text: reached(p.addresses), style: { fg: "textDim" } }, { text: `   ${how.text}`, style: { fg: how.fg } }, ...(guest ? [{ text: "   guest", style: { fg: "accent2" } }] : [])],
     });
   }
-  rows.push({ id: "join", act: { kind: "keys" }, line: [{ text: `  ${glyphs.plus} join another computer with an invite`, style: { fg: "text" } }], hint: "enter - paste an invite someone sent you" });
+  rows.push({ id: "join", act: { kind: "keys" }, line: [{ text: `  ${glyphs.plus} join with an invite`, style: { fg: "text" } }], hint: "enter - paste an invite" });
   return rows;
 }
 
@@ -84,4 +84,4 @@ export const shut = (state: State) => state.connection.state === "removed" || st
 
 /** The only computer removed this device: f on an empty prompt forgets it, for the first-run screen. */
 export const forgetHere = (state: State, actions: Action[]) =>
-  actions.includes("forgetCore") && state.cores.size === 1 && !!state.core && shut(state) && !state.editor.text && !state.panel && !state.devicesView && !state.settingsView;
+  actions.includes("forgetCore") && !!state.core && shut(state) && !state.editor.text && !state.panel && !state.devicesView && !state.settingsView;

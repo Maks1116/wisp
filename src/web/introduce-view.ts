@@ -10,7 +10,7 @@ export function offerEl(offer: WebOffer): Child {
     "section",
     { class: "offer", role: "alert" },
     h("h2", { text: "An introduction" }),
-    h("p", { text: `${offer.by} lets this device into these computers, through ${offer.via}. Keep only computers you expect: each key is trusted as an invite's would be.` }),
+    h("p", { text: `From ${offer.by}, through ${offer.via}. Keep only computers you expect.` }),
     h("ul", { class: "rows" }, offer.cores.map(({ core, standing }) =>
       h("li", { class: "intro-row" }, h("span", { class: "row-title", text: core.name }), h("span", { class: "key", text: shortKey(core.key) }), h("span", { class: `why ${standing === "conflict" ? "c-warn" : standing === "new" ? "c-success" : "c-textMute"}`, text: SAID[standing] })),
     )),
@@ -24,8 +24,7 @@ export function devicesScreen(state: WebState): Child[] {
   if (intro)
     return [
       h("h1", { text: `Let ${intro.device.name} into my other computers` }),
-      h("p", { class: "c-textDim", text: `Each computer picked approves ${intro.device.name}'s key, then ${view.core} tells ${intro.device.name} of them.` }),
-      intro.rows.length === 0 && h("p", { class: "c-textDim", text: "This page knows no other computer." }),
+      intro.rows.length === 0 && h("p", { class: "c-textDim", text: "No other computer." }),
       h("ul", { class: "rows" }, intro.rows.map((r) => {
         const said = r.outcome ?? (r.status === "ready" ? (r.already ? { text: "already lets it in", ok: true } : undefined) : { text: r.status === "checking" ? "checking" : `not available: ${r.status}`, ok: true });
         return h("li", { class: "intro-row" },
@@ -47,7 +46,6 @@ export function devicesScreen(state: WebState): Child[] {
         h("span", { class: "row-main" }, h("span", { class: "row-title", text: x.name }), h("span", { class: "row-sub", text: [x.connected ? "connected now" : "", x.approver ? "approver" : ""].filter(Boolean).join("   ") })),
         state.cores.length > 1 && h("button", { class: "quiet", "data-introduce-device": x.id, text: "let it into my other computers" }),
       ))),
-    view.list && h("p", { class: "c-textMute", text: `Who may approve others is changed on ${view.core}, the computer that runs Claude.` }),
     h("button", { "data-go": "cores", text: "Back" }),
   ];
 }

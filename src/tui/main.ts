@@ -1,4 +1,4 @@
-import { uiTarget } from "./platform.ts";
+import { claudeHere, uiTarget } from "./platform.ts";
 import { homedir } from "node:os";
 import { channel } from "../client/channel.ts";
 import { connect, connectOrStart, type Connection } from "../client/connection.ts";
@@ -60,9 +60,9 @@ export async function ui(args: UiArgs): Promise<void> {
   if (args.frame) return printFrame(args, args.frame);
   if (args.core && args.frame) throw new Error("--frame prints this computer only");
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("wisp ui needs a terminal. Use --frame WxH to print one frame.");
-  if (args.core) return remoteUi(args.core, args.session);
-  const target = uiTarget(knownCores(clientFolder()).map((c) => c.name), process.platform, args.fresh);
-  if ("core" in target) return remoteUi(target.core, args.session, undefined, target.others);
+  // Each way in ends, or answers "local": Claude on this machine, chosen on a first-run screen.
+  const target = args.core ? { core: args.core, others: [] } : uiTarget(knownCores(clientFolder()).map((c) => c.name), process.platform, args.fresh);
+  if ("core" in target && (await remoteUi(target.core, args.session, undefined, target.others)) !== "local") return;
   if ("firstRun" in target && (await (await import("./join.ts")).firstRun(target.local)) !== "local") return;
   let first = true;
   await runApp({
@@ -118,7 +118,7 @@ export function remember(folder: string): (core: IntroducedCore) => OtherCore {
  * The UI on a paired core elsewhere. The first dial happens before the screen is taken, so a
  * changed key or a revoked device is said plainly in the terminal.
  */
-export async function remoteUi(name: string, session?: string, started?: AppOptions["started"], others: string[] = []) {
+export async function remoteUi(name: string, session?: string, started?: AppOptions["started"], others: string[] = []): Promise<"local" | void> {
   const folder = clientFolder();
   const core = knownCores(folder).find((c) => c.name === name);
   if (!core) throw new Error(`no computer named ${name}: wisp cores lists them, and an invite pasted into wisp adds one`);
@@ -141,7 +141,8 @@ export async function remoteUi(name: string, session?: string, started?: AppOpti
       return c;
     },
   });
-  if (how === "firstRun") await (await import("./join.ts")).firstRun(false);
+  // Forgetting the last computer starts over, as a fresh start does: "local" asks the caller for Claude here.
+  if (how === "firstRun" && (await (await import("./join.ts")).firstRun(claudeHere())) === "local") return "local";
 }
 
 /** One frame of the current state as text: how scripts and tests look at the real thing. */

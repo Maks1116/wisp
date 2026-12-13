@@ -8,7 +8,7 @@ import { remoteLayer } from "../src/core/remote.ts";
 import { pairInvite } from "../src/tui/join.ts";
 import { lendHere } from "../src/tui/lend.ts";
 import { pickPlace } from "../src/tui/places.ts";
-import { tooBroad } from "../src/client/places.ts";
+import { shortPath, tooBroad } from "../src/client/places.ts";
 import { homedir } from "node:os";
 import { handle } from "../src/tui/input.ts";
 import { startLinks } from "../src/tui/links.ts";
@@ -41,14 +41,14 @@ test("a guest starts every new session in its folder, sees /devices with its own
   state.panel = undefined;
   state.editor = { text: "/invite", cursor: 7 };
   await send(state, backend, press("enter"));
-  expect(state.notice?.text).toBe("this computer is a guest, so invites are made on the computer that runs Claude");
+  expect(state.notice?.text).toBe("a guest cannot invite");
   state.editor = { text: "/devices", cursor: 8 };
   expect(await send(state, backend, press("enter"))).toEqual([]);
   expect(state.devicesView).toMatchObject({ unmanaged: true });
   state.devicesView!.pairings = [{ name: "nook", addresses: ["wss://relay.example/c/abc"] }];
   const shown = shot(state).text;
-  expect(shown).toContain("Computers you are connected to");
-  expect(shown).not.toContain("Devices that can reach");
+  expect(shown).toStartWith(" Computers\n");
+  expect(shown).not.toContain("Devices");
   state.devicesView = undefined;
   state.settingsView = { selected: undefined, top: 0, info: { core: "abc", data: "", socket: "", profiles: [], defaults: { switchOnLimit: false, switchOrder: ["default"] }, allowBypass: false, keepApiKey: false } } as never;
   const text = settingsRows(state).map((r) => r.line.map((s) => s.text).join("")).join("\n");
@@ -82,10 +82,17 @@ test("a device of all reach that shares a folder starts new sessions there by de
 test("a folder plainly too broad is not shared, and the notice says how to pick one", async () => {
   const state = testState(110, 24);
   await lendHere(state, () => {}, state.at, "nook", undefined, { root: homedir() } as JoinTarget);
-  expect(state.notice?.text).toBe("this folder is not shared with nook because it is your whole home folder: open wisp in a project folder instead");
+  expect(state.notice?.text).toBe("not shared: open wisp in a project folder, not your whole home folder");
   expect(tooBroad("C:\\", "C:\\Users\\ann")).toBe("it is a whole drive");
   expect(tooBroad("/", "/home/ann")).toBe("it is a whole drive");
   expect(tooBroad("/home/ann/code", "/home/ann")).toBeUndefined();
+});
+
+test("a long path is cut from the left, keeping its last folders and its separators", () => {
+  expect(shortPath("C:\\Users\\Admin\\Downloads", undefined, 18)).toBe("…\\Admin\\Downloads");
+  expect(shortPath("/home/ann/Projects/wisp", "/home/ann", 13)).toBe("…/wisp");
+  expect(shortPath("/home/ann/Projects/wisp", "/home/ann", 20)).toBe("~/Projects/wisp");
+  expect(shortPath("/srv/a-very-long-folder-name", undefined, 10)).toBe("…lder-name");
 });
 
 let dir: ReturnType<typeof tempDir> | undefined;
@@ -117,14 +124,15 @@ test("against a real core a guest shares its folder with no question, works only
   const state: State = initialState(testSettings(), { width: 100, height: 30 }, here, dir.path);
   const links = startLinks(state, { connect: () => connect(channel(target.core, target.keyPair, "test"), "test"), changed: () => {}, core: target.core.name });
   stops.push(() => links.stop());
-  await until(() => state.connection.state === "connected");
+  // "connected" comes before the session list, and the core's folder is taken in after it.
+  await until(() => state.connection.state === "connected" && state.cwd !== here);
   expect([state.reach, state.cwd]).toEqual(["own", ""]);
   const stop = new AbortController();
   stops.push(() => stop.abort());
   void lendHere(state, () => {}, state.at, target.core.name, stop.signal, target);
   await until(() => state.newWorker !== undefined);
   expect(state.newCwd).toBe(realpathSync(here));
-  expect(state.notice?.text).toBe(`this folder is available to ${target.core.name} while wisp is open`);
+  expect(state.notice?.text).toBe(`folder shared with ${target.core.name}`);
   links.run({ kind: "prompt", cwd: state.newCwd, text: "hello" });
   await until(() => state.sessions.length === 1);
   expect(state.sessions[0]).toMatchObject({ cwd: realpathSync(here), worker: state.newWorker });

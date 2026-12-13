@@ -3,7 +3,7 @@ import type { SettingRow } from "./settings.ts";
 import { LABEL } from "./settings.ts";
 
 /** Said on whatever a client elsewhere cannot do, since it touches the core's machine. */
-export const AT_MACHINE = "only on the computer where Claude runs";
+export const AT_MACHINE = "changed only where Claude runs";
 
 /**
  * The core's listener for devices elsewhere: whether it listens and where, why not, and the key a
@@ -25,7 +25,7 @@ export function remoteRows(state: State): SettingRow[] {
     ...(local ? { act: { kind: "listen", on } as const, hint: on ? "enter - turn off" : "enter - set the listen address" } : { hint: AT_MACHINE }),
     line: line("remote access", state_, remote.listening ? "success" : "textDim"),
   });
-  rows.push({ line: line("", "anyone who reaches the address can ask to pair, and a paired device runs commands here", "textMute") });
+  rows.push({ line: line("", "a paired device runs commands here", "warn") });
   const input = state.settingsView?.input?.id === "remote.listen" ? state.settingsView.input : undefined;
   if (input)
     rows.push({ id: "remote.listen", act: { kind: "listen", on: false }, cursor: LABEL + input.editor.cursor, hint: "enter - listen   escape - drop", line: line("listen", input.editor.text) });
@@ -42,14 +42,13 @@ export function remoteRows(state: State): SettingRow[] {
     rows.push({ id: "remote.relayUrl", act: { kind: "relay" }, cursor: LABEL + relayInput.editor.cursor, hint: "enter - keep   escape - drop", line: line("relay", relayInput.editor.text) });
   if (remote.problem) rows.push({ id: "remote.problem", copy: remote.problem, line: line("", remote.problem, "warn") });
   if (remote.key) rows.push({ id: "remote.key", about: true, act: { kind: "copy", text: remote.key }, copy: remote.key, line: line("core key", remote.key, "textDim") });
-  else rows.push({ line: line("computer key", "made when remote access first starts", "textMute") });
   const email = remote.showEmail ? "on" : "off";
   rows.push(
     local
-      ? { id: "remote.showEmail", act: { kind: "set", table: "remote", key: "showEmail", values: [false, true], now: remote.showEmail }, copy: email, hint: "devices elsewhere see account emails when on", line: line("showEmail", email) }
-      : { id: "remote.showEmail", copy: email, hint: AT_MACHINE, line: line("showEmail", `${email}   ${AT_MACHINE}`) },
+      ? { id: "remote.showEmail", act: { kind: "set", table: "remote", key: "showEmail", values: [false, true], now: remote.showEmail }, copy: email, hint: "enter - change", line: line("showEmail", email) }
+      : { id: "remote.showEmail", copy: email, hint: AT_MACHINE, line: line("showEmail", email) },
   );
-  rows.push({ id: "remote.devices", act: { kind: "devices" }, hint: "enter - open", line: line("devices", "paired devices, waiting ones, and pairing tickets") });
+  rows.push({ id: "remote.devices", act: { kind: "devices" }, hint: "enter - open", line: line("devices", "/devices") });
   return rows;
 }
 

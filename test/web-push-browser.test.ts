@@ -1,10 +1,9 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { remoteLayer } from "../src/core/remote.ts";
-import { buildWeb } from "../src/web/build.ts";
 import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
 import { relay } from "./support/relay.ts";
-import { browserFor, launch } from "./support/web-browser.ts";
+import { browserFor, builtWeb, launch } from "./support/web-browser.ts";
 
 setDefaultTimeout(90_000);
 
@@ -50,8 +49,7 @@ const stubPush = (service: string) => `(() => {
 
 test.skipIf(!BROWSER)("from a relay's page: notifications turn on from a tap, reach the core, show a push from the worker and turn off", async () => {
   dir = tempDir();
-  const out = join(dir.path, "web");
-  await buildWeb(out);
+  const { out } = await builtWeb(BROWSER!);
   const pushes: { path: string; encoding: string | null; vapid: boolean; size: number }[] = [];
   const service = Bun.serve({
     hostname: "127.0.0.1",

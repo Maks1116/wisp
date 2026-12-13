@@ -109,7 +109,7 @@ test("with no subagents there is no stop and the key says so", () => {
   feed(state, "s1", [{ type: "prompt", agent: a, text: "hi" } as EventBody]);
   k(state, "s", { alt: true });
   expect(state.panel).toBeUndefined();
-  expect(state.notice?.text).toBe("no subagents in this session now");
+  expect(state.notice?.text).toBe("no subagents");
   k(state, "down");
   for (let i = 0; i < 10; i++) k(state, "right");
   expect(state.barFocus).not.toBe("subagents");

@@ -123,7 +123,7 @@ test("a core with another key than the one pinned is refused, with both causes s
   const { state } = remoteState(folder);
   await until(() => state.connection.state === "refused");
   expect(state.connection.reason).toContain("posing as it");
-  expect(state.notice?.text).toContain("posing as it");
+  expect(state.notice?.text).toBe("home has another key: someone may be posing as it");
 });
 
 test("a computer that removes this device is shown as removed, dialled again only slowly, and forgotten from the client", async () => {
@@ -135,11 +135,11 @@ test("a computer that removes this device is shown as removed, dialled again onl
   const { devices } = (await owner.request({ type: "list_devices" } as never)) as unknown as { devices: Device[] };
   await owner.request({ type: "revoke_device", device: devices[0]!.id } as never);
   await until(() => state.connection.state === "removed", 6000);
-  expect(state.connection.reason).toBe("home no longer lets this device in: it was removed there, or its devices were reset");
+  expect(state.connection.reason).toBe("home removed this device");
   expect(state.connection.retryAt! - Date.now()).toBeGreaterThan(50_000);
-  expect([state.notice?.text, state.notice?.detail]).toEqual(["home removed this device", "/devices - forget it"]);
+  expect([state.notice?.text, state.notice?.detail]).toEqual(["home removed this device", "f - forget"]);
   const s = frame(state).grid.rows().join("\n");
-  expect(s).toContain("home removed this device.");
+  expect(s).toMatch(/home removed this device *\n/);
   expect(s).toContain("f - forget and join another");
   expect(forgetHere(state, ["forgetCore"])).toBe(true);
   const error = await connect(channel(knownCores(folder)[0]!, deviceKey(folder), "test"), "test").catch((e: Error) => e);
@@ -208,8 +208,7 @@ test("with remote access off the devices screen says so and points at the switch
   await link.run({ kind: "device", request: { type: "list_devices" } });
   expect(state.devicesView.error).toBeUndefined();
   const text = frame(state).grid.text();
-  expect(text).toContain("Remote access is off, so no device can pair or connect.");
-  expect(text).toContain("Turn it on in /settings, under Remote, on the computer that runs Claude.");
+  expect(text).toContain("remote access is off   /settings - turn it on");
   await link.run({ kind: "device", request: { type: "create_ticket" } });
   expect(state.devicesView.ticket).toBeUndefined();
 });

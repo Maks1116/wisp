@@ -28,8 +28,8 @@ const choices = (v: JoinView): JoinChoice[] => (v.alone ? (v.local ? ["join", "l
 
 /** Why `text` cannot be sent as an invite, or undefined. */
 export function ticketProblem(text: string): string | undefined {
-  if (!text) return "paste the invite first: it starts with wisp1:";
-  return decodeTicket(text) ? undefined : "that is not an invite: an invite is one line starting with wisp1:";
+  if (!text) return "an invite starts with wisp1:";
+  return decodeTicket(text) ? undefined : "not an invite: it starts with wisp1:";
 }
 
 /** A key or a paste on the view. What it asks of the caller, when it asks something. */
@@ -79,9 +79,7 @@ export function joinLines(v: JoinView, width: number): { lines: { line: Line; se
   const title = { line: [{ text: "wisp", style: { fg: "accent", bold: true } }] as Line };
   const lines: { line: Line; selected?: boolean; cursor?: number }[] = [
     title,
-    plain("wisp lets you work with Claude, a coding agent, from this terminal."),
-    plain("Claude runs on this computer, or on another one that sends you an invite."),
-    plain("Joined that way, Claude works in the folder you open wisp in, while wisp is open."),
+    plain("Claude, a coding agent, on this computer or on one that invites you."),
     { line: [] },
   ];
   for (const c of choices(v)) {
@@ -91,10 +89,9 @@ export function joinLines(v: JoinView, width: number): { lines: { line: Line; se
       const shown = truncate(v.editor.text, Math.max(8, width - 8), "…");
       lines.push({ line: [{ text: "    › ", style: { fg: "accent" } }, { text: shown || "paste the invite here", style: { fg: shown ? "text" : "textMute" } }], cursor: 6 + Math.min(v.editor.cursor, shown.length) });
     }
-    if (v.step === "pairing") lines.push(plain("    joining, this takes a few seconds", "textMute"));
+    if (v.step === "pairing") lines.push(plain("    joining", "textMute"));
     if (v.error) lines.push(plain(`    ${v.error}`, "warn"));
   }
-  if (v.alone && !v.local) lines.push({ line: [] }, plain("wisp cannot run Claude on Windows yet, so join a computer that does.", "textMute"));
   const hint =
     v.step === "ticket" ? "enter - join   escape - back" : v.step === "pairing" ? "" : `enter - choose${v.alone ? "   ctrl+c - quit" : "   escape - back"}`;
   return { lines, hint };

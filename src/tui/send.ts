@@ -20,12 +20,12 @@ export function sendPrompt(state: State, view: SessionView | undefined, run: (ac
     run(own.action, effects);
     return true;
   }
-  if (shut(state)) return notice(state, state.connection.reason ?? "this computer does not let this device in", "warn", 6000, "/devices - forget it"), true;
-  if (state.connection.state === "lost") return notice(state, "not connected to the computer that runs Claude", "warn", 4000, "your text is kept"), true;
+  if (shut(state)) return notice(state, `${state.core ?? "this computer"} ${state.connection.state} this device`, "warn", 6000, `${state.settings.keys.forgetCore[0] ?? ""} - forget`), true;
+  if (state.connection.state === "lost") return notice(state, "not connected", "warn", 4000, "your text is kept"), true;
   const problem = state.open === undefined ? workerProblem(state) : undefined;
   if (problem) return notice(state, problem, "warn", 8000, "your text is kept"), true;
   const where = state.open === undefined ? undefined : sessionWorker(state, view);
-  if (where?.away) notice(state, `${view?.transcript.worker?.name} is away: its tool calls fail until it is back`, "warn", 8000);
+  if (where?.away) notice(state, `${view?.transcript.worker?.name} is away, its tool calls fail`, "warn", 8000);
   effects.push({ kind: "prompt", session: state.open, cwd: state.newCwd, text, ...(state.open === undefined && state.newWorker ? { worker: state.newWorker } : {}), ...takeAttached(state) });
   state.editor = ed.emptyEditor();
   if (view) {

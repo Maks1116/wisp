@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clipboardPicture, missingTool } from "../src/tui/clipboard.ts";
-import { canSuspend, endSignals, uiTarget } from "../src/tui/platform.ts";
+import { canSuspend, claudeHere, endSignals, uiTarget } from "../src/tui/platform.ts";
 import { configPath } from "../src/tui/settings.ts";
 import { tinyPng } from "./support/fake.ts";
 
@@ -24,6 +24,9 @@ test("wisp opens the paired cores on Windows, the local core elsewhere, and the 
   expect(uiTarget(["bob"], "win32")).toEqual({ core: "bob", others: [] });
   expect(uiTarget(["bob", "work"], "win32")).toEqual({ core: "bob", others: ["work"] });
   expect(uiTarget([], "win32")).toEqual({ firstRun: true, local: false });
+  // Forgetting the last computer opens the first-run screen with Claude here offered where it runs.
+  expect(claudeHere("linux")).toBe(true);
+  expect(claudeHere("win32")).toBe(false);
 });
 
 test("a Windows console ends the UI on ctrl+c, ctrl+break or closing, and has no ctrl+z", () => {

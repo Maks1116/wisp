@@ -27,7 +27,6 @@ test("a computer joining appears in the sidebar with a short notice, comes back 
   const state = owner();
   workerPushed(state, joined("box", "C:\\proj"));
   expect(state.notice).toMatchObject({ text: "box joined, with C:\\proj", role: "textMute", until: NOW + 4000 });
-  expect(state.notice?.act).toBeUndefined();
   expect(shot(state).text).toContain(" box  ");
   handle(state, press("enter"));
   expect(state.newWorker).toBeUndefined();
@@ -48,7 +47,7 @@ test("/invite at the core's machine asks for a worker ticket, copied as one line
   const { backend } = fakeBackend(state);
   await typeText(state, backend, "/invite");
   expect(await send(state, backend, press("enter"))).toEqual([]);
-  expect(state.panel?.title).toBe("Who the invite is for");
+  expect(state.panel?.title).toBe("Invite");
   expect(await send(state, backend, press("enter"))).toEqual([
     { kind: "device", request: { type: "list_devices" } },
     { kind: "device", request: { type: "create_ticket", worker: true } },
@@ -63,7 +62,7 @@ test("/invite at the core's machine asks for a worker ticket, copied as one line
   away.core = "home";
   away.editor = { text: "/invite", cursor: 7 };
   expect(handle(away, press("enter"))).toEqual([]);
-  expect(away.notice?.text).toBe("invites are made on home, the computer that runs Claude, with /invite there");
+  expect(away.notice?.text).toBe("invites are made on home");
 });
 
 test("under wisp join the UI's new session goes to its own worker once the core lists it, and says so quietly", () => {
@@ -75,7 +74,7 @@ test("under wisp join the UI's new session goes to its own worker once the core 
   expect(state.newWorker).toBeUndefined();
   workerPushed(state, joined("anns-laptop", "C:\\proj", true, "me1"));
   expect([state.open, state.newWorker, state.newCwd]).toEqual([undefined, "anns-laptop", "C:\\proj"]);
-  expect(state.notice).toMatchObject({ text: "this folder is available to the computer that runs Claude while wisp is open", role: "textMute" });
+  expect(state.notice).toMatchObject({ text: "folder shared", role: "textMute" });
   state.newWorker = undefined;
   workersArrived(state, { profiles: [], workers: [{ name: "anns-laptop", os: "win32", root: "C:\\proj", device: "me1" }] } as never);
   expect(state.newWorker).toBeUndefined();
@@ -108,7 +107,7 @@ async function until(check: () => boolean, ms = 6000) {
 
 test("from a real core the terminal hears a worker join and leave on its status stream", async () => {
   dir = tempDir();
-  fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 300 }) });
+  fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 300 }), workerGraceMs: 200 });
   mkdirSync(join(dir.path, "here"));
   const state: State = initialState(testSettings(), { width: 100, height: 30 }, join(dir.path, "here"), dir.path);
   const links = startLinks(state, { connect: () => connect(fake!.socket, "test ui"), changed: () => {} });
@@ -122,7 +121,7 @@ test("from a real core the terminal hears a worker join and leave on its status 
   await until(() => state.notice?.text === "box joined, with /srv/work");
   expect(state.workers?.map((w) => w.name)).toEqual(["box"]);
   box.close();
-  await until(() => state.notice?.text === "box is away", 15_000);
+  await until(() => state.notice?.text === "box is away");
   expect(state.workers).toEqual([]);
   expect(state.gone?.map((w) => w.name)).toEqual(["box"]);
 }, 30_000);

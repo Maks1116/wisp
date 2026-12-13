@@ -18,27 +18,27 @@ export const DEFAULT_EFFORT = "default";
 
 /** wisp's own slash commands, listed before the backend's. */
 export const WISP_COMMANDS: { name: string; description: string; action: Action }[] = [
-  { name: "/model", description: "pick the model and its effort", action: "modelPicker" },
-  { name: "/mode", description: "pick the permission mode", action: "modePicker" },
-  { name: "/profile", description: "pick the account profile", action: "profilePicker" },
-  { name: "/rename", description: "rename this session", action: "rename" },
-  { name: "/new", description: "start a new session in this folder", action: "newSession" },
-  { name: "/join", description: "join another computer with an invite", action: "join" },
-  { name: "/invite", description: "invite another computer, a guest or your own", action: "invite" },
-  { name: "/clear", description: "start a fresh session here with the same model and mode", action: "clearSession" },
-  { name: "/keys", description: "show the key bindings", action: "help" },
-  { name: "/settings", description: "accounts, defaults and the interface", action: "settings" },
-  { name: "/devices", description: "the computers you are connected to, and forgetting one", action: "devices" },
-  { name: "/sidebar", description: "show or hide the sidebar", action: "toggleSidebar" },
-  { name: "/quit", description: "leave wisp while Claude keeps running", action: "quitIfEmpty" },
-  { name: "/exit", description: "leave wisp while Claude keeps running", action: "quitIfEmpty" },
-  { name: "/changes", description: "list the files this session changed", action: "changes" },
-  { name: "/archive", description: "archive this session, hidden from the list", action: "archive" },
-  { name: "/archived", description: "show or hide archived sessions", action: "toggleArchived" },
-  { name: "/delete", description: "delete this session, after asking", action: "deleteSession" },
+  { name: "/model", description: "model and effort", action: "modelPicker" },
+  { name: "/mode", description: "permission mode", action: "modePicker" },
+  { name: "/profile", description: "account", action: "profilePicker" },
+  { name: "/rename", description: "rename the session", action: "rename" },
+  { name: "/new", description: "new session here", action: "newSession" },
+  { name: "/join", description: "join with an invite", action: "join" },
+  { name: "/invite", description: "invite a guest or your own computer", action: "invite" },
+  { name: "/clear", description: "fresh session, same model and mode", action: "clearSession" },
+  { name: "/keys", description: "keys", action: "help" },
+  { name: "/settings", description: "settings", action: "settings" },
+  { name: "/devices", description: "computers and devices", action: "devices" },
+  { name: "/sidebar", description: "sidebar on or off", action: "toggleSidebar" },
+  { name: "/quit", description: "leave, Claude keeps running", action: "quitIfEmpty" },
+  { name: "/exit", description: "leave, Claude keeps running", action: "quitIfEmpty" },
+  { name: "/changes", description: "changed files", action: "changes" },
+  { name: "/archive", description: "archive the session", action: "archive" },
+  { name: "/archived", description: "archived on or off", action: "toggleArchived" },
+  { name: "/delete", description: "delete the session", action: "deleteSession" },
 ];
 
-const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", profile: "Profile", slash: "Commands", files: "Files", changes: "Changes", subagents: "Subagents", invite: "Who the invite is for" };
+const TITLES: Record<PanelKind, string> = { model: "Model", mode: "Permission mode", profile: "Profile", slash: "Commands", files: "Files", changes: "Changes", subagents: "Subagents", invite: "Invite" };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
 export function openPanel(state: State, kind: PanelKind, effects: Effect[], defaults = false) {

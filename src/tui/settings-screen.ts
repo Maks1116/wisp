@@ -67,7 +67,7 @@ export function settingsKey(state: State, key: Key, effects: Effect[]): boolean 
     const label = state.profiles.find((p) => p.id === act.id)?.label ?? "";
     view.input = { id: `profile.${act.id}`, kind: "label", editor: { text: label, cursor: label.length } };
   } else if (act?.kind === "profile" && !state.local && (actions.includes("removeProfile") || actions.includes("signIn")))
-    notice(state, `removing an account and signing in happen ${AT_MACHINE}`);
+    notice(state, AT_MACHINE);
   else if (act?.kind === "profile" && actions.includes("removeProfile") && act.id !== "default") view.confirm = act.id;
   else if (act?.kind === "profile" && actions.includes("signIn")) {
     const profile = state.profiles.find((p) => p.id === act.id);

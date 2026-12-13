@@ -88,7 +88,7 @@ export type State = {
   help: boolean;
   connection: Connection;
   /** `act`: a worker that joined, whose new session enter with an empty prompt starts. `toCopy`: text for the clipboard at the next frame. */
-  notice?: { text: string; role: string; until: number; detail?: string; act?: { core: string; worker: string; root: string } }; toCopy?: string; lending?: { root: string; placed?: boolean; refused?: boolean; stop?(): void }; joinView?: JoinView; pairings?(): { name: string; addresses: string[] }[];
+  notice?: { text: string; role: string; until: number; detail?: string }; toCopy?: string; lending?: { root: string; placed?: boolean; refused?: boolean; stop?(): void }; joinView?: JoinView; pairings?(): { name: string; addresses: string[] }[];
   quitArmed?: number;
   now: number;
   graphics: Graphics;
@@ -289,7 +289,7 @@ export function titleOf(state: State, info: SessionInfo): string {
 /** Keeps the config file's problems for the settings screen and says so briefly. True when there are some. */
 export function configProblems(state: State, problems: string[]): boolean {
   state.configProblems = problems;
-  if (problems.length) notice(state, `the config file has ${problems.length === 1 ? "a problem" : `${problems.length} problems`}, /settings lists them`, "warn", 6000);
+  if (problems.length) notice(state, `config file: ${problems.length === 1 ? "a problem" : `${problems.length} problems`}`, "warn", 6000, "/settings - see");
   return problems.length > 0;
 }
 

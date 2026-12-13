@@ -43,7 +43,7 @@ test("an invite is pasted or typed in place, trimmed, and refused here when it i
   joinInput(bad, press("enter"));
   for (const c of "hello") joinInput(bad, press(c, { text: c } as never));
   expect(joinInput(bad, press("enter"))).toBeUndefined();
-  expect(screen(bad)).toContain("that is not an invite: an invite is one line starting with wisp1:");
+  expect(screen(bad)).toContain("not an invite: it starts with wisp1:");
   expect(screen(bad)).toContain("enter - join   escape - back");
   joinInput(bad, press("escape"));
   expect(bad.step).toBe("choose");
@@ -67,9 +67,9 @@ test("a console that cannot draw gets the same choices as numbered lines", async
   const io = { out: (t: string) => void said.push(t), line: async () => lines.shift() };
   const chosen = await plainFirstRun({ local: false, cwd: "C:\\p", pair: async () => ({ core: { name: "bob" } }) as JoinTarget }, io);
   expect(chosen).toMatchObject({ kind: "joined" });
-  expect(said.join("")).toContain("Joined bob. Claude there works in this folder while wisp is open: C:\\p");
+  expect(said.join("")).toContain("Joined bob.\n");
   expect(said.join("")).toContain("  1  Join with an invite\n  2  Quit\n");
-  expect(said.join("")).toContain("that is not an invite");
+  expect(said.join("")).toContain("not an invite");
 });
 
 let dir: ReturnType<typeof tempDir> | undefined;

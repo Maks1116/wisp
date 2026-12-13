@@ -7,7 +7,7 @@ date: 2026-12-12
 `/settings`, ctrl+comma or alt+comma open it from `core_info`. Agent defaults open the pickers,
 which write `[agent]`, not the session. Switches step on enter, numbers on left and right or
 typed, the switch order moves with shift+up and shift+down, the account pill row toggles the
-segment. About holds the facts and start flags (with the `wisp core` flag): dim, marked with `›`,
+segment. About holds the facts and start flags: dim, marked with `›`,
 enter copies. The email shows only here, with `[layout] showEmail`. A write the core took shows
 at once until the `profiles` and `core_info` pushes replace it.
 **Why:** the owner could not change half the rows. A fact drawn as a setting invites a change.

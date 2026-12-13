@@ -8,7 +8,7 @@ import { truncate, width } from "../text.ts";
 const EMPTY: Partial<Record<PanelKind, string>> = {
   slash: "no command matches   enter - send as text",
   files: "no file matches   escape - close",
-  changes: "this session changed no files yet",
+  changes: "no changes yet",
 };
 
 /**

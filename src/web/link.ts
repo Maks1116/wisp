@@ -79,7 +79,7 @@ export function startLink(state: WebState, deps: LinkDeps) {
     async request<T extends RequestBody>(body: T, name = state.core) {
       const l = name === undefined ? undefined : links.get(name);
       if (l) return l.request(body);
-      notice(state, "not connected: it will be sent when you try again", "warn");
+      notice(state, "not connected", "warn");
       deps.changed();
       return undefined;
     },
@@ -130,12 +130,17 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
       }
     })();
     void c.request({ type: "core_info" }).then((info) => (c === conn ? ((state.workers = workersNow(state.workers, info.workers)), deps.changed()) : undefined), () => {});
-    const { sessions } = await c.request({ type: "list_sessions" });
-    state.sessions = sessions;
-    if (state.open) await attach(c, state.open);
-    deps.changed();
-    deps.connected?.(core);
-    await Promise.race([Promise.all([updates, pushes, c.closed]), new Promise<void>((r) => (abandon = r))]);
+    // Abandoning works from the start: a channel gone silent before the list came would hang here.
+    const abandoned = new Promise<void>((r) => (abandon = r));
+    const setup = (async () => {
+      const { sessions } = await c.request({ type: "list_sessions" });
+      state.sessions = sessions;
+      if (state.open) await attach(c, state.open);
+      deps.changed();
+      deps.connected?.(core);
+    })();
+    setup.catch(() => {});
+    await Promise.race([setup.then(() => Promise.race([Promise.all([updates, pushes, c.closed]), abandoned])), abandoned]);
     abandon = undefined;
   }
 
@@ -161,7 +166,7 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
       } catch (error) {
         if (stopped) return;
         if (error instanceof Unpaired) {
-          state.conn = { state: "removed", reason: `${core.name} no longer lets this device in: it was removed there, or its devices were reset. Forget it under Computers.`, retryAt: Date.now() + REMOVED_MS };
+          state.conn = { state: "removed", reason: `${core.name} removed this device`, retryAt: Date.now() + REMOVED_MS };
           deps.changed();
           await pause(REMOVED_MS);
           continue;
@@ -228,7 +233,7 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
     async request<T extends RequestBody>(body: T) {
       const c = conn;
       if (!c) {
-        notice(state, "not connected: it will be sent when you try again", "warn");
+        notice(state, "not connected", "warn");
         deps.changed();
         return undefined;
       }

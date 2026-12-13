@@ -115,5 +115,5 @@ test("ctrl+t switches to the next available account in config order, around the 
   await one.key("t", { ctrl: true });
   expect(one.calls).toEqual([]);
   expect(one.state.notice?.text).toBe("no other account to switch to");
-  expect(DESCRIPTIONS.nextProfile).toBe("switch to the next available account");
+  expect(DESCRIPTIONS.nextProfile).toBe("next account");
 });

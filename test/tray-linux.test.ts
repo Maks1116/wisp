@@ -69,7 +69,7 @@ test.skipIf(!bus)("on a private bus the tray registers its item, shows the core'
 
   const menu = (await watcher.conn.getProxyObject(name, "/MenuBar")).getInterface("com.canonical.dbusmenu");
   const rows = flat((await menu.GetLayout!(0, -1, []))[1]);
-  expect(rows.map((r) => r.label)).toEqual(["Open wisp", "No workers connected", "", "Quit wisp", "Stop wisp and end every session"]);
+  expect(rows.map((r) => r.label)).toEqual(["Open wisp", "No other computer", "", "Quit wisp", "Stop wisp and end every session"]);
   await menu.Event!(rows[0]!.id, "clicked", new dbus.Variant("s", ""), 0);
   await until(() => opened.length === 1);
   await item.getInterface("org.kde.StatusNotifierItem").Activate!(0, 0);

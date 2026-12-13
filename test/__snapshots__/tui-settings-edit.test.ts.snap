@@ -7,7 +7,7 @@ exports[`adding an account asks for a name in place, writes its table, then offe
  ✓ Ann               max   Ann's Organization   profile default
    acc 2             team   Corp Example   profile work
    acc 3             not signed in   CLAUDE_CONFIG_DIR=~/.claude-spare claude   profile spare
-   name              travel   folder ~/.claude-travel   letters, digits and dashes
+   name              travel   folder ~/.claude-travel
 
  Agent defaults
    model             sonnet
@@ -16,5 +16,5 @@ exports[`adding an account asks for a name in place, writes its table, then offe
    profile           Ann
    switch on limit   on
  a name takes letters, digits and dashes
- enter - keep   escape - drop                                                                    ↓ more below"
+ enter - keep   escape - drop                                                                          ↓ more"
 `;

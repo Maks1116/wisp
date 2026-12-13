@@ -10,8 +10,7 @@ type IO = { out(text: string): void; line(): Promise<string | undefined> };
  * ways in, read a line at a time. A failed pairing asks for the invite again.
  */
 export async function plainFirstRun(opts: Opts, io: IO = stdio()): Promise<FirstRunChoice> {
-  io.out("wisp lets you work with Claude, a coding agent, from this terminal.\n");
-  io.out("Claude runs on this computer, or on another one that sends you an invite.\n\n");
+  io.out("wisp: Claude, a coding agent, on this computer or on one that invites you.\n\n");
   const ways = opts.local ? ["Join with an invite", "Use Claude on this machine", "Quit"] : ["Join with an invite", "Quit"];
   ways.forEach((w, i) => io.out(`  ${i + 1}  ${w}\n`));
   for (;;) {
@@ -32,7 +31,7 @@ export async function plainFirstRun(opts: Opts, io: IO = stdio()): Promise<First
       io.out(`${got.problem}\n`);
       continue;
     }
-    io.out(`Joined ${got.core.name}. Claude there works in this folder while wisp is open: ${opts.cwd}\n`);
+    io.out(`Joined ${got.core.name}.\n`);
     return { kind: "joined", target: got };
   }
 }

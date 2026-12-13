@@ -87,7 +87,7 @@ test("About holds the facts: dim, marked rather than highlighted when selected, 
   expect(s.text).toContain("› socket            /run/user/1000/wisp.sock\n");
   expect(s.text.split("\n").at(-1)).toStartWith(" enter - copy   escape - back");
   expect(s.grid.roleOf("socket")).toBe("textMute");
-  expect(s.text).toContain("allow bypass      off   set when Claude's side starts: wisp core --allow-bypass");
+  expect(s.text).toContain("allow bypass      off\n");
   expect(await key("enter")).toEqual([{ kind: "copy", text: "/run/user/1000/wisp.sock" }]);
 });
 
@@ -106,7 +106,7 @@ test("adding an account asks for a name in place, writes its table, then offers 
   taken(state, effects);
   const s = shot(state).text;
   expect(s).toContain("acc 4             not signed in   CLAUDE_CONFIG_DIR=~/.claude-travel claude   profile travel");
-  expect(s).toContain("open Claude Code in ~/.claude-travel to sign in there\n");
+  expect(s).toContain("sign in to ~/.claude-travel\n");
   expect(s.split("\n").at(-1)).toStartWith(" enter - open, then /login and exit   escape - back");
   expect(await key("enter")).toEqual([{ kind: "signIn", profile: "travel", dir: "~/.claude-travel" }]);
 });

@@ -40,7 +40,7 @@ export function menu(state: TrayState): Row[] {
     { id: "open", label: "Open wisp" },
     ...(state.web ? [{ id: "browser", label: "Open in browser" }] : []),
     ...(state.remote ? [{ id: "remote", label: on && !state.remote.listening ? "Remote access (not listening)" : "Remote access", toggle: on }] : []),
-    { id: "workers", label: workers.length ? `Workers: ${workers.join(", ")}` : "No workers connected", enabled: false },
+    { id: "workers", label: workers.length ? `Computers: ${workers.join(", ")}` : "No other computer", enabled: false },
     { id: "sep2", label: "", separator: true },
     { id: "quit", label: "Quit wisp", children: [{ id: "quit-confirm", label: "Stop wisp and end every session" }] },
   ];

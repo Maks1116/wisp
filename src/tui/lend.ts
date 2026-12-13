@@ -30,7 +30,7 @@ export async function lendHere(state: State, changed: () => void, key: string, n
   if (broad) {
     at.lending = { root: cwd, refused: true };
     target?.first?.close();
-    return void (notice(state, `this folder is not shared with ${name} because ${broad}: open wisp in a project folder instead`, "warn", 20_000), changed());
+    return void (notice(state, `not shared: open wisp in a project folder, not ${broad.replace(/^it is /, "")}`, "warn", 20_000), changed());
   }
   const to = target ?? (await storedTarget(name, cwd));
   if (!to) return;
@@ -42,6 +42,6 @@ export async function lendHere(state: State, changed: () => void, key: string, n
   if (stop.signal.aborted) return;
   const shared = at.lending?.placed;
   at.lending = { root: to.root, refused: true };
-  if ((shared || isOwn(at)) && !shut(at)) notice(state, `this folder is no longer available to ${name}: ${why}`, "warn", 20_000);
+  if ((shared || isOwn(at)) && !shut(at)) notice(state, `folder no longer shared with ${name}: ${why}`, "warn", 20_000);
   changed();
 }

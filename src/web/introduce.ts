@@ -72,13 +72,13 @@ export async function introduce(d: Deps) {
     }),
   );
   const taken = took.filter((c): c is IntroducedCore => !!c);
-  if (!taken.length) intro.result = { text: "No computer let it in, so nothing was sent.", ok: false };
+  if (!taken.length) intro.result = { text: "No computer let it in.", ok: false };
   else
     try {
       const { delivered } = (await deadline(d.link.ask({ type: "introduce", device: intro.device.id, cores: taken }, view.core))) as { delivered: boolean };
       intro.result = delivered
-        ? { text: `${intro.device.name} was told just now and asks its person before keeping them.`, ok: true }
-        : { text: `${view.core} tells ${intro.device.name} when it next connects, within 10 minutes.`, ok: true };
+        ? { text: `${intro.device.name} was told.`, ok: true }
+        : { text: `${intro.device.name} is told when it connects.`, ok: true };
     } catch (error) {
       intro.result = { text: `Could not tell ${intro.device.name}: ${(error as Error).message}`, ok: false };
     }

@@ -190,17 +190,16 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
 function empty(state: State, grid: Grid, g: Geometry) {
   const { keys, glyphs } = state.settings;
   const name = nameOf(state, state.at);
-  const how = state.cores.size === 1 ? `${keys.forgetCore[0] ?? ""} - forget and join another` : `/devices - forget it   ${keys.nextCore[0] ?? ""} - another computer`;
+  const how = state.cores.size === 1 ? `${keys.forgetCore[0] ?? ""} - forget and join another` : `${keys.forgetCore[0] ?? ""} - forget   ${keys.nextCore[0] ?? ""} - another computer`;
+  const where = state.newWorker && !isOwn(state) ? `${home(state.newCwd, state.home)} on ${state.newWorker}` : home(state.newCwd, state.home);
+  // A computer that refused for another reason, such as another key, keeps its warning in full.
   const lines: Line[] = shut(state) ? [
-    [{ text: state.connection.state === "removed" ? `${name} removed this device.` : `${name} refused this device.`, style: { fg: "error", bold: true } }],
-    [],
-    [{ text: state.connection.reason ?? "", style: { fg: "textDim" } }],
+    [{ text: state.connection.state === "removed" ? `${name} removed this device` : `${name} refused this device`, style: { fg: "error", bold: true } }],
+    ...(state.connection.state === "refused" ? [[{ text: state.connection.reason ?? "", style: { fg: "textDim" } }]] : []),
     [{ text: how, style: { fg: "textMute" } }],
   ] : [
     [{ text: "No session open.", style: { fg: "text", bold: true } }],
-    [],
-    [{ text: `Type a prompt and press ${keys.send[0] ?? "enter"} to start one in ${state.newWorker && !isOwn(state) ? `${state.newCwd} on ${state.newWorker}` : state.newWorker ? state.newCwd : home(state.newCwd, state.home)}.`, style: { fg: "textDim" } }],
-    [{ text: `${keys.nextSession[0] ?? ""}/${keys.previousSession[0] ?? ""} - sessions   ${keys.help[0] ?? ""} - keys`, style: { fg: "textMute" } }],
+    [{ text: `${keys.send[0] ?? "enter"} - start one in ${where}`, style: { fg: "textMute" } }],
   ];
   const y0 = Math.max(0, Math.floor((g.pane.height - lines.length) / 2));
   lines.forEach((line, i) => {

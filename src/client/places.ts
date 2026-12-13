@@ -63,7 +63,8 @@ export const samePlace = (a: Place | undefined, b: Place | undefined) => !!a && 
 
 /**
  * A path as a person reads it: `~` for the home folder of the computer it is on, when known, and
- * the middle left out when it is longer than `width`. A Windows path keeps its own separators.
+ * cut from the left when it is longer than `width`, keeping the whole last folders that fit:
+ * `…\Admin\Downloads`. A Windows path keeps its own separators.
  */
 export function shortPath(path: string, home: string | undefined, width = Infinity): string {
   const windows = /^[a-zA-Z]:[\\/]|^\\\\/.test(path);
@@ -74,9 +75,10 @@ export function shortPath(path: string, home: string | undefined, width = Infini
   }
   const chars = [...shown];
   if (chars.length <= width || width < 5) return shown;
-  const keep = width - 1;
-  const tail = Math.ceil(keep / 2);
-  return `${chars.slice(0, keep - tail).join("")}…${chars.slice(chars.length - tail).join("")}`;
+  const parts = shown.split(/(?=[\\/])/);
+  let tail = "";
+  while (parts.length && [...tail].length + [...parts.at(-1)!].length <= width - 1) tail = parts.pop()! + tail;
+  return `…${tail || chars.slice(chars.length - width + 1).join("")}`;
 }
 
 /**

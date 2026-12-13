@@ -38,7 +38,6 @@ export function introduceRows(state: State, intro: IntroduceView): SettingRow[] 
   const who = intro.device.name;
   const rows: SettingRow[] = [
     { line: [{ text: `Let ${who} into my other computers`, style: { fg: "accent2", bold: true } }] },
-    { line: [{ text: `  Each computer picked approves ${who}'s key, then ${nameOf(state, state.at)} tells ${who} of them.`, style: { fg: "textDim" } }] },
     { line: [] },
   ];
   for (const row of intro.rows) {

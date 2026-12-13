@@ -24,8 +24,8 @@ exports[`a picker takes the status line's place under the padded prompt, with no
                            │                                                                        
                            ├────────────────────────────────────────────────────────────────────────
                            │ Commands                                                       2 of 18 
-                           │   /model   pick the model and its effort                               
-                           │   /mode    pick the permission mode                                    "
+                           │   /model   model and effort                                            
+                           │   /mode    permission mode                                             "
 `;
 
 exports[`queued prompts sit above the padded box and the file list below it 1`] = `

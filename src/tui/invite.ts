@@ -7,8 +7,8 @@ import { left } from "./views/devices.ts";
 
 /** Who an invite is for: someone else's machine, which reaches only its own sessions, or the owner's own. */
 export const INVITE_ROWS: PanelRow[] = [
-  { id: "own", label: "Someone else", description: "a guest, who works on their own computer only" },
-  { id: "all", label: "My own computer", description: "it can use everything here" },
+  { id: "own", label: "Someone else", description: "a guest, on their own computer only" },
+  { id: "all", label: "My own computer", description: "uses everything here" },
 ];
 
 /**
@@ -16,7 +16,7 @@ export const INVITE_ROWS: PanelRow[] = [
  * copied as one line when it comes. Elsewhere a notice: the worker flag is granted only there.
  */
 export function invite(state: State, effects: Effect[]) {
-  if (!state.local) return notice(state, `invites are made on ${nameOf(state, state.at)}, the computer that runs Claude, with /invite there`, "warn", 6000);
+  if (!state.local) return notice(state, `invites are made on ${nameOf(state, state.at)}`, "warn", 6000);
   openPanel(state, "invite", effects);
 }
 
@@ -26,19 +26,18 @@ export function makeInvite(state: State, reach: "all" | "own", effects: Effect[]
   effects.push({ kind: "device", request: { type: "create_ticket", worker: true, ...(reach === "all" ? { reach } : {}) } });
 }
 
-/** The invite: the one command the other person runs, and that it works once within five minutes. */
-export function inviteRows(state: State, ticket: string, expiresAt: number, reach: "all" | "own" = "own"): SettingRow[] {
-  const gone = expiresAt <= state.now;
-  const command = `wisp join ${ticket}`;
-  const room = Math.max(20, state.size.width - 6);
-  const rows: SettingRow[] = [
-    { line: [{ text: reach === "own" ? "Invite for a guest" : "Invite for your own computer", style: { fg: "accent2", bold: true } }, { text: gone ? "   expired: make a new one" : `   expires in ${left(expiresAt, state.now)}`, style: { fg: gone ? "warn" : "textDim" } }] },
-    { line: [{ text: "  The invite is on the clipboard. Send it to the person you invite.", style: { fg: "textDim" } }] },
-    { line: [{ text: "  They paste it into wisp, or run this in their project folder:", style: { fg: "textDim" } }] },
+/** `text` in `room` cells, its middle left out when it would wrap: the whole is on the clipboard. */
+export const middle = (text: string, room: number, ellipsis = "…") => (text.length <= room ? text : `${text.slice(0, Math.ceil((room - 1) / 2))}${ellipsis}${text.slice(text.length - Math.floor((room - 1) / 2))}`);
+
+/** A ticket's panel: a title with its time left and one line to copy. Expired, it is one line. */
+export function ticketPanel(state: State, title: string, line: string, expiresAt: number, copied: boolean): SettingRow[] {
+  if (expiresAt <= state.now) return [{ line: [{ text: `${title.split(" ")[0]} expired`, style: { fg: "warn", bold: true } }, { text: "   enter - new one", style: { fg: "textMute" } }] }];
+  return [
+    { line: [{ text: title, style: { fg: "accent2", bold: true } }, { text: `${copied ? "   copied" : ""}   ${left(expiresAt, state.now)}`, style: { fg: "textDim" } }] },
+    { line: [{ text: middle(line, Math.max(20, state.size.width - 4), state.settings.glyphs.ellipsis), style: { fg: "text" } }] },
   ];
-  for (let at = 0; at < command.length; at += room) rows.push({ copy: command, line: [{ text: `  ${command.slice(at, at + room)}`, style: { fg: "text" } }] });
-  const what = reach === "own" ? "A guest sees and uses only its own computer." : "That computer may use everything here, as this one does.";
-  rows.push({ line: [{ text: `  ${what}`, style: { fg: "textDim" } }] });
-  rows.push({ line: [{ text: "  It works once, within five minutes. Their computer then shows up in the sidebar.", style: { fg: "textMute" } }] });
-  return rows;
 }
+
+/** The invite: the one command the other person runs. */
+export const inviteRows = (state: State, ticket: string, expiresAt: number, reach: "all" | "own" = "own"): SettingRow[] =>
+  ticketPanel(state, reach === "own" ? "Invite for a guest" : "Invite for your own computer", `wisp join ${ticket}`, expiresAt, true);

@@ -25,8 +25,8 @@ export const REFUSED_MS = 60_000;
  */
 export function refusal(error: unknown, core = "the computer that runs Claude"): { text: string; state: "removed" | "waiting" | "refused" } | undefined {
   if (error instanceof KeyMismatch) return { text: error.message, state: "refused" };
-  if (error instanceof Unpaired && /approved/.test(error.message)) return { text: `${core} waits for its owner to approve this device`, state: "waiting" };
-  if (error instanceof Unpaired) return { text: `${core} no longer lets this device in: it was removed there, or its devices were reset`, state: "removed" };
+  if (error instanceof Unpaired && /approved/.test(error.message)) return { text: `waiting for approval on ${core}`, state: "waiting" };
+  if (error instanceof Unpaired) return { text: `${core} removed this device`, state: "removed" };
   const failed = dialFailure((error as Error)?.message ?? "");
   return failed.retry === "never" ? { text: `${core}: ${failed.text}`, state: "refused" } : undefined;
 }
@@ -37,7 +37,9 @@ export function refusedNow(state: State, error: unknown, core?: string): number 
   if (!why) return undefined;
   const was = state.connection.state;
   state.connection = { state: why.state, reason: why.text, retryAt: Date.now() + REFUSED_MS };
-  if (was !== why.state && why.state !== "waiting") notice(state, why.state === "removed" ? `${isCurrent(state) ? `${core ?? "this computer"} ` : ""}removed this device` : why.text, "warn", 20_000, "/devices - forget it");
+  const who = core ?? "this computer";
+  const said = why.state === "removed" ? `${isCurrent(state) ? `${who} ` : ""}removed this device` : error instanceof KeyMismatch ? `${who} has another key: someone may be posing as it` : `${who} refused this device`;
+  if (was !== why.state && why.state !== "waiting") notice(state, said, "warn", 20_000, isCurrent(state) ? `${state.settings.keys.forgetCore[0] ?? ""} - forget` : "/devices - forget");
   return REFUSED_MS;
 }
 

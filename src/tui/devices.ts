@@ -56,7 +56,8 @@ export function devicePaired(state: State, push: Extract<CoreMessage, { type: "d
   const how = push.how === "ticket" ? "with a ticket" : push.how === "code" ? "by its code" : "by its key";
   notice(state, `${push.device.name} is paired ${how}`, "success", 8000);
   if (push.device.reach === "own") state.guests = new Set([...(state.guests ?? []), push.device.id]);
-  if (push.how === "ticket" && state.devicesView?.ticket) state.devicesView.ticket = undefined;
+  // An invite used goes away with its screen: the computer appears in the sidebar.
+  if (push.how === "ticket" && state.devicesView?.ticket) state.devicesView = state.devicesView.ticket.worker ? undefined : { ...state.devicesView, ticket: undefined };
 }
 
 const pane = (state: State) => helpPane(state, geometry(state));
@@ -106,7 +107,9 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
     return true;
   }
   if (view.ticket) {
-    if (key.name === "enter" || actions.includes("copyText")) copy(state, "copyText", { kind: "setting", text: view.ticket.text }, effects);
+    const { worker, reach, expiresAt } = view.ticket;
+    if (key.name === "enter" && expiresAt <= state.now) send({ type: "create_ticket", ...(worker ? { worker, ...(reach === "all" ? { reach } : {}) } : {}) });
+    else if (key.name === "enter" || actions.includes("copyText")) copy(state, "copyText", { kind: "setting", text: view.ticket.text }, effects);
     return true;
   }
   if (view.selected === "join" && key.name === "enter") return openJoin(state), true;
@@ -119,12 +122,12 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
   else if (waiting && key.name === "enter") view.input = { id: selected, editor: { text: waiting.name ?? "", cursor: (waiting.name ?? "").length } };
   else if (waiting && actions.includes("rejectDevice")) send({ type: "reject_device", pending: waiting.pending });
   else if (device && actions.includes("relabel")) view.input = { id: selected, editor: { text: device.name, cursor: device.name.length } };
-  else if (device && (actions.includes("toggleApprover") || actions.includes("toggleWorker") || actions.includes("toggleReach")) && !state.local) notice(state, `what a device may do is changed on ${nameOf(state, state.at)}, the computer that runs Claude`, "warn", 6000);
+  else if (device && (actions.includes("toggleApprover") || actions.includes("toggleWorker") || actions.includes("toggleReach")) && !state.local) notice(state, `changed only on ${nameOf(state, state.at)}`, "warn", 6000);
   else if (device && actions.includes("introduce") && state.cores.size > 1) startIntroducing(state, device, effects);
-  else if (device && actions.includes("toggleApprover") && !device.approver && device.reach === "own") notice(state, `${device.name} is a guest, so it cannot approve others: make it yours first`, "warn", 6000);
+  else if (device && actions.includes("toggleApprover") && !device.approver && device.reach === "own") notice(state, `a guest cannot approve: make ${device.name} yours first`, "warn", 6000);
   else if (device && actions.includes("toggleApprover")) send({ type: "set_device", device: device.id, approver: !device.approver });
   else if (device && actions.includes("toggleWorker")) send({ type: "set_device", device: device.id, worker: !device.worker });
-  else if (device && actions.includes("toggleReach") && device.approver && device.reach !== "own") notice(state, `${device.name} approves others, so it cannot be a guest: stop it approving first`, "warn", 6000);
+  else if (device && actions.includes("toggleReach") && device.approver && device.reach !== "own") notice(state, `an approver cannot be a guest: stop ${device.name} approving first`, "warn", 6000);
   else if (device && actions.includes("toggleReach")) send({ type: "set_device", device: device.id, reach: device.reach === "own" ? "all" : "own" });
   else if (device && actions.includes("removeProfile")) view.confirm = device.id;
   return true;

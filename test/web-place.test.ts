@@ -13,10 +13,10 @@ test("from a relay only that relay's own address is dialled. From this machine e
   expect(dialable(addresses, page)).toEqual({ urls: [`wss://relay.example/c/${KEY}`] });
   expect(dialable(addresses, local)).toEqual({ urls: addresses });
   expect(dialable(addresses, relay).refusal).toBe(
-    "This computer is reached through relay.example, but this page was loaded from relay.example:8443 and may only connect there. Open the page from relay.example instead.",
+    "Open this page from relay.example, which reaches that computer.",
   );
   expect(dialable(["ws://10.0.0.2:7420/"], page).refusal).toBe(
-    "This computer has no relay, so a page loaded from relay.example cannot reach it. Set [remote] relay on the computer that runs Claude, or use the terminal client.",
+    "That computer has no relay: set [remote] relay there, or use the terminal client.",
   );
 });
 
@@ -29,9 +29,9 @@ test("a ticket comes from the fragment, never from anything else in the link", (
 
 test("pairing by code: the core's key through a relay, an address on this machine", () => {
   expect(codeAddress(KEY.toUpperCase(), page)).toEqual({ url: `wss://relay.example/c/${KEY}`, key: KEY });
-  expect(codeAddress("192.168.1.20:7420", page).refusal).toContain("give the computer's key");
+  expect(codeAddress("192.168.1.20:7420", page).refusal).toContain("Give its key");
   expect(codeAddress("192.168.1.20:7420", local)).toEqual({ url: "ws://192.168.1.20:7420/" });
-  expect(codeAddress(KEY, local).refusal).toContain("give the address of the computer that runs Claude");
+  expect(codeAddress(KEY, local).refusal).toContain("Give its address");
 });
 
 test("names, and what a failed dial says", () => {

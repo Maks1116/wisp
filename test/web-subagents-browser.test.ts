@@ -1,10 +1,9 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { remoteLayer } from "../src/core/remote.ts";
-import { buildWeb } from "../src/web/build.ts";
 import { serveWeb } from "../src/web/serve.ts";
 import { startFake, tempDir } from "./support/harness.ts";
-import { browserFor, launch } from "./support/web-browser.ts";
+import { browserFor, builtWeb, launch } from "./support/web-browser.ts";
 
 setDefaultTimeout(90_000);
 
@@ -18,8 +17,7 @@ afterEach(async () => {
 
 test.skipIf(!BROWSER)("on the phone each subagent is a collapsed card that opens to its own transcript, and a subagent's question is answered from the top", async () => {
   dir = tempDir();
-  const out = join(dir.path, "web");
-  await buildWeb(out);
+  const { out } = await builtWeb(BROWSER!);
   const fake = await startFake(join(dir.path, "core"), { remote: { listen: "127.0.0.1:0" }, remoteLayer: remoteLayer({ handshakeMs: 4000 }) });
   stops.push(() => fake.core.stop());
   const owner = await fake.client();

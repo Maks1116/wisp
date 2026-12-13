@@ -23,7 +23,7 @@ export function overviewSelected(state: State, rows = overviewRows(openView(stat
 /** Opens the overview, or says there is nothing to show. */
 export function openOverview(state: State): boolean {
   if (!overviewRows(openView(state)).length) {
-    notice(state, "no subagents in this session now");
+    notice(state, "no subagents");
     return false;
   }
   state.barFocus = undefined;

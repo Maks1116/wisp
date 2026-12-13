@@ -105,7 +105,7 @@ test("let a device into my other cores from the page: desk approves its key, the
   pickCore(d, "desk");
   await introduce(d);
   expect(state.devices!.introduce!.rows[0]!.outcome).toEqual({ text: "approved", ok: true });
-  expect(state.devices!.introduce!.result).toEqual({ text: "tablet was told just now and asks its person before keeping them.", ok: true });
+  expect(state.devices!.introduce!.result).toEqual({ text: "tablet was told.", ok: true });
   const said = (await tablet.next((m) => m.type === "introduced")) as unknown as { by: string; cores: IntroducedCore[] };
   expect(said.by).toBe("phone");
   expect(said.cores.map((c) => [c.name, c.key])).toEqual([["desk", state.cores[0]!.key]]);

@@ -157,7 +157,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
       if (effect.kind === "copy") term.write(osc52(effect.text));
       else if (effect.kind === "writeConfig") runWrite(state, effect, opts.configPath);
       else if (effect.kind === "signIn") void signIn(effect);
-      else if (effect.kind === "suspend") canSuspend() ? suspend() : notice(state, "a Windows console cannot set wisp aside: quit, or open another tab", "warn", 6000);
+      else if (effect.kind === "suspend") canSuspend() ? suspend() : notice(state, "a Windows console cannot set wisp aside", "warn", 6000);
       else if (effect.kind === "forgetCore") void forgetPairing(state, effect.name, changed, link.forget).then((last) => last && forgotAll());
       else if (effect.kind === "pairInvite") void runJoinEffect(state, effect, changed, (name) => link.run({ kind: "addCore", name }));
       else if (effect.kind === "openFile") openHere(state, effect.path);

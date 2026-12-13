@@ -1,4 +1,4 @@
-import { inviteRows } from "../invite.ts";
+import { inviteRows, ticketPanel } from "../invite.ts";
 import { decodeTicket, encodeTicket } from "../../wire/pairing.ts";
 import { nameOf, whose } from "../cores.ts";
 import { introduceRows } from "../introduce.ts";
@@ -46,26 +46,23 @@ export function deviceRows(state: State): SettingRow[] {
 /** The devices that can reach this computer, as the computer lists them to a client that may manage them. */
 function reachRows(state: State, withJoin: boolean): SettingRow[] {
   const view = state.devicesView!;
-  const rows: SettingRow[] = [heading(whose(state, "Devices that can reach this computer", "Devices that can reach"))];
+  const rows: SettingRow[] = [heading(whose(state, "Devices", "Devices of"))];
   if (view.error) return [...rows, { line: [{ text: `  ${view.error}`, style: { fg: "warn" } }] }];
   if (!view.devices) return [...rows, { line: [{ text: "  loading", style: { fg: "textMute" } }] }];
   if (view.off)
     return [
       ...rows,
-      { line: [{ text: "  Remote access is off, so no device can pair or connect.", style: { fg: "textDim" } }] },
-      { line: [{ text: "  Turn it on in /settings, under Remote, on the computer that runs Claude.", style: { fg: "textMute" } }] },
+      { line: [{ text: "  remote access is off   /settings - turn it on", style: { fg: "textDim" } }] },
       ...view.devices.map((d) => ({ line: [{ text: `  ${d.name}`, style: { fg: "textMute" } }] })),
     ];
-  if (!view.devices.length) rows.push({ line: [{ text: "  no device is paired yet", style: { fg: "textMute" } }] });
-  if (!state.local && view.devices.length) rows.push({ line: [{ text: `  What a device may do is changed on ${nameOf(state, state.at)}, the computer that runs Claude.`, style: { fg: "textMute" } }] });
+  if (!view.devices.length) rows.push({ line: [{ text: "  none yet", style: { fg: "textMute" } }] });
   for (const d of view.devices) rows.push(deviceRow(state, d));
-  rows.push({ id: "ticket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a pairing ticket`, style: { fg: "text" } }], hint: "enter - new ticket, for one device within 5 minutes" });
-  if (state.local) rows.push({ id: "workerTicket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} invite a computer`, style: { fg: "text" } }], hint: "enter - new invite, for one computer within 5 minutes" });
-  if (withJoin) rows.push({ id: "join", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} join another computer with an invite`, style: { fg: "text" } }], hint: "enter - paste an invite someone sent you" });
+  rows.push({ id: "ticket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} pairing ticket`, style: { fg: "text" } }], hint: "enter - new ticket" });
+  if (state.local) rows.push({ id: "workerTicket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} invite`, style: { fg: "text" } }], hint: "enter - new invite" });
+  if (withJoin) rows.push({ id: "join", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} join with an invite`, style: { fg: "text" } }], hint: "enter - paste an invite" });
   const pending = view.pending ?? [];
-  if (pending.length) rows.push(blank(), { line: [{ text: "Waiting", style: { fg: "accent2", bold: true } }, { text: "   approve only a device that shows the same code", style: { fg: "textMute" } }] });
+  if (pending.length) rows.push(blank(), { line: [{ text: "Waiting", style: { fg: "accent2", bold: true } }, { text: "   approve only a matching code", style: { fg: "textMute" } }] });
   for (const p of pending) rows.push(pendingRow(state, p));
-  rows.push(blank(), { line: [{ text: "  A device without a ticket runs wisp pair host:port and waits here with its code.", style: { fg: "textMute" } }] });
   return rows;
 }
 
@@ -81,13 +78,13 @@ function deviceRow(state: State, d: Device): SettingRow {
   const view = state.devicesView!;
   const id = `device.${d.id}`;
   const head = named(state, id, d.name, "text");
-  if (view.confirm === d.id) return { id, act: { kind: "keys" }, line: [...head.spans, { text: `revoke ${d.name}? it is cut off at once   y/n`, style: { fg: "warn" } }] };
+  if (view.confirm === d.id) return { id, act: { kind: "keys" }, line: [...head.spans, { text: `revoke ${d.name}?   y/n`, style: { fg: "warn" } }] };
   if (head.cursor !== undefined) return { id, act: { kind: "keys" }, cursor: head.cursor, line: [...head.spans, { text: "enter - keep   escape - drop", style: { fg: "textMute" } }] };
-  const facts = [`added ${ago(d.added, state.now)}`, d.connected ? "connected now" : d.lastSeen ? `seen ${ago(d.lastSeen, state.now)}` : "never seen"];
+  const seen = d.connected ? "connected" : d.lastSeen ? `seen ${ago(d.lastSeen, state.now)}` : "never seen";
   const hints = [
     `${keys.relabel[0] ?? ""} - rename`,
     ...(state.local ? [`${keys.toggleApprover[0] ?? ""} - ${d.approver ? "stop approving" : "let approve"}`, `${keys.toggleWorker[0] ?? ""} - ${d.worker ? "stop sharing" : "let share folders"}`, `${keys.toggleReach[0] ?? ""} - ${d.reach === "own" ? "make mine" : "make a guest"}`] : []),
-    ...(state.cores.size > 1 ? [`${keys.introduce[0] ?? ""} - let into my other computers`] : []),
+    ...(state.cores.size > 1 ? [`${keys.introduce[0] ?? ""} - introduce`] : []),
     `${keys.removeProfile[0] ?? ""} - revoke`,
   ];
   return {
@@ -97,9 +94,9 @@ function deviceRow(state: State, d: Device): SettingRow {
     hint: hints.join("   "),
     line: [
       ...head.spans,
-      { text: facts.join("   "), style: { fg: "textDim" } },
-      { text: d.reach === "own" ? "   guest" : "   mine", style: { fg: d.reach === "own" ? "accent2" : "textMute" } },
-      ...(d.approver ? [{ text: "   approves others", style: { fg: "accent2" } }] : []),
+      { text: seen, style: { fg: "textDim" } },
+      ...(d.reach === "own" ? [{ text: "   guest", style: { fg: "accent2" } }] : []),
+      ...(d.approver ? [{ text: "   approver", style: { fg: "accent2" } }] : []),
       ...(d.worker ? [{ text: "   shares folders", style: { fg: "textDim" } }] : []),
     ],
   };
@@ -118,7 +115,7 @@ function pendingRow(state: State, p: PendingDevice): SettingRow {
     line: [
       ...head.spans,
       { text: `code ${groupCode(p.code)}`, style: { fg: "warn", bold: true } },
-      { text: `   from ${p.address}   ${left(p.expiresAt, state.now)} left`, style: { fg: "textDim" } },
+      { text: `   ${p.address}   ${left(p.expiresAt, state.now)}`, style: { fg: "textDim" } },
     ],
   };
 }
@@ -142,16 +139,8 @@ export function qrContent(ticket: string): { text: string; host?: string } {
 function ticketRows(state: State): SettingRow[] {
   const { text, expiresAt, worker, reach } = state.devicesView!.ticket!;
   if (worker) return inviteRows(state, text, expiresAt, reach);
-  const gone = expiresAt <= state.now;
-  const rows: SettingRow[] = [
-    { line: [{ text: "Pairing ticket", style: { fg: "accent2", bold: true } }, { text: gone ? "   expired: make a new one" : `   expires in ${left(expiresAt, state.now)}`, style: { fg: gone ? "warn" : "textDim" } }] },
-  ];
-  const qr = qrContent(text);
-  for (const line of qrLines(qr.text)) rows.push({ line: [{ text: "  " }, ...line] });
-  if (qr.host) rows.push({ line: [{ text: `  A phone's camera opens this at ${qr.host} and pairs the phone.`, style: { fg: "textDim" } }] });
-  rows.push({ line: [{ text: "  For wisp pair on another machine:", style: { fg: "textDim" } }] });
-  const room = Math.max(20, state.size.width - 6);
-  for (let at = 0; at < text.length; at += room) rows.push({ copy: text, line: [{ text: `  ${text.slice(at, at + room)}`, style: { fg: "text" } }] });
+  const rows = ticketPanel(state, "Ticket for a device", text, expiresAt, false);
+  if (rows.length > 1) rows.splice(1, 0, ...qrLines(qrContent(text).text).map((line) => ({ line })));
   return rows;
 }
 
