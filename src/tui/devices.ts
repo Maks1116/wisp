@@ -5,6 +5,7 @@ import { invite } from "./invite.ts";
 import { openJoin } from "./join-effects.ts";
 import { chord, type Input, type Key } from "./keys.ts";
 import { copy } from "./menu.ts";
+import { startNoteEdit } from "./note.ts";
 import { pairingKey } from "./pairings.ts";
 import { isOwn } from "./reach.ts";
 import { editLine } from "./rename.ts";
@@ -176,6 +177,8 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
     send({ type: "reject_device", pending: waiting.pending });
   } else if (device && actions.includes("relabel")) {
     view.input = { id: selected, editor: { text: device.name, cursor: device.name.length } };
+  } else if (device && actions.includes("note") && state.local && device.reach === "own") {
+    startNoteEdit(state, effects, device);
   } else if (device && toggles && !state.local) {
     notice(state, `changed only on ${nameOf(state, state.at)}`, "warn", 6000);
   } else if (device && actions.includes("introduce") && state.cores.size > 1) {

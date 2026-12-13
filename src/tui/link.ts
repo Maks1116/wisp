@@ -9,6 +9,7 @@ import { isCurrent } from "./cores.ts";
 import { deviceRequest } from "./device-link.ts";
 import { devicePaired, devicesArrived, listGuests, remoteKnown } from "./devices.ts";
 import { filesListed } from "./mentions.ts";
+import { noteArrived, noteRequest } from "./note.ts";
 import { runPicker } from "./pickers.ts";
 import { pictureFetcher, picturesOf } from "./pictures.ts";
 import { forbiddenText, homePlace } from "./reach.ts";
@@ -100,6 +101,7 @@ export function startLink(state: State, opts: LinkOptions) {
       state.open = opts.session ?? (state.lending?.placed ? undefined : here?.id);
     }
     state.sessions = sessions;
+    noteArrived(state, c.welcome.note);
     const wanted = new Set([...state.views.keys(), ...(state.open ? [state.open] : [])]);
     await Promise.all([...wanted].map(attach));
     ready.resolve();
@@ -127,6 +129,8 @@ export function startLink(state: State, opts: LinkOptions) {
         remoteKnown(state, push);
       } else if (push.type === "worker_joined" || push.type === "worker_left" || push.type === "worker_replaced") {
         workerPushed(state, push);
+      } else if (push.type === "note") {
+        noteArrived(state, push.note);
       } else if (push.type === "introduced") {
         opts.introduced?.(push.by, push.cores);
       } else if (push.type === "agent_defaults") {
@@ -262,6 +266,9 @@ export function startLink(state: State, opts: LinkOptions) {
           return;
         case "device":
           return await deviceRequest(state, c, effect.request);
+        case "note":
+          await noteRequest(state, c, effect);
+          return opts.changed();
         case "setConfig":
           try {
             await c.request({ type: "set_config", edits: effect.edits });

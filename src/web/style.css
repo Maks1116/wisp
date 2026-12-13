@@ -793,3 +793,21 @@ button.notice {
   border-radius: 0;
   color: var(--accent);
 }
+
+.note {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 12px;
+  color: var(--accent2);
+}
+.note > details,
+.note > p {
+  flex: 1;
+  margin: 0;
+}
+.note-text {
+  margin: 6px 0 0;
+  color: var(--text);
+  white-space: pre-wrap;
+}

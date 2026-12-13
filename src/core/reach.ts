@@ -30,6 +30,8 @@ export const OWN_RULES: Record<RequestBody["type"], "open" | "session" | "closed
   agent_options: "session",
   configure_agent: "configure",
   shutdown: "closed",
+  list_notes: "closed",
+  set_note: "closed",
   list_devices: "closed",
   approve_device: "closed",
   reject_device: "closed",

@@ -46,7 +46,8 @@ export function drawPanel(state: State, grid: Grid, area: { x: number; y: number
   }
   const mark = Math.max(width(glyphs.current), 1);
   const widest = Math.max(...rows.filter((r) => !r.heading).map((r) => width(r.label)));
-  const labelWidth = Math.min(widest, Math.floor(area.width / 2));
+  const reading = panel.kind === "note";
+  const labelWidth = reading ? area.width - mark - 2 : Math.min(widest, Math.floor(area.width / 2));
   rows.slice(top, top + visible).forEach((row, i) => {
     const y = area.y + 1 + i;
     if (row.heading) {
@@ -59,7 +60,7 @@ export function drawPanel(state: State, grid: Grid, area: { x: number; y: number
       );
       return;
     }
-    const selected = top + i === panel.selected;
+    const selected = !reading && top + i === panel.selected;
     const bg = selected ? "accent" : "none";
     const fg = (role: string) => (selected ? "onAccent" : role);
     if (selected) grid.fill(area.x, y, area.width, 1, { fg: "onAccent", bg });

@@ -8,6 +8,7 @@ import { deviceKeyPair, dropCore, readStored } from "./identity.ts";
 import { answerOffer, introduce, offered, openDevices, pickCore, startIntroducing } from "./introduce.ts";
 import { devicesScreen, offerEl } from "./introduce-view.ts";
 import { startLink } from "./link.ts";
+import { noteEl } from "./note.ts";
 import { pictureStore } from "./pictures.ts";
 import { isLocal, type Page, ticketFromHash } from "./place.ts";
 import { startPush } from "./push.ts";
@@ -186,6 +187,8 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
           subagentsOf(state).map((r) => [r.sub.id, !!r.sub.ended]),
           state.workers,
           info?.worker,
+          view?.transcript.turns.length === 0 && state.note?.version,
+          state.notesHidden,
         ]),
         () => [
           h(
@@ -195,6 +198,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
             h("span", { class: "title", text: view?.transcript.title || info?.title || "untitled" }),
           ),
           h("div", { class: "chips" }, chips(state)),
+          view?.transcript.turns.length === 0 && state.core && noteEl(state, state.core),
         ],
       );
       const near = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 120 || wasOpen !== state.open;
@@ -244,6 +248,14 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   }
 
   const actions: Record<string, (el: HTMLElement) => unknown> = {
+    noteHide: (el) => {
+      state.notesHidden = [...state.notesHidden, el.dataset.noteHide!];
+      changed();
+    },
+    noteShow: (el) => {
+      state.notesHidden = state.notesHidden.filter((v) => v !== el.dataset.noteShow);
+      changed();
+    },
     go: (el) => {
       state.screen = el.dataset.go as typeof state.screen;
       changed();
@@ -355,7 +367,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       "[data-go],[data-attach],[data-rename],[data-forget],[data-pair],[data-confirm],[data-scan],[data-open]," +
         "[data-folder],[data-sheet],[data-pick],[data-close],[data-ask],[data-unqueue],[data-cancel],[data-send]," +
         "[data-push],[data-push-kind],[data-devices],[data-introduce-device],[data-pick-core],[data-introduce]," +
-        "[data-introduce-back],[data-offer],[data-place]",
+        "[data-introduce-back],[data-offer],[data-place],[data-note-hide],[data-note-show]",
     );
     if (!el) return;
     const name = Object.keys(actions).find((k) => k in el.dataset);

@@ -40,6 +40,7 @@ const OWN_CLOSED: Partial<Record<Action, string>> = {
 function closedWhy(state: State, action: Action): string | undefined {
   if (isOwn(state) && OWN_CLOSED[action]) return OWN_CLOSED[action];
   if (!state.local && action === "invite") return `invites are made on ${nameOf(state, state.at)}`;
+  if (!state.local && action === "note" && !state.note) return "no note";
   return undefined;
 }
 

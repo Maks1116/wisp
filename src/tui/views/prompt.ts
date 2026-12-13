@@ -1,5 +1,6 @@
 import { layout } from "../editor.ts";
 import type { Line } from "../grid.ts";
+import { noteEditHead } from "../note.ts";
 import { openQuestion, openView, running, type State } from "../state.ts";
 import { clean, width as textWidth, truncate } from "../text.ts";
 import { choiceLabel } from "./tool.ts";
@@ -28,6 +29,10 @@ export function promptBox(state: State, width: number): { lines: Line[]; cursor?
   }
   const lead = textWidth(glyphs.prompt) + 1;
   const inner = Math.max(1, width - lead);
+  const head = state.noteEdit ? [noteEditHead(state)] : [];
+  if (!state.editor.text && head.length) {
+    return { lines: [...head, [{ text: `${glyphs.prompt} `, style: { fg: "accent" } }]], cursor: { x: lead, y: 1 } };
+  }
   if (!state.editor.text) {
     let hint = "";
     if (running(view)) hint = `${keys.cancel[0] ?? ""} - cancel`;
@@ -49,5 +54,5 @@ export function promptBox(state: State, width: number): { lines: Line[]; cursor?
       { text: r.text, style: { fg: "text" } },
     ],
   );
-  return { lines, cursor: { x: lead + col, y: row - top } };
+  return { lines: [...head, ...lines], cursor: { x: lead + col, y: row - top + head.length } };
 }

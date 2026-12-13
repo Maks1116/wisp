@@ -32,6 +32,9 @@ export const PER_CORE = [
   "graphics",
   "settingsView",
   "devicesView",
+  "note",
+  "noteRead",
+  "notes",
 ] as const;
 export type PerCore = (typeof PER_CORE)[number];
 export type CoreState = Pick<State, PerCore>;

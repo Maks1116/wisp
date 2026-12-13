@@ -8,6 +8,7 @@ import { editsProblem } from "./config-check.ts";
 import type { AgentChoice } from "./driver.ts";
 import { feed } from "./feed.ts";
 import { listFiles } from "./files.ts";
+import type { Notes } from "./notes.ts";
 import { type Peer, stopFeed } from "./peer.ts";
 import { checkOwn, ownCoreInfo, ownProfiles } from "./reach.ts";
 import { logPath, removeSessionFiles, Session, type SessionHooks, titleFrom, WispError } from "./session.ts";
@@ -31,6 +32,9 @@ export type HandlerContext = {
   refreshLimits?(profile?: string): boolean;
   manages?(peer: Peer): boolean;
   workers?: Workers;
+  notes: Notes;
+  /** Tells each guest whose note changed. */
+  notesChanged(): void;
   /** What a peer may touch (reach.ts). `all` when left out. */
   reachOf?(peer: Peer): "all" | "own";
 };
@@ -272,6 +276,14 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
     }
     case "shutdown":
       localOnly("the core stops");
+      return done;
+    case "list_notes":
+      localOnly("notes are read");
+      return { type: "notes", ...ctx.notes.list() };
+    case "set_note":
+      localOnly("notes are written");
+      ctx.notes.set(r.device, r.text);
+      ctx.notesChanged();
       return done;
     default:
       throw new WispError("bad_request", `unknown request ${(r as { type?: unknown }).type}`);

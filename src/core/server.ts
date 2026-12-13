@@ -3,13 +3,14 @@ import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import type { UnixSocketListener } from "bun";
 import { buildId } from "../build.ts";
-import { type CoreMessage, type Hello, PROTOCOL, type Request, type SessionId } from "../protocol.ts";
+import { type CoreMessage, type GuestNote, type Hello, PROTOCOL, type Request, type SessionId } from "../protocol.ts";
 import { printable } from "../wire/text.ts";
 import type { Baseline } from "./driver.ts";
 import { coreInfoFor, type HandlerContext, handle, profilesFor } from "./handler.ts";
 import { coreLimits } from "./limits.ts";
 import { lockFile } from "./lock.ts";
 import { ensureDir } from "./log.ts";
+import { Notes } from "./notes.ts";
 import { type Peer, type StreamPeer, stopFeeds, streamPeer } from "./peer.ts";
 import type { PushSession } from "./push.ts";
 import { forOwn, ownProfiles } from "./reach.ts";
@@ -39,6 +40,9 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   /** Every open Unix socket peer, welcomed or not, to close on stop. */
   const opened = new Set<StreamPeer>();
   const sessions = new Map<SessionId, Session>();
+  const notes = new Notes(data);
+  /** The note version each guest connection was given last. */
+  const noteShown = new WeakMap<Peer, string>();
   let remote: RemoteLayer | undefined;
   const settings = coreSettings(options, {
     build,
@@ -112,6 +116,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     refreshLimits: limits.request,
     workers,
     reachOf,
+    notes,
+    notesChanged,
   };
 
   claimSocket(path);
@@ -255,6 +261,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       name: hostname(),
       home: own ? "" : homedir(),
       cwd: own ? "" : process.cwd(),
+      ...(own ? noteFor(peer) : {}),
     });
     for (const message of limits.messages()) {
       const shown = own ? forOwn({ sessions, workers }, peer.device!.id, message) : message;
@@ -264,6 +271,23 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     // Asked again if the warm-up failed: pushed when it answers.
     if (defaults) peer.send(defaults);
     else settings.baselineOf(settings.defaultProfile());
+  }
+
+  /** A guest's note for its welcome, kept as the one it has seen. */
+  function noteFor(peer: Peer): { note?: GuestNote } {
+    const note = notes.forDevice(peer.device!.id);
+    noteShown.set(peer, note?.version ?? "");
+    return note ? { note } : {};
+  }
+
+  /** Each guest whose note is not the one it was given gets the new one, and no other guest hears of it. */
+  function notesChanged() {
+    for (const peer of peers) {
+      if (peer.local || !peer.device || reachOf(peer) !== "own") continue;
+      const before = noteShown.get(peer);
+      const note = noteFor(peer);
+      if ((note.note?.version ?? "") !== before) peer.send({ type: "note", ...note });
+    }
   }
 
   function pushSession(session: Session): PushSession {

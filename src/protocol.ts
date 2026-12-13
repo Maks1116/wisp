@@ -266,6 +266,11 @@ export type RequestBody =
       profile?: string;
     }
   | { type: "shutdown" }
+  // Notes for guests: the core's own machine only.
+  /** Replies `notes`. */
+  | { type: "list_notes" }
+  /** The note for one guest device, or for every guest without `device`. An empty text removes it. */
+  | { type: "set_note"; device?: string; text: string }
   // Devices: local connections and approver devices only.
   /** Replies `devices`. */
   | { type: "list_devices" }
@@ -363,8 +368,12 @@ export type CoreMessage =
       reach?: Reach;
       home: string;
       cwd: string;
+      /** To a guest: its own note, else the one for every guest. */
+      note?: GuestNote;
     }
   | { type: "reply"; id: number; result: Result }
+  /** To a guest when the note it reads changes. No `note`: there is none now. */
+  | { type: "note"; note?: GuestNote }
   | { type: "error"; id?: number; code: ErrorCode; message: string }
   | { type: "event"; session: SessionId; event: Event }
   /** A session was created or its listing changed. Sent to every client, attached or not. */
@@ -457,7 +466,11 @@ export type Result =
   | { type: "push_tested"; delivered: number; failed: number }
   | { type: "agent_options"; models: ModelOption[]; modes: Option[]; commands: Command[]; profiles: Profile[] }
   | { type: "refreshing" }
+  | { type: "notes"; general?: string; devices: Record<string, string> }
   | ({ type: "core_info" } & CoreInfo);
+
+/** The owner's note a guest reads, never given to the agent. `version` changes with the text. */
+export type GuestNote = { text: string; version: string };
 
 /** A backend config folder the owner signed into. `default` has no `dir`. `reason`: why unavailable. */
 export type Profile = {

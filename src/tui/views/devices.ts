@@ -123,11 +123,13 @@ function deviceRow(state: State, d: Device): SettingRow {
     hints.push(`${keys.toggleApprover[0] ?? ""} - ${d.approver ? "stop approving" : "let approve"}`);
     hints.push(`${keys.toggleWorker[0] ?? ""} - ${d.worker ? "stop sharing" : "let share folders"}`);
     hints.push(`${keys.toggleReach[0] ?? ""} - ${d.reach === "own" ? "make mine" : "make a guest"}`);
+    if (d.reach === "own") hints.push(`${keys.note[0] ?? ""} - note`);
   }
   if (state.cores.size > 1) hints.push(`${keys.introduce[0] ?? ""} - introduce`);
   hints.push(`${keys.removeProfile[0] ?? ""} - revoke`);
   const line: Line = [...head.spans, { text: seen, style: { fg: "textDim" } }];
   if (d.reach === "own") line.push({ text: "   guest", style: { fg: "accent2" } });
+  if (d.reach === "own" && state.notes?.devices[d.id]) line.push({ text: "   note", style: { fg: "accent2" } });
   if (d.approver) line.push({ text: "   approver", style: { fg: "accent2" } });
   if (d.worker) line.push({ text: "   shares folders", style: { fg: "textDim" } });
   return { id, act: { kind: "keys" }, copy: d.key, hint: hints.join("   "), line };

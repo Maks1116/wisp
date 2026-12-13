@@ -11,7 +11,7 @@ export type DeviceRequest = Extract<
   { type: "list_devices" | "approve_device" | "reject_device" | "revoke_device" | "set_device" | "create_ticket" }
 >;
 
-export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes" | "subagents" | "invite";
+export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes" | "subagents" | "invite" | "note";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -99,7 +99,9 @@ export type Effect =
   | { kind: "introduce" }
   /** Keeps the first offer's new cores, pinned, and dials them. */
   | { kind: "acceptOffer" }
-  | { kind: "quit" };
+  | { kind: "quit" }
+  /** Sets a note when `text` is given, then lists them all. */
+  | { kind: "note"; device?: string; text?: string };
 
 /** A core in the introduce list: `ready`, `checking`, or why it is not available. `outcome` once sent. */
 export type IntroduceRow = {

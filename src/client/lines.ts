@@ -27,7 +27,8 @@ export type Status = Extract<
       | "introduced"
       | "worker_joined"
       | "worker_left"
-      | "worker_replaced";
+      | "worker_replaced"
+      | "note";
   }
 >;
 export type AgentDefaults = Extract<CoreMessage, { type: "agent_defaults" }>;
@@ -51,7 +52,9 @@ type ResultFor<T extends RequestBody["type"]> = T extends "list_sessions"
                 ? Extract<Result, { type: "introduction" }>
                 : T extends "refresh_limits"
                   ? Extract<Result, { type: "refreshing" }>
-                  : Extract<Result, { type: "done" }>;
+                  : T extends "list_notes"
+                    ? Extract<Result, { type: "notes" }>
+                    : Extract<Result, { type: "done" }>;
 
 export class CoreError extends Error {
   constructor(

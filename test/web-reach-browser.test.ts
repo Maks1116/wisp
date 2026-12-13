@@ -43,3 +43,39 @@ test.skipIf(!BROWSER)(
     expect(await page.evaluate<number>(`document.querySelectorAll("[data-devices]").length`)).toBe(0);
   },
 );
+
+test.skipIf(!BROWSER)(
+  "a guest's page shows the owner's note above the sessions, hides it on a tap, and shows it again when it changes",
+  async () => {
+    dir = tempDir();
+    const { out } = await builtWeb(BROWSER!);
+    const fake = await startFake(join(dir.path, "core"), {
+      remote: { listen: "127.0.0.1:0" },
+      remoteLayer: remoteLayer({ handshakeMs: 4000 }),
+    });
+    stops.push(() => fake.core.stop());
+    const owner = await fake.client();
+    await owner.request({ type: "set_note", text: "Use the app folder.\nAsk first." });
+    const { ticket } = (await owner.request({ type: "create_ticket", worker: true })) as unknown as { ticket: string };
+    const server = serveWeb(out, 0);
+    stops.push(() => server.stop(true));
+    const page = await launch(BROWSER!);
+    stops.push(() => page.close());
+    await page.goto(`http://127.0.0.1:${server.port}/?pair#${ticket}`);
+    await page.until(`document.querySelector("#pair-ticket")?.value.startsWith("wisp1:")`);
+    await page.click('[data-pair="ticket"]');
+    await page.until(`document.querySelector(".note summary")`);
+    expect(await page.evaluate<string>(`document.querySelector(".note summary").textContent`)).toEndWith(
+      "   Use the app folder.",
+    );
+    expect(await page.evaluate<string>(`document.querySelector(".note-text").textContent`)).toBe("Ask first.");
+    await page.click("[data-note-hide]");
+    await page.until(`document.querySelector("[data-note-show]") && !document.querySelector(".note")`);
+    await page.click("[data-note-show]");
+    await page.until(`document.querySelector(".note")`);
+    await page.click("[data-note-hide]");
+    await page.until(`!document.querySelector(".note")`);
+    await owner.request({ type: "set_note", text: "Back at six." });
+    await page.until(`document.querySelector(".note p")?.textContent.endsWith("   Back at six.")`);
+  },
+);

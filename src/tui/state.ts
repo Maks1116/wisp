@@ -1,7 +1,16 @@
 import type { AgentDefaults, Update } from "../client/connection.ts";
 import { type Landmark, landmarkOf } from "../client/landmarks.ts";
 import { type AgentView, type Item, runningSubagents, Transcript } from "../client/transcript.ts";
-import type { LimitWindow, Option, Profile, SessionId, SessionInfo, WorkerInfo } from "../protocol.ts";
+import type {
+  GuestNote,
+  LimitWindow,
+  Option,
+  Profile,
+  Result,
+  SessionId,
+  SessionInfo,
+  WorkerInfo,
+} from "../protocol.ts";
 import { profileLabel } from "./accounts.ts";
 import type { Attachment } from "./attach.ts";
 import type { Choices } from "./backend.ts";
@@ -131,6 +140,13 @@ export type State = {
   /** Introductions that came, the first one shown over everything until it is answered. */
   offers?: Offer[];
   renaming?: { session: SessionId; editor: Editor };
+  /** A guest's note from this core, and the version of it this person opened. */
+  note?: GuestNote;
+  noteRead?: string;
+  /** At the computer that runs Claude: the notes for guests, as `list_notes` gave them. */
+  notes?: Extract<Result, { type: "notes" }>;
+  /** The owner writes a note in the prompt box: `device` for one guest's, `saved` the prompt to give back. */
+  noteEdit?: { device?: string; name?: string; saved: Editor };
 };
 
 export function initialState(settings: Settings, size: State["size"], cwd: string, home: string): State {

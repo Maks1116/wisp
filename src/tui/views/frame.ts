@@ -5,6 +5,7 @@ import { type Action, DESCRIPTIONS } from "../defaults.ts";
 import { Grid, type Line } from "../grid.ts";
 import { drawJoin } from "../join-view.ts";
 import { type Box, idColor, placeholder } from "../kitty.ts";
+import { noteHead } from "../note.ts";
 import { offerRows } from "../offer.ts";
 import { shut } from "../pairings.ts";
 import { panelWindow } from "../panel.ts";
@@ -255,6 +256,8 @@ function empty(state: State, grid: Grid, g: Geometry) {
     const cut = line.map((s) => ({ ...s, text: truncate(s.text, g.pane.width, glyphs.ellipsis) }));
     grid.line(x, y0 + i, cut, g.pane.x + g.pane.width);
   });
+  const note = shut(state) ? undefined : noteHead(state, g.pane.width - 2);
+  if (note) grid.line(g.pane.x + 1, g.pane.y, note, g.pane.x + g.pane.width);
 }
 
 /** The keys overlay in as many columns as fit at 40 cells or more, scrolled by `helpTop`. */

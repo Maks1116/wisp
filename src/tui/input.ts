@@ -11,6 +11,7 @@ import { syncMention } from "./mentions.ts";
 import { copy, menuKey } from "./menu.ts";
 import { onMouse } from "./mouse.ts";
 import { edit, lastParent, lastTool, onLastLine, open, scroll, scrollHelp, toggle, vertical } from "./navigate.ts";
+import { noteAction, noteEditKey } from "./note.ts";
 import { offerKey } from "./offer.ts";
 import { forgetHere } from "./pairings.ts";
 import { openPanel, panelKey, syncSlash } from "./panel.ts";
@@ -72,6 +73,7 @@ function onKey(state: State, key: Key): Effect[] {
   const effects: Effect[] = [];
   if (state.barFocus && barKey(state, key, state.settings.bindings.get(chord(key)) ?? [], effects)) return effects;
   const onTarget = (action: Action, out: Effect[]) => act(state, action, current(state, action), out);
+  if (state.noteEdit && !state.panel && noteEditKey(state, key, effects)) return effects;
   if (state.panel && panelKey(state, key, onTarget, effects)) return effects;
   if (state.settingsView && !state.panel && settingsKey(state, key, effects)) return effects;
   if (state.devicesView && !state.panel && devicesKey(state, key, effects)) return effects;
@@ -147,6 +149,10 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "suspend":
       effects.push({ kind: "suspend" });
       return true;
+    case "note":
+      if (state.noteEdit) return false;
+      if (!typing && ownRefuses(state, "note")) return true;
+      return noteAction(state, typing, effects);
     case "settings":
       if (typing && state.editor.text) return false;
       openSettings(state, effects);

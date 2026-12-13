@@ -10,6 +10,9 @@ import type { DeviceRequest } from "./types.ts";
 export async function deviceRequest(state: State, c: Connection, request: DeviceRequest) {
   try {
     if (request.type === "list_devices") remoteKnown(state, await c.request({ type: "core_info" }));
+    if (request.type === "list_devices" && state.local) {
+      state.notes = await c.request({ type: "list_notes" }).catch(() => state.notes);
+    }
     const result = (await c.request(request)) as {
       type: string;
       devices?: never;

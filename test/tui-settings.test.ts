@@ -39,7 +39,7 @@ test("an override changes a colour, a glyph, a key and the status line's segment
   expect(settings.colors.error).toBe(DEFAULTS.theme.colors.error);
   expect(settings.glyphs.waiting).toBe("!!");
   expect(settings.keys.toggleSidebar).toEqual(["ctrl+s"]);
-  expect(settings.bindings.get("ctrl+s")).toEqual(["toggleSidebar"]);
+  expect(settings.bindings.get("ctrl+s")).toEqual(["toggleSidebar", "saveNote"]);
   expect(settings.bindings.get("ctrl+b")).toBeUndefined();
   expect(settings.bindings.get("enter")).toEqual(["send", "answerAllow"]);
 

@@ -5,6 +5,7 @@ import { Transcript } from "../client/transcript.ts";
 import type {
   CoreMessage,
   Device,
+  GuestNote,
   IntroducedCore,
   ModelOption,
   Option,
@@ -98,6 +99,9 @@ export type WebState = {
   profiles: Profile[];
   /** The core's connected workers, from `core_info`. Undefined until it answers or when it does not tell. */
   workers?: WorkerInfo[];
+  note?: GuestNote;
+  /** Note versions hidden with a tap: a changed note shows again. */
+  notesHidden: string[];
   unfolded: Set<string>;
   notice?: { text: string; level: "info" | "warn" | "error"; until: number };
   /** The place the new-session form starts with, from a tapped notice. */
@@ -122,6 +126,7 @@ export function initialState(origin: string, cores: KnownCore[] = []): WebState 
     cores,
     slots: new Map(),
     unfolded: new Set(),
+    notesHidden: [],
     pairing: { name: "phone", address: "", coreName: "" },
     offers: [],
     push: initialPush(),

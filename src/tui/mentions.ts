@@ -17,6 +17,7 @@ const keyOf = (m: { start: number; query: string }) => `${m.start}:${m.query}`;
 
 /** Keeps the file list open while the cursor is in an `@` word. Escape closes it until the word changes. */
 export function syncMention(state: State, effects: Effect[]) {
+  if (state.noteEdit) return;
   if (state.panel && state.panel.kind !== "files") return;
   const m = mentionAt(state.editor);
   if (!m || keyOf(m) === state.mentionDismissed) {

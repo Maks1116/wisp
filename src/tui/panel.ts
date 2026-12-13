@@ -29,6 +29,7 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/keys", description: "keys", action: "help" },
   { name: "/settings", description: "settings", action: "settings" },
   { name: "/devices", description: "computers and devices", action: "devices" },
+  { name: "/note", description: "the note for guests", action: "note" },
   { name: "/sidebar", description: "sidebar on or off", action: "toggleSidebar" },
   { name: "/quit", description: "leave, Claude keeps running", action: "quitIfEmpty" },
   { name: "/exit", description: "leave, Claude keeps running", action: "quitIfEmpty" },
@@ -47,6 +48,7 @@ const TITLES: Record<PanelKind, string> = {
   changes: "Changes",
   subagents: "Subagents",
   invite: "Invite",
+  note: "Note",
 };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
@@ -211,7 +213,7 @@ export function choose(
     state.editor = { text: `${row.label} `, cursor: row.label.length + 1 };
     return;
   }
-  if (panel.kind === "subagents") return;
+  if (panel.kind === "subagents" || panel.kind === "note") return;
   if (panel.kind === "invite") return makeInvite(state, row.id === "all" ? "all" : "own", effects);
   const change: Change = {};
   const said: string[] = [];
@@ -247,6 +249,7 @@ export function effortsOf(row: PanelRow | undefined): string[] {
 
 /** Opens the command list while the prompt is a bare `/word`, and closes it when it is not. */
 export function syncSlash(state: State, effects: Effect[]) {
+  if (state.noteEdit) return;
   const text = state.editor.text;
   if (!text.startsWith("/")) state.slashDismissed = undefined;
   if (state.panel && state.panel.kind !== "slash") return;

@@ -106,6 +106,7 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
     state.conn = { state: "connected" };
     state.welcome = c.welcome;
     state.profiles = c.welcome.profiles ?? [];
+    state.note = c.welcome.note;
     const updates = (async () => {
       for await (const u of c.updates) {
         applyUpdate(state, u);
@@ -117,6 +118,7 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         if (p.type === "session") applySession(state, p.session);
         else if (p.type === "session_deleted") state.sessions = state.sessions.filter((s) => s.id !== p.session);
         else if (p.type === "profiles") state.profiles = p.profiles;
+        else if (p.type === "note") state.note = p.note;
         else if (p.type === "worker_joined" || p.type === "worker_left" || p.type === "worker_replaced")
           workerPushed(state, p);
         else if (p.type === "core_info") state.workers = workersNow(state.workers, p.workers);

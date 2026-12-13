@@ -3,6 +3,7 @@ import { LEND_ELSEWHERE } from "../client/reach.ts";
 import type { SessionInfo } from "../protocol.ts";
 import { coreState, ownCore, slotOf } from "./cores.ts";
 import { type Child, h } from "./dom.ts";
+import { noteEl } from "./note.ts";
 import { pushSection } from "./push-view.ts";
 import { connText, type WebState } from "./state.ts";
 import { pickedFolder, placeList } from "./where.ts";
@@ -156,7 +157,7 @@ export function sessionsScreen(state: WebState): Child[] {
   const guest = ownCore(slotOf(state, state.core));
   return [
     h("h1", { text: "Sessions" }),
-    ...order.map((core) => coreSessions(state, core.name)),
+    ...order.map((core) => [noteEl(state, core.name), coreSessions(state, core.name)]),
     guest && !picked.cwd && h("p", { class: "c-textDim", text: LEND_ELSEWHERE }),
     live.length > 0 &&
       !!picked.cwd &&
@@ -232,7 +233,15 @@ export function sessionsKey(state: WebState): string {
   return JSON.stringify([
     state.core,
     Math.floor(state.now / tick),
-    state.cores.map((c, i) => [c.name, slots[i]!.conn, slots[i]!.sessions, slots[i]!.welcome?.cwd, slots[i]!.workers]),
+    state.cores.map((c, i) => [
+      c.name,
+      slots[i]!.conn,
+      slots[i]!.sessions,
+      slots[i]!.welcome?.cwd,
+      slots[i]!.workers,
+      slots[i]!.note?.version,
+    ]),
+    state.notesHidden,
     state.where,
   ]);
 }
