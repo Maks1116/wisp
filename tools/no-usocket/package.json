@@ -1,0 +1,6 @@
+{
+  "name": "usocket",
+  "version": "0.3.0",
+  "description": "Empty stand-in: dbus-next lists usocket as optional and wisp never needs it.",
+  "main": "index.js"
+}

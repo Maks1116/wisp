@@ -35,5 +35,8 @@
   },
   "bin": {
     "wisp": "src/main.ts"
+  },
+  "overrides": {
+    "usocket": "file:./tools/no-usocket"
   }
 }
