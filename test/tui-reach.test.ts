@@ -30,17 +30,26 @@ const own = (w = { name: "anns-pc", os: "win32", root: "C:\\proj", device: "me1"
   return state;
 };
 
-test("a device that lends a folder starts every new session there, and is offered nothing it may not do", async () => {
+test("a guest starts every new session in its folder, sees /devices with its own computers only, and is offered nothing it may not do", async () => {
   const state = own();
   expect([state.newWorker, state.newCwd]).toEqual(["anns-pc", "C:\\proj"]);
   const { backend } = fakeBackend(state);
   await typeText(state, backend, "/");
   const offered = state.panel!.rows!.map((r) => r.label);
-  for (const hidden of ["/devices", "/invite", "/profile", "/worker"]) expect(offered).not.toContain(hidden);
+  for (const hidden of ["/invite", "/profile", "/worker"]) expect(offered).not.toContain(hidden);
+  expect(offered).toContain("/devices");
   state.panel = undefined;
-  state.editor = { text: "/devices", cursor: 8 };
+  state.editor = { text: "/invite", cursor: 7 };
   await send(state, backend, press("enter"));
-  expect(state.devicesView).toBeUndefined();
+  expect(state.notice?.text).toBe("this computer is a guest, so invites are made on the computer that runs Claude");
+  state.editor = { text: "/devices", cursor: 8 };
+  expect(await send(state, backend, press("enter"))).toEqual([]);
+  expect(state.devicesView).toMatchObject({ unmanaged: true });
+  state.devicesView!.pairings = [{ name: "nook", addresses: ["wss://relay.example/c/abc"] }];
+  const shown = shot(state).text;
+  expect(shown).toContain("Computers you are connected to");
+  expect(shown).not.toContain("Devices that can reach");
+  state.devicesView = undefined;
   state.settingsView = { selected: undefined, top: 0, info: { core: "abc", data: "", socket: "", profiles: [], defaults: { switchOnLimit: false, switchOrder: ["default"] }, allowBypass: false, keepApiKey: false } } as never;
   const text = settingsRows(state).map((r) => r.line.map((s) => s.text).join("")).join("\n");
   expect(text).not.toContain("Account");

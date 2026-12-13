@@ -5,6 +5,7 @@ import { tooBroad } from "../client/places.ts";
 import type { JoinTarget } from "../worker/join.ts";
 import { scoped } from "./cores.ts";
 import { isOwn } from "./reach.ts";
+import { shut } from "./pairings.ts";
 import { notice, type State } from "./state.ts";
 
 /** A computer already paired, by the name it is kept under, to make `cwd` available to. */
@@ -33,12 +34,14 @@ export async function lendHere(state: State, changed: () => void, key: string, n
   }
   const to = target ?? (await storedTarget(name, cwd));
   if (!to) return;
-  at.lending = { root: to.root };
+  const stop = new AbortController();
+  signal?.addEventListener("abort", () => stop.abort(), { once: true });
+  at.lending = { root: to.root, stop: () => stop.abort() };
   const { startWorker } = await import("../worker/join.ts");
-  const why = await startWorker({ ...to, client: "wisp", note: () => {}, ...(signal ? { signal } : {}) });
-  if (signal?.aborted) return;
+  const why = await startWorker({ ...to, client: "wisp", note: () => {}, signal: stop.signal });
+  if (stop.signal.aborted) return;
   const shared = at.lending?.placed;
   at.lending = { root: to.root, refused: true };
-  if (shared || isOwn(at)) notice(state, `this folder is no longer available to ${name}: ${why}`, "warn", 20_000);
+  if ((shared || isOwn(at)) && !shut(at)) notice(state, `this folder is no longer available to ${name}: ${why}`, "warn", 20_000);
   changed();
 }

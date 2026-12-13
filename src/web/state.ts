@@ -14,7 +14,9 @@ export type Conn =
   | { state: "connecting" }
   | { state: "connected" }
   | { state: "lost"; reason: string; retryAt: number }
-  | { state: "refused"; reason: string };
+  | { state: "refused"; reason: string }
+  /** The computer no longer lets this device in: dialled again only slowly, until it is forgotten. */
+  | { state: "removed"; reason: string; retryAt: number };
 
 export type SessionView = { transcript: Transcript; lastSeq: number; marks: Landmark[] };
 
@@ -146,6 +148,7 @@ export function connText(state: WebState): string {
   if (c.state === "connecting") return `connecting to ${name}`;
   if (c.state === "connected") return `on ${name}`;
   if (c.state === "refused") return `${name} refused this device`;
+  if (c.state === "removed") return `${name} removed this device`;
   const s = Math.max(0, Math.ceil((c.retryAt - state.now) / 1000));
   return `${name}: ${c.reason}, retrying ${s ? `in ${s}s` : "now"}`;
 }

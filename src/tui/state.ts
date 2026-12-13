@@ -56,8 +56,8 @@ export type Graphics = {
 };
 
 
-/** `refused`: the core will not have this device, `reason` says why, and nothing retries. */
-export type Connection = { state: "connecting" | "connected" | "lost" | "refused"; retryAt?: number; reason?: string };
+/** `removed`: the computer no longer lets this device in. `waiting`: for its owner's approval. `refused`: otherwise. All dial again slowly. */
+export type Connection = { state: "connecting" | "connected" | "lost" | "removed" | "waiting" | "refused"; retryAt?: number; reason?: string };
 
 export type State = {
   /** Each core's own state, by key: the local core's is `LOCAL`. The fields `PER_CORE` names read the open core's. */
@@ -88,7 +88,7 @@ export type State = {
   help: boolean;
   connection: Connection;
   /** `act`: a worker that joined, whose new session enter with an empty prompt starts. `toCopy`: text for the clipboard at the next frame. */
-  notice?: { text: string; role: string; until: number; detail?: string; act?: { core: string; worker: string; root: string } }; toCopy?: string; lending?: { root: string; placed?: boolean; refused?: boolean }; joinView?: JoinView;
+  notice?: { text: string; role: string; until: number; detail?: string; act?: { core: string; worker: string; root: string } }; toCopy?: string; lending?: { root: string; placed?: boolean; refused?: boolean; stop?(): void }; joinView?: JoinView; pairings?(): { name: string; addresses: string[] }[];
   quitArmed?: number;
   now: number;
   graphics: Graphics;

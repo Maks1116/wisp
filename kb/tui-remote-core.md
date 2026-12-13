@@ -8,10 +8,10 @@ date: 2026-12-12
 dial happens before the screen is taken. The stored addresses
 are dialled 250 ms apart, the first handshake with the pinned key wins and the rest are closed.
 A key other than the pinned one is refused with both causes, reinstall or someone posing as
-the core, and the only way on: forget it and pair again. A core that answers `pending` no longer
-knows the device, so the UI closes and says it was revoked. Neither retries. A dropped channel
+the core. A core that no longer knows the device opens the client all the same, in the removed
+state of kb/tui-pairings.md, where it can be forgotten. Both are dialled again only slowly. A dropped channel
 reconnects with backoff, and each session re-attaches after its last event seen. The bar says
-`on NAME`, `NAME lost, retrying in 3s` or `NAME refused this device`. The name is a value the
+`on NAME`, `NAME lost, retrying in 3s`, `NAME removed this device` or `NAME refused this device`. The name is a value the
 link is given, one per core.
 **Why:** going remote by surprise would hide where commands run. A bypass key would be pressed.
 **Rules out:** trust on first use, and a prompt to accept a new key.

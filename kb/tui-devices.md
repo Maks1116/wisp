@@ -12,6 +12,7 @@ it is changed at that core's machine), `i` introduces it (kb/tui-introduce.md), 
 code, the text (enter copies it) and its countdown on the heading, put away when it is used. With a relay the QR
 code is `https://<relay>/#<ticket naming only the relay>`, which a phone's camera opens and pairs
 with (version 9, 31 rows), and the text stays the full ticket, for `wisp pair`. The `devices`
-push keeps the list current. `device_paired` is a notice on every screen. A device that is not an
-approver gets `forbidden` and the screen says why. With remote access off it points at the switch.
+push keeps the list current. `device_paired` is a notice on every screen. This list is the
+screen's second part (kb/tui-pairings.md): a device that is not an approver gets `forbidden` and
+it is left out, and a guest does not ask. With remote access off it points at the switch.
 **Why:** pairing is rare, so one screen holds all of it. **Rules out:** pairing from the bar.

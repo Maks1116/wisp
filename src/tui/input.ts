@@ -18,6 +18,7 @@ import { openPanel, panelKey, syncSlash } from "./panel.ts";
 import { queueOf, takeBack } from "./queue.ts";
 import { deleteKey } from "./sessions.ts";
 import { devicesKey, openDevices } from "./devices.ts";
+import { forgetHere } from "./pairings.ts";
 import { openSettings, settingsKey } from "./settings-screen.ts";
 import { renameKey, startRename } from "./rename.ts";
 import { notice, openQuestion, openView, ordered, running, type Effect, type State } from "./state.ts";
@@ -56,6 +57,7 @@ function onKey(state: State, key: Key): Effect[] {
     else state.help = false;
     return [];
   }
+  if (forgetHere(state, state.settings.bindings.get(chord(key)) ?? [])) return [{ kind: "forgetCore", name: state.core! }];
   const effects: Effect[] = [];
   if (state.barFocus && barKey(state, key, state.settings.bindings.get(chord(key)) ?? [], effects)) return effects;
   if (state.panel && panelKey(state, key, (action, out) => act(state, action, current(state, action), out), effects)) return effects;

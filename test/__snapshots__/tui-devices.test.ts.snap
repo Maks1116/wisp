@@ -1,7 +1,7 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`the devices screen: paired devices with when and whether they approve, the ticket row, and those waiting with their code 1`] = `
-" Devices
+" Devices that can reach this computer
    laptop            added 2027-01-12   seen 5 min ago   mine   approves others
    phone             added 2 h ago   connected now   mine
    + make a pairing ticket

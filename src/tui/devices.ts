@@ -1,4 +1,6 @@
 import { invite } from "./invite.ts";
+import { pairingKey } from "./pairings.ts";
+import { isOwn } from "./reach.ts";
 import { openJoin } from "./join-effects.ts";
 import type { CoreInfo, CoreMessage, Device, PendingDevice } from "../protocol.ts";
 import { chord, type Input, type Key } from "./keys.ts";
@@ -13,11 +15,14 @@ import type { SettingRow } from "./views/settings.ts";
 
 /** Opens the devices screen and asks the core for the list. */
 export function openDevices(state: State, effects: Effect[]) {
-  state.devicesView = { top: 0 };
+  const pairings = state.pairings?.() ?? [];
+  state.devicesView = { top: 0, pairings, ...(pairings[0] ? { selected: `pairing.${pairings[0].name}` } : {}) };
   state.settingsView = undefined;
   state.help = false;
   state.panel = undefined;
-  effects.push({ kind: "device", request: { type: "list_devices" } });
+  // A guest never manages the devices of the computer it is a guest on, so it is not asked.
+  if (isOwn(state)) state.devicesView.unmanaged = true;
+  else effects.push({ kind: "device", request: { type: "list_devices" } });
 }
 
 /** At the computer that runs Claude, which computers are guests, for the sidebar to say so. */
@@ -64,6 +69,7 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
   if (!view.input && actions.includes("settings")) return (state.devicesView = undefined), false;
   const send = (request: Extract<Effect, { kind: "device" }>["request"]) => effects.push({ kind: "device", request });
   if (view.introduce) return introduceKey(state, key, actions, effects);
+  if (!view.input && !view.ticket && pairingKey(state, key, actions, effects)) return true;
   if (view.input) {
     const input = view.input;
     if (actions.includes("cancel") || key.name === "escape") view.input = undefined;
@@ -103,13 +109,13 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
     if (key.name === "enter" || actions.includes("copyText")) copy(state, "copyText", { kind: "setting", text: view.ticket.text }, effects);
     return true;
   }
+  if (view.selected === "join" && key.name === "enter") return openJoin(state), true;
   if (view.error || !view.devices || view.off) return true;
   const selected = view.selected ?? "";
   const device = view.devices.find((d) => `device.${d.id}` === selected);
   const waiting = view.pending?.find((p) => `pending.${p.pending}` === selected);
   if (actions.includes("newTicket") || (selected === "ticket" && key.name === "enter")) send({ type: "create_ticket" });
   else if (selected === "workerTicket" && key.name === "enter") invite(state, effects);
-  else if (selected === "join" && key.name === "enter") openJoin(state);
   else if (waiting && key.name === "enter") view.input = { id: selected, editor: { text: waiting.name ?? "", cursor: (waiting.name ?? "").length } };
   else if (waiting && actions.includes("rejectDevice")) send({ type: "reject_device", pending: waiting.pending });
   else if (device && actions.includes("relabel")) view.input = { id: selected, editor: { text: device.name, cursor: device.name.length } };

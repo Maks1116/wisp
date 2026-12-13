@@ -9,6 +9,7 @@ import { graphemes, truncate, width as textWidth } from "../text.ts";
 import { spinner } from "./parts.ts";
 import { coreKeys, isCurrent, nameOf, scoped } from "../cores.ts";
 import { wrap } from "../inline.ts";
+import { shut } from "../pairings.ts";
 
 /**
  * `cursor`: the column of the text cursor, on the row whose title is being edited. `core`: the key
@@ -22,16 +23,17 @@ export type SidebarRow = { line: Line; session?: SessionId; place?: Place; core?
  */
 export function sidebarRows(state: State, width: number): SidebarRow[] {
   const keys = coreKeys(state);
-  if (keys.length === 1) return coreRows(state, width, true).map((r) => ({ ...r, core: state.at }));
+  if (keys.length === 1) return (shut(state) ? coreHeading(state, state.at, width) : coreRows(state, width, true)).map((r) => ({ ...r, core: state.at }));
   const rows: SidebarRow[] = [];
   for (const key of keys) {
     const each = scoped(state, key);
     if (rows.length) rows.push({ line: [] });
     rows.push(...coreHeading(each, key, width));
-    rows.push(...coreRows(each, width, key === state.at).map((r) => ({ ...r, core: key })));
+    if (!shut(each)) rows.push(...coreRows(each, width, key === state.at).map((r) => ({ ...r, core: key })));
   }
   return rows;
 }
+
 
 /** The core's name, and what is wrong when it is not connected. A refusal says why under it. */
 function coreHeading(state: State, key: string, width: number): SidebarRow[] {
@@ -42,6 +44,8 @@ function coreHeading(state: State, key: string, width: number): SidebarRow[] {
     c.state === "connecting" ? { text: "connecting", fg: "textMute" }
     : c.state === "lost" ? { text: `lost, again ${wait ? `in ${wait}s` : "now"}`, fg: "warn" }
     : c.state === "refused" ? { text: "refused", fg: "error" }
+    : c.state === "removed" ? { text: "removed", fg: "error" }
+    : c.state === "waiting" ? { text: "waiting for approval", fg: "warn" }
     : undefined;
   const name = truncate(nameOf(state, key), how ? Math.max(4, width - textWidth(how.text) - 1) : width, glyphs.ellipsis);
   const line: Line = [{ text: name, style: { fg: "text", bold: true } }];

@@ -12,13 +12,13 @@ export function header(state: WebState): Child[] {
   return [
     h("button", { class: "brand", "data-go": "cores" }, h("img", { class: "mark", src: "mark.svg", alt: "" }), "wisp"),
     h("span", { class: `conn ${state.conn.state}`, role: "status", text: connText(state) }),
-    state.conn.state === "refused" && h("span", { class: "conn-why", text: state.conn.reason }),
+    (state.conn.state === "refused" || state.conn.state === "removed") && h("span", { class: "conn-why", text: state.conn.reason }),
   ];
 }
 
 export function coresScreen(state: WebState): Child[] {
   return [
-    h("h1", { text: "Cores" }),
+    h("h1", { text: "Computers" }),
     state.cores.length === 0 && h("p", { class: "c-textDim", text: "This browser has not paired with a computer yet." }),
     h(
       "ul",
@@ -126,7 +126,9 @@ function coreSessions(state: WebState, name: string): Child {
     { class: "core-group", "data-core-group": name },
     h("h2", { class: "core-head" }, h("span", { text: name }), how && h("span", { class: `core-state ${how.cls}`, text: how.text })),
     slot.conn.state === "connected" && slot.sessions.length === 0 && h("p", { class: "c-textDim", text: "No sessions yet." }),
-    ...placeList(state, name, row),
+    slot.conn.state === "removed" && h("p", { class: "c-textDim", text: slot.conn.reason }),
+    slot.conn.state === "removed" && h("button", { "data-forget": name, text: `Forget ${name}` }),
+    ...(slot.conn.state === "removed" ? [] : placeList(state, name, row)),
   );
 }
 

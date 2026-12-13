@@ -1,6 +1,7 @@
 // A guest (a device of `own` reach) works only on its own computer, and the client offers it
 // nothing else. A device of any reach that shares a folder starts its new sessions there by default.
 import type { Action } from "./defaults.ts";
+import { nameOf } from "./cores.ts";
 import { notice, type State } from "./state.ts";
 import type { WorkerInfo } from "../protocol.ts";
 import { replyText } from "../client/reach.ts";
@@ -26,20 +27,26 @@ export function placeOwn(state: State) {
 }
 
 const OWN_CLOSED: Partial<Record<Action, string>> = {
-  devices: "this computer is a guest, so devices are managed on the computer that runs Claude",
   invite: "this computer is a guest, so invites are made on the computer that runs Claude",
   profilePicker: "the accounts belong to the computer that runs Claude, so they are picked there",
 };
 
-/** What an `own` device may not do says why in a notice instead. True when it was refused. */
+/** Why this device may not do `action` here: a guest, or a client away from the computer that runs Claude. */
+function closedWhy(state: State, action: Action): string | undefined {
+  if (isOwn(state) && OWN_CLOSED[action]) return OWN_CLOSED[action];
+  if (!state.local && action === "invite") return `invites are made on ${nameOf(state, state.at)}, the computer that runs Claude, with /invite there`;
+  return undefined;
+}
+
+/** What this device may not do says why in one sentence instead. True when it was refused. */
 export function ownRefuses(state: State, action: Action): boolean {
-  const why = isOwn(state) ? OWN_CLOSED[action] : undefined;
-  if (why) notice(state, why, "textDim", 6000);
+  const why = closedWhy(state, action);
+  if (why) notice(state, why, "warn", 6000);
   return !!why;
 }
 
-/** Whether a command is offered at all: an `own` device is not offered what it may not do. */
-export const offered = (state: State, action: Action) => !(isOwn(state) && action in OWN_CLOSED);
+/** Whether a command is offered at all: what this device may not do is not listed. */
+export const offered = (state: State, action: Action) => !closedWhy(state, action);
 
 /** A `forbidden` reply in words: the core refused because of what this device may reach. */
 export const forbiddenText = (state: State, code: string | undefined, message: string): string => replyText(isOwn(state), { code, message });

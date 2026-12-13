@@ -84,6 +84,7 @@ export type Effect =
   | { kind: "suspend" }
   | { kind: "pairInvite"; ticket: string }
   | { kind: "addCore"; name: string }
+  | { kind: "forgetCore"; name: string }
   /** A request of the devices screen: listing, approving, rejecting, revoking, changing, or a ticket. */
   | { kind: "device"; request: DeviceRequest }
   /** Asks each other core whether this client may approve there, for the introduce list. */
@@ -120,6 +121,12 @@ export type DevicesView = {
   /** A ticket just made, shown with its QR code until it expires, is used, or is put away. */
   ticket?: { text: string; expiresAt: number; worker?: boolean; reach?: "all" | "own" };
   introduce?: IntroduceView;
+  /** This device's own pairings, as `wisp cores` lists them, read when the screen opens. */
+  pairings?: { name: string; addresses: string[] }[];
+  /** The pairing whose forgetting waits for y. */
+  forgetting?: string;
+  /** This client may not manage the devices of this computer: that part of the screen is left out. */
+  unmanaged?: boolean;
 };
 
 export type SettingsView = {

@@ -136,6 +136,8 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
         return [[{ text: `${core} lost${why}, retrying${wait ? ` in ${wait}s` : ""}`, style: { fg: "error", bold: true } }]];
       }
       if (state.connection.state === "refused") return [[{ text: `${core} refused this device`, style: { fg: "error", bold: true } }]];
+      if (state.connection.state === "removed") return [[{ text: `${core} removed this device`, style: { fg: "error", bold: true } }]];
+      if (state.connection.state === "waiting") return [[{ text: `${core} waits to approve this device`, style: { fg: "warn" } }]];
       if (state.connection.state === "connecting") return [[{ text: state.core ? `connecting to ${core}` : "connecting", style: { fg: "textMute" } }]];
       return state.core ? [[{ text: `on ${core}`, style: { fg: "textMute" } }]] : [];
     }

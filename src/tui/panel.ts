@@ -28,7 +28,7 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/clear", description: "start a fresh session here with the same model and mode", action: "clearSession" },
   { name: "/keys", description: "show the key bindings", action: "help" },
   { name: "/settings", description: "accounts, defaults and the interface", action: "settings" },
-  { name: "/devices", description: "paired devices, and pairing a new one", action: "devices" },
+  { name: "/devices", description: "the computers you are connected to, and forgetting one", action: "devices" },
   { name: "/sidebar", description: "show or hide the sidebar", action: "toggleSidebar" },
   { name: "/quit", description: "leave wisp while Claude keeps running", action: "quitIfEmpty" },
   { name: "/exit", description: "leave wisp while Claude keeps running", action: "quitIfEmpty" },

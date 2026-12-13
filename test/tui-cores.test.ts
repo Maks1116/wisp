@@ -72,7 +72,7 @@ test("a core that goes away is shown lost under its heading, and one that refuse
   await until(() => connected(state, "") && connected(state, "home") && connected(state, "lab"));
   const devices = await cores.lab!.owner.request({ type: "list_devices" } as never) as unknown as { devices: { id: string }[] };
   await cores.lab!.owner.request({ type: "revoke_device", device: devices.devices[0]!.id } as never);
-  await until(() => state.cores.get("lab")!.connection.state === "refused");
+  await until(() => state.cores.get("lab")!.connection.state === "removed");
   await cores.home!.fake.core.stop();
   await until(() => state.cores.get("home")!.connection.state === "lost");
   expect(state.cores.get("")!.connection.state).toBe("connected");

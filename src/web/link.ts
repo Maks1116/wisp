@@ -26,6 +26,8 @@ export type Link = ReturnType<typeof startLink>;
 type CoreLink = ReturnType<typeof coreLink>;
 
 const DELAYS = [1, 2, 4, 8, 15];
+/** How long a computer that removed this device is left before it is dialled again. */
+export const REMOVED_MS = 60_000;
 
 /**
  * Keeps every paired core connected, each on its own, and shows one: `attachCore` picks which.
@@ -158,8 +160,14 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         continue;
       } catch (error) {
         if (stopped) return;
-        if (error instanceof KeyMismatch || error instanceof Unpaired) {
-          state.conn = { state: "refused", reason: error instanceof Unpaired ? `${core.name} no longer knows this device. Forget it and pair again.` : error.message };
+        if (error instanceof Unpaired) {
+          state.conn = { state: "removed", reason: `${core.name} no longer lets this device in: it was removed there, or its devices were reset. Forget it under Computers.`, retryAt: Date.now() + REMOVED_MS };
+          deps.changed();
+          await pause(REMOVED_MS);
+          continue;
+        }
+        if (error instanceof KeyMismatch) {
+          state.conn = { state: "refused", reason: error.message };
           return deps.changed();
         }
         const failed = dialFailure((error as Error).message);

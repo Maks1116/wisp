@@ -1,7 +1,7 @@
 import { hostname } from "node:os";
 import type { Connection } from "../client/connection.ts";
 import type { IntroducedCore } from "../protocol.ts";
-import { addCore, LOCAL, nameOf, scoped } from "./cores.ts";
+import { addCore, LOCAL, nameOf, scoped, switchCore } from "./cores.ts";
 import { startLink, type LinkOptions } from "./link.ts";
 import { offerArrived } from "./offer.ts";
 import { byOf, checkOffer, deadline, standing, type KnownCore } from "../client/kept.ts";
@@ -154,7 +154,23 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
     changed();
   }
 
+  /**
+   * A forgotten computer's link stops and its state goes, the open core moving to another. The
+   * last one is only stopped: true says nothing is left to show.
+   */
+  function forget(key: string): boolean {
+    links.get(key)?.stop();
+    if (state.cores.size === 1) return true;
+    links.delete(key);
+    if (state.at === key) switchCore(state, state.cores.has(LOCAL) && key !== LOCAL ? LOCAL : [...state.cores.keys()].find((k) => k !== key)!);
+    state.cores.delete(key);
+    changed();
+    return false;
+  }
+
+  const finished = Promise.withResolvers<void>();
   return {
+    forget,
     run(effect: Effect) {
       if (effect.kind === "probeCores") return probe(state.at);
       if (effect.kind === "introduce") return introduce(state.at);
@@ -162,7 +178,7 @@ export function startLinks(state: State, first: LinkOptions, others: OtherCore[]
       if (effect.kind === "addCore") return addDialled(effect.name);
       return links.get(state.at)!.run(effect);
     },
-    stop: () => links.forEach((l) => l.stop()),
-    done: Promise.all([...links.values()].map((l) => l.done)).then(() => {}),
+    stop: () => (links.forEach((l) => l.stop()), finished.resolve()),
+    done: finished.promise,
   };
 }

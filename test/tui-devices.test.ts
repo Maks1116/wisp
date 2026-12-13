@@ -29,7 +29,7 @@ test("the devices screen: paired devices with when and whether they approve, the
   expect(opened).toEqual([]);
   await typeText(state, backend, "/devices");
   expect(await send(state, backend, press("enter"))).toContainEqual({ kind: "device", request: { type: "list_devices" } });
-  expect(shot(state).text).toContain(" Devices\n   loading");
+  expect(shot(state).text).toContain(" Devices that can reach this computer\n   loading");
   devicesArrived(state, devices, pending);
   const s = shot(state);
   expect(s.text).toMatchSnapshot();

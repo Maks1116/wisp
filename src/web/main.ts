@@ -165,7 +165,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     forget: async (el) => {
       const name = el.dataset.forget!;
       const core = state.cores.find((c) => c.name === name);
-      if (!core || !confirm(`Forget ${name}? It is asked to forget this device too. Pairing again is the way back.`)) return;
+      if (!core || !confirm(`Forget ${name}? It is asked to forget this device too. An invite is the way back.`)) return;
       link.detachCore(name);
       notice(state, `asking ${name} to forget this device`);
       changed();

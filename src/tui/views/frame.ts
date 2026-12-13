@@ -1,3 +1,5 @@
+import { nameOf } from "../cores.ts";
+import { shut } from "../pairings.ts";
 import { isOwn } from "../reach.ts";
 import { DESCRIPTIONS, type Action } from "../defaults.ts";
 import { Grid, type Line } from "../grid.ts";
@@ -150,7 +152,7 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
     if (state.menu) grid.cursor = null;
     return { grid, images: [] };
   }
-  if (!openView(state)) empty(state, grid, g);
+  if (!openView(state) || shut(state)) empty(state, grid, g);
   else {
     const { rows, top, newBelow } = transcriptWindow(state, g);
     rows.slice(top, top + g.pane.height).forEach((row, y) => {
@@ -187,7 +189,14 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
 
 function empty(state: State, grid: Grid, g: Geometry) {
   const { keys, glyphs } = state.settings;
-  const lines: Line[] = [
+  const name = nameOf(state, state.at);
+  const how = state.cores.size === 1 ? `${keys.forgetCore[0] ?? ""} - forget and join another` : `/devices - forget it   ${keys.nextCore[0] ?? ""} - another computer`;
+  const lines: Line[] = shut(state) ? [
+    [{ text: state.connection.state === "removed" ? `${name} removed this device.` : `${name} refused this device.`, style: { fg: "error", bold: true } }],
+    [],
+    [{ text: state.connection.reason ?? "", style: { fg: "textDim" } }],
+    [{ text: how, style: { fg: "textMute" } }],
+  ] : [
     [{ text: "No session open.", style: { fg: "text", bold: true } }],
     [],
     [{ text: `Type a prompt and press ${keys.send[0] ?? "enter"} to start one in ${state.newWorker && !isOwn(state) ? `${state.newCwd} on ${state.newWorker}` : state.newWorker ? state.newCwd : home(state.newCwd, state.home)}.`, style: { fg: "textDim" } }],

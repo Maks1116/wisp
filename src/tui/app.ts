@@ -1,4 +1,5 @@
 import { lendHere } from "./lend.ts";
+import { forgetPairing, pairingsHere } from "./forget.ts";
 import { runJoinEffect } from "./join-app.ts";
 import { canSuspend } from "./platform.ts";
 import { writeFileSync } from "node:fs";
@@ -29,15 +30,16 @@ export type AppOptions = { connect(): Promise<Connection>; session?: string; con
 const size = () => ({ width: process.stdout.columns || 80, height: process.stdout.rows || 24 });
 
 /** The interactive UI: owns the terminal until the person quits. */
-export async function runApp(opts: AppOptions): Promise<void> {
+export async function runApp(opts: AppOptions): Promise<"firstRun" | void> {
   const loaded = load(opts.configPath);
   const state = initialState(loaded.settings, size(), process.cwd(), homedir());
+  state.pairings = () => pairingsHere();
   configProblems(state, loaded.problems);
   if (opts.notices?.length) notice(state, opts.notices[0]!, "warn", 12_000, opts.notices.length > 1 ? `and ${opts.notices.length - 1} more` : undefined);
 
   const term = enterTerminal();
   try {
-    await run(state, term, opts);
+    return await run(state, term, opts);
   } catch (error) {
     term.leave();
     throw error;
@@ -71,18 +73,23 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     setTimeout(render, 8);
   };
 
-  const link = startLinks(state, { connect: opts.connect, session: opts.session, changed, core: opts.core, fatal }, opts.others, opts.extra);
+  const link = startLinks(state, { connect: opts.connect, session: opts.session, changed, core: opts.core }, opts.others, opts.extra);
+  const ended = Promise.withResolvers<"firstRun" | void>();
   opts.started?.(state, changed);
   // This folder is made available to each paired computer that lets this device offer one (lend.ts).
   if (opts.core) void lendHere(state, changed, state.at, opts.core);
   for (const other of opts.others ?? []) void lendHere(state, changed, other.name, other.name);
 
-  /** The core will not have this device: the screen goes and the reason stays in the terminal. */
-  function fatal(message: string) {
+  /** The last computer was forgotten: the screen goes, for the first-run screen to take its place. */
+  function forgotAll() {
+    ended.resolve("firstRun");
+    away = true;
+    process.stdin.off("data", onData);
+    process.stdout.off("resize", onResize);
+    unwatch();
+    clearInterval(ticker);
     link.stop();
     term.leave();
-    process.stderr.write(`wisp: ${message}\n`);
-    process.exit(1);
   }
 
   function quit() {
@@ -151,6 +158,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
       else if (effect.kind === "writeConfig") runWrite(state, effect, opts.configPath);
       else if (effect.kind === "signIn") void signIn(effect);
       else if (effect.kind === "suspend") canSuspend() ? suspend() : notice(state, "a Windows console cannot set wisp aside: quit, or open another tab", "warn", 6000);
+      else if (effect.kind === "forgetCore") void forgetPairing(state, effect.name, changed, link.forget).then((last) => last && forgotAll());
       else if (effect.kind === "pairInvite") void runJoinEffect(state, effect, changed, (name) => link.run({ kind: "addCore", name }));
       else if (effect.kind === "openFile") openHere(state, effect.path);
       else if (effect.kind === "attachPath" || effect.kind === "pasteImage") void runAttach(state, effect, changed);
@@ -162,20 +170,22 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
   const incoming = reader();
   let escTimer: Timer | undefined;
   const decoder = new TextDecoder();
-  process.stdin.on("data", (chunk: Buffer) => {
+  const onData = (chunk: Buffer) => {
     clearTimeout(escTimer);
     for (const each of incoming.feed(decoder.decode(chunk, { stream: true }))) apply(each);
     if (incoming.waiting()) escTimer = setTimeout(() => incoming.flush().forEach(apply), 30);
-  });
+  };
+  process.stdin.on("data", onData);
   process.stdin.resume();
 
-  process.stdout.on("resize", () => {
+  const onResize = () => {
     state.size = size();
     prev = null;
     changed();
-  });
+  };
+  process.stdout.on("resize", onResize);
 
-  watchConfig(opts.configPath, () => {
+  const unwatch = watchConfig(opts.configPath, () => {
     const next = load(opts.configPath);
     applySettings(state, next.settings);
     if (!configProblems(state, next.problems)) notice(state, "config reloaded", "textDim", 2000);
@@ -183,7 +193,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
     changed();
   });
 
-  setInterval(() => {
+  const ticker = setInterval(() => {
     state.now = Date.now();
     const moving =
       running(openView(state)) ||
@@ -200,7 +210,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
   }, 80);
 
   render();
-  await link.done;
+  return await Promise.race([link.done, ended.promise]);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { CoreError, type Connection } from "../client/connection.ts";
-import { elsewhere, refusal } from "./refusal.ts";
+import { elsewhere, napper, refusedNow } from "./refusal.ts";
 import { isCurrent } from "./cores.ts";
 import { forbiddenText, homePlace } from "./reach.ts";
 import { workerPushed, workersArrived } from "./workers.ts";
@@ -26,8 +26,6 @@ export type LinkOptions = {
   changed(): void;
   /** The name of a paired core elsewhere, shown in the bar. */
   core?: string;
-  /** The core refused this device for good: a changed key, or it no longer knows it. No retry follows. */
-  fatal?(message: string): void;
   /** An introduction came through this core. */
   introduced?(by: string, cores: IntroducedCore[]): void;
   /** What the pickers ask of the core; by default whatever the connection offers. */
@@ -43,6 +41,7 @@ export function startLink(state: State, opts: LinkOptions) {
   let failure: State["notice"];
   let ready = Promise.withResolvers<void>();
   const pictures = pictureFetcher(state, () => opts.changed());
+  const sleep = napper();
 
   /** Results from a connection that has since been replaced are dropped: the new one re-attaches. */
   async function attach(session: SessionId) {
@@ -139,12 +138,11 @@ export function startLink(state: State, opts: LinkOptions) {
         const why = await c.closed;
         failed = knownFailure(why);
       } catch (error) {
-        const why = refusal(error, opts.core);
-        if (why) {
-          stopped = true;
-          state.connection = { state: "refused", reason: why };
+        const slow = refusedNow(state, error, opts.core);
+        if (slow) {
           opts.changed();
-          return opts.fatal?.(why);
+          await sleep.nap(slow);
+          continue;
         }
         failed = dialFailure((error as Error).message);
       }
@@ -155,7 +153,7 @@ export function startLink(state: State, opts: LinkOptions) {
       const wait = failed ? retryAfter(failed, backoff) : backoff;
       state.connection = { state: "lost", retryAt: Date.now() + wait, ...(failed && opts.core ? { reason: failed.text } : {}) };
       opts.changed();
-      await Bun.sleep(wait);
+      await sleep.nap(wait);
     }
   }
 
@@ -292,6 +290,7 @@ export function startLink(state: State, opts: LinkOptions) {
     stop() {
       stopped = true;
       conn?.close();
+      sleep.wake();
     },
   };
 }

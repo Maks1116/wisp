@@ -2,6 +2,7 @@ import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
 import { attachedOf, takeAttached } from "./attach.ts";
 import { WISP_COMMANDS } from "./panel.ts";
+import { shut } from "./pairings.ts";
 import { notice, type Effect, type SessionView, type State } from "./state.ts";
 import { sessionWorker, workerProblem } from "./workers.ts";
 
@@ -19,6 +20,7 @@ export function sendPrompt(state: State, view: SessionView | undefined, run: (ac
     run(own.action, effects);
     return true;
   }
+  if (shut(state)) return notice(state, state.connection.reason ?? "this computer does not let this device in", "warn", 6000, "/devices - forget it"), true;
   if (state.connection.state === "lost") return notice(state, "not connected to the computer that runs Claude", "warn", 4000, "your text is kept"), true;
   const problem = state.open === undefined ? workerProblem(state) : undefined;
   if (problem) return notice(state, problem, "warn", 8000, "your text is kept"), true;

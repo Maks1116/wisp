@@ -6,7 +6,7 @@ import { channel, pair } from "../src/client/channel.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import { generateKeyPair } from "../src/wire/noise.ts";
 import { startLink } from "../src/web/link.ts";
-import { initialState, type WebState } from "../src/web/state.ts";
+import { connText, initialState, type WebState } from "../src/web/state.ts";
 import { startFake, tempDir, type FakeCore } from "./support/harness.ts";
 import { relay } from "./support/relay.ts";
 import { tcpProxy } from "./support/tcp-proxy.ts";
@@ -88,12 +88,14 @@ test("back from the background, a channel gone silent is noticed by a quick chec
   expect(link.connected()).toBe(true);
 });
 
-test("a device the core no longer knows is refused for good, with what to do", async () => {
+test("a computer that removed this device reads as removed, with what to do, and is dialled again only after a minute", async () => {
   const { owner, state } = await paired();
   const { devices } = (await owner.request({ type: "list_devices" })) as unknown as { devices: { id: string }[] };
   await owner.request({ type: "revoke_device", device: devices[0]!.id });
-  await until(() => state.conn.state === "refused");
-  expect(state.conn).toEqual({ state: "refused", reason: "home no longer knows this device. Forget it and pair again." });
+  await until(() => state.conn.state === "removed");
+  expect(state.conn).toMatchObject({ state: "removed", reason: "home no longer lets this device in: it was removed there, or its devices were reset. Forget it under Computers." });
+  expect((state.conn as { retryAt: number }).retryAt - Date.now()).toBeGreaterThan(50_000);
+  expect(connText(state)).toBe("home removed this device");
 });
 
 test("through a relay the core is not connected to, the page says so and keeps trying", async () => {

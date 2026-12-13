@@ -8,7 +8,8 @@ import { forgetCore, knownCores, rememberCore } from "../src/client/cores.ts";
 import { deviceKey } from "../src/client/identity.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import type { Device, PendingDevice } from "../src/protocol.ts";
-import { NOT_APPROVER } from "../src/tui/device-link.ts";
+import { forgetPairing } from "../src/tui/forget.ts";
+import { forgetHere } from "../src/tui/pairings.ts";
 import { startLink } from "../src/tui/link.ts";
 import { initialState, type State } from "../src/tui/state.ts";
 import { frame } from "../src/tui/views/frame.ts";
@@ -59,10 +60,10 @@ async function ticketPaired(owner: Watched, folder: string, name = "laptop", app
   return lines;
 }
 
-function remoteState(folder: string, fatal: (m: string) => void = () => {}) {
+function remoteState(folder: string) {
   const core = knownCores(folder).find((c) => c.name === "home")!;
   const state = initialState(testSettings(), { width: 100, height: 30 }, "/elsewhere", "/elsewhere");
-  const link = startLink(state, { connect: () => connect(channel(core, deviceKey(folder), "test ui"), "test ui"), changed: () => {}, core: "home", fatal });
+  const link = startLink(state, { connect: () => connect(channel(core, deviceKey(folder), "test ui"), "test ui"), changed: () => {}, core: "home" });
   stops.push(() => link.stop());
   return { state, link };
 }
@@ -90,7 +91,7 @@ test("a ticket pairs through wisp pair: the core is kept with its key, and the d
   expect(((await owner.request({ type: "list_devices" })) as unknown as { devices: unknown[] }).devices).toEqual([]);
   rememberCore(folder, { name: "gone", key: "ab".repeat(32), addresses: ["ws://127.0.0.1:9/"], added: 1 });
   expect(await coresCommand(["forget", "gone"], quiet(listed, folder))).toBe(0);
-  expect(listed.at(-1)).toBe("forgot gone. It could not be reached, so it may still list this device: revoke it there from its devices screen.");
+  expect(listed.at(-1)).toBe("forgot gone. It could not be reached, so it may still list this device.");
   expect(knownCores(folder)).toEqual([]);
   expect(await pairCommand(["wisp1:AAAA"], quiet(listed, folder))).toBe(1);
   expect(listed.at(-1)).toBe("err: wisp: could not pair: this is not a wisp ticket: it should start with wisp1:");
@@ -110,7 +111,7 @@ test("without a ticket the device shows the core's code and waits, and the owner
   await until(() => owner.statuses.some((s) => s.type === "device_paired" && s.device.name === "phone"));
 });
 
-test("a core with another key than the one pinned is refused, with both causes said and no way around", async () => {
+test("a core with another key than the one pinned is refused, with both causes said, and dialled again only slowly", async () => {
   const { owner, folder } = await setup();
   await ticketPaired(owner, folder);
   const core = knownCores(folder)[0]!;
@@ -119,27 +120,33 @@ test("a core with another key than the one pinned is refused, with both causes s
   expect(error).toBeInstanceOf(KeyMismatch);
   expect((error as Error).message).toContain("Either the core was reinstalled and made a new key, or someone between here and there is posing as it.");
   expect((error as Error).message).toContain("wisp will not connect. If you reinstalled the core yourself, run wisp cores forget home, then pair again.");
-  let said = "";
-  const { state } = remoteState(folder, (m) => (said = m));
-  await until(() => !!said);
-  expect(state.connection.state).toBe("refused");
-  expect(said).toContain("posing as it");
+  const { state } = remoteState(folder);
+  await until(() => state.connection.state === "refused");
+  expect(state.connection.reason).toContain("posing as it");
+  expect(state.notice?.text).toContain("posing as it");
 });
 
-test("a revoked device's UI is closed with a message saying so, and does not keep dialling", async () => {
+test("a computer that removes this device is shown as removed, dialled again only slowly, and forgotten from the client", async () => {
   const { owner, folder } = await setup();
   await ticketPaired(owner, folder);
-  let said = "";
-  const { state } = remoteState(folder, (m) => (said = m));
+  const { state } = remoteState(folder);
+  state.core = "home";
   await until(() => state.connection.state === "connected");
-  expect(state.core).toBe("home");
   const { devices } = (await owner.request({ type: "list_devices" } as never)) as unknown as { devices: Device[] };
   await owner.request({ type: "revoke_device", device: devices[0]!.id } as never);
-  await until(() => !!said, 6000);
-  expect(said).toBe("home no longer knows this device: it was revoked there, or its devices were reset. Ask for a new invite and paste it into wisp.");
-  expect(state.connection.state).toBe("refused");
+  await until(() => state.connection.state === "removed", 6000);
+  expect(state.connection.reason).toBe("home no longer lets this device in: it was removed there, or its devices were reset");
+  expect(state.connection.retryAt! - Date.now()).toBeGreaterThan(50_000);
+  expect([state.notice?.text, state.notice?.detail]).toEqual(["home removed this device", "/devices - forget it"]);
+  const s = frame(state).grid.rows().join("\n");
+  expect(s).toContain("home removed this device.");
+  expect(s).toContain("f - forget and join another");
+  expect(forgetHere(state, ["forgetCore"])).toBe(true);
   const error = await connect(channel(knownCores(folder)[0]!, deviceKey(folder), "test"), "test").catch((e: Error) => e);
   expect(error).toBeInstanceOf(Unpaired);
+  const dropped: string[] = [];
+  expect(await forgetPairing(state, "home", () => {}, (key) => (dropped.push(key), true), folder)).toBe(true);
+  expect([dropped, knownCores(folder), state.notice?.text]).toEqual([[""], [], "forgot home"]);
 });
 
 test("a channel cut mid-session reconnects with backoff and resumes after the last event seen", async () => {
@@ -169,14 +176,14 @@ test("a channel cut mid-session reconnects with backoff and resumes after the la
   expect(prompts).toEqual(["hello", "hello"]);
 });
 
-test("a device that may not approve hears why the list is not there. An approver manages devices from afar", async () => {
+test("a device that may not approve sees no list of devices, with no error. An approver manages devices from afar", async () => {
   const { owner, folder } = await setup();
   await ticketPaired(owner, folder, "phone", false);
   const { state, link } = remoteState(folder);
   await until(() => state.connection.state === "connected");
   state.devicesView = { top: 0 };
   await link.run({ kind: "device", request: { type: "list_devices" } });
-  expect(state.devicesView.error).toBe(NOT_APPROVER);
+  expect([state.devicesView.unmanaged, state.devicesView.error]).toEqual([true, undefined]);
   const { devices } = (await owner.request({ type: "list_devices" } as never)) as unknown as { devices: Device[] };
   await owner.request({ type: "set_device", device: devices[0]!.id, approver: true } as never);
   await link.run({ kind: "device", request: { type: "list_devices" } });

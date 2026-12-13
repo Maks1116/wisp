@@ -1,7 +1,8 @@
 import { uiTarget } from "./platform.ts";
 import { homedir } from "node:os";
 import { channel } from "../client/channel.ts";
-import { connect, connectOrStart, Unpaired, type Connection } from "../client/connection.ts";
+import { connect, connectOrStart, type Connection } from "../client/connection.ts";
+import { refusal } from "./refusal.ts";
 import { knownCores, rememberCore, storedCores, type KnownCore } from "../client/cores.ts";
 import { cardOf, keptFrom } from "../client/kept.ts";
 import { clientFolder, deviceKey } from "../client/identity.ts";
@@ -122,12 +123,12 @@ export async function remoteUi(name: string, session?: string, started?: AppOpti
   const core = knownCores(folder).find((c) => c.name === name);
   if (!core) throw new Error(`no computer named ${name}: wisp cores lists them, and an invite pasted into wisp adds one`);
   const dial = channel(core, deviceKey(folder), "wisp ui");
-  let first: Promise<Connection> | undefined = connect(dial, "wisp ui").catch((error: Error) => {
-    if (error instanceof Unpaired) throw new Error(`${name} does not know this device: it was revoked there, or never approved. Pair again with wisp pair.`);
-    throw error;
+  let first: Promise<Connection> | undefined = connect(dial, "wisp ui");
+  // A computer that removed this device is shown inside the client, where it can be forgotten.
+  await first.catch((error: Error) => {
+    if (!refusal(error)) throw error;
   });
-  await first;
-  await runApp({
+  const how = await runApp({
     session,
     configPath: configPath(),
     core: name,
@@ -140,6 +141,7 @@ export async function remoteUi(name: string, session?: string, started?: AppOpti
       return c;
     },
   });
+  if (how === "firstRun") await (await import("./join.ts")).firstRun(false);
 }
 
 /** One frame of the current state as text: how scripts and tests look at the real thing. */

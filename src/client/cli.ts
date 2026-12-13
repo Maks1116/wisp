@@ -5,10 +5,10 @@ import { printable } from "../wire/text.ts";
 import { clientFolder, deviceKey } from "./identity.ts";
 
 export const PAIR_USAGE = `usage:
-  wisp pair <ticket> [--name NAME] [--as CORE]      pair this device with a ticket from the core's devices screen
-  wisp pair <host:port> [--name NAME] [--as CORE]   pair by comparing a code with the core's owner
-  wisp cores                                        list the cores this device paired with
-  wisp cores forget <CORE>                          forget one: pairing again is the way back`;
+  wisp pair <ticket> [--name NAME] [--as NAME]      pair this device with a ticket from a computer's devices screen
+  wisp pair <host:port> [--name NAME] [--as NAME]   pair by comparing a code with the computer's owner
+  wisp cores                                        list the computers this device is connected to
+  wisp cores forget <NAME>                          forget one, as f does on /devices: an invite is the way back`;
 
 type Out = { out(line: string): void; err(line: string): void; folder?: string; ask?(question: string): Promise<string> };
 
@@ -97,7 +97,7 @@ async function cores(argv: string[], opts: Partial<Out>): Promise<number> {
     const told = await unpairFrom(core, deviceKey(folder), "wisp cores");
     forgetCore(folder, core.name);
     const name = printable(core.name);
-    out(told ? `forgot ${name}, and it forgot this device.` : `forgot ${name}. It could not be reached, so it may still list this device: revoke it there from its devices screen.`);
+    out(told ? `forgot ${name}, and it forgot this device.` : `forgot ${name}. It could not be reached, so it may still list this device.`);
     return 0;
   }
   if (argv.length) return err(PAIR_USAGE), 2;

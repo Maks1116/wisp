@@ -2,6 +2,7 @@ import { inviteRows } from "../invite.ts";
 import { decodeTicket, encodeTicket } from "../../wire/pairing.ts";
 import { nameOf, whose } from "../cores.ts";
 import { introduceRows } from "../introduce.ts";
+import { pairingRows } from "../pairings.ts";
 import { groupCode } from "../../client/channel.ts";
 import type { Device, PendingDevice } from "../../protocol.ts";
 import type { Grid, Line } from "../grid.ts";
@@ -28,12 +29,24 @@ export function left(until: number, now: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** The devices screen: paired devices, those waiting with their codes, and the ticket row. Or the ticket itself. */
+/**
+ * The devices screen: the computers this device is connected to, then, where this client may manage
+ * them, the devices that can reach this computer, those waiting with their codes, and the ticket
+ * rows. Or the ticket itself. Each part shows only when it has rows.
+ */
 export function deviceRows(state: State): SettingRow[] {
   const view = state.devicesView!;
   if (view.ticket) return ticketRows(state);
   if (view.introduce) return introduceRows(state, view.introduce);
-  const rows: SettingRow[] = [heading(whose(state, "Devices", "Devices paired with"))];
+  const mine = pairingRows(state);
+  if (view.unmanaged || (!view.devices && !view.error && !state.local && mine.length)) return mine.length ? mine : [heading("Devices"), { line: [{ text: "  nothing to show here", style: { fg: "textMute" } }] }];
+  return [...mine, ...(mine.length ? [blank()] : []), ...reachRows(state, !mine.length)];
+}
+
+/** The devices that can reach this computer, as the computer lists them to a client that may manage them. */
+function reachRows(state: State, withJoin: boolean): SettingRow[] {
+  const view = state.devicesView!;
+  const rows: SettingRow[] = [heading(whose(state, "Devices that can reach this computer", "Devices that can reach"))];
   if (view.error) return [...rows, { line: [{ text: `  ${view.error}`, style: { fg: "warn" } }] }];
   if (!view.devices) return [...rows, { line: [{ text: "  loading", style: { fg: "textMute" } }] }];
   if (view.off)
@@ -48,7 +61,7 @@ export function deviceRows(state: State): SettingRow[] {
   for (const d of view.devices) rows.push(deviceRow(state, d));
   rows.push({ id: "ticket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} make a pairing ticket`, style: { fg: "text" } }], hint: "enter - new ticket, for one device within 5 minutes" });
   if (state.local) rows.push({ id: "workerTicket", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} invite a computer`, style: { fg: "text" } }], hint: "enter - new invite, for one computer within 5 minutes" });
-  rows.push({ id: "join", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} join another computer with an invite`, style: { fg: "text" } }], hint: "enter - paste an invite someone sent you" });
+  if (withJoin) rows.push({ id: "join", act: { kind: "keys" }, line: [{ text: `  ${state.settings.glyphs.plus} join another computer with an invite`, style: { fg: "text" } }], hint: "enter - paste an invite someone sent you" });
   const pending = view.pending ?? [];
   if (pending.length) rows.push(blank(), { line: [{ text: "Waiting", style: { fg: "accent2", bold: true } }, { text: "   approve only a device that shows the same code", style: { fg: "textMute" } }] });
   for (const p of pending) rows.push(pendingRow(state, p));

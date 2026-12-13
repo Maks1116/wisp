@@ -47,6 +47,7 @@ export function scoped(state: WebState, name: string): WebState {
 export function coreState(conn: Conn, now: number): { text: string; cls: string } | undefined {
   if (conn.state === "connecting") return { text: "connecting", cls: "c-textMute" };
   if (conn.state === "refused") return { text: `refused: ${conn.reason}`, cls: "c-error" };
+  if (conn.state === "removed") return { text: "removed this device", cls: "c-error" };
   if (conn.state === "lost") {
     const s = Math.max(0, Math.ceil((conn.retryAt - now) / 1000));
     return { text: `lost: ${conn.reason}, again ${s ? `in ${s}s` : "now"}`, cls: "c-warn" };
