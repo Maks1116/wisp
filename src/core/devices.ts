@@ -8,7 +8,8 @@ import { cleanName } from "../wire/text.ts";
 import type { PushKinds } from "../protocol.ts";
 
 /** An approved device as the core stores it. `approver`: it may approve, reject and revoke others and make tickets. */
-export type StoredDevice = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean };
+/** `worker`: it may run tools for worker sessions, stored only when true. */
+export type StoredDevice = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean; worker?: true };
 
 /** A Web Push subscription of a device: where to post, and the keys its pushes are sealed to. */
 export type PushSub = { endpoint: string; p256dh: string; auth: string; added: number };
@@ -73,10 +74,11 @@ function readDevices(path: string): Stored[] {
       cleanName(d.name) === d.name &&
       typeof d.added === "number" &&
       (d.lastSeen === undefined || typeof d.lastSeen === "number") &&
-      typeof d.approver === "boolean";
+      typeof d.approver === "boolean" &&
+      (d.worker === undefined || d.worker === true);
     if (!ok) throw new StoreProblem(`${path}: device ${i + 1} is not valid: fix it or remove it`);
     const push = readPush(d.push);
-    return { id: d.id, key: d.key, name: d.name, added: d.added, ...(d.lastSeen !== undefined ? { lastSeen: d.lastSeen } : {}), approver: d.approver, ...(push ? { push } : {}) } as Stored;
+    return { id: d.id, key: d.key, name: d.name, added: d.added, ...(d.lastSeen !== undefined ? { lastSeen: d.lastSeen } : {}), approver: d.approver, ...(d.worker ? { worker: true } : {}), ...(push ? { push } : {}) } as Stored;
   });
 }
 
@@ -143,10 +145,13 @@ export class DeviceStore {
     return { ...device };
   }
 
-  update(id: string, change: { name?: string; approver?: boolean; lastSeen?: number }): StoredDevice | undefined {
+  update(id: string, change: { name?: string; approver?: boolean; worker?: boolean; lastSeen?: number }): StoredDevice | undefined {
     const device = this.devices.find((d) => d.id === id);
     if (!device) return undefined;
-    Object.assign(device, change);
+    const { worker, ...rest } = change;
+    Object.assign(device, rest);
+    if (worker === true) device.worker = true;
+    else if (worker === false) delete device.worker;
     this.save();
     return bare(device);
   }

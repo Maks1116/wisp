@@ -33,7 +33,8 @@ export type Actor =
 export type Event = { seq: number; at: number; by: Actor } & EventBody;
 
 export type EventBody =
-  | { type: "session_created"; cwd: string; title: string }
+  /** `worker`: the agent's tools run on that worker (`offer_worker`), and `cwd` is a path there. */
+  | { type: "session_created"; cwd: string; title: string; worker?: { name: string; os: string; device: string } }
   /** The title changed: set by a person, or by the core from the first prompt. */
   | { type: "session_titled"; title: string }
   | { type: "agent_added"; agent: AgentId; backend: string }
@@ -256,7 +257,8 @@ export type RequestBody =
   /** Archived sessions are left out unless `archived` is true. */
   | { type: "list_sessions"; archived?: boolean }
   /** `like`: a session whose model, effort and mode the new one starts with. Ignored if it is gone. */
-  | { type: "create_session"; cwd: string; title?: string; like?: SessionId }
+  /** With `worker`, the name of a connected worker: `cwd` is then a path on it, inside its root. */
+  | { type: "create_session"; cwd: string; title?: string; like?: SessionId; worker?: string }
   /** Stored events from seq `from` on, then live ones, in order with no gap. The reply follows the stored ones. */
   | { type: "attach"; session: SessionId; from: number }
   | { type: "detach"; session: SessionId }
@@ -315,7 +317,8 @@ export type RequestBody =
    * and for "forget this core".
    */
   | { type: "unpair" }
-  | { type: "set_device"; device: string; name?: string; approver?: boolean }
+  /** `approver` and `worker` change only from the core's machine. */
+  | { type: "set_device"; device: string; name?: string; approver?: boolean; worker?: boolean }
   /** A one-use ticket for pairing a device, live five minutes. `approver` as for `approve_device`. Replies `ticket`. */
   | { type: "create_ticket"; approver?: boolean }
   /**
@@ -333,7 +336,18 @@ export type RequestBody =
   | { type: "push_unsubscribe"; endpoint?: string }
   /** Which kinds of push this device wants. Kinds left out keep their setting. */
   | { type: "push_kinds"; kinds: Partial<PushKinds> }
-  | { type: "push_test" };
+  | { type: "push_test" }
+  // Remote hands. A paired device the core's machine marked `worker` only.
+  /** This connection runs tools for worker sessions under `root` until it closes. One per device. */
+  | { type: "offer_worker"; name: string; os: string; root: string }
+  /** The answer to a `work` message. `text` is all the agent sees of it. */
+  | { type: "work_done"; call: string; ok: boolean; text: string };
+
+/** A tool a worker runs, with Claude Code's own input names (file_path, old_string, command...). */
+export type WorkTool = "read" | "write" | "edit" | "glob" | "grep" | "run";
+
+/** A connected worker, in `core_info` for local connections and approvers. `device` is its device id. */
+export type WorkerInfo = { name: string; os: string; root: string; device: string };
 
 /** What a browser's `PushSubscription.toJSON()` gives, `expirationTime` aside. Keys are base64url. */
 export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };
@@ -413,6 +427,8 @@ export type CoreMessage =
   | { type: "pending"; code: string; expiresAt: number }
   /** The answer to `ping`. */
   | { type: "pong" }
+  /** To a worker: run `tool` in `cwd`, a path under its root, and answer with `work_done` for `call`. */
+  | { type: "work"; call: string; cwd: string; tool: WorkTool; input: Record<string, unknown> }
   /** The devices and waiting attempts, to local connections and approver devices whenever they change. */
   | { type: "devices"; devices: Device[]; pending: PendingDevice[] }
   /** A device was just paired, to local connections and approver devices. */
@@ -504,6 +520,8 @@ export type CoreInfo = {
   /** The `[agent]` settings in force. `switchOrder` is the order the core would switch in. */
   defaults: { model?: string; effort?: string | null; mode?: string; profile?: string; switchOnLimit: boolean; switchOrder: string[] };
   profiles: Profile[];
+  /** Connected workers, absent when none. Local connections and approvers only. */
+  workers?: WorkerInfo[];
   /**
    * `[remote]`: where the encrypted listener is asked to listen, whether it does, and the core's
    * public key a device pins, once the listener first started. `problem` says why it does not
@@ -574,6 +592,8 @@ export type SessionInfo = {
   }[];
   /** Present and true when archived. */
   archived?: true;
+  /** The worker its tools run on, by name, when it has one. */
+  worker?: string;
   /** Files edited or written by its agents so far, absent when none. */
   changed?: { files: number; added: number; removed: number };
 };
@@ -597,7 +617,7 @@ export type FileChange = { path: string; added: number; removed: number; hunks?:
 export type IntroducedCore = { name: string; key: string; addresses?: string[]; relay?: string };
 
 /** A device approved to reach the core. `id` is short, `key` its static public key in hex. */
-export type Device = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean; connected: boolean };
+export type Device = { id: string; key: string; name: string; added: number; lastSeen?: number; approver: boolean; worker?: true; connected: boolean };
 
 /** A device that completed the handshake and waits. `code` is what it shows. `address` is where it came from. */
 export type PendingDevice = { pending: string; device: string; key: string; name?: string; code: string; address: string; at: number; expiresAt: number };

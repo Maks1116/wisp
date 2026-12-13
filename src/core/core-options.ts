@@ -43,6 +43,8 @@ export type CoreOptions = {
   reload?(): { ok: true; config: CoreConfig } | { ok: false; problem: string };
   /** How long a client may take none of what is queued for it before it is dropped. */
   stallMs?: number;
+  /** How long a worker's call may take, in ms, when it names no timeout of its own. */
+  workMs?: number;
   /** How often the config file is looked at, in ms. */
   watchMs?: number;
   /** Starts the remote side once the core runs: pairing, devices and the encrypted listener. */

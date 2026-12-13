@@ -39,6 +39,8 @@ type Around = {
   remoteInfo?(): CoreInfo["remote"];
   /** The latest limits, for `core_info`. */
   limits?(): CoreInfo["limits"];
+  /** The connected workers, for `core_info`. */
+  workers?(): CoreInfo["workers"];
 };
 
 export type Settings = ReturnType<typeof coreSettings>;
@@ -124,6 +126,7 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     const { defaults, switchOnLimit } = settings;
     const remote = around.remoteInfo?.();
     const limits = around.limits?.();
+    const workers = around.workers?.();
     return {
       ...(limits?.length ? { limits } : {}),
       type: "core_info",
@@ -136,6 +139,7 @@ export function coreSettings(options: SettingsOptions, around: Around) {
       defaults: { ...defaults, switchOnLimit, switchOrder: profilesHook.order },
       profiles,
       ...(remote ? { remote } : {}),
+      ...(workers?.length ? { workers } : {}),
     };
   }
 

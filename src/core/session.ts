@@ -19,8 +19,9 @@ import type {
   SessionId,
   SessionInfo,
   SubagentId,
+  WorkTool,
 } from "../protocol.ts";
-import type { AgentChoice, Baseline, Driver, DriverFactory, DriverOutput } from "./driver.ts";
+import type { AgentChoice, Baseline, Driver, DriverContext, DriverFactory, DriverOutput } from "./driver.ts";
 import { openLog, type Log } from "./log.ts";
 import { isRunning, newAgent, trackAgent, type Agent } from "./session-agent.ts";
 import type { ProfileSpec } from "./profiles.ts";
@@ -62,6 +63,8 @@ export type SessionHooks = {
   };
   /** Recorded by the core for the agent of every new session. */
   defaults?: AgentChoice;
+  /** Runs a tool of a worker session on its worker's device (workers.ts). */
+  work?(device: string, cwd: string, tool: WorkTool, input: Record<string, unknown>): Promise<{ ok: boolean; text: string }>;
 };
 
 const CORE: Actor = { kind: "core" };
@@ -70,6 +73,7 @@ export class Session {
   readonly agents = new Map<AgentId, Agent>();
   private readonly subscribers = new Set<Subscriber>();
   private cwd = "";
+  private worker: { name: string; os: string; device: string } | undefined;
   private title = "";
   /** Who gave the current title: a person (at creation or later) is never overridden. */
   private titledBy: "none" | "person" | "core" | "agent" = "none";
@@ -94,9 +98,9 @@ export class Session {
    * `like`: choices copied from another session, recorded by `by`. The config defaults fill what
    * it leaves out, recorded by the core.
    */
-  static create(id: SessionId, cwd: string, title: string, by: Actor, hooks: SessionHooks, like: AgentChoice = {}): Session {
+  static create(id: SessionId, cwd: string, title: string, by: Actor, hooks: SessionHooks, like: AgentChoice = {}, worker?: { name: string; os: string; device: string }): Session {
     const session = new Session(id, openLog(logPath(hooks.data, id)), hooks);
-    session.record(by, { type: "session_created", cwd, title });
+    session.record(by, { type: "session_created", cwd, title, ...(worker ? { worker } : {}) });
     session.record(CORE, { type: "agent_added", agent: "a1", backend: "claude" });
     const defaults = hooks.defaults ?? {};
     const who = (key: keyof AgentChoice) => (like[key] ? by : CORE);
@@ -159,6 +163,7 @@ export class Session {
       id: this.id,
       cwd: this.cwd,
       title: this.title,
+      ...(this.worker ? { worker: this.worker.name } : {}),
       createdAt: events[0]?.at ?? 0,
       updatedAt: events.at(-1)?.at ?? 0,
       agents: [...this.agents.values()].map((a) => ({
@@ -401,7 +406,20 @@ export class Session {
       },
       emit: (out) => this.fromDriver(agent, out),
       profileSpec: (id) => this.hooks.profiles?.spec(id),
+      ...(this.worker ? { worker: this.hands(this.worker) } : {}),
     });
+  }
+
+  /** What the driver of a worker session gets: the worker, and a call that always answers. */
+  private hands(worker: { name: string; os: string; device: string }): NonNullable<DriverContext["worker"]> {
+    const cwd = this.cwd;
+    const work = this.hooks.work;
+    return {
+      name: worker.name,
+      os: worker.os,
+      scratch: join(this.hooks.data, "scratch", this.id),
+      call: (tool, input) => (work ? work(worker.device, cwd, tool, input) : Promise.resolve({ ok: false, text: "This core runs no workers." })),
+    };
   }
 
   private fromDriver(agent: Agent, out: DriverOutput): void {
@@ -540,6 +558,7 @@ export class Session {
     switch (event.type) {
       case "session_created":
         this.cwd = event.cwd;
+        this.worker = event.worker;
         this.title = event.title;
         if (event.title) this.titledBy = "person";
         break;
@@ -581,7 +600,7 @@ export function logPath(data: string, id: SessionId): string {
 
 /** Removes what the core stores for a session: its log, the sidecar and stored images. Nothing of the backend's own. */
 export function removeSessionFiles(data: string, id: SessionId): void {
-  for (const path of [logPath(data, id), sidecarPath(data, id), join(data, "blobs", id)]) rmSync(path, { recursive: true, force: true });
+  for (const path of [logPath(data, id), sidecarPath(data, id), join(data, "blobs", id), join(data, "scratch", id)]) rmSync(path, { recursive: true, force: true });
 }
 
 function sidecarPath(data: string, id: SessionId): string {

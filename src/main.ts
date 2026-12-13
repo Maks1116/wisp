@@ -24,6 +24,7 @@ const USAGE = `usage:
   wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] [--image PATH]... <text>
   wisp sessions [--socket PATH]                             list sessions
   wisp limits [--socket PATH] [--json] [--refresh]          each account's usage limits
+  wisp worker --core NAME --dir PATH [--name LABEL]          let a paired core's worker sessions run their tools in PATH
   wisp stop [--socket PATH]                                 stop the core
   wisp restart [--socket PATH] [--data DIR] [--force]       stop the core and start it again
   wisp relay [--listen HOST:PORT] [--files DIR] ...         run a relay (wisp relay --help)`;
@@ -280,6 +281,7 @@ if (command === "relay") {
   process.exit(0);
 }
 if (command === "web") process.exit(await (await import("./web/serve.ts")).webCommand(argv));
+if (command === "worker") process.exit(await (await import("./worker/cli.ts")).workerCommand(argv));
 if (command === "pair" || command === "cores") {
   const cli = await import("./client/cli.ts");
   process.exit(command === "pair" ? await cli.pairCommand(argv) : await cli.coresCommand(argv));

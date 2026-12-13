@@ -17,11 +17,12 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
   if (!ADMIN.has(r.type)) return undefined;
   if (r.type === "unpair") return unpair(pairing, peer);
   if (!pairing.mayApprove(peer)) throw new WispError("forbidden", "this device may not manage devices: an approver or the core's machine can");
-  // The approver flag is granted or changed only on the core's machine: a lost approver phone must
-  // not leave a second approver behind that outlives its own revocation.
+  // The approver and worker flags are granted or changed only on the core's machine: a lost approver
+  // phone must not leave a second approver, or a machine that takes work, behind it.
   const flag = (r as { approver?: unknown }).approver;
   if (!peer.local && (r.type === "approve_device" || r.type === "create_ticket" || r.type === "set_device") && (r.type === "set_device" ? flag !== undefined : flag === true))
     throw new WispError("forbidden", "only the core's machine may make a device an approver or change that flag: do it there");
+  if (!peer.local && r.type === "set_device" && r.worker !== undefined) throw new WispError("forbidden", "only the core's machine may let a device take work: do it there");
   const done: Result = { type: "done" };
   const approverFlag = (asked: unknown) => (typeof asked === "boolean" ? asked : peer.local);
   const { around, store } = pairing;
@@ -81,7 +82,7 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
       return done;
     }
     case "set_device": {
-      const change: { name?: string; approver?: boolean } = {};
+      const change: { name?: string; approver?: boolean; worker?: boolean } = {};
       if (r.name !== undefined) {
         const name = cleanName(r.name);
         if (!name) throw new WispError("bad_request", "a device needs a name");
@@ -90,6 +91,10 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
       if (r.approver !== undefined) {
         if (typeof r.approver !== "boolean") throw new WispError("bad_request", "approver is true or false");
         change.approver = r.approver;
+      }
+      if (r.worker !== undefined) {
+        if (typeof r.worker !== "boolean") throw new WispError("bad_request", "worker is true or false");
+        change.worker = r.worker;
       }
       if (!store.update(r.device, change)) throw new WispError("bad_request", `no device ${printable(r.device)}`);
       if (change.name) renameLive(pairing, r.device, change.name);

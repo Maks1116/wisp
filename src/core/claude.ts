@@ -19,6 +19,7 @@ import { claudeConfigDir, readCatalog, type CatalogMarks } from "./catalog.ts";
 import { carryConversation, DEFAULT_PROFILE, signInCommand, type ProfileSpec } from "./profiles.ts";
 import { fileChange, limitWindows, resultContent, toolTitle } from "./claude-results.ts";
 import { ClaudeSubagents } from "./claude-subagents.ts";
+import { shownTool, workerDecision, workerOptions } from "./claude-worker.ts";
 
 export { fileChange, toolTitle } from "./claude-results.ts";
 
@@ -241,11 +242,13 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     costBase = resume ? undefined : 0;
     starting = true;
     ctx.emit({ type: "agent_state", state: "starting" });
-    const append = options.append?.();
+    // A worker session: its tools run on the worker, none here (claude-worker.ts).
+    const { append, ...hands } = ctx.worker ? workerOptions(ctx.worker, ctx.cwd, options.append?.()) : { append: options.append?.() };
     const q = (options.query ?? query)({
       prompt: inbox,
       options: {
         cwd: ctx.cwd,
+        ...hands,
         env,
         includePartialMessages: true,
         // Subagents' own text and thinking too, not only their tool calls: shown under their call.
@@ -262,8 +265,12 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         permissionMode: modes.some((m) => m.id === chosen.mode) ? (chosen.mode as PermissionMode) : undefined,
         allowDangerouslySkipPermissions: options.allowBypass || undefined,
         stderr: (data) => (stderr = (stderr + data).slice(-2000)),
-        canUseTool: (name, input, { signal, suggestions, title, toolUseID, suppressAlwaysAllowRule, agentID }) =>
-          new Promise((resolve) => {
+        canUseTool: (name, input, { signal, suggestions, title, toolUseID, suppressAlwaysAllowRule, agentID }) => {
+          const decided = ctx.worker ? workerDecision(name, chosen.mode) : "ask";
+          if (decided === "allow") return Promise.resolve({ behavior: "allow" as const });
+          if (decided === "deny") return Promise.resolve({ behavior: "deny" as const, message: "Plan mode: nothing changes on the worker until the person leaves plan mode." });
+          if (ctx.worker) title = toolTitle(shownTool(name), input, ctx.cwd);
+          return new Promise((resolve) => {
             const ask = crypto.randomUUID();
             asked.add(toolUseID);
             const settle = (choice: string | null) => {
@@ -277,7 +284,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             const choices = suppressAlwaysAllowRule ? CHOICES.filter((c) => c.kind !== "allow_always") : CHOICES;
             const subagent = agentID && subagents.known(agentID) ? agentID : subagents.caller(toolUseID);
             ctx.emit({ type: "asked", ask, call: toolUseID, title: title ?? toolTitle(name, input, ctx.cwd), choices, ...(subagent ? { subagent } : {}) });
-          }),
+          });
+        },
       },
     });
     const current = { q, inbox, done: Promise.resolve(), dir: configDir() };
@@ -388,8 +396,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             ctx.emit({
               type: "tool_call",
               call: block.id,
-              name: block.name,
-              title: toolTitle(block.name, block.input, ctx.cwd),
+              name: ctx.worker ? shownTool(block.name) : block.name,
+              title: toolTitle(ctx.worker ? shownTool(block.name) : block.name, block.input, ctx.cwd),
               input: block.input,
               ...from,
             });

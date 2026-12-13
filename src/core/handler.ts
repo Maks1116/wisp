@@ -1,5 +1,5 @@
 import { existsSync, statSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, posix, win32 } from "node:path";
 import { writeEdits } from "../config-edit.ts";
 import type { ConfigEdit, CoreInfo, CoreMessage, Profile, Request, Result, SessionId } from "../protocol.ts";
 import { readStoredImage, savePromptImages } from "./attachments.ts";
@@ -10,6 +10,8 @@ import { listFiles } from "./files.ts";
 import { stopFeed, type Peer } from "./peer.ts";
 import { Session, WispError, logPath, removeSessionFiles, titleFrom, type SessionHooks } from "./session.ts";
 import type { Settings } from "./settings.ts";
+import type { Workers } from "./workers.ts";
+import { printable } from "../wire/text.ts";
 
 /** What the request handler works on. The same for every transport. */
 export type HandlerContext = {
@@ -28,6 +30,8 @@ export type HandlerContext = {
   refreshLimits?(profile?: string): boolean;
   /** Whether `peer` may manage devices: the core's machine or an approver. */
   manages?(peer: Peer): boolean;
+  /** The connected workers, for remote hands. */
+  workers?: Workers;
 };
 
 /**
@@ -48,9 +52,11 @@ export function profilesFor(peer: Peer, profiles: Profile[], showEmail: boolean)
 export function coreInfoFor(peer: Peer, info: { type: "core_info" } & CoreInfo, showEmail: boolean, manages: boolean): { type: "core_info" } & CoreInfo {
   if (peer.local) return info;
   const profiles = profilesFor(peer, info.profiles, showEmail);
-  if (manages || !info.remote) return { ...info, profiles };
-  const { address: _, addresses: __, ...remote } = info.remote;
-  return { ...info, profiles, remote };
+  if (manages) return { ...info, profiles };
+  const { workers: _, ...rest } = info;
+  if (!info.remote) return { ...rest, profiles };
+  const { address: __, addresses: ___, ...remote } = info.remote;
+  return { ...rest, profiles, remote };
 }
 
 /** Answers one request from `peer`. Requests that make sense only on the core's machine are refused elsewhere. */
@@ -64,22 +70,25 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
   };
   const device = ctx.devices?.(peer, r);
   if (device) return device;
+  const work = ctx.workers?.request(peer, r);
+  if (work) return work;
   switch (r.type) {
     case "list_sessions": {
       const all = [...sessions.values()].map((s) => s.info()).filter((s) => r.archived === true || !s.archived);
       return { type: "sessions", sessions: all.sort((a, b) => b.updatedAt - a.updatedAt) };
     }
     case "create_session": {
-      need(typeof r.cwd === "string" && isAbsolute(r.cwd) && isDir(r.cwd), "cwd must be an absolute path to a folder");
+      const worker = r.worker === undefined ? undefined : workerFor(ctx, r.worker, r.cwd);
+      if (!worker) need(typeof r.cwd === "string" && isAbsolute(r.cwd) && isDir(r.cwd), "cwd must be an absolute path to a folder");
       need(r.title === undefined || typeof r.title === "string", "title must be a string");
       need(optionalString(r.like), "like must be a session id");
       const id = newId(ctx);
       const like = r.like === undefined ? undefined : sessions.get(r.like)?.choices();
-      const session = Session.create(id, r.cwd, titleFrom(r.title ?? ""), by, ctx.hooks, like);
+      const session = Session.create(id, r.cwd, titleFrom(r.title ?? ""), by, ctx.hooks, like, worker);
       sessions.set(id, session);
       const baseline = settings.baselineOf(session.profileOf());
       if (baseline) session.fill(baseline);
-      ctx.note(`session ${id} created in ${r.cwd}`);
+      ctx.note(`session ${id} created in ${r.cwd}${worker ? ` on worker ${worker.name}` : ""}`);
       return { type: "session", session: session.info() };
     }
     case "attach": {
@@ -127,6 +136,8 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       need(typeof r.query === "string", "list_files needs a query");
       need(r.limit === undefined || (Number.isInteger(r.limit) && r.limit > 0), "limit must be a positive whole number");
       const session = find(ctx, r.session);
+      // A worker session's folder is on the worker: the same path here is another folder.
+      if (session.info().worker) throw new WispError("unsupported", "the files of a worker session are on the worker");
       return listFiles(session.info().cwd, r.query, Math.min(r.limit ?? 50, 1000)).then((files) => ({ type: "files", files }));
     }
     case "archive_session":
@@ -243,6 +254,21 @@ export function need(condition: boolean, message: string): asserts condition {
 
 function optionalString(value: unknown): boolean {
   return value === undefined || typeof value === "string";
+}
+
+/**
+ * The worker a new session runs its tools on, checked: connected now, and `cwd` an absolute path
+ * inside its root by the worker's own path rules. The worker checks again, links resolved.
+ */
+function workerFor(ctx: HandlerContext, name: unknown, cwd: unknown): { name: string; os: string; device: string } {
+  need(typeof name === "string", "worker must be a name");
+  const w = ctx.workers?.byName(name);
+  if (!w) throw new WispError("bad_request", `no worker named ${printable(name)} is connected`);
+  const path = w.os === "win32" ? win32 : posix;
+  const rel = typeof cwd === "string" ? path.relative(w.root, cwd) : "..";
+  const inside = typeof cwd === "string" && path.isAbsolute(cwd) && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+  need(inside, `cwd must be an absolute path inside the worker's root, ${w.root}`);
+  return { name: w.name, os: w.os, device: w.device };
 }
 
 function isDir(path: string): boolean {

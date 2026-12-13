@@ -36,6 +36,8 @@ export type RemoteLayer = {
   early(peer: Peer, message: any): boolean;
   /** Whether `peer` may manage devices: the core's machine or an approver device. */
   manages(peer: Peer): boolean;
+  /** Whether `peer` is a device the core's machine let take work. */
+  mayWork(peer: Peer): boolean;
   /** An event recorded in a session, for push notifications. */
   sessionEvent(session: PushSession, event: Event): void;
   /** An account of a session's agent reached its limit during a turn. */

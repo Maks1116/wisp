@@ -49,6 +49,7 @@ export const LIMITS: LimitWindow[] = [
  * `growing` reports its context twice during the turn, the first size twice over.
  * `edit` edits b.txt, and writes a.txt in the driver's first turn, with changes as Claude Code reports them.
  * `background` starts a subagent that answers after the turn, then starts a turn of its own.
+ * `work TOOL {json}` runs one tool on the session's worker and says its answer as JSON.
  * `agents...` script subagents as the Claude driver reports them: see fake-subagents.ts.
  * It starts on the chosen model and mode, `fake-1` and `default` when none was chosen, reports
  * the model as the backend resolves it, and refuses a model or effort that `MODELS` does not list.
@@ -238,6 +239,12 @@ export function fakeDriver(ctx: DriverContext): Driver & {
       case "hang":
         emit({ type: "delta", id: `m${n}`, kind: "message", text: "thinking forever" });
         return;
+      case "work": {
+        // `work TOOL {json}`: one call on the session's worker, its answer said as a message.
+        const result = ctx.worker ? await ctx.worker.call(arg as never, JSON.parse(text.trim().replace(/^\S+\s+\S+\s*/, "") || "{}")) : { ok: false, text: "no worker" };
+        emit({ type: "message", id: `m${n}`, text: JSON.stringify(result) });
+        return end("completed");
+      }
     }
     const io = { emit, tick, end, onAnswer: (f?: (c: string) => void) => void (onAnswer = f), onCancel: (f?: () => void) => void (onCancel = f) };
     await subagentScript(word ?? "", text.trim().split(/\s+/).slice(1), n, io);

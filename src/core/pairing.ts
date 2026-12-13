@@ -55,6 +55,11 @@ export class Pairing {
     readonly limits: PairingLimits = PAIRING_LIMITS,
   ) {}
 
+  /** Whether `peer` may run tools for worker sessions: a device whose stored `worker` flag is set. */
+  mayWork(peer: Peer): boolean {
+    return peer.device !== undefined && this.store.byId(peer.device.id)?.worker === true;
+  }
+
   /** Whether `peer` may manage devices: always on the core's machine, else by its stored flag. */
   mayApprove(peer: Peer): boolean {
     return peer.local || (peer.device !== undefined && this.store.byId(peer.device.id)?.approver === true);

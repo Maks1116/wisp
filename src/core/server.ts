@@ -15,6 +15,7 @@ import type { RemoteLayer } from "./remote-layer.ts";
 import { Session, WispError, type SessionHooks } from "./session.ts";
 import { coreSettings } from "./settings.ts";
 import { coreLimits } from "./limits.ts";
+import { Workers } from "./workers.ts";
 
 export type { Baseline };
 export { MAX_BUFFERED } from "./peer.ts";
@@ -49,6 +50,13 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     remoteChanged: () => remote?.reconfigure(),
     remoteInfo: () => remote?.info(),
     limits: () => limits.all(),
+    workers: () => workers.list(),
+  });
+  const workers = new Workers({
+    mayWork: (peer) => remote?.mayWork(peer) ?? false,
+    changed: () => settings.pushInfo(),
+    note,
+    ...(options.workMs ? { workMs: options.workMs } : {}),
   });
   const limits = coreLimits({
     data,
@@ -76,6 +84,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     limited: (session) => remote?.limit({ id: session.id, describe: () => session.pushable }),
     limits: limits.reported,
     profiles: settings.hooks.profiles,
+    work: (device, cwd, tool, input) => workers.call(device, cwd, tool, input),
   };
   const context: HandlerContext = {
     data,
@@ -90,6 +99,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     devices: (peer, r) => remote?.devices(peer, r),
     manages,
     refreshLimits: limits.request,
+    workers,
   };
 
   claimSocket(path);
@@ -247,6 +257,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     for (const [id, subscriber] of peer.attached) sessions.get(id)?.detach(subscriber);
     peer.attached.clear();
     stopFeeds(peer);
+    workers.gone(peer);
   }
 
   function stop(): Promise<void> {
