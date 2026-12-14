@@ -1,6 +1,9 @@
 import { channel, STAGGER_MS, withCore } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
+import { ANSWER_CHOICE } from "../protocol.ts";
 import { closeSheet, type Deps, openSheet, picked, send } from "./actions.ts";
+import { questionOf } from "./ask-card.ts";
+import { forgetDraft, formAnswers, formChanged } from "./ask-form.ts";
 import { startAttach } from "./attach.ts";
 import { coreActions } from "./core-actions.ts";
 import { offerGone } from "./files.ts";
@@ -331,6 +334,9 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   });
   document.addEventListener("input", (e) => {
     const el = e.target as HTMLInputElement;
+    const asked = el.closest<HTMLElement>("form[data-answer-ask]")?.dataset.answerAsk;
+    const q = asked ? questionOf(state, asked) : undefined;
+    if (q) formChanged(q, el);
     const field = el.dataset.field as "name" | "address" | "ticket" | "coreName" | undefined;
     if (field) state.pairing[field] = el.value;
     if (el === (prompt as unknown)) {
@@ -341,6 +347,19 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       void typed.complete();
     }
   });
+  /** Sends the answers to the agent's questions, or shows which one has none yet. */
+  async function answerQuestions(ask: string) {
+    const q = questionOf(state, ask);
+    if (!q || !state.open) return;
+    const answers = formAnswers(q);
+    if (typeof answers === "number") {
+      notice(state, `answer "${q.questions![answers]!.header || q.questions![answers]!.question}" first`, "warn");
+      changed();
+      return;
+    }
+    if (await link.request({ type: "answer", session: state.open, ask, choice: ANSWER_CHOICE, answers }))
+      forgetDraft(ask);
+  }
   async function makeFolder(place: string, name: string) {
     const [core, worker, parent] = place.split("\n") as [string, string, string];
     if (!name) return;
@@ -353,6 +372,8 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
 
   document.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const asking = (e.target as HTMLElement).dataset.answerAsk;
+    if (asking) return answerQuestions(asking);
     const form = new FormData(e.target as HTMLFormElement);
     const retitle = (e.target as HTMLElement).dataset.retitle;
     if (retitle) {

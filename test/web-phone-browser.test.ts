@@ -172,6 +172,61 @@ test.skipIf(!BROWSER)("an approval is a card over the prompt with a full-width b
   void owner;
 });
 
+test.skipIf(!BROWSER)(
+  "the agent's questions are a form: on a phone in the card over the prompt, else in the conversation",
+  async () => {
+    for (const width of [390, 1200]) {
+      const { page } = await phone();
+      // The wide page, once the session is open: the same page with the desktop layout.
+      if (width > 768)
+        await page.cdp("Emulation.setDeviceMetricsOverride", {
+          width,
+          height: 900,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+      const form = width < 768 ? "#ask .ask-form" : "#turns .ask-form";
+      await page.fill("#prompt", "question");
+      await page.click("[data-send]");
+      await page.until(`document.querySelector(${JSON.stringify(form)})?.offsetParent`);
+      // One form in sight: the other layout's is hidden.
+      expect(
+        await page.evaluate<number>(`[...document.querySelectorAll(".ask-form")].filter((f) => f.offsetParent).length`),
+      ).toBe(1);
+      const options = await page.evaluate<string[]>(
+        `[...document.querySelectorAll("${form} .ask-option")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`,
+      );
+      expect(options).toEqual([
+        "Blue calm and cool",
+        "Red loud and warm",
+        "Small phones",
+        "Medium tablets",
+        "Large desktops",
+      ]);
+      if (width < 768) {
+        const composer = await box(page, "#composer");
+        const row = await box(page, "#ask .ask-option");
+        expect(row.height).toBeGreaterThanOrEqual(44);
+        expect(row.width).toBeGreaterThan(composer.width - 40);
+      }
+      await page.click(`${form} input[value="Red"]`);
+      await page.click(`${form} input[value="Small"]`);
+      await page.fill(`${form} .ask-other[data-q="1"]`, "Huge");
+      await page.click(`${form} button[type="submit"]`);
+      await page.until(`[...document.querySelectorAll("#turns .message")].some((m) => m.textContent.includes("Red"))`);
+      const said = await page.evaluate<string[]>(
+        `[...document.querySelectorAll("#turns .question.settled .c-textMute")].map((e) => e.textContent)`,
+      );
+      expect(said).toEqual(["Red", "Small, Huge"]);
+      expect(await page.evaluate<boolean>(`!document.querySelector(".ask-form")`)).toBe(true);
+      if (width === 390) {
+        for (const stop of stops.splice(0).reverse()) await stop();
+        dir[Symbol.dispose]();
+      }
+    }
+  },
+);
+
 test.skipIf(!BROWSER)("a swipe from the left edge opens the drawer, a swipe back closes it, as does back", async () => {
   const { page } = await phone();
   await touch(page, [4, 400], [260, 410]);

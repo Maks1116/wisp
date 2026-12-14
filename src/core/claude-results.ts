@@ -98,9 +98,20 @@ function saveImage(dir: string, call: CallId, n: number, source: { media_type: s
 export function toolTitle(name: string, input: unknown, cwd: string): string {
   const i = (input ?? {}) as Record<string, unknown>;
   if (name === "Bash" && typeof i.command === "string") return clip(`Bash: ${i.command}`);
+  if (name === "AskUserQuestion" && Array.isArray(i.questions)) {
+    const first = (i.questions[0] as { question?: unknown } | undefined)?.question;
+    const more = i.questions.length > 1 ? `  +${i.questions.length - 1}` : "";
+    if (typeof first === "string") return clip(`asks: ${first}${more}`);
+  }
+  if (name === "TodoWrite" && Array.isArray(i.todos)) {
+    const done = i.todos.filter((t) => (t as { status?: unknown })?.status === "completed").length;
+    return `todos  ${done} of ${i.todos.length} done`;
+  }
   if (name === "mcp__wisp__send_file" && typeof i.path === "string" && typeof i.to === "string") {
     return clip(`send ${i.path.split(/[\\/]/).filter(Boolean).at(-1) ?? i.path} to ${i.to}`);
   }
+  if (name === "SendMessage" && typeof i.to === "string") return clip(`SendMessage to ${i.to}`);
+  if (typeof i.subject === "string") return clip(`${name}: ${i.subject}`);
   const path = i.file_path ?? i.notebook_path ?? i.path;
   if (typeof path === "string") {
     const shown = path.startsWith(`${cwd}/`) ? relative(cwd, path) : path;

@@ -209,7 +209,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
     }
     case "answer":
       need(typeof r.ask === "string" && typeof r.choice === "string", "answer needs ask and choice");
-      find(ctx, r.session).answer(by, r.ask, r.choice);
+      find(ctx, r.session).answer(by, r.ask, r.choice, r.answers);
       return done;
     case "cancel":
       need(optionalString(r.agent), "agent must be a string");

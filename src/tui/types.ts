@@ -1,6 +1,15 @@
 import type { Place } from "../client/places.ts";
 import type { ConfigEdit } from "../config-edit.ts";
-import type { AskId, CoreInfo, Device, IntroducedCore, PendingDevice, RequestBody, SessionId } from "../protocol.ts";
+import type {
+  AskId,
+  CoreInfo,
+  Device,
+  IntroducedCore,
+  PendingDevice,
+  QuestionAnswer,
+  RequestBody,
+  SessionId,
+} from "../protocol.ts";
 import type { Attachment } from "./attach.ts";
 import type { Change } from "./backend.ts";
 import type { Action } from "./defaults.ts";
@@ -67,7 +76,7 @@ export type Effect =
   | { kind: "attachPath"; path: string; text: string }
   | { kind: "pasteImage" }
   | { kind: "cancel"; session: SessionId }
-  | { kind: "answer"; session: SessionId; ask: AskId; choice: string }
+  | { kind: "answer"; session: SessionId; ask: AskId; choice: string; answers?: QuestionAnswer[] }
   | { kind: "open"; session: SessionId }
   | { kind: "rename"; session: SessionId; title: string }
   | { kind: "copy"; text: string }

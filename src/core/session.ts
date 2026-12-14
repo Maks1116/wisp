@@ -18,6 +18,7 @@ import type {
   WorkChange,
   WorkTool,
 } from "../protocol.ts";
+import { ANSWER_CHOICE } from "../protocol.ts";
 import { hideEmails } from "../wire/text.ts";
 import type {
   AgentChoice,
@@ -30,6 +31,7 @@ import type {
 } from "./driver.ts";
 import { type Log, openLog } from "./log.ts";
 import type { ProfileSpec } from "./profiles.ts";
+import { checkAnswers } from "./questions.ts";
 import { type Agent, isRunning, newAgent, trackAgent } from "./session-agent.ts";
 import type { SendFrom } from "./transfers.ts";
 
@@ -382,10 +384,19 @@ export class Session {
     this.record(by, { type: "session_titled", title });
   }
 
-  answer(by: Actor, ask: AskId, choice: string): void {
+  /** `answers`: for the agent's own questions, with the choice `answer` (kb/agent-questions.md). */
+  answer(by: Actor, ask: AskId, choice: string, answers?: unknown): void {
     const agent = [...this.agents.values()].find((a) => a.asks.has(ask));
     if (!agent) throw new WispError("unknown_ask", `no open question ${ask}`);
-    if (!agent.asks.get(ask)!.some((c) => c.id === choice)) {
+    const open = agent.asks.get(ask)!;
+    if (open.questions && choice === ANSWER_CHOICE) {
+      const checked = checkAnswers(open.questions, answers);
+      if (typeof checked === "string") throw new WispError("bad_request", checked);
+      this.record(by, { type: "answered", agent: agent.id, ask, choice, answers: checked });
+      agent.driver?.answer(ask, choice, checked);
+      return;
+    }
+    if (!open.choices.some((c) => c.id === choice)) {
       throw new WispError("bad_request", `${choice} is not a choice of ${ask}`);
     }
     this.record(by, { type: "answered", agent: agent.id, ask, choice });

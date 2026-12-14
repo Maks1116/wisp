@@ -8,6 +8,7 @@ import type {
   LimitWindow,
   ModelOption,
   Option,
+  QuestionAnswer,
   SessionId,
   SubagentId,
   WorkChange,
@@ -107,7 +108,8 @@ export type SessionFiles = {
 export type Driver = {
   /** `images`: pictures stored beside the log, sent before the text. */
   prompt(text: string, images?: Image[]): void;
-  answer(ask: AskId, choice: string): void;
+  /** `answers`: checked against the ask's questions, with the choice `answer`. */
+  answer(ask: AskId, choice: string, answers?: QuestionAnswer[]): void;
   cancel(): void;
   /** What the agent can be set to. May start something to ask, but never a model turn. */
   options(): Promise<{ models: ModelOption[]; modes: Option[]; commands: Command[] }>;

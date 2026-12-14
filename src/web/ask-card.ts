@@ -4,6 +4,7 @@
 import { type Item, inner, type Turn } from "../client/transcript.ts";
 import { DEFAULTS } from "../tui/defaults.ts";
 import { choiceLabel, PLAN_TOOL } from "../tui/views/choice.ts";
+import { questionsForm } from "./ask-form.ts";
 import { type Child, h } from "./dom.ts";
 import { offerText, openOffers } from "./files.ts";
 import type { WebState } from "./state.ts";
@@ -46,6 +47,12 @@ export function openQuestions(turns: Turn[]): { question: Question; tool?: Item 
   return found.map((question) => ({ question, tool: tools.get(question.call) }));
 }
 
+/** The open session's question waiting under `ask`. */
+export function questionOf(state: WebState, ask: string): Question | undefined {
+  const view = state.open ? state.views.get(state.open) : undefined;
+  return view ? openQuestions(view.transcript.turns).find((o) => o.question.ask === ask)?.question : undefined;
+}
+
 /** The card's key, to redraw it only when what it shows changes. */
 export function askKey(state: WebState): string {
   const view = state.open ? state.views.get(state.open) : undefined;
@@ -78,6 +85,15 @@ export function askCardEls(state: WebState): Child[] {
   const { question, tool } = first;
   const name = tool?.name;
   const more = open.length > 1 ? `   1 of ${open.length}` : "";
+  if (question.questions)
+    return [
+      h(
+        "div",
+        { class: "card ask-card", role: "group", "aria-label": "the agent asks" },
+        more && h("p", { class: "card-sub", text: more.trim() }),
+        questionsForm(question, "card"),
+      ),
+    ];
   // A plan reads as the plan, its first line under it: the whole plan is open in the conversation.
   const plan = (name ?? question.title) === PLAN_TOOL;
   const said = plan ? "the plan" : question.title;

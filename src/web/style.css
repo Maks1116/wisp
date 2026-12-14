@@ -735,6 +735,47 @@ details.tool > .question {
   color: var(--error);
 }
 
+/* The agent's own questions: a row per option with its description, a field for another answer. */
+.ask-q {
+  border: 0;
+  margin: 0 0 6px;
+  padding: 0;
+  min-width: 0;
+}
+.ask-q legend {
+  padding: 0;
+  display: flex;
+  gap: 1ch;
+  flex-wrap: wrap;
+}
+.ask-header {
+  color: var(--textDim);
+}
+.ask-option {
+  display: flex;
+  gap: 1ch;
+  align-items: baseline;
+  cursor: pointer;
+}
+.ask-option input {
+  accent-color: var(--accent);
+  width: auto;
+  flex: none;
+  margin: 0;
+  padding: 0;
+}
+.ask-option .does {
+  color: var(--textMute);
+}
+.ask-option:has(input:checked) .choice-label {
+  color: var(--accent);
+  font-weight: 700;
+}
+.ask-other {
+  width: min(100%, 48ch);
+  margin-top: 2px;
+}
+
 .mark {
   color: var(--textMute);
   margin: 6px 0;

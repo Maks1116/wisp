@@ -12,7 +12,7 @@ import { cost, pill, seconds, spinner, tokens } from "./parts.ts";
 import { promptPictures } from "./prompt-pictures.ts";
 import { gap, type Kind, kindOf } from "./spacing.ts";
 import { subagentOpen, subagentRows } from "./subagent.ts";
-import { type Question, questionBlock, toolRows } from "./tool.ts";
+import { answerRows, type Question, questionBlock, toolRows } from "./tool.ts";
 
 /** `target` is what a left click toggles. `menu` is what a right click offers actions for. */
 export type Row = { line: Line; target?: string; menu?: Target; image?: Box & { row: number } };
@@ -307,6 +307,7 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
       if (item.answer === undefined) return questionBlock(item, ctx, inner, push);
       let label = "withdrawn";
       if (item.answer !== null) label = item.choices.find((c) => c.id === item.answer)?.label ?? item.answer;
+      if (item.questions && item.answer !== null) label = item.answers ? "answered" : "dismissed";
       const title = truncate(
         `${glyphs.question} ${clean(item.title)}`,
         Math.max(1, inner - textWidth(label) - 3),
@@ -316,6 +317,9 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
         { text: title, style: { fg: "textDim" } },
         { text: `   ${label}`, style: { fg: "textMute" } },
       ]);
+      if (item.questions && item.answers)
+        for (const row of answerRows(item.questions, item.answers, inner - 2, glyphs.ellipsis))
+          push([{ text: "  " }, ...row]);
       return;
     }
   }

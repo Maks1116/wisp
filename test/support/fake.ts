@@ -1,9 +1,20 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
+import { toolTitle } from "../../src/core/claude-results.ts";
 import type { AgentChoice, Driver, DriverContext, DriverFactory, DriverOutput } from "../../src/core/driver.ts";
 import type { ProfileSpec } from "../../src/core/profiles.ts";
-import type { Command, Image, LimitWindow, ModelOption, Option, Usage } from "../../src/protocol.ts";
+import { QUESTION_CHOICES, toolAnswers } from "../../src/core/questions.ts";
+import type {
+  AskQuestion,
+  Command,
+  Image,
+  LimitWindow,
+  ModelOption,
+  Option,
+  QuestionAnswer,
+  Usage,
+} from "../../src/protocol.ts";
 import { subagentScript } from "./fake-subagents.ts";
 
 export const USAGE: Usage = { input: 3, output: 5, cacheRead: 100, cacheWrite: 0, costUsd: 0.001, durationMs: 20 };
@@ -15,6 +26,29 @@ export const MODELS: ModelOption[] = [
 
 /** The plan the `planned` script asks to leave plan mode with. */
 export const PLAN = "# Plan\n\n1. Write `a.txt` with the word hi.\n";
+
+/** Two questions as AskUserQuestion gives them: one answer, then several. */
+export const FAKE_QUESTIONS: AskQuestion[] = [
+  {
+    question: "Which colour do you prefer?",
+    header: "Colour",
+    options: [
+      { label: "Blue", description: "calm and cool" },
+      { label: "Red", description: "loud and warm" },
+    ],
+    multiSelect: false,
+  },
+  {
+    question: "Which sizes should ship?",
+    header: "Sizes",
+    options: [
+      { label: "Small", description: "phones" },
+      { label: "Medium", description: "tablets" },
+      { label: "Large", description: "desktops" },
+    ],
+    multiSelect: true,
+  },
+];
 
 const CHOICES = [
   { id: "allow", label: "Allow", kind: "allow" },
@@ -64,7 +98,7 @@ export function fakeDriver(ctx: DriverContext): Driver & {
 } {
   let started = false;
   let turn = 0;
-  let onAnswer: ((choice: string) => void) | undefined;
+  let onAnswer: ((choice: string, answers?: QuestionAnswer[]) => void) | undefined;
   let onCancel: (() => void) | undefined;
   const chosen: AgentChoice = { ...ctx.chosen };
   const emit = (out: DriverOutput) => {
@@ -99,6 +133,34 @@ export function fakeDriver(ctx: DriverContext): Driver & {
         await tick();
         emit({ type: "message", id: `m${n}`, text: "Hello" });
         return end("completed");
+      // The agent's own questions, as AskUserQuestion asks them: answered, they come back by question.
+      case "question": {
+        const call = `u${n}`;
+        const input = { questions: FAKE_QUESTIONS };
+        emit({
+          type: "tool_call",
+          call,
+          name: "AskUserQuestion",
+          title: toolTitle("AskUserQuestion", input, ""),
+          input,
+        });
+        onAnswer = (choice, answers) => {
+          onAnswer = undefined;
+          const said = toolAnswers(FAKE_QUESTIONS, choice === "answer" ? answers : undefined);
+          emit({ type: "tool_result", call, ok: true, text: JSON.stringify(said) });
+          emit({ type: "message", id: `m${n}`, text: Object.values(said).join(" and ") });
+          end("completed");
+        };
+        emit({
+          type: "asked",
+          ask: `q${n}`,
+          call,
+          title: FAKE_QUESTIONS[0]!.question,
+          choices: [...QUESTION_CHOICES],
+          questions: FAKE_QUESTIONS,
+        });
+        return;
+      }
       case "write": {
         const call = `c${n}`;
         emit({ type: "tool_call", call, name: "Write", title: "Write hello.txt", input: { file_path: "hello.txt" } });
@@ -364,8 +426,8 @@ export function fakeDriver(ctx: DriverContext): Driver & {
       turn++;
       void play(text, turn);
     },
-    answer(_ask: string, choice: string) {
-      onAnswer?.(choice);
+    answer(_ask: string, choice: string, answers?: QuestionAnswer[]) {
+      onAnswer?.(choice, answers);
     },
     cancel() {
       const cancel = onCancel;

@@ -1,3 +1,4 @@
+import { formLines } from "../ask-form.ts";
 import { layout } from "../editor.ts";
 import { offerLine } from "../file-offers.ts";
 import type { Line } from "../grid.ts";
@@ -10,6 +11,7 @@ export function promptBox(state: State, width: number): { lines: Line[]; cursor?
   const { glyphs, keys, strings, layout: settings } = state.settings;
   const view = openView(state);
   const question = openQuestion(view);
+  if (question?.questions) return formLines(state, width);
   if (question) {
     const head: Line = [{ text: `${glyphs.question} `, style: { fg: "warn", bold: true } }];
     const hints: Line = question.choices.flatMap((c) => {

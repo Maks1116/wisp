@@ -120,6 +120,7 @@ export class Transcript {
       case "answered": {
         const question = this.#questions.get(e.ask);
         if (question) question.answer = e.choice;
+        if (question && e.answers) question.answers = e.answers;
         return;
       }
       case "session_titled":
@@ -185,6 +186,7 @@ export class Transcript {
           call: e.call,
           title: e.title,
           choices: e.choices,
+          ...(e.questions ? { questions: e.questions } : {}),
         };
         if (e.subagent !== undefined) {
           question.subagent = e.subagent;

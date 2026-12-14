@@ -3,11 +3,13 @@ import type {
   AgentId,
   AgentState,
   AskId,
+  AskQuestion,
   CallId,
   Choice,
   EndReason,
   FileChange,
   Image,
+  QuestionAnswer,
   QueuedId,
   SubagentId,
   SubagentOutcome,
@@ -36,6 +38,9 @@ export type Item =
       choices: Choice[];
       answer?: string | null;
       subagent?: SubagentId;
+      /** The agent's own questions, answered with `answers` rather than a choice. */
+      questions?: AskQuestion[];
+      answers?: QuestionAnswer[];
     }
   | Subagent;
 

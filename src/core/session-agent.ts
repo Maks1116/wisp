@@ -3,6 +3,7 @@ import type {
   AgentId,
   AgentState,
   AskId,
+  AskQuestion,
   CallId,
   Choice,
   Event,
@@ -36,7 +37,8 @@ export type Agent = {
   context?: string;
   /** Prompts sent during a turn, oldest first, with who sent them. */
   queue: { queued: QueuedId; text: string; by: Actor; images?: Image[] }[];
-  asks: Map<AskId, Choice[]>;
+  /** Open asks: their choices, and the questions of an agent's own question. */
+  asks: Map<AskId, { choices: Choice[]; questions?: AskQuestion[] }>;
   /** Text streamed for blocks whose finished event has not come yet, by delta id. */
   partial: Map<string, { kind: "message" | "thinking"; text: string; parent?: CallId; subagent?: SubagentId }>;
   subagents: Set<SubagentId>;
@@ -119,7 +121,7 @@ export function trackAgent(agent: Agent, event: Event): void {
       agent.partial.delete(event.id);
       break;
     case "asked":
-      agent.asks.set(event.ask, event.choices);
+      agent.asks.set(event.ask, { choices: event.choices, ...(event.questions ? { questions: event.questions } : {}) });
       break;
     case "answered":
       agent.asks.delete(event.ask);

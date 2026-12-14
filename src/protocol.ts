@@ -100,6 +100,12 @@ export type EventBody =
       choices: Choice[];
       /** The subagent that asks: the question still waits for a person. */
       subagent?: SubagentId;
+      /**
+       * The agent's own questions (AskUserQuestion), answered with `answer`'s `answers`, never a
+       * permission. `choices` is then only `dismiss`: an older client shows that one, and it
+       * leaves the questions unanswered.
+       */
+      questions?: AskQuestion[];
     }
   /**
    * `call`: the Agent tool call that started it. `parent`: the subagent that started it, when nested.
@@ -135,7 +141,8 @@ export type EventBody =
   /** On its own (`auto`) or because it was asked to. */
   | { type: "compacted"; agent: AgentId; auto: boolean; tokensBefore: number; tokensAfter?: number }
   /** `choice` is null when the question was withdrawn: the turn was cancelled or the agent died. */
-  | { type: "answered"; agent: AgentId; ask: AskId; choice: string | null }
+  /** `answers`: with the choice `answer`, one per question of the ask, in its order. */
+  | { type: "answered"; agent: AgentId; ask: AskId; choice: string | null; answers?: QuestionAnswer[] }
   | { type: "cancel_requested"; agent: AgentId }
   /**
    * By the core, in a session on the computer a file was sent to while someone had it open. The
@@ -165,6 +172,22 @@ export type SubagentUsage = { tokens: number; toolUses: number; durationMs: numb
 export type EndReason = "completed" | "cancelled" | "refused" | "max_tokens" | "failed";
 
 export type Choice = { id: string; label: string; kind: "allow" | "allow_always" | "reject" };
+
+/** A question the agent asks a person, as Claude Code's AskUserQuestion gives it. Any other answer may be typed. */
+export type AskQuestion = {
+  question: string;
+  /** A short tag, at most about 12 characters. */
+  header: string;
+  options: { label: string; description: string }[];
+  multiSelect: boolean;
+};
+
+/** The answer to one question: the labels picked, and any answer typed instead or as well. */
+export type QuestionAnswer = { picked: string[]; other?: string };
+
+/** The choice that answers a questions ask with `answers`, and the one that leaves it unanswered. */
+export const ANSWER_CHOICE = "answer";
+export const DISMISS_CHOICE = "dismiss";
 
 /**
  * A picture stored beside the log. `path` is absolute on the core's machine. A client elsewhere asks
@@ -254,7 +277,8 @@ export type RequestBody =
    */
   | { type: "set_config"; edit: ConfigEdit }
   | { type: "set_config"; edits: ConfigEdit[] }
-  | { type: "answer"; session: SessionId; ask: AskId; choice: string }
+  /** For an ask with `questions`: `choice` is `answer` with `answers`, one per question, or `dismiss`. */
+  | { type: "answer"; session: SessionId; ask: AskId; choice: string; answers?: QuestionAnswer[] }
   | { type: "cancel"; session: SessionId; agent?: AgentId }
   | { type: "unqueue"; session: SessionId; queued: QueuedId }
   /** Starts the next queued prompt when no turn runs. Cancelling or a failed turn holds the queue. */

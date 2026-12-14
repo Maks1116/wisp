@@ -1,3 +1,4 @@
+import { formKey } from "./ask-form.ts";
 import { backspaced, pasted } from "./attach.ts";
 import { barKey, enterBar, nextProfile } from "./bar.ts";
 import { actMore } from "./commands.ts";
@@ -83,6 +84,7 @@ function onKey(state: State, key: Key): Effect[] {
   if (state.panel && panelKey(state, key, onTarget, effects)) return effects;
   if (state.settingsView && !state.panel && settingsKey(state, key, effects)) return effects;
   if (state.devicesView && !state.panel && devicesKey(state, key, effects)) return effects;
+  if (!state.panel && !state.settingsView && !state.devicesView && formKey(state, key, effects)) return effects;
   typed(state, key, effects);
   syncSlash(state, effects);
   syncMention(state, effects);

@@ -252,7 +252,13 @@ export function startLink(state: State, opts: LinkOptions) {
           await c.request({ type: "cancel", session: effect.session });
           return;
         case "answer":
-          await c.request({ type: "answer", session: effect.session, ask: effect.ask, choice: effect.choice });
+          await c.request({
+            type: "answer",
+            session: effect.session,
+            ask: effect.ask,
+            choice: effect.choice,
+            ...(effect.answers ? { answers: effect.answers } : {}),
+          });
           return;
         case "open":
           await attach(effect.session);

@@ -6,6 +6,7 @@ import type { Profile } from "../protocol.ts";
 import { DEFAULTS } from "../tui/defaults.ts";
 import { cost, seconds, tokens } from "../tui/views/parts.ts";
 import { choiceText, consequence } from "./ask-card.ts";
+import { questionsForm } from "./ask-form.ts";
 import { h } from "./dom.ts";
 import { sizeText } from "./files.ts";
 import { linked, markdown } from "./markdown.ts";
@@ -107,7 +108,35 @@ function subagent(sub: Subagent, ctx: TurnContext, ended: boolean): HTMLElement 
   );
 }
 
+/** The agent's own questions: the form while open, then each question with what was answered. */
+function agentQuestions(item: Item & { kind: "question" }, ctx: TurnContext): HTMLElement {
+  const settled = item.answer !== undefined;
+  const glyph = DEFAULTS.theme.glyphs.question;
+  return h(
+    "div",
+    { class: `question${settled ? " settled" : ""}` },
+    item.subagent !== undefined &&
+      h("p", {
+        class: "c-textDim",
+        text: `asked by the subagent ${ctx.names?.get(item.subagent) || "without a name"}`,
+      }),
+    settled
+      ? item.questions!.map((q, i) => {
+          const a = item.answers?.[i];
+          const said = a ? [...a.picked, ...(a.other ? [a.other] : [])].join(", ") : "";
+          return h(
+            "div",
+            {},
+            h("p", { class: "q-title", text: `${glyph} ${q.question}` }),
+            h("p", { class: "c-textMute", text: item.answer === null ? "withdrawn" : said || "dismissed" }),
+          );
+        })
+      : questionsForm(item, "inline"),
+  );
+}
+
 function question(item: Item & { kind: "question" }, ctx: TurnContext): HTMLElement {
+  if (item.questions) return agentQuestions(item, ctx);
   const settled = item.answer !== undefined;
   const tool = ctx.tools?.get(item.call);
   const label = (c: (typeof item.choices)[number]) => choiceText(item, c, tool);

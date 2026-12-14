@@ -13,6 +13,7 @@ import type {
   WorkerInfo,
 } from "../protocol.ts";
 import { profileLabel } from "./accounts.ts";
+import type { AskForm } from "./ask-form.ts";
 import type { Attachment } from "./attach.ts";
 import type { Choices } from "./backend.ts";
 import { type CoreState, holdCores } from "./cores.ts";
@@ -159,6 +160,8 @@ export type State = {
   offers?: Offer[];
   /** Files offered to this computer, the first shown in the prompt box until it is answered. */
   fileOffers?: FileOffer[];
+  /** Where the person is in the agent's open questions. */
+  askForm?: AskForm;
   arrivals?: Arrival[];
   renaming?: { session: SessionId; editor: Editor };
   /** A guest's note from this core, and the version of it this person opened. */

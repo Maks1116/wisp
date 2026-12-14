@@ -1,4 +1,5 @@
 import type { Item } from "../../client/transcript.ts";
+import type { AskQuestion, QuestionAnswer } from "../../protocol.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import { fit } from "../kitty.ts";
@@ -24,7 +25,8 @@ export function toolRows(item: Item & { kind: "tool" }, ctx: Ctx, width: number,
   const question = ctx.questions?.get(item.call);
   const choice = question?.choices.find((c) => c.id === question.answer);
   const denied = result?.denied;
-  const rejected = choice?.kind === "reject" || !!denied;
+  const asks = question?.questions;
+  const rejected = (choice?.kind === "reject" && !asks) || !!denied;
   const failed = result && !result.ok && !rejected;
   const markerWidth = Math.max(...[glyphs.collapsed, glyphs.expanded, ...glyphs.spinner].map(textWidth));
   const markerText = !result ? spinner(glyphs, ctx.now) : open ? glyphs.expanded : glyphs.collapsed;
@@ -49,6 +51,8 @@ export function toolRows(item: Item & { kind: "tool" }, ctx: Ctx, width: number,
     tail("rejected by you", "warn", layout.summaryWidth);
   } else if (question && question.answer === null) {
     tail("withdrawn", "textMute", layout.summaryWidth);
+  } else if (asks && question.answer !== undefined) {
+    tail(question.answers ? "answered" : "dismissed", "textMute", layout.summaryWidth);
   } else if (result && !open) {
     const text = result.text;
     if (failed) {
@@ -67,6 +71,9 @@ export function toolRows(item: Item & { kind: "tool" }, ctx: Ctx, width: number,
   }
   push(head, { target: item.call });
   const pad: Span = { text: "  " };
+  if (asks && question.answers) {
+    for (const row of answerRows(asks, question.answers, inner - 2, glyphs.ellipsis)) push([pad, ...row]);
+  }
   const asking = question && question.answer === undefined;
   const plan = asking && item.name === PLAN_TOOL;
   if (open || plan) {
@@ -86,17 +93,35 @@ export function toolRows(item: Item & { kind: "tool" }, ctx: Ctx, width: number,
   }
 }
 
+/** Each question's short header and what was answered. */
+export function answerRows(asks: AskQuestion[], answers: QuestionAnswer[], width: number, ellipsis: string): Line[] {
+  return asks.map((q, i) => {
+    const a = answers[i];
+    const said = a ? [...a.picked, ...(a.other ? [a.other] : [])].join(", ") : "";
+    const name = truncate(clean(q.header || q.question), Math.max(1, Math.floor(width / 3)), ellipsis);
+    return [
+      { text: `${name}  `, style: { fg: "textDim" } },
+      { text: truncate(clean(said), Math.max(1, width - textWidth(name) - 2), ellipsis), style: { fg: "text" } },
+    ];
+  });
+}
+
 /** An open question: a `warn` block with the title and the keys that answer it. */
 export function questionBlock(item: Question, ctx: Ctx, inner: number, push: Push, tool?: string) {
   const { glyphs, keys, strings } = ctx.settings;
   const rule: Span = { text: `${glyphs.ruleVertical} `, style: { fg: "warn" } };
-  const title = [{ text: `${glyphs.question} ${clean(item.title)}`, style: { fg: "warn", bold: true } }];
-  for (const line of wrap(title, inner - 2)) push([rule, ...line]);
+  // The agent's own questions are answered in the panel over the prompt: no keys here.
+  const titles = item.questions?.map((q) => q.question) ?? [item.title];
+  for (const said of titles) {
+    const title = [{ text: `${glyphs.question} ${clean(said)}`, style: { fg: "warn", bold: true } }];
+    for (const line of wrap(title, inner - 2)) push([rule, ...line]);
+  }
   if (item.subagent !== undefined) {
     const name = clean(ctx.subagentNames?.get(item.subagent) || "") || "a subagent";
     const text = truncate(`asked by the subagent ${name}`, inner - 2, glyphs.ellipsis);
     push([rule, { text, style: { fg: "textDim" } }]);
   }
+  if (item.questions) return;
   const hints = item.choices.flatMap((c, i) => {
     let bound = keys.answerReject;
     if (c.kind === "allow") bound = keys.answerAllow;

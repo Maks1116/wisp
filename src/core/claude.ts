@@ -6,24 +6,28 @@ import {
   getSessionInfo,
   type ModelInfo,
   type PermissionMode,
+  type PermissionResult,
   type Query,
   query,
   type SDKMessage,
   type SDKUserMessage,
   type SlashCommand,
 } from "@anthropic-ai/claude-agent-sdk";
-import type {
-  Account,
-  AskId,
-  CallId,
-  Choice,
-  Command,
-  EndReason,
-  Image,
-  LimitWindow,
-  ModelOption,
-  Option,
-  Usage,
+import {
+  type Account,
+  ANSWER_CHOICE,
+  type AskId,
+  type AskQuestion,
+  type CallId,
+  type Choice,
+  type Command,
+  type EndReason,
+  type Image,
+  type LimitWindow,
+  type ModelOption,
+  type Option,
+  type QuestionAnswer,
+  type Usage,
 } from "../protocol.ts";
 import { type CatalogMarks, claudeConfigDir, readCatalog } from "./catalog.ts";
 import { FILE_TOOLS, type FileToolsAround, filesServer, fileTools, SEND_FILE } from "./claude-files.ts";
@@ -32,6 +36,7 @@ import { ClaudeSubagents } from "./claude-subagents.ts";
 import { shownTool, WorkerChanges, workerDecision, workerOptions } from "./claude-worker.ts";
 import type { AgentChoice, Baseline, Driver, DriverContext } from "./driver.ts";
 import { carryConversation, DEFAULT_PROFILE, type ProfileSpec, signInCommand } from "./profiles.ts";
+import { ASK_TOOL, QUESTION_CHOICES, questionsFrom, toolAnswers } from "./questions.ts";
 
 export { fileChange, toolTitle } from "./claude-results.ts";
 
@@ -240,7 +245,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   let starting = false;
   let costBase: number | undefined;
   let stderr = "";
-  const asks = new Map<AskId, (choice: string | null) => void>();
+  const asks = new Map<AskId, (choice: string | null, answers?: QuestionAnswer[]) => void>();
   const streaming = new Map<string, string>();
   const blocks = new Map<string, number>();
   const windows = new Map<string, LimitWindow>();
@@ -307,6 +312,41 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     };
   }
 
+  /**
+   * AskUserQuestion: the questions go to the people, and their answers back as the tool's input
+   * (sdk-tools.d.ts, AskUserQuestionInput). Dismissed, each question reads as unanswered.
+   */
+  function askQuestions(
+    input: Record<string, unknown>,
+    questions: AskQuestion[],
+    signal: AbortSignal,
+    call: CallId,
+    agentID: string | undefined,
+  ): Promise<PermissionResult> {
+    return new Promise((resolve) => {
+      const ask = crypto.randomUUID();
+      asked.add(call);
+      const settle = (choice: string | null, answers?: QuestionAnswer[]) => {
+        asks.delete(ask);
+        if (choice === null) return resolve({ behavior: "deny", message: "The user cancelled." });
+        const given = choice === ANSWER_CHOICE ? answers : undefined;
+        resolve({ behavior: "allow", updatedInput: { ...input, answers: toolAnswers(questions, given) } });
+      };
+      asks.set(ask, settle);
+      signal.addEventListener("abort", () => settle(null));
+      const subagent = agentID && subagents.known(agentID) ? agentID : subagents.caller(call);
+      ctx.emit({
+        type: "asked",
+        ask,
+        call,
+        title: questions[0]!.question,
+        choices: QUESTION_CHOICES,
+        questions,
+        ...(subagent ? { subagent } : {}),
+      });
+    });
+  }
+
   function start(): boolean {
     const spec = profile();
     if (spec.dir && !isDir(spec.dir)) {
@@ -353,6 +393,9 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           stderr = (stderr + data).slice(-2000);
         },
         canUseTool: (name, input, { signal, suggestions, title, toolUseID, suppressAlwaysAllowRule, agentID }) => {
+          // The agent's own questions are answered, never allowed or rejected, in every mode.
+          const questions = name === ASK_TOOL ? questionsFrom(input) : undefined;
+          if (questions) return askQuestions(input, questions, signal, toolUseID, agentID);
           // A send asks for itself, in every mode (claude-files.ts).
           if (FILE_TOOLS.includes(name)) return Promise.resolve({ behavior: "allow" as const });
           const decided = ctx.worker ? workerDecision(name, chosen.mode) : "ask";
@@ -772,8 +815,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         parent_tool_use_id: null,
       });
     },
-    answer(ask, choice) {
-      asks.get(ask)?.(choice);
+    answer(ask, choice, answers) {
+      asks.get(ask)?.(choice, answers);
     },
     cancel() {
       if (!turn || !run) return;
