@@ -74,7 +74,8 @@ export async function buildWeb(out = WEB_OUT, minify = true): Promise<Record<str
   });
   if (!worker.success) throw new Error(worker.logs.map(String).join("\n"));
   copyFileSync(join(import.meta.dir, "index.html"), join(out, "index.html"));
-  writeFileSync(join(out, "app.css"), paletteCss() + readFileSync(join(import.meta.dir, "style.css"), "utf8"));
+  const css = ["style.css", "phone.css"].map((f) => readFileSync(join(import.meta.dir, f), "utf8")).join("\n");
+  writeFileSync(join(out, "app.css"), paletteCss() + css);
   writeFileSync(join(out, "manifest.webmanifest"), manifest());
   writeFileSync(join(out, "icon.svg"), iconSvg());
   writeFileSync(join(out, "mark.svg"), markSvg());

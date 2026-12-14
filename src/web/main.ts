@@ -1,19 +1,21 @@
-import { channel, STAGGER_MS, unpairFrom, withCore } from "../client/channel.ts";
+import { channel, STAGGER_MS, withCore } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
-import { closeSheet, confirmed, type Deps, openSheet, picked, renameCore, send, startPairing } from "./actions.ts";
+import { closeSheet, type Deps, openSheet, picked, send } from "./actions.ts";
 import { startAttach } from "./attach.ts";
+import { coreActions } from "./core-actions.ts";
+import { offerGone } from "./files.ts";
 import { indexedStore } from "./idb.ts";
-import { deviceKeyPair, dropCore, readStored } from "./identity.ts";
-import { answerOffer, introduce, offered, openDevices, pickCore, startIntroducing } from "./introduce.ts";
+import { deviceKeyPair, readStored } from "./identity.ts";
+import { offered } from "./introduce.ts";
 import { listenKeys } from "./keys.ts";
 import { startLink } from "./link.ts";
+import { phone, startPhone } from "./phone.ts";
 import { pictureStore } from "./pictures.ts";
 import { type Page, ticketFromHash } from "./place.ts";
 import { startPrompt } from "./prompting.ts";
 import { startPush } from "./push.ts";
 import { browserPlatform } from "./push-browser.ts";
 import { openTarget, shortKey } from "./push-shapes.ts";
-import { scanTicket } from "./scan.ts";
 import { subagentPath } from "./sheets.ts";
 import { initialState, notice, type Sheet } from "./state.ts";
 import { memoryStore, type Store } from "./store.ts";
@@ -55,6 +57,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   const state = initialState(location.origin, read.cores);
   for (const line of read.skipped) notice(state, line, "warn");
   let queued = false;
+  let phoneLayers: ReturnType<typeof startPhone> | undefined;
   const attaching = startAttach(state, () => changed());
   const pictures = pictureStore((path) =>
     state.open
@@ -126,7 +129,6 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   link.connectAll();
   const turns = $("turns");
   const prompt = $<HTMLTextAreaElement>("prompt");
-  let stopScan: (() => void) | undefined;
   let wasOpen: string | undefined;
   // When the keyboard shrinks the transcript, one that showed its end keeps showing it.
   let pinned = true;
@@ -166,6 +168,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     address();
     if (state.notice && state.notice.until < state.now) state.notice = undefined;
     draw(state, { page, pictures });
+    phoneLayers?.sync();
     if (state.screen === "session" && wasOpen !== state.open) seen();
     wasOpen = state.screen === "session" ? state.open : undefined;
   }
@@ -198,12 +201,51 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       changed();
     },
     go: (el) => {
-      state.screen = el.dataset.go as typeof state.screen;
+      const to = el.dataset.go as typeof state.screen;
       state.drawer = false;
+      // A phone lists these over the page it was on. Computers stay a page: pairing and notifications live there.
+      if (phone() && (to === "usage" || to === "keys")) return openSheet(d, to);
+      if (state.sheet) closeSheet(d);
+      state.screen = to;
       changed();
     },
     drawer: (el) => {
       state.drawer = el.dataset.drawer !== "0" && !state.drawer;
+      if (state.drawer && state.sheet) closeSheet(d);
+      changed();
+    },
+    retitleStart: () => {
+      state.renaming = state.open;
+      changed();
+      requestAnimationFrame(() => document.getElementById("retitle")?.focus());
+    },
+    slash: () => {
+      prompt.value = "/";
+      state.draft = "/";
+      state.dismissed = undefined;
+      prompt.focus();
+      void typed.complete();
+    },
+    createHere: (el) => {
+      const [core, worker, cwd] = el.dataset.createHere!.split("\n") as [string, string, string];
+      state.drawer = false;
+      return createIn(core, worker, cwd);
+    },
+    showCall: (el) => showCall(el.dataset.showCall!),
+    fileAnswer: (el) => {
+      const [transfer, yes] = el.dataset.fileAnswer!.split("\n") as [string, string];
+      const offer = state.fileOffers.find((o) => o.transfer === transfer);
+      offerGone(state, transfer);
+      changed();
+      if (offer) return link.request({ type: "file_answer", transfer, accept: yes === "yes" }, offer.core);
+    },
+    copyPath: async (el) => {
+      try {
+        await navigator.clipboard.writeText(el.dataset.copyPath!);
+        notice(state, "path copied");
+      } catch {
+        notice(state, "the browser did not allow copying", "warn");
+      }
       changed();
     },
     copy: async (el) => {
@@ -240,76 +282,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       pickWhere(state, ...(el.dataset.place!.split("\n") as [string, string, string]));
       changed();
     },
-    attach: (el) => {
-      link.attachCore(el.dataset.attach!);
-      void store.set("last", el.dataset.attach);
-      state.screen = "sessions";
-      changed();
-    },
-    rename: (el) => {
-      const to = window.prompt(`A new name for ${el.dataset.rename}`, el.dataset.rename);
-      if (to !== null) return renameCore(d, el.dataset.rename!, to);
-    },
-    forget: async (el) => {
-      const name = el.dataset.forget!;
-      const core = state.cores.find((c) => c.name === name);
-      if (!core || !confirm(`Forget ${name}?`)) return;
-      link.detachCore(name);
-      notice(state, `forgetting ${name}`);
-      changed();
-      await push.forget(core);
-      const told = await unpairFrom(core, keyPair, "wisp web");
-      state.cores = await dropCore(store, name);
-      notice(
-        state,
-        told ? `forgot ${name}` : `forgot ${name}, which was not reached and may still list this device`,
-        told ? "info" : "warn",
-        12_000,
-      );
-      changed();
-    },
-    pair: (el) => startPairing(d, el.dataset.pair as "ticket" | "code"),
-    devices: (el) => openDevices(d, el.dataset.devices!),
-    introduceDevice: (el) => startIntroducing(d, el.dataset.introduceDevice!),
-    pickCore: (el) => pickCore(d, el.dataset.pickCore!),
-    introduce: () => introduce(d),
-    introduceBack: () => {
-      if (state.devices) state.devices.introduce = undefined;
-      changed();
-    },
-    offer: (el) => answerOffer(d, el.dataset.offer === "yes"),
-    push: (el) => {
-      const what = el.dataset.push;
-      if (what === "on") return push.turnOn();
-      if (what === "off") return push.turnOff();
-      const core =
-        state.cores.find((c) => c.name === state.core) ?? state.cores.find((c) => state.push.cores[c.name] === "on");
-      if (core) return push.test(core);
-    },
-    pushKind: (el) => push.toggle(el.dataset.pushKind as "needs_you"),
-    confirm: (el) => confirmed(d, el.dataset.confirm === "yes"),
-    scan: async () => {
-      stopScan?.();
-      state.pairing.scanning = true;
-      changed();
-      await new Promise((r) => requestAnimationFrame(r));
-      try {
-        stopScan = await scanTicket(document.querySelector<HTMLVideoElement>("video.scan")!, (text) => {
-          const ticket = text.startsWith("wisp1:")
-            ? text
-            : ticketFromHash(text.includes("#") ? text.slice(text.indexOf("#")) : "");
-          if (!ticket) return false;
-          state.pairing.ticket = ticket;
-          state.pairing.scanning = false;
-          void startPairing(d, "ticket");
-          return true;
-        });
-      } catch (error) {
-        state.pairing.scanning = false;
-        state.pairing.error = `The camera is not available: ${(error as Error).message}`;
-        changed();
-      }
-    },
+    ...coreActions({ ...d, push }),
     open: (el) => {
       state.drawer = false;
       state.completion = undefined;
@@ -349,7 +322,8 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
         "[data-folder],[data-sheet],[data-pick],[data-close],[data-ask],[data-unqueue],[data-cancel],[data-send]," +
         "[data-push],[data-push-kind],[data-devices],[data-introduce-device],[data-pick-core],[data-introduce]," +
         "[data-introduce-back],[data-offer],[data-place],[data-note-hide],[data-note-show],[data-new-folder]," +
-        "[data-new-folder-cancel],[data-drawer],[data-copy],[data-complete],[data-refresh-limits],[data-delete]",
+        "[data-new-folder-cancel],[data-drawer],[data-copy],[data-complete],[data-refresh-limits],[data-delete]," +
+        "[data-retitle-start],[data-slash],[data-create-here],[data-show-call],[data-file-answer],[data-copy-path]",
     );
     if (!el) return;
     const name = Object.keys(actions).find((k) => k in el.dataset);
@@ -360,6 +334,8 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     const field = el.dataset.field as "name" | "address" | "ticket" | "coreName" | undefined;
     if (field) state.pairing[field] = el.value;
     if (el === (prompt as unknown)) {
+      // The send button turns to queue or stop as the prompt fills and empties.
+      if (!state.draft.trim() !== !el.value.trim()) changed();
       state.draft = el.value;
       if (state.dismissed !== el.value) state.dismissed = undefined;
       void typed.complete();
@@ -389,11 +365,14 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     const making = (e.target as HTMLElement).dataset.makeFolder;
     if (making) return makeFolder(making, form.get("name")?.toString().trim() ?? "");
     const core = form.get("core")?.toString();
-    if (core && core !== state.core) link.attachCore(core);
     const cwd = form.get("cwd")?.toString().trim() || state.welcome?.cwd;
-    if (!cwd) return;
+    if (cwd) await createIn(core, form.get("worker")?.toString() ?? "", cwd);
+  });
+  /** A new session in `cwd` on the computer `worker` of the core `core`, opened. */
+  async function createIn(core: string | undefined, worker: string, cwd: string) {
+    if (core && core !== state.core) link.attachCore(core);
     const on = state.core;
-    const where = whereTo(state, on, form.get("worker")?.toString() ?? "", cwd);
+    const where = whereTo(state, on, worker, cwd);
     if ("problem" in where) {
       notice(state, where.problem, "warn");
       changed();
@@ -401,7 +380,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     }
     const made = await link.request({ type: "create_session", cwd, ...where }, on);
     if (made) await link.open(made.session.id, on);
-  });
+  }
   document.addEventListener(
     "toggle",
     (e) => {
@@ -422,6 +401,23 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     cancel: () => actions.cancel!(prompt),
   });
   const keys = listenKeys({ ...d, prompt });
+  phoneLayers = startPhone({
+    state,
+    changed,
+    turns,
+    closeSheet: () => closeSheet(d),
+    closeLayer: () => {
+      if (state.sheet) closeSheet(d);
+      else if (state.completion) {
+        state.dismissed = prompt.value;
+        state.completion = undefined;
+      } else {
+        state.drawer = false;
+        state.renaming = undefined;
+        state.deleting = undefined;
+      }
+    },
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     void link.wake();

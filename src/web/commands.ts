@@ -1,6 +1,7 @@
 // What a command from the list does on the page. The words are the terminal's, from its command list.
 import { type Deps, openSheet } from "./actions.ts";
 import { openDevices } from "./introduce.ts";
+import { phone } from "./phone.ts";
 import { notice } from "./state.ts";
 
 export type CommandDeps = Deps & {
@@ -27,6 +28,9 @@ export async function runCommand(d: CommandDeps, name: string): Promise<boolean>
     case "/changes":
       await openSheet(d, "changes");
       return true;
+    case "/files":
+      await openSheet(d, "files");
+      return true;
     case "/rename":
       state.renaming = session;
       break;
@@ -48,6 +52,7 @@ export async function runCommand(d: CommandDeps, name: string): Promise<boolean>
       state.screen = "pair";
       break;
     case "/keys":
+      if (phone()) return openSheet(d, "keys").then(() => true);
       state.screen = "keys";
       break;
     case "/devices":

@@ -1,14 +1,15 @@
 ---
-anchors: [src/web/bar.ts#barEls, src/web/bar.ts#windowsOf, src/web/link.ts#startLink, src/tui/views/status.ts#statusLayout]
+anchors: [src/web/bar.ts#barParts, src/web/bar.ts#windowsOf, src/web/bar-row.ts#barRowEls, src/web/bar-row.ts#barSheetEls, src/tui/views/status.ts#statusLayout]
 date: 2026-12-14
 ---
 # The page's bar has the terminal's status segments, in its order
 
 Model and effort, account (only with more than one), mode, what the agent is doing, subagents,
-the computer it runs on, changed lines, folder, context meter, each limit window with its meter,
-percent and reset time, then the connection. Model, account and mode open their pickers, the
-subagents and changes open their lists, the folder opens the sidebar, a window opens usage.
-Limits come from `limits` pushes and `core_info`, kept per core and per account. The mode shows
-even when it is the default, quietly, so it can be tapped. On a phone the bar wraps.
-**Why:** the bar is how the terminal says what is in force. A meter hidden off the edge says nothing.
+the computer it runs on, changed lines, files on their way, folder, context meter, each limit
+window with its meter, percent and reset time, then the connection. Model, account and mode open
+their pickers, subagents, changes and files their lists, the folder the sidebar, a window usage.
+On a wide screen the bar wraps. A phone shows one row instead: model, what the agent does, and
+the tightest window as a short meter. A tap opens the bar sheet, a segment per row, each opening
+what it opens on a wide screen. A notice ends the bar, or is a toast over a phone's prompt.
+**Why:** the bar is how the terminal says what is in force. Five rows of it on a phone is a fifth of the screen.
 **Rules out:** chips under the title, and a scrolling bar.

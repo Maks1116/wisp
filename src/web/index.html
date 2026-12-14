@@ -23,6 +23,7 @@
     <div id="session-head"></div>
     <div id="turns"></div>
     <footer id="composer">
+      <div id="ask"></div>
       <div id="queue"></div>
       <div id="attached"></div>
       <div class="prompt-row">
@@ -30,11 +31,15 @@
         <textarea id="prompt" rows="1" placeholder="/ - commands" enterkeyhint="enter" autocapitalize="sentences" aria-autocomplete="list" aria-controls="complete"></textarea>
         <div id="prompt-actions"></div>
       </div>
+      <div id="prompt-tools" class="phone-only"></div>
       <div id="complete" role="listbox"></div>
     </footer>
   </section>
+  <div id="toast" class="phone-only" role="status"></div>
+  <button type="button" id="bar-row" class="phone-only" data-sheet="bar" aria-label="status"></button>
   <footer id="bar" aria-live="polite"></footer>
 </div>
+<div id="edge" class="phone-only" aria-hidden="true"></div>
 <div id="sheet"></div>
 <noscript>wisp needs JavaScript.</noscript>
 </body>

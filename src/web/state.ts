@@ -6,6 +6,7 @@ import type {
   Command,
   CoreMessage,
   Device,
+  FileProgress,
   GuestNote,
   IntroducedCore,
   LimitWindow,
@@ -30,14 +31,37 @@ export type Conn =
   /** The computer no longer lets this device in: dialled again only slowly, until it is forgotten. */
   | { state: "removed"; reason: string; retryAt: number };
 
-export type SessionView = { transcript: Transcript; lastSeq: number; marks: Landmark[] };
+/** A file that arrived on the session's computer, as a line between its items. */
+export type FileMark = {
+  turn: number;
+  at: number;
+  kind: "file";
+  from: string;
+  name: string;
+  path: string;
+  bytes: number;
+};
+
+export type SessionView = { transcript: Transcript; lastSeq: number; marks: (Landmark | FileMark)[] };
 
 /** A picture attached on the page: its bytes as base64, what it weighs, and a URL for its thumbnail. */
 export type WebPicture = { mime: string; data: string; bytes: number; width?: number; height?: number; url: string };
 
 export type Sheet = {
   title: string;
-  kind: "model" | "effort" | "mode" | "account" | "subagents" | "changes";
+  /** `bar`, `files`, `usage`, `keys` and `cores` draw their own rows from the state. */
+  kind:
+    | "model"
+    | "effort"
+    | "mode"
+    | "account"
+    | "subagents"
+    | "changes"
+    | "bar"
+    | "files"
+    | "usage"
+    | "keys"
+    | "cores";
   options: { id: string; label: string; detail?: string; current?: boolean; disabled?: boolean }[];
   model?: string;
 };
@@ -98,6 +122,8 @@ export type WebOffer = {
   cores: { core: IntroducedCore; standing: "new" | "known" | "conflict" }[];
 };
 
+export type FileOfferShown = Omit<Extract<CoreMessage, { type: "file_offer" }>, "type"> & { core: string };
+
 export type WebState = {
   screen: Screen;
   cores: KnownCore[];
@@ -145,6 +171,10 @@ export type WebState = {
   draft: string;
   /** Pictures waiting to go with the next prompt, already shrunk to fit. */
   attached: WebPicture[];
+  /** Files between computers that this device was told of, newest first. */
+  transfers: FileProgress[];
+  /** Files offered to this device to accept, oldest first. */
+  fileOffers: FileOfferShown[];
   /** Where the page came from, said once at pairing. */
   origin: string;
   now: number;
@@ -165,6 +195,8 @@ export function initialState(origin: string, cores: KnownCore[] = []): WebState 
     push: initialPush(),
     draft: "",
     attached: [],
+    transfers: [],
+    fileOffers: [],
     origin,
     now: Date.now(),
   } as unknown as WebState;
@@ -189,7 +221,14 @@ export function applyUpdate(state: WebState, update: Update) {
   }
   view.transcript.apply(update);
   if (update.type !== "event") return;
-  const mark = landmarkOf(view.transcript, update.event);
+  const e = update.event;
+  if (e.type === "file_received") {
+    const turn = view.transcript.turns.at(-1);
+    const at = { turn: turn?.seq ?? -1, at: turn?.items.length ?? 0 };
+    view.marks.push({ ...at, kind: "file", from: e.from, name: e.name, path: e.path, bytes: e.bytes });
+    return;
+  }
+  const mark = landmarkOf(view.transcript, e);
   if (mark) view.marks.push(mark);
 }
 

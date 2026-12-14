@@ -1,0 +1,213 @@
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { join } from "node:path";
+import { remoteLayer } from "../src/core/remote.ts";
+import { serveWeb } from "../src/web/serve.ts";
+import { startFake, tempDir } from "./support/harness.ts";
+import { browserFor, builtWeb, launch } from "./support/web-browser.ts";
+
+setDefaultTimeout(90_000);
+
+const BROWSER = browserFor("web-phone-browser.test.ts");
+let dir: ReturnType<typeof tempDir>;
+const stops: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const stop of stops.splice(0).reverse()) await stop();
+  dir?.[Symbol.dispose]();
+});
+
+type Page = Awaited<ReturnType<typeof launch>>;
+
+/** A phone with a touch screen, paired with a fake core, in a new session in the temp folder. */
+async function phone(width = 390, height = 844) {
+  dir = tempDir();
+  const { out } = await builtWeb(BROWSER!);
+  const fake = await startFake(join(dir.path, "core"), {
+    remote: { listen: "127.0.0.1:0" },
+    remoteLayer: remoteLayer({ handshakeMs: 4000 }),
+  });
+  stops.push(() => fake.core.stop());
+  const owner = await fake.client();
+  // A session there puts the temp folder in the list.
+  await owner.request({ type: "create_session", cwd: dir.path, title: "earlier" });
+  const { ticket } = (await owner.request({ type: "create_ticket" })) as unknown as { ticket: string };
+  const server = serveWeb(out, 0);
+  stops.push(() => server.stop(true));
+  const page = await launch(BROWSER!);
+  stops.push(() => page.close());
+  await page.cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await page.cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+  await page.goto(`http://127.0.0.1:${server.port}/?pair#${ticket}`);
+  await page.until(`document.querySelector("#pair-ticket")?.value.startsWith("wisp1:")`);
+  await page.click('[data-pair="ticket"]');
+  // No path to type: a folder, then its first row.
+  const folder = `[data-place$="${dir.path}"]`;
+  await page.until(`document.querySelector(${JSON.stringify(folder)})`);
+  await page.click(folder);
+  await page.until(`document.querySelector("[data-create-here]")?.offsetParent`);
+  expect(await page.evaluate<boolean>(`!document.querySelector("#new-cwd")?.offsetParent`)).toBe(true);
+  await page.click("[data-create-here]");
+  await page.until(`!document.querySelector("#session").hidden`);
+  return { page, owner };
+}
+
+async function say(page: Page, text: string) {
+  const before = await page.evaluate<number>(`document.querySelectorAll("#turns .end:not(.working)").length`);
+  await page.fill("#prompt", text);
+  await page.click("[data-send]");
+  await page.until(`document.querySelectorAll("#turns .end:not(.working)").length > ${before}`);
+}
+
+const box = (page: Page, sel: string) =>
+  page.evaluate<{ top: number; bottom: number; left: number; right: number; height: number; width: number }>(
+    `(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height, width: r.width }; })()`,
+  );
+
+async function touch(page: Page, from: [number, number], to: [number, number]) {
+  const steps = 6;
+  await page.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from[0], y: from[1] }] });
+  for (let i = 1; i <= steps; i++) {
+    const x = from[0] + ((to[0] - from[0]) * i) / steps;
+    const y = from[1] + ((to[1] - from[1]) * i) / steps;
+    await page.cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+  }
+  await page.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+test.skipIf(!BROWSER)("on a phone the bar is one row, and a tap opens every segment in a sheet", async () => {
+  const { page } = await phone();
+  await say(page, "context");
+  await say(page, "limits");
+  await page.until(`document.querySelector("#bar-row .row-usage")?.textContent.endsWith("66%")`);
+  expect(await page.evaluate<boolean>(`!document.querySelector("#bar").offsetParent`)).toBe(true);
+  const row = await box(page, "#bar-row");
+  expect(row.height).toBeLessThanOrEqual(44);
+  expect(await page.evaluate<string>(`document.querySelector("#bar-row .row-left").textContent`)).toStartWith("Fake 1");
+
+  await page.click("#bar-row");
+  await page.until(`document.querySelector(".sheet-bar")`);
+  const names = await page.evaluate<string[]>(
+    `[...document.querySelectorAll(".bar-line .bar-name")].map((e) => e.textContent)`,
+  );
+  for (const name of ["model", "mode", "folder", "context", "5 hours", "7 days", "files", "computer"])
+    expect(names).toContain(name);
+  const heights = await page.evaluate<number[]>(
+    `[...document.querySelectorAll(".bar-line")].map((e) => e.getBoundingClientRect().height)`,
+  );
+  expect(heights.every((h) => h >= 44)).toBe(true);
+  // A row's segment opens what it opens on a wide screen.
+  await page.click('.sheet-bar [data-sheet="model"]');
+  await page.until(`document.querySelector(".sheet .sheet-head span")?.textContent === "Model"`);
+  // Back closes the sheet before it leaves the page.
+  await page.evaluate("history.back()");
+  await page.until(`!document.querySelector(".sheet")`);
+  expect(await page.evaluate<boolean>(`!document.querySelector("#session").hidden`)).toBe(true);
+  expect(page.logs.filter((l) => /Content.Security.Policy|exception|^error/i.test(l))).toEqual([]);
+});
+
+test.skipIf(!BROWSER)("the / button opens the commands as a sheet, filtered by what is typed", async () => {
+  const { page } = await phone();
+  await page.click("[data-slash]");
+  await page.until(
+    `!document.querySelector("#complete").hidden && document.querySelectorAll("#complete .opt").length > 5`,
+  );
+  const list = await box(page, "#complete");
+  expect(list.height).toBeGreaterThan(844 * 0.4);
+  expect(list.width).toBeGreaterThanOrEqual(388);
+  const rows = await page.evaluate<number[]>(
+    `[...document.querySelectorAll("#complete .opt")].map((e) => e.getBoundingClientRect().height)`,
+  );
+  expect(rows.every((h) => h >= 44)).toBe(true);
+  // The description sits under the name, so nothing is cut at the side.
+  const [label, desc] = await Promise.all([
+    box(page, "#complete .opt .opt-label"),
+    box(page, "#complete .opt .opt-desc"),
+  ]);
+  expect(desc.top).toBeGreaterThanOrEqual(label.bottom - 1);
+  await page.fill("#prompt", "/ren");
+  await page.until(
+    `[...document.querySelectorAll("#complete .opt-label")].map((e) => e.textContent).join() === "/rename"`,
+  );
+  // A tap beside the sheet closes it.
+  const turns = await box(page, "#turns");
+  await page.cdp("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: 100, y: turns.top + 20 }],
+  });
+  await page.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.until(`document.querySelector("#complete").hidden`);
+});
+
+test.skipIf(!BROWSER)("an approval is a card over the prompt with a full-width button per answer", async () => {
+  const { page, owner } = await phone();
+  await page.fill("#prompt", "write");
+  await page.click("[data-send]");
+  await page.until(`document.querySelectorAll("#ask .card-choice").length === 3`);
+  const words = await page.evaluate<string[]>(
+    `[...document.querySelectorAll("#ask .card-choice")].map((e) => e.innerText.replace(/\\s+/g, " "))`,
+  );
+  expect(words).toEqual([
+    "Allow this once",
+    "Always allow and alike, without asking again",
+    "Reject the agent is told no",
+  ]);
+  const composer = await box(page, "#composer");
+  const sizes = await page.evaluate<{ h: number; w: number }[]>(
+    `[...document.querySelectorAll("#ask .card-choice")].map((e) => ({ h: e.getBoundingClientRect().height, w: e.getBoundingClientRect().width }))`,
+  );
+  expect(sizes.every((s) => s.h >= 48 && s.w >= composer.width - 20)).toBe(true);
+  // In sight without a scroll, above the prompt, and no letter keys on a touch screen.
+  const [card, prompt] = await Promise.all([box(page, "#ask"), box(page, "#prompt")]);
+  expect(card.bottom).toBeLessThanOrEqual(prompt.top);
+  expect(card.top).toBeGreaterThan(0);
+  expect(
+    await page.evaluate<boolean>(`[...document.querySelectorAll(".choice .key")].every((k) => !k.offsetParent)`),
+  ).toBe(true);
+  // While the turn waits the one button stops it.
+  expect(await page.evaluate<string>(`document.querySelector(".send-one").textContent`)).toBe("Stop");
+  await page.click("#ask .card-choice.allow");
+  await page.until(`!document.querySelector("#ask .card") && document.querySelector("#turns .end:not(.working)")`);
+  expect(await page.evaluate<string>(`document.querySelector(".question .c-textMute").textContent`)).toBe(
+    "answered: Allow",
+  );
+  void owner;
+});
+
+test.skipIf(!BROWSER)("a swipe from the left edge opens the drawer, a swipe back closes it, as does back", async () => {
+  const { page } = await phone();
+  await touch(page, [4, 400], [260, 410]);
+  await page.until(`document.body.classList.contains("drawer")`);
+  const side = await box(page, "#side");
+  expect(side.width).toBe(390);
+  const rows = await page.evaluate<number[]>(
+    `[...document.querySelectorAll("#side .row-main, #side .folder-row, #side .side-nav button")].map((e) => e.getBoundingClientRect().height)`,
+  );
+  expect(rows.every((h) => h >= 44)).toBe(true);
+  await touch(page, [300, 400], [40, 410]);
+  await page.until(`!document.body.classList.contains("drawer")`);
+  await page.click(".drawer-button");
+  await page.until(`document.body.classList.contains("drawer")`);
+  await page.evaluate("history.back()");
+  await page.until(`!document.body.classList.contains("drawer")`);
+  expect(await page.evaluate<boolean>(`!document.querySelector("#session").hidden`)).toBe(true);
+});
+
+test.skipIf(!BROWSER)("at 320 px nothing scrolls the page sideways, long diffs and code included", async () => {
+  const { page } = await phone(320, 568);
+  await say(page, "wide");
+  await say(page, "edit");
+  await page.evaluate(`document.querySelectorAll("details.tool > summary").forEach((s) => s.click())`);
+  await page.until(`document.querySelectorAll(".dl").length >= 4`);
+  const wide = `document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll("body, #top, #turns, #composer, #bar-row, #side")].some((e) => e.scrollWidth > e.clientWidth + 1)`;
+  expect(await page.evaluate<boolean>(wide)).toBe(false);
+  // The long line scrolls inside its own box.
+  expect(
+    await page.evaluate<boolean>(`[...document.querySelectorAll(".diff")].some((e) => e.scrollWidth > e.clientWidth)`),
+  ).toBe(true);
+  for (const open of ["#bar-row", ".drawer-button"]) {
+    await page.click(open);
+    await Bun.sleep(250);
+    expect(await page.evaluate<boolean>(wide)).toBe(false);
+    await page.evaluate("history.back()");
+    await page.until(`!document.querySelector(".sheet") && !document.body.classList.contains("drawer")`);
+  }
+});

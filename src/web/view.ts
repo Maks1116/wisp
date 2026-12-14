@@ -1,19 +1,24 @@
 // Draws the page from the state: each region only when what it shows changed.
+
+import { askCardEls, askKey } from "./ask-card.ts";
 import { attachedEls } from "./attach.ts";
 import { barEls, barKey } from "./bar.ts";
+import { barRowEls, barSheetEls } from "./bar-row.ts";
 import { completionEls } from "./complete.ts";
-import { h, region } from "./dom.ts";
+import { type Child, h, region } from "./dom.ts";
+import { filesRows } from "./files-view.ts";
 import { devicesScreen, offerEl } from "./introduce-view.ts";
-import { keysScreen } from "./keys.ts";
+import { gesturesList, keysScreen } from "./keys.ts";
 import { noteEl } from "./note.ts";
 import type { pictureStore } from "./pictures.ts";
 import { isLocal, type Page } from "./place.ts";
 import { canScan } from "./scan.ts";
-import { coresScreen, emptyPane, header, pairScreen, sessionsKey, sessionsScreen } from "./screens.ts";
+import { coresScreen, dotOf, emptyPane, header, pairScreen, sessionsKey, sessionsScreen } from "./screens.ts";
 import { drawTurns, queueEls, sheetEl } from "./session.ts";
 import { subagentSheet } from "./sheets.ts";
-import { running, type WebState } from "./state.ts";
+import { running, type Sheet, type WebState } from "./state.ts";
 import { usageScreen } from "./usage.ts";
+import { noticeEls } from "./where.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -36,7 +41,7 @@ export function render(state: WebState, d: ViewDeps) {
   body.classList.toggle("no-side", state.cores.length === 0);
   region(
     $("top"),
-    JSON.stringify([state.screen, title, state.renaming === state.open, state.conn, state.cores.length]),
+    JSON.stringify([state.screen, title, state.renaming === state.open, state.conn, state.cores.length, dotOf(state)]),
     () =>
       state.renaming && state.renaming === state.open && inSession
         ? [
@@ -58,7 +63,10 @@ export function render(state: WebState, d: ViewDeps) {
     ...state.offers.slice(0, 1).map(offerEl),
     ...sessionsScreen(state),
   ]);
-  region($("bar"), barKey(state), () => barEls(state));
+  const bar = barKey(state);
+  region($("bar"), bar, () => barEls(state));
+  region($("bar-row"), bar, () => barRowEls(state));
+  region($("toast"), JSON.stringify(state.notice ?? null), () => noticeEls(state));
   $("session").hidden = !inSession;
   $("main").hidden = inSession;
   if (inSession) {
@@ -96,10 +104,14 @@ export function render(state: WebState, d: ViewDeps) {
     region($("queue"), JSON.stringify(view && Object.values(view.transcript.agents).map((a) => a.queue)), () =>
       queueEls(state),
     );
-    region($("prompt-actions"), String(running(state)), () => [
-      running(state) && h("button", { class: "quiet c-error", "data-cancel": "1", text: "Cancel" }),
+    region($("ask"), askKey(state), () => askCardEls(state));
+    const busy = running(state);
+    const typed = state.draft.trim() !== "" || state.attached.length > 0;
+    $("composer").classList.toggle("blank", !typed);
+    region($("prompt-actions"), JSON.stringify([busy, typed]), () => promptActions(busy, typed));
+    region($("prompt-tools"), "tools", () => [
       h("button", { class: "quiet", "data-picture-add": "1", "aria-label": "attach pictures", text: "Picture" }),
-      h("button", { class: "primary", "data-send": "1", text: running(state) ? "Queue" : "Send" }),
+      h("button", { class: "quiet", "data-slash": "1", "aria-label": "commands", text: "/" }),
     ]);
     region($("complete"), JSON.stringify(state.completion ?? null), () => completionEls(state));
     $("complete").hidden = !state.completion;
@@ -109,8 +121,9 @@ export function render(state: WebState, d: ViewDeps) {
     main(state, d);
   }
   if (state.sheet?.kind === "subagents") state.sheet = subagentSheet(state);
-  const sheet = region($("sheet"), JSON.stringify(state.sheet ?? null), () =>
-    state.sheet ? [sheetEl(state.sheet)] : [],
+  const own = state.sheet && ownSheet(state, state.sheet.kind);
+  const sheet = region($("sheet"), JSON.stringify([state.sheet ?? null, own?.key]), () =>
+    state.sheet ? [sheetEl(state.sheet, own?.build())] : [],
   );
   // A picker just opened takes the keyboard: its current row, else its first. A live one redrawn keeps it.
   const opened = state.sheet?.title !== sheetTitle;
@@ -119,6 +132,36 @@ export function render(state: WebState, d: ViewDeps) {
     (
       $("sheet").querySelector<HTMLElement>(".current") ?? $("sheet").querySelector<HTMLElement>("[data-pick]")
     )?.focus();
+}
+
+/** Desktop: cancel, picture, send. A phone: one button, send, or stop while a turn runs, or queue once typed. */
+function promptActions(busy: boolean, typed: boolean): Child[] {
+  const one =
+    busy && !typed ? { "data-cancel": "1", text: "Stop" } : { "data-send": "1", text: busy ? "Queue" : "Send" };
+  return [
+    busy && h("button", { class: "quiet c-error wide-only", "data-cancel": "1", text: "Cancel" }),
+    h("button", {
+      class: "quiet wide-only",
+      "data-picture-add": "1",
+      "aria-label": "attach pictures",
+      text: "Picture",
+    }),
+    h("button", { class: "primary wide-only", "data-send": "1", text: busy ? "Queue" : "Send" }),
+    h("button", { class: `primary phone-only send-one${busy && !typed ? " stop" : ""}`, ...one }),
+  ];
+}
+
+/** A sheet that draws its rows from the state, with the key that redraws it. */
+function ownSheet(state: WebState, kind: Sheet["kind"]): { key: string; build: () => Child[] } | undefined {
+  if (kind === "bar") return { key: barKey(state), build: () => barSheetEls(state) };
+  if (kind === "files") return { key: JSON.stringify(state.transfers), build: () => filesRows(state) };
+  if (kind === "usage")
+    return {
+      key: JSON.stringify([state.limits, state.profiles, state.core, Math.floor(state.now / 60_000)]),
+      build: () => usageScreen(state),
+    };
+  if (kind === "keys") return { key: "keys", build: () => gesturesList() };
+  return undefined;
 }
 
 function main(state: WebState, d: ViewDeps) {

@@ -6,6 +6,7 @@ import { OWN_FORBIDDEN, replyText } from "../client/reach.ts";
 import { workersNow } from "../client/workers.ts";
 import type { CoreInfo, IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
 import { ownCore, scoped } from "./cores.ts";
+import { offerArrived, offerGone, progressArrived } from "./files.ts";
 import { applySession, applyUpdate, notice, viewOf, type WebState } from "./state.ts";
 import { workerPushed } from "./where-to.ts";
 
@@ -133,6 +134,9 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         else if (p.type === "limits") state.limits = { ...state.limits, [p.profile]: { windows: p.windows, at: p.at } };
         else if (p.type === "error") notice(state, p.message, "warn");
         else if (p.type === "introduced") deps.introduced?.(core.name, p.by, p.cores);
+        else if (p.type === "file_progress") progressArrived(state, p);
+        else if (p.type === "file_offer") offerArrived(state, core.name, p);
+        else if (p.type === "file_offer_ended") offerGone(state, p.transfer);
         deps.changed();
       }
     })();

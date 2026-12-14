@@ -4,11 +4,13 @@ import { plainLine } from "../client/plain.ts";
 import { type Item, inner, type Subagent, type Turn } from "../client/transcript.ts";
 import type { Profile } from "../protocol.ts";
 import { DEFAULTS } from "../tui/defaults.ts";
-import { choiceLabel } from "../tui/views/choice.ts";
 import { cost, seconds, tokens } from "../tui/views/parts.ts";
+import { choiceText, consequence } from "./ask-card.ts";
 import { h } from "./dom.ts";
+import { sizeText } from "./files.ts";
 import { linked, markdown } from "./markdown.ts";
 import { pictureEls } from "./pictures.ts";
+import type { FileMark } from "./state.ts";
 import { toolEl } from "./tool.ts";
 
 export { diff } from "./tool.ts";
@@ -19,7 +21,7 @@ export const answers = new WeakMap<Element, string>();
 export type TurnContext = {
   unfolded: Set<string>;
   profiles: Profile[];
-  marks: Landmark[];
+  marks: (Landmark | FileMark)[];
   me?: string;
   names?: Map<string, string>;
   /** The turn's tool names by call, for a question's words. */
@@ -105,17 +107,10 @@ function subagent(sub: Subagent, ctx: TurnContext, ended: boolean): HTMLElement 
   );
 }
 
-/** What each kind of choice does, beside its words. */
-const DOES: Record<string, string> = {
-  allow: "this once",
-  allow_always: "and alike, without asking again",
-  reject: "the agent is told no",
-};
-
 function question(item: Item & { kind: "question" }, ctx: TurnContext): HTMLElement {
   const settled = item.answer !== undefined;
   const tool = ctx.tools?.get(item.call);
-  const label = (c: (typeof item.choices)[number]) => choiceLabel(DEFAULTS.theme.strings, item, c, tool);
+  const label = (c: (typeof item.choices)[number]) => choiceText(item, c, tool);
   const picked = item.choices.find((c) => c.id === item.answer);
   const said = item.answer === null ? "withdrawn" : picked ? label(picked) : item.answer;
   const keys = DEFAULTS.keys;
@@ -141,7 +136,7 @@ function question(item: Item & { kind: "question" }, ctx: TurnContext): HTMLElem
               { class: `choice ${c.kind}`, "data-ask": item.ask, "data-choice": c.id },
               h("span", { class: "key", text: keyOf(c.kind) }),
               h("span", { class: "choice-label", text: label(c) }),
-              DOES[c.kind] && h("span", { class: "c-textMute does", text: DOES[c.kind] }),
+              consequence(item, c, tool) && h("span", { class: "c-textMute does", text: consequence(item, c, tool) }),
             ),
           ),
         ),
@@ -178,7 +173,13 @@ function itemEl(item: Item, ctx: TurnContext, ended = false): HTMLElement {
   return el;
 }
 
-function mark(m: Landmark, profiles: Profile[]): HTMLElement {
+function mark(m: Landmark | FileMark, profiles: Profile[]): HTMLElement {
+  if (m.kind === "file")
+    return h(
+      "div",
+      { class: "mark file c-success" },
+      h("span", { class: "mark-text", text: `${m.from} sent ${m.name}   ${sizeText(m.bytes)}   ${m.path}` }),
+    );
   const label = (id: string) => responseNamer(profiles, "always")!(id) ?? id;
   let text: string;
   if (m.kind === "compacted") {

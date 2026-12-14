@@ -54,9 +54,9 @@ async function say(page: Awaited<ReturnType<typeof opened>>["page"], text: strin
 }
 
 test.skipIf(!BROWSER)(
-  "the bar has the terminal's segments in its order, opens their pickers, and on a phone wraps with the usage in sight",
+  "the bar has the terminal's segments in its order, wraps rather than scrolls, and opens their pickers",
   async () => {
-    const { page } = await opened();
+    const { page } = await opened({}, 1000);
     // A notice is the bar's last segment, and goes when its time is up.
     await page.until(`document.querySelector("#bar > .notice")?.textContent.startsWith("paired as")`);
     await newSession(page);
@@ -77,7 +77,7 @@ test.skipIf(!BROWSER)(
     ].map(at);
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    // Wrapped, not scrolled: every segment is inside the phone's width.
+    // Wrapped, not scrolled: every segment is inside the page's width.
     expect(
       await page.evaluate<boolean>(
         `[...document.querySelectorAll("#bar > *")].every((e) => e.getBoundingClientRect().right <= innerWidth)`,
@@ -252,7 +252,8 @@ test.skipIf(!BROWSER)(
 test.skipIf(!BROWSER)("a guest's usage view has no refresh, which the core refuses it", async () => {
   const { page } = await opened({ worker: true });
   await page.until(`document.querySelector(".conn.connected") && document.body.innerText.includes("No sessions yet")`);
+  // A phone lists the usage in a sheet over the page.
   await page.click('[data-go="usage"]');
-  await page.until(`document.body.dataset.screen === "usage"`);
+  await page.until(`document.querySelector(".sheet-usage .usage")`);
   expect(await page.evaluate<number>(`document.querySelectorAll("[data-refresh-limits]").length`)).toBe(0);
 });

@@ -29,9 +29,24 @@ export function closeSheet(d: Pick<Deps, "state" | "changed">) {
   d.changed();
 }
 
+/** The sheets that draw their own rows from the state, by their titles. */
+const OWN: Partial<Record<Sheet["kind"], string>> = {
+  bar: "Status",
+  files: "Files",
+  usage: "Usage",
+  keys: "Gestures",
+};
+
 export async function openSheet(d: Deps, kind: Sheet["kind"], model?: string) {
   const { state } = d;
   const { open, core } = state;
+  const own = OWN[kind];
+  if (own) {
+    asks++;
+    state.sheet = { title: own, kind, options: [] };
+    d.changed();
+    return;
+  }
   if (!open) return;
   const ask = ++asks;
   if (kind === "subagents" || kind === "changes") {

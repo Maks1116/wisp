@@ -1,0 +1,619 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: rules go by part of the page, not by specificity */
+/*
+ * A phone, up to a tablet's width: one column made for a thumb, in the terminal's look. The header is
+ * one row, the conversation fills the middle, then the bar's one row and the prompt at the bottom.
+ * Lists come up from the bottom as sheets, and the sessions are a drawer over the whole page.
+ * The page is pinned to what the keyboard leaves: --vvh and --vvt come from phone.ts.
+ */
+@media (max-width: 768px) {
+  html {
+    overscroll-behavior: none;
+  }
+  body {
+    font-size: 15px;
+    line-height: 1.5;
+    flex-direction: column;
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--vvt, 0px);
+    height: var(--vvh, 100dvh);
+    overscroll-behavior: none;
+    touch-action: manipulation;
+  }
+  body .wide-only {
+    display: none;
+  }
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  #pane,
+  #session {
+    display: contents;
+  }
+  #top {
+    order: 1;
+  }
+  #side,
+  #main,
+  #session-head {
+    order: 2;
+  }
+  #turns {
+    order: 3;
+  }
+  #bar-row {
+    order: 4;
+  }
+  #toast {
+    order: 5;
+  }
+  #composer {
+    order: 6;
+  }
+  #bar,
+  #scrim {
+    display: none;
+  }
+  #main {
+    flex: 1;
+    padding: 12px;
+  }
+
+  /* The header: menu, the session's title, its state. */
+  #top {
+    min-height: 48px;
+    padding: 0 4px 0 0;
+    gap: 0;
+  }
+  .drawer-button {
+    display: inline-block;
+    min-width: 48px;
+    min-height: 48px;
+    font-size: 22px;
+    color: var(--text);
+  }
+  #top .title {
+    flex: 1;
+    min-width: 0;
+    min-height: 48px;
+    padding: 0 8px;
+    border: 0;
+    text-align: left;
+    color: var(--text);
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  span.title.phone-only {
+    display: flex;
+    align-items: center;
+    color: var(--accent);
+  }
+  .state-dot {
+    display: inline;
+    padding: 0 14px;
+  }
+  .retitle input {
+    min-height: 40px;
+  }
+
+  /* The conversation. Code and diffs scroll sideways inside themselves, never the page. */
+  #turns {
+    flex: 1;
+    min-height: 0;
+    padding: 4px 12px 12px;
+    overflow-x: hidden;
+  }
+  pre.code,
+  pre.out {
+    white-space: pre;
+    overflow-wrap: normal;
+    overflow-x: auto;
+  }
+  .diff {
+    overflow-x: auto;
+  }
+  .dl {
+    white-space: pre;
+    overflow-wrap: normal;
+    width: max-content;
+    min-width: 100%;
+  }
+  details > summary {
+    min-height: 44px;
+    align-items: center;
+  }
+  details > summary::before {
+    width: 2ch;
+  }
+  details.tool > summary {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding: 4px 0;
+  }
+  .tool-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .tool-tail {
+    flex: 0 1 auto;
+    max-width: 40%;
+    margin-left: 0;
+    min-width: 0;
+  }
+  .subagent > summary {
+    padding: 4px 0;
+  }
+  /* The copy button sits under its answer or its code, in sight and away from the text. */
+  .message,
+  .codeblock {
+    display: flex;
+    flex-direction: column;
+  }
+  .message > button.copy,
+  .codeblock > button.copy {
+    order: 2;
+    align-self: flex-end;
+    position: static;
+    min-height: 32px;
+    padding: 0 12px;
+    opacity: 1;
+  }
+  /* A question's choices are the card's buttons over the prompt. */
+  .question .choices {
+    display: none;
+  }
+
+  /* The bar: one row, opened into the bar sheet by a tap. */
+  #bar-row {
+    display: flex;
+    align-items: center;
+    gap: 2ch;
+    width: 100%;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 0;
+    border-top: 1px solid var(--border);
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  #bar-row:empty {
+    display: none;
+  }
+  .row-left {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-left > * + * {
+    margin-left: 2ch;
+  }
+  .row-files {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-usage {
+    flex: none;
+  }
+  #toast:not(:empty) {
+    display: block;
+    padding: 6px 12px;
+    border-top: 1px solid var(--border);
+  }
+  #toast .seg {
+    white-space: normal;
+  }
+
+  /* The prompt: full width at the bottom, growing to six lines, one button to send, stop or queue. */
+  #composer {
+    display: flex;
+    flex-direction: column;
+    border-bottom: 0;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  }
+  #complete {
+    order: 0;
+  }
+  #ask {
+    order: 1;
+  }
+  #queue {
+    order: 2;
+  }
+  #attached {
+    order: 3;
+  }
+  .prompt-row {
+    order: 4;
+    align-items: flex-end;
+  }
+  #prompt-tools {
+    order: 5;
+  }
+  .caret {
+    padding-bottom: 11px;
+  }
+  #composer textarea {
+    min-height: 44px;
+    max-height: calc(6lh + 20px);
+    padding: 10px 0;
+    overflow-y: auto;
+  }
+  #prompt-actions button.send-one {
+    display: inline-block;
+    min-width: 72px;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  .send-one.stop {
+    background: none;
+    color: var(--error);
+    border-color: var(--error);
+  }
+  #prompt-tools {
+    display: none;
+    gap: 6px;
+    padding-top: 4px;
+  }
+  #composer.blank #prompt-tools,
+  #composer:focus-within #prompt-tools {
+    display: flex;
+  }
+  #prompt-tools button {
+    min-width: 56px;
+    min-height: 40px;
+    border-color: var(--border);
+    color: var(--text);
+  }
+  .queued {
+    min-height: 40px;
+  }
+  .queued button {
+    min-height: 40px;
+  }
+
+  /* A card over the prompt for what waits: its words, then a full-width button per answer. */
+  #ask:not(:empty) {
+    padding-bottom: 8px;
+  }
+  .card {
+    border-left: 0;
+    border-top: 1px solid var(--warn);
+    padding: 6px 0 0;
+    margin: 0;
+  }
+  .ask-card {
+    display: block;
+  }
+  .card-head {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    border: 0;
+    padding: 2px 4px 8px;
+    text-align: left;
+  }
+  .card-title,
+  .card-sub {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  .card-sub {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+  .card-choices {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .card-choice {
+    width: 100%;
+    min-height: 52px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
+    padding: 4px 12px;
+    border: 1px solid var(--border);
+    line-height: 1.3;
+  }
+  .card-choice .choice-label {
+    font-weight: 700;
+  }
+  .card-choice.allow {
+    border-color: var(--success);
+  }
+  .card-choice .does {
+    font-size: 13px;
+  }
+
+  /* The command list comes up as a sheet over the prompt, filtered by what is typed under it. */
+  #complete {
+    margin: -6px -8px 6px;
+    border-top: 1px solid var(--accent);
+    max-height: none;
+    height: calc(var(--vvh, 100dvh) * 0.6);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    translate: 0 var(--pull, 0px);
+  }
+  .complete-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    color: var(--accent);
+    font-weight: 700;
+    padding-bottom: 4px;
+    touch-action: none;
+  }
+  #complete .opt {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
+    min-height: 52px;
+    padding: 4px 12px;
+  }
+  .opt-label {
+    min-width: 0;
+  }
+  .opt-desc {
+    white-space: normal;
+  }
+  .none {
+    padding: 12px;
+  }
+  .grab {
+    width: 40px;
+    height: 2px;
+    margin: 8px auto 6px;
+    background: var(--textMute);
+  }
+
+  /* Sheets: from the bottom over a dimmed page, closed by a tap beside them or a drag down. */
+  #sheet:not(:empty) {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: color-mix(in srgb, var(--bg) 60%, transparent);
+  }
+  .sheet {
+    max-height: 85%;
+    border-top: 1px solid var(--accent);
+    padding: 0 0 calc(12px + env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+    translate: 0 var(--pull, 0px);
+  }
+  .sheet > .grab,
+  .sheet-head {
+    touch-action: none;
+  }
+  .sheet-head {
+    min-height: 44px;
+    padding: 0 4px 0 12px;
+  }
+  .sheet-head button {
+    min-height: 44px;
+  }
+  .sheet .row-main {
+    min-height: 52px;
+    justify-content: center;
+    padding: 4px 12px 4px 3ch;
+  }
+  .sheet .row-sub {
+    white-space: normal;
+  }
+  .sheet-usage > :not(.grab, .sheet-head),
+  .sheet-keys > :not(.grab, .sheet-head),
+  .sheet-files > p {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+  .sheet-usage button {
+    min-height: 44px;
+  }
+  .sheet-keys .keys li {
+    padding: 8px 0;
+  }
+  .keys .key {
+    min-width: 0;
+    display: inline;
+  }
+  /* The bar sheet: a segment per row, the whole row its button. */
+  .bar-line {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 1ch;
+    min-height: 48px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--surface);
+  }
+  .bar-name {
+    flex: none;
+    width: 11ch;
+  }
+  .bar-line .seg {
+    white-space: normal;
+    min-width: 0;
+  }
+  .bar-line > button.seg::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .window {
+    padding: 4px 0;
+  }
+
+  /*
+   * A strip at the left edge takes the swipe that opens the drawer, so the browser never reads it
+   * as its own swipe back: phone.ts does the rest.
+   */
+  #edge {
+    display: block;
+    position: fixed;
+    z-index: 5;
+    left: 0;
+    top: calc(var(--vvt, 0px) + 56px);
+    width: 20px;
+    height: calc(var(--vvh, 100dvh) - 56px);
+    touch-action: none;
+  }
+  body.drawer #edge,
+  body[data-screen="sessions"] #edge {
+    display: none;
+  }
+
+  /* The drawer: the sessions over the whole page, sliding in from the left. */
+  #side {
+    display: block;
+    position: fixed;
+    z-index: 15;
+    top: var(--vvt, 0px);
+    left: 0;
+    width: 100%;
+    height: var(--vvh, 100dvh);
+    background: var(--bg);
+    border-right: 0;
+    padding: env(safe-area-inset-top) 0 calc(12px + env(safe-area-inset-bottom));
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 0.18s ease-out,
+      visibility 0s linear 0.18s;
+  }
+  body.drawer #side {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.18s ease-out;
+  }
+  body[data-screen="sessions"] #side {
+    position: static;
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    width: auto;
+    padding-top: 0;
+    transform: none;
+    visibility: visible;
+    transition: none;
+  }
+  body[data-screen="sessions"] #main {
+    display: none;
+  }
+  body.drawer .drawer-head {
+    display: flex;
+  }
+  .drawer-head {
+    align-items: center;
+    min-height: 48px;
+    padding-left: 12px;
+    color: var(--accent);
+    font-weight: 700;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 6px;
+  }
+  .drawer-head span {
+    flex: 1;
+  }
+  .drawer-head button {
+    min-width: 64px;
+    min-height: 48px;
+  }
+  .core-head,
+  .computer-head {
+    padding: 0 12px;
+  }
+  .computer-head {
+    min-height: 36px;
+    align-items: center;
+  }
+  .computer-head .new-folder {
+    min-height: 36px;
+  }
+  .folder-row {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  .row.session .row-main {
+    min-height: 44px;
+    align-items: center;
+    padding: 0 12px 0 4ch;
+  }
+  .folder > .folder-action {
+    display: flex;
+    align-items: center;
+    flex-basis: 100%;
+    min-height: 44px;
+    padding: 0 12px 0 4ch;
+    color: var(--accent);
+    text-align: left;
+    margin: 0;
+  }
+  .folder > .folder-action::before {
+    content: "+ ";
+    white-space: pre;
+  }
+  .side-nav {
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+  }
+  .side-nav button {
+    min-height: 48px;
+    padding: 0 12px;
+    text-align: left;
+    color: var(--text);
+    border-bottom: 1px solid var(--surface);
+  }
+  .new-folder-form {
+    margin: 4px 12px 8px;
+  }
+  #side .note,
+  #side .note-again,
+  #side .offer,
+  #side > p {
+    margin: 4px 12px;
+  }
+
+  /* Screens and rows: tall enough for a thumb. */
+  .row-main,
+  .choice {
+    min-height: 44px;
+  }
+  .actions button,
+  button.wide {
+    min-height: 44px;
+  }
+  .choices {
+    flex-direction: column;
+    gap: 0;
+  }
+  .choice {
+    flex-wrap: wrap;
+    padding: 6px 0;
+    line-height: 1.3;
+  }
+}

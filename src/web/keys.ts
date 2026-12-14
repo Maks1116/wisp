@@ -4,6 +4,9 @@ import { closeSheet, type Deps, openSheet } from "./actions.ts";
 import { type Child, h } from "./dom.ts";
 import type { Sheet } from "./state.ts";
 
+/** Where the page has room for the sidebar beside the pane: tablets and up. A phone gets a drawer. */
+export const WIDE = "(min-width: 769px)";
+
 /** The actions the page answers to. A browser keeps some keys, such as ctrl+n, for itself. */
 export const PAGE_ACTIONS = [
   "send",
@@ -70,11 +73,35 @@ export function keysScreen(): Child[] {
   ];
 }
 
+/** A phone's gestures and buttons, in place of the keys, in the keys' form. */
+const GESTURES: [string, string][] = [
+  ["swipe from the left edge", "sessions"],
+  ["tap the title", "rename"],
+  ["tap the bar", "model, mode, usage"],
+  ["/", "commands"],
+  ["Picture", "attach pictures"],
+  ["tap a call", "fold or unfold"],
+  ["copy", "copy an answer"],
+  ["back", "close"],
+];
+
+export function gesturesList(): Child[] {
+  return [
+    h(
+      "ul",
+      { class: "keys gestures" },
+      GESTURES.map(([what, does]) =>
+        h("li", {}, h("span", { class: "c-accent key", text: what }), h("span", { text: ` - ${does}` })),
+      ),
+    ),
+  ];
+}
+
 /** The page's keys outside the prompt: lists that move with the arrows, the pickers, sessions, the sidebar. */
 export function listenKeys(d: Deps & { prompt: HTMLTextAreaElement }) {
   const { state, changed, prompt } = d;
   function sidebar() {
-    if (matchMedia("(min-width: 900px)").matches) state.sideHidden = !state.sideHidden;
+    if (matchMedia(WIDE).matches) state.sideHidden = !state.sideHidden;
     else state.drawer = !state.drawer;
     changed();
   }

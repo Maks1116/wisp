@@ -40,6 +40,7 @@ export function placeList(state: WebState, core: string, row: (s: SessionInfo) =
             "data-place": `${core}\n${c.worker ?? ""}\n${f.cwd}`,
             text: shortPath(f.cwd, c.home, 48),
           }),
+          picked && !c.away && newSessionRow(core, c.worker, f.cwd),
           picked && may && newFolderButton(core, c.worker, f.cwd),
           newFolderForm(state, core, c.worker, f.cwd),
           h("ul", { class: "rows" }, f.sessions.map(row)),
@@ -56,8 +57,21 @@ export function noticeEls(state: WebState): Child[] {
 
 const placeOf = (core: string, worker: string | undefined, cwd: string) => `${core}\n${worker ?? ""}\n${cwd}`;
 
+/** On a phone, a picked folder's first row starts a session in it: no path to type. */
+function newSessionRow(core: string, worker: string | undefined, cwd: string): Child {
+  return h("button", {
+    class: "quiet folder-action phone-only",
+    "data-create-here": placeOf(core, worker, cwd),
+    text: "New session here",
+  });
+}
+
 function newFolderButton(core: string, worker: string | undefined, cwd: string): Child {
-  return h("button", { class: "quiet new-folder", "data-new-folder": placeOf(core, worker, cwd), text: "New folder" });
+  return h("button", {
+    class: "quiet new-folder folder-action",
+    "data-new-folder": placeOf(core, worker, cwd),
+    text: "New folder",
+  });
 }
 
 /** The name of a new folder, under the row it was asked from. `cwd` undefined: under the computer's heading. */

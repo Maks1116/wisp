@@ -2,31 +2,52 @@ import { groupCode } from "../client/channel.ts";
 import { shortPath } from "../client/places.ts";
 import { LEND_ELSEWHERE } from "../client/reach.ts";
 import type { SessionInfo } from "../protocol.ts";
+import { stateNow } from "./bar.ts";
 import { coreState, ownCore, slotOf } from "./cores.ts";
 import { type Child, h } from "./dom.ts";
 import { noteEl } from "./note.ts";
 import { pushSection } from "./push-view.ts";
-import type { WebState } from "./state.ts";
+import { connText, type WebState } from "./state.ts";
 import { pickedFolder, placeList } from "./where.ts";
 
 /** Screens with no heading of their own are named in the header. */
 const SCREEN_TITLES: Record<string, string> = { usage: "usage", keys: "keys" };
 
-/** The drawer's button on a phone, the mark, and what the page shows: the session's title or the screen's name. */
+/**
+ * The drawer's button on a phone, the mark, and what the page shows: the session's title, which a tap
+ * renames, or the screen's name. A phone adds the session's state as a dot.
+ */
 export function header(state: WebState, title: string | undefined): Child[] {
-  const shown = state.screen === "session" ? title || "untitled" : SCREEN_TITLES[state.screen];
+  const inSession = state.screen === "session";
+  const shown = inSession ? title || "untitled" : SCREEN_TITLES[state.screen];
+  const dot = dotOf(state);
   return [
     state.cores.length > 0 &&
       h("button", { class: "quiet drawer-button", "data-drawer": "1", "aria-label": "sessions", text: "≡" }),
     h(
       "button",
-      { class: "brand", "data-go": "cores", "aria-label": "computers" },
+      { class: "brand wide-only", "data-go": "cores", "aria-label": "computers" },
       h("img", { class: "mark", src: "mark.svg", alt: "" }),
       "wisp",
     ),
-    shown && h("span", { class: "title", text: shown }),
+    shown &&
+      (inSession
+        ? h("button", { class: "title", "data-retitle-start": "1", "aria-label": "rename", text: shown })
+        : h("span", { class: "title", text: shown })),
+    !shown && h("span", { class: "title phone-only", text: "wisp" }),
+    inSession &&
+      h("span", { class: `state-dot phone-only ${dot.cls}`, role: "img", "aria-label": dot.text, text: "●" }),
     state.conn.state === "refused" && h("span", { class: "conn-why", text: state.conn.reason }),
   ];
+}
+
+/** The header's dot: what the agent does, or a connection in trouble. */
+export function dotOf(state: WebState): { cls: string; text: string } {
+  if (state.conn.state !== "connected")
+    return { cls: state.conn.state === "connecting" ? "c-textMute" : "c-error", text: connText(state) };
+  const st = stateNow(state);
+  if (!st) return { cls: "c-textMute", text: "idle" };
+  return { cls: st.cls.split(" ")[0]!, text: st.text };
 }
 
 const coreStatus = (state: WebState, name: string) =>
@@ -169,13 +190,19 @@ export function sessionsScreen(state: WebState): Child[] {
   const picked = pickedFolder(state);
   const guest = ownCore(slotOf(state, state.core));
   return [
+    h(
+      "div",
+      { class: "drawer-head phone-only" },
+      h("span", { text: "Sessions" }),
+      h("button", { class: "quiet", "data-drawer": "0", text: "close" }),
+    ),
     ...order.map((core) => [noteEl(state, core.name), coreSessions(state, core.name)]),
     guest && !picked.cwd && h("p", { class: "c-textDim", text: LEND_ELSEWHERE }),
     live.length > 0 &&
       !!picked.cwd &&
       h(
         "form",
-        { class: "new", "data-create": "1" },
+        { class: "new wide-only", "data-create": "1" },
         live.length > 1 && h("label", { for: "new-core", text: "New session on" }),
         live.length > 1 &&
           h(
@@ -199,7 +226,7 @@ export function sessionsScreen(state: WebState): Child[] {
       ),
     h(
       "nav",
-      { class: "side-nav" },
+      { class: "side-nav", "aria-label": "screens" },
       h("button", { class: "quiet", "data-go": "cores", text: "computers" }),
       h("button", { class: "quiet", "data-go": "usage", text: "usage" }),
       h("button", { class: "quiet", "data-go": "keys", text: "keys" }),

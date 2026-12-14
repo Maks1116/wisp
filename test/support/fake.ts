@@ -224,6 +224,34 @@ export function fakeDriver(ctx: DriverContext): Driver & {
         emit({ type: "asked", ask: `q${n}`, call, title: "ExitPlanMode", choices: [...CHOICES] });
         return;
       }
+      // Lines far wider than a phone: a page must scroll them inside themselves, never sideways.
+      case "wide": {
+        const long = "const parsed = tokens.map((token) => normalise(token, { keepWhitespace: false, strict: true }));";
+        const title = "Edit src/parser/expressions/binary-operators/precedence-climbing.ts";
+        emit({ type: "tool_call", call: `x${n}`, name: "Edit", title, input: { file_path: "precedence.ts" } });
+        emit({
+          type: "tool_result",
+          call: `x${n}`,
+          ok: true,
+          text: "edited",
+          change: {
+            path: "precedence.ts",
+            added: 2,
+            removed: 1,
+            hunks: [
+              {
+                oldStart: 10,
+                oldLines: 3,
+                newStart: 10,
+                newLines: 4,
+                lines: [` ${long}`, `-${long}`, `+${long}`, `+${long} // again`],
+              },
+            ],
+          },
+        });
+        emit({ type: "message", id: `m${n}`, text: `Changed:\n\n\`\`\`ts\n${long}\n\`\`\`` });
+        return end("completed");
+      }
       case "edit": {
         const hunk = {
           oldStart: 1,

@@ -23,6 +23,7 @@ export const WEB_COMMANDS = new Set([
   "/note",
   "/sidebar",
   "/changes",
+  "/files",
   "/archive",
   "/archived",
   "/delete",
@@ -83,8 +84,19 @@ export function wanted(
 export function completionEls(state: WebState): Child[] {
   const c = state.completion;
   if (!c) return [];
+  // On a phone the list is a sheet over the prompt, with a head to drag it closed by.
+  const head = h(
+    "div",
+    { class: "complete-head phone-only" },
+    h("div", { class: "grab", "aria-hidden": "true" }),
+    h("span", { text: c.kind === "slash" ? "Commands" : "Files" }),
+  );
   if (!c.rows.length)
-    return [h("div", { class: "c-textMute none", text: c.kind === "slash" ? "no command" : "no file" })];
+    return [head, h("div", { class: "c-textMute none", text: c.kind === "slash" ? "no command" : "no file" })];
+  return [head, ...rows(c)];
+}
+
+function rows(c: Completion): Child[] {
   return c.rows.map((r, i) =>
     h(
       "button",

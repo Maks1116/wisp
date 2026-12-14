@@ -10,6 +10,7 @@ import { DEFAULTS } from "../tui/defaults.ts";
 import { meter, modelRole, readableModel, resetTime, tokens, windowLabel } from "../tui/views/parts.ts";
 import { ownCore } from "./cores.ts";
 import { type Child, h } from "./dom.ts";
+import { progressText, sendingNow } from "./files.ts";
 import { spans } from "./markdown.ts";
 import { agentOf, subagentsOf } from "./sheets.ts";
 import { connText, type WebState } from "./state.ts";
@@ -20,22 +21,30 @@ const { layout } = DEFAULTS;
 const { glyphs } = DEFAULTS.theme;
 
 export function barEls(state: WebState): Child[] {
-  const segs = [
-    model(state),
-    account(state),
-    mode(state),
-    now(state),
-    subagents(state),
-    worker(state),
-    changes(state),
-    folder(state),
-    context(state),
-    ...limits(state),
-    connection(state),
+  return [
+    ...barParts(state).map((p) => p.el),
     // The notice comes last and goes when its time is up, as in the terminal's status line.
     ...noticeEls(state),
-  ].filter(Boolean);
-  return segs;
+  ];
+}
+
+/** The bar's segments by name, in the terminal's order: the phone's bar sheet lists them one per row. */
+export function barParts(state: WebState): { name: string; el: Child }[] {
+  const parts: { name: string; el: Child }[] = [
+    { name: "model", el: model(state) },
+    { name: "account", el: account(state) },
+    { name: "mode", el: mode(state) },
+    { name: "now", el: now(state) },
+    { name: "subagents", el: subagents(state) },
+    { name: "computer", el: worker(state) },
+    { name: "changes", el: changes(state) },
+    { name: "files", el: files(state) },
+    { name: "folder", el: folder(state) },
+    { name: "context", el: context(state) },
+    ...limits(state).map((el, i) => ({ name: shownWindows(state)[i]!.name, el })),
+    { name: "computer", el: connection(state) },
+  ];
+  return parts.filter((p) => p.el);
 }
 
 /** What the bar shows, to redraw it only when that changes. */
@@ -54,6 +63,7 @@ export function barKey(state: WebState): string {
     state.workers,
     state.where,
     state.notice ?? null,
+    state.transfers.map((t) => [t.transfer, t.state, t.sent]),
     Math.floor(state.now / 60_000),
   ]);
 }
@@ -62,16 +72,20 @@ function pill(text: string, role: string, attrs: Record<string, string>): HTMLEl
   return h("button", { class: `seg pill bg-${role}`, ...attrs, text });
 }
 
-function model(state: WebState): Child {
+/** The model's name as the bar says it, and its colour's role. */
+export function modelText(state: WebState): { name: string; role: string } | undefined {
   const a = agentOf(state);
   if (!a?.model) return undefined;
   const listed = state.options?.models.find((m) => m.id === a.model)?.name;
   let name = listed ?? a.modelName ?? readableModel(a.model);
   if (a.model === "default" && a.resolved) name = readableModel(a.resolved);
-  return pill([name, a.effort].filter(Boolean).join(" "), modelRole(a.resolved ?? a.model), {
-    "data-sheet": "model",
-    "aria-label": "model",
-  });
+  return { name: [name, a.effort].filter(Boolean).join(" "), role: modelRole(a.resolved ?? a.model) };
+}
+
+function model(state: WebState): Child {
+  const m = modelText(state);
+  if (!m) return undefined;
+  return pill(m.name, m.role, { "data-sheet": "model", "aria-label": "model" });
 }
 
 /** A guest sees the account, and picks it only when the owner gave it more than one. */
@@ -94,11 +108,10 @@ function mode(state: WebState): Child {
   return pill(name, layout.modeRoles[a.mode] ?? "warn", { "data-sheet": "mode", "aria-label": "mode" });
 }
 
-function now(state: WebState): Child {
+/** Whether the open session waits for an answer. */
+export function asking(state: WebState): boolean {
   const view = state.open ? state.views.get(state.open) : undefined;
-  const a = agentOf(state);
-  const turns = view?.transcript.turns ?? [];
-  const asking = turns.some((t) =>
+  return (view?.transcript.turns ?? []).some((t) =>
     t.items.some(function open(i): boolean {
       if (i.kind === "question") return i.answer === undefined;
       if (i.kind === "tool") return i.children.some(open);
@@ -106,15 +119,27 @@ function now(state: WebState): Child {
       return false;
     }),
   );
+}
+
+/** What the open session's agent is doing, when that is worth a word. */
+export function stateNow(state: WebState): { text: string; cls: string; spin?: boolean } | undefined {
+  const a = agentOf(state);
+  if (asking(state)) return { text: `${glyphs.waiting} waiting for you`, cls: "c-warn b" };
+  if (a?.state === "working") return { text: "working", cls: "c-accent", spin: true };
+  if (a?.state === "failed") return { text: "failed", cls: "c-error" };
+  if (a?.state === "needs_login") return { text: "needs login", cls: "c-warn" };
+  if (a?.state === "starting") return { text: "starting", cls: "c-textDim", spin: true };
+  return undefined;
+}
+
+export const stateEl = (s: NonNullable<ReturnType<typeof stateNow>>): HTMLElement =>
+  h("span", { class: s.cls }, s.spin && h("span", { class: "spin" }), s.spin ? ` ${s.text}` : s.text);
+
+function now(state: WebState): Child {
   const others = state.sessions.filter((s) => s.id !== state.open && s.agents.some((x) => x.waiting)).length;
   const parts: Child[] = [];
-  if (asking) parts.push(h("span", { class: "c-warn b", text: `${glyphs.waiting} waiting for you` }));
-  else if (a?.state === "working")
-    parts.push(h("span", { class: "c-accent" }, h("span", { class: "spin" }), " working"));
-  else if (a?.state === "failed") parts.push(h("span", { class: "c-error", text: "failed" }));
-  else if (a?.state === "needs_login") parts.push(h("span", { class: "c-warn", text: "needs login" }));
-  else if (a?.state === "starting")
-    parts.push(h("span", { class: "c-textDim" }, h("span", { class: "spin" }), " starting"));
+  const st = stateNow(state);
+  if (st) parts.push(stateEl(st));
   if (others)
     parts.push(
       h("button", {
@@ -176,6 +201,19 @@ function changes(state: WebState): Child {
   );
 }
 
+/** Files on their way: the first, and how many more. */
+function files(state: WebState): Child {
+  const going = sendingNow(state);
+  if (!going.length) return undefined;
+  const more = going.length > 1 ? `  +${going.length - 1}` : "";
+  return h("button", {
+    class: "seg c-accent files-seg",
+    "data-sheet": "files",
+    "aria-label": "files",
+    text: `${progressText(going[0]!)}${more}`,
+  });
+}
+
 /** The open session's folder, or where the next one starts. */
 function folder(state: WebState): Child {
   const t = state.open ? state.views.get(state.open)?.transcript : undefined;
@@ -215,11 +253,15 @@ export function windowsOf(state: WebState): LimitWindow[] {
   return state.limits[agentOf(state)?.profile ?? "default"]?.windows ?? [];
 }
 
-function limits(state: WebState): Child[] {
-  const shown = windowsOf(state)
+/** The windows the bar shows, in the terminal's order. */
+export function shownWindows(state: WebState): LimitWindow[] {
+  return windowsOf(state)
     .filter((w) => layout.limits.includes(w.name))
     .sort((a, b) => layout.limits.indexOf(a.name) - layout.limits.indexOf(b.name));
-  return shown.map((w) => {
+}
+
+function limits(state: WebState): Child[] {
+  return shownWindows(state).map((w) => {
     const left = Math.max(0, Math.min(100, Math.round(100 - w.usedPercent)));
     const bar = meter(left / 100, glyphs, layout.meterUsedFirst);
     return h(

@@ -6,32 +6,35 @@ export { agentOf, sheetFor };
 import type { SessionView, Sheet, WebState } from "./state.ts";
 import { leadingMarks, type TurnContext, turnEl } from "./turns.ts";
 
-export function sheetEl(sheet: Sheet): HTMLElement {
+/** A picker's rows, or `body` for a sheet that draws its own. */
+export function sheetEl(sheet: Sheet, body?: Child[]): HTMLElement {
   return h(
     "div",
-    { class: "sheet", role: "dialog", "aria-label": sheet.title },
+    { class: `sheet sheet-${sheet.kind}`, role: "dialog", "aria-label": sheet.title },
+    h("div", { class: "grab", "aria-hidden": "true" }),
     h(
       "div",
       { class: "sheet-head" },
       h("span", { text: sheet.title }),
       h("button", { class: "quiet", "data-close": "1", text: "close" }),
     ),
-    h(
-      "ul",
-      { class: "rows" },
-      sheet.options.map((o) =>
-        h(
-          "li",
-          {},
+    body ??
+      h(
+        "ul",
+        { class: "rows" },
+        sheet.options.map((o) =>
           h(
-            "button",
-            { class: `row-main${o.current ? " current" : ""}`, "data-pick": o.id, disabled: o.disabled },
-            h("span", { class: "row-title", text: o.label }),
-            o.detail && h("span", { class: "row-sub", text: o.detail }),
+            "li",
+            {},
+            h(
+              "button",
+              { class: `row-main${o.current ? " current" : ""}`, "data-pick": o.id, disabled: o.disabled },
+              h("span", { class: "row-title", text: o.label }),
+              o.detail && h("span", { class: "row-sub", text: o.detail }),
+            ),
           ),
         ),
       ),
-    ),
   );
 }
 
