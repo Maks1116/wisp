@@ -101,6 +101,9 @@ Update: the four copy commands again, then
 Cores and devices reconnect by themselves. There is no automatic update, on purpose: this
 service hands code to phones.
 
+One file in place of Bun and the source. The build uses Bun's own portable runtime
+(the -baseline target): a Bun installed from a Linux distribution's package links against that
+system's libraries, and a file built with it does not start on another system.
 One file in place of Bun and the source. `bun run relay:build` compiles the relay with Bun inside
 it to dist/wisp-relay, about 90 MB, for 64 bit x86 Linux (change --target in package.json for
 another kind of server). The server then needs no Bun, no /opt/wisp checkout and no bun install,

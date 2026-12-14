@@ -13,7 +13,7 @@ if (process.argv[2] === "linux") {
       "bun",
       "build",
       "--compile",
-      "--target=bun-linux-x64",
+      "--target=bun-linux-x64-baseline",
       "--external",
       "x11",
       "--define",
