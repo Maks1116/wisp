@@ -28,7 +28,10 @@ export type Status = Extract<
       | "worker_joined"
       | "worker_left"
       | "worker_replaced"
-      | "note";
+      | "note"
+      | "file_offer"
+      | "file_offer_ended"
+      | "file_progress";
   }
 >;
 export type AgentDefaults = Extract<CoreMessage, { type: "agent_defaults" }>;

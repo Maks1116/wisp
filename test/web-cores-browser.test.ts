@@ -65,7 +65,7 @@ test.skipIf(!BROWSER)(
     await page.until(
       `!document.querySelector("#session").hidden && document.querySelector(".conn").textContent === "on desk"`,
     );
-    await page.click('[data-go="sessions"]');
+    await page.click(".drawer-button");
     await lab.fake.core.stop();
     await page.until(`document.querySelector('[data-core-group="lab"] .core-state')?.textContent.startsWith("lost")`);
     expect(

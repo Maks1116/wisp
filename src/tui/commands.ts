@@ -55,6 +55,9 @@ export function actMore(state: State, action: Action, target: Target, effects: E
     case "changes":
       openPanel(state, "changes", effects);
       return true;
+    case "arrivals":
+      openPanel(state, "arrivals", effects);
+      return true;
   }
   return false;
 }

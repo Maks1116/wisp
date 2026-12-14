@@ -19,10 +19,19 @@ import type {
   WorkTool,
 } from "../protocol.ts";
 import { hideEmails } from "../wire/text.ts";
-import type { AgentChoice, Baseline, Driver, DriverContext, DriverFactory, DriverOutput } from "./driver.ts";
+import type {
+  AgentChoice,
+  Baseline,
+  Driver,
+  DriverContext,
+  DriverFactory,
+  DriverOutput,
+  SessionFiles,
+} from "./driver.ts";
 import { type Log, openLog } from "./log.ts";
 import type { ProfileSpec } from "./profiles.ts";
 import { type Agent, isRunning, newAgent, trackAgent } from "./session-agent.ts";
+import type { SendFrom } from "./transfers.ts";
 
 export class WispError extends Error {
   constructor(
@@ -61,6 +70,8 @@ export type SessionHooks = {
   guestProfiles?(device: string): string[] | undefined;
   /** A listed profile that is gone or signed out, said once. */
   skippedProfile?(profile: string, why: string): void;
+  /** What the session's agent may send to other computers, and how (transfers.ts). */
+  files?(from: SendFrom): SessionFiles;
   /** Runs a tool of a worker session on its worker's device (workers.ts). */
   work?(
     device: string,
@@ -508,7 +519,26 @@ export class Session {
       emit: (out) => this.fromDriver(agent, out),
       profileSpec: (id) => this.hooks.profiles?.spec(id),
       ...(this.worker ? { worker: this.hands(this.worker) } : {}),
+      ...(this.hooks.files ? { files: this.hooks.files(this.sendFrom()) } : {}),
     });
+  }
+
+  /** This session's computer, for what it sends. A guest's session stays one (as `hands` does). */
+  private sendFrom(): SendFrom {
+    const w = this.worker;
+    const guest = !!w && (w.reach === "own" || this.hooks.deviceReach?.(w.device) === "own");
+    return { session: this.id, cwd: this.cwd, ...(w ? { device: w.device } : {}), guest };
+  }
+
+  /** Someone has the session open now. */
+  get watched(): boolean {
+    return this.subscribers.size > 0;
+  }
+
+  /** A line saying a file arrived on this session's computer. The agent is not told. */
+  received(from: string, name: string, path: string, bytes: number): void {
+    if (this.closed) return;
+    this.record(CORE, { type: "file_received", from, name, path, bytes });
   }
 
   /** What the driver of a worker session gets: the worker, and a call that always answers. */

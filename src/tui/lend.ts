@@ -1,7 +1,9 @@
 import { homedir } from "node:os";
 import { tooBroad } from "../client/places.ts";
 import type { JoinTarget } from "../worker/join.ts";
+import type { Offer } from "../worker/transfer.ts";
 import { scoped } from "./cores.ts";
+import { offerDecided } from "./file-offers.ts";
 import { shut } from "./pairings.ts";
 import { isOwn } from "./reach.ts";
 import { notice, type State } from "./state.ts";
@@ -71,7 +73,8 @@ async function share(
   at.lending = { root: to.root, stop: () => stop.abort(), move };
   changed();
   const { startWorker } = await import("../worker/join.ts");
-  const why = await startWorker({ ...to, client: "wisp", note: () => {}, signal: stop.signal });
+  const files = { decide: (o: Offer) => offerDecided(state, o, changed), acceptFrom: to.acceptFrom ?? [] };
+  const why = await startWorker({ ...to, client: "wisp", note: () => {}, signal: stop.signal, files });
   if (stop.signal.aborted) return;
   const shared = at.lending?.placed;
   at.lending = { root: to.root, refused: true, move };

@@ -1,26 +1,25 @@
 import { channel, STAGGER_MS, unpairFrom, withCore } from "../client/channel.ts";
 import type { KnownCore } from "../client/cores.ts";
-import { confirmed, type Deps, openSheet, picked, renameCore, send, startPairing } from "./actions.ts";
-import { attachedEls, startAttach } from "./attach.ts";
-import { h, region } from "./dom.ts";
+import { closeSheet, confirmed, type Deps, openSheet, picked, renameCore, send, startPairing } from "./actions.ts";
+import { startAttach } from "./attach.ts";
 import { indexedStore } from "./idb.ts";
 import { deviceKeyPair, dropCore, readStored } from "./identity.ts";
 import { answerOffer, introduce, offered, openDevices, pickCore, startIntroducing } from "./introduce.ts";
-import { devicesScreen, offerEl } from "./introduce-view.ts";
+import { listenKeys } from "./keys.ts";
 import { startLink } from "./link.ts";
-import { noteEl } from "./note.ts";
 import { pictureStore } from "./pictures.ts";
-import { isLocal, type Page, ticketFromHash } from "./place.ts";
+import { type Page, ticketFromHash } from "./place.ts";
+import { startPrompt } from "./prompting.ts";
 import { startPush } from "./push.ts";
 import { browserPlatform } from "./push-browser.ts";
 import { openTarget, shortKey } from "./push-shapes.ts";
-import { canScan, scanTicket } from "./scan.ts";
-import { coresScreen, header, pairScreen, sessionsKey, sessionsScreen } from "./screens.ts";
-import { chips, drawTurns, queueEls, sheetEl } from "./session.ts";
-import { subagentPath, subagentSheet, subagentsOf } from "./sheets.ts";
-import { initialState, notice, running, type Sheet } from "./state.ts";
+import { scanTicket } from "./scan.ts";
+import { subagentPath } from "./sheets.ts";
+import { initialState, notice, type Sheet } from "./state.ts";
 import { memoryStore, type Store } from "./store.ts";
-import { noticeEls, pickWhere, whereTo } from "./where.ts";
+import { answers } from "./turns.ts";
+import { render as draw } from "./view.ts";
+import { pickWhere, whereTo } from "./where.ts";
 import type { OpenMessage } from "./worker.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -110,6 +109,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     return true;
   };
   const d: Deps = { state, link, store, keyPair, page, changed };
+  const cmd = { ...d, open: (session: string) => link.open(session), sidebar: () => keys.sidebar() };
   if (!kept) notice(state, "This browser keeps nothing: pairing ends on reload.", "warn", 15_000);
 
   if (fromLink) {
@@ -165,86 +165,17 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     state.now = Date.now();
     address();
     if (state.notice && state.notice.until < state.now) state.notice = undefined;
-    region(
-      $("top"),
-      `${state.conn.state}|${JSON.stringify(state.conn)}|${state.core}|${Math.floor(state.now / 1000)}`,
-      () => header(state),
-    );
-    region($("notice"), JSON.stringify(state.notice ?? null), () => noticeEls(state));
-    const inSession = state.screen === "session" && !!state.open;
-    $("session").hidden = !inSession;
-    $("main").hidden = inSession;
-    if (inSession) {
-      const view = state.views.get(state.open!);
-      const info = state.sessions.find((s) => s.id === state.open);
-      region(
-        $("session-head"),
-        JSON.stringify([
-          info?.title,
-          view?.transcript.title,
-          view && Object.values(view.transcript.agents),
-          state.profiles.length,
-          subagentsOf(state).map((r) => [r.sub.id, !!r.sub.ended]),
-          state.workers,
-          info?.worker,
-          view?.transcript.turns.length === 0 && state.note?.version,
-          state.notesHidden,
-        ]),
-        () => [
-          h(
-            "div",
-            { class: "head-row" },
-            h("button", { class: "quiet back", "data-go": "sessions", text: "Sessions" }),
-            h("span", { class: "title", text: view?.transcript.title || info?.title || "untitled" }),
-          ),
-          h("div", { class: "chips" }, chips(state)),
-          view?.transcript.turns.length === 0 && state.core && noteEl(state, state.core),
-        ],
-      );
-      const near = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 120 || wasOpen !== state.open;
-      if (view)
-        drawTurns(turns, view, {
-          unfolded: state.unfolded,
-          profiles: state.profiles,
-          marks: view.marks,
-          me: state.welcome?.user,
-        });
-      pictures.load(turns);
-      region($("attached"), state.attached.map((p) => p.url).join(), () => attachedEls(state));
-      if (near) turns.scrollTop = turns.scrollHeight;
-      if (wasOpen !== state.open) seen();
-      wasOpen = state.open;
-      region($("queue"), JSON.stringify(view && Object.values(view.transcript.agents).map((a) => a.queue)), () =>
-        queueEls(state),
-      );
-      region($("prompt-actions"), String(running(state)), () => [
-        running(state) && h("button", { class: "danger", "data-cancel": "1", text: "Cancel" }),
-        h("button", { class: "quiet", "data-picture-add": "1", "aria-label": "attach pictures", text: "Picture" }),
-        h("button", { class: "primary", "data-send": "1", text: running(state) ? "Queue" : "Send" }),
-      ]);
-    } else if (state.screen === "pair") {
-      const { name: _n, address: _a, ticket: _t, coreName: _c, ...shown } = state.pairing;
-      region($("main"), `pair|${JSON.stringify(shown)}`, () =>
-        pairScreen(state, { local: isLocal(page), host: page.host, scan: canScan() }),
-      );
-      const ticket = document.getElementById("pair-ticket") as HTMLTextAreaElement | null;
-      if (ticket && ticket.value !== (state.pairing.ticket ?? "") && document.activeElement !== ticket)
-        ticket.value = state.pairing.ticket ?? "";
-    } else if (state.screen === "devices" && state.devices)
-      region($("main"), `devices|${JSON.stringify(state.devices)}`, () => devicesScreen(state));
-    else if (state.screen === "cores")
-      region(
-        $("main"),
-        `cores|${sessionsKey(state)}|${JSON.stringify(state.push)}|${JSON.stringify(state.offers)}`,
-        () => [...state.offers.slice(0, 1).map(offerEl), ...coresScreen(state)],
-      );
-    else
-      region($("main"), `sessions|${sessionsKey(state)}|${JSON.stringify(state.offers)}`, () => [
-        ...state.offers.slice(0, 1).map(offerEl),
-        ...sessionsScreen(state),
-      ]);
-    if (state.sheet?.kind === "subagents") state.sheet = subagentSheet(state);
-    region($("sheet"), JSON.stringify(state.sheet ?? null), () => (state.sheet ? [sheetEl(state.sheet)] : []));
+    draw(state, { page, pictures });
+    if (state.screen === "session" && wasOpen !== state.open) seen();
+    wasOpen = state.screen === "session" ? state.open : undefined;
+  }
+
+  /** Scrolls to a tool call, opening it and the subagents around it. */
+  function showCall(call: string) {
+    state.sheet = undefined;
+    state.unfolded.add(call);
+    render();
+    document.querySelector(`details[data-fold="${CSS.escape(call)}"]`)?.scrollIntoView({ block: "start" });
   }
 
   const actions: Record<string, (el: HTMLElement) => unknown> = {
@@ -268,7 +199,42 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     },
     go: (el) => {
       state.screen = el.dataset.go as typeof state.screen;
+      state.drawer = false;
       changed();
+    },
+    drawer: (el) => {
+      state.drawer = el.dataset.drawer !== "0" && !state.drawer;
+      changed();
+    },
+    copy: async (el) => {
+      const around = el.parentElement;
+      const text =
+        el.dataset.copy === "code" ? around?.querySelector("pre")?.textContent : around && answers.get(around);
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text.trim());
+        el.classList.add("done");
+        setTimeout(() => el.classList.remove("done"), 1500);
+      } catch {
+        notice(state, "the browser did not allow copying", "warn");
+        changed();
+      }
+    },
+    complete: (el) => typed.choose(Number(el.dataset.complete)),
+    refreshLimits: async () => {
+      notice(state, "refreshing");
+      changed();
+      await link.request({ type: "refresh_limits" });
+    },
+    delete: async (el) => {
+      const session = state.deleting;
+      state.deleting = undefined;
+      changed();
+      if (el.dataset.delete !== "yes" || !session) return;
+      if (await link.request({ type: "delete_session", session })) {
+        state.screen = "sessions";
+        changed();
+      }
     },
     place: (el) => {
       pickWhere(state, ...(el.dataset.place!.split("\n") as [string, string, string]));
@@ -344,19 +310,24 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
         changed();
       }
     },
-    open: (el) => link.open(el.dataset.open!, el.dataset.core),
+    open: (el) => {
+      state.drawer = false;
+      state.completion = undefined;
+      state.renaming = undefined;
+      state.deleting = undefined;
+      if (el.dataset.open !== state.open) state.options = undefined;
+      return link.open(el.dataset.open!, el.dataset.core);
+    },
     folder: (el) => {
       $<HTMLInputElement>("new-cwd").value = el.dataset.folder!;
     },
     sheet: (el) => openSheet(d, el.dataset.sheet as Sheet["kind"]),
     pick: (el) => {
       if (state.sheet?.kind === "subagents") return showCard(el.dataset.pick!);
+      if (state.sheet?.kind === "changes") return showCall(el.dataset.pick!);
       return picked(d, el.dataset.pick!);
     },
-    close: () => {
-      state.sheet = undefined;
-      changed();
-    },
+    close: () => closeSheet(d),
     ask: (el) =>
       link.request({ type: "answer", session: state.open!, ask: el.dataset.ask!, choice: el.dataset.choice! }),
     unqueue: (el) => link.request({ type: "unqueue", session: state.open!, queued: el.dataset.unqueue! }),
@@ -378,7 +349,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
         "[data-folder],[data-sheet],[data-pick],[data-close],[data-ask],[data-unqueue],[data-cancel],[data-send]," +
         "[data-push],[data-push-kind],[data-devices],[data-introduce-device],[data-pick-core],[data-introduce]," +
         "[data-introduce-back],[data-offer],[data-place],[data-note-hide],[data-note-show],[data-new-folder]," +
-        "[data-new-folder-cancel]",
+        "[data-new-folder-cancel],[data-drawer],[data-copy],[data-complete],[data-refresh-limits],[data-delete]",
     );
     if (!el) return;
     const name = Object.keys(actions).find((k) => k in el.dataset);
@@ -388,7 +359,11 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     const el = e.target as HTMLInputElement;
     const field = el.dataset.field as "name" | "address" | "ticket" | "coreName" | undefined;
     if (field) state.pairing[field] = el.value;
-    if (el === (prompt as unknown)) state.draft = el.value;
+    if (el === (prompt as unknown)) {
+      state.draft = el.value;
+      if (state.dismissed !== el.value) state.dismissed = undefined;
+      void typed.complete();
+    }
   });
   async function makeFolder(place: string, name: string) {
     const [core, worker, parent] = place.split("\n") as [string, string, string];
@@ -403,6 +378,14 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
   document.addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = new FormData(e.target as HTMLFormElement);
+    const retitle = (e.target as HTMLElement).dataset.retitle;
+    if (retitle) {
+      const title = form.get("title")?.toString().trim();
+      state.renaming = undefined;
+      changed();
+      if (title) await link.request({ type: "set_title", session: retitle, title });
+      return;
+    }
     const making = (e.target as HTMLElement).dataset.makeFolder;
     if (making) return makeFolder(making, form.get("name")?.toString().trim() ?? "");
     const core = form.get("core")?.toString();
@@ -432,12 +415,13 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     },
     true,
   );
-  prompt.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      void actions.send!(prompt);
-    }
+  const typed = startPrompt({
+    ...cmd,
+    prompt,
+    send: () => actions.send!(prompt),
+    cancel: () => actions.cancel!(prompt),
   });
+  const keys = listenKeys({ ...d, prompt });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     void link.wake();

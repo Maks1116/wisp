@@ -81,7 +81,7 @@ test.skipIf(!BROWSER)(
     await page.until(
       `[...document.querySelectorAll("details.tool[open] pre.out")].some((p) => p.textContent === ${JSON.stringify(MARKUP)})`,
     );
-    await page.until(`document.querySelector("#session-head .title")?.textContent.startsWith("<img src=x onerror=")`);
+    await page.until(`document.querySelector("#top .title")?.textContent.startsWith("<img src=x onerror=")`);
     expect(
       await page.evaluate<string>(`document.querySelector("#turns .prompt .c-textMute")?.textContent`),
     ).toStartWith(` from <img src=x onerror=`);
@@ -90,7 +90,7 @@ test.skipIf(!BROWSER)(
     );
     expect(await page.evaluate<string[]>(ELEMENTS)).toEqual([]);
 
-    await page.click('[data-go="sessions"]');
+    await page.click(".drawer-button");
     await page.until(`document.querySelector(".row-title")?.textContent.startsWith("<img src=x onerror=")`);
     expect(await page.evaluate<string[]>(ELEMENTS)).toEqual([]);
     await page.click('[data-go="cores"]');

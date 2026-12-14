@@ -1,5 +1,5 @@
 ---
-anchors: [src/tui/state.ts#openAgent, src/tui/views/status.ts#modelLabel, src/tui/views/status.ts#readableModel]
+anchors: [src/tui/state.ts#openAgent, src/tui/views/status.ts#modelLabel, src/tui/views/parts.ts#readableModel]
 date: 2026-12-11
 ---
 # The pills show the model in force from the first frame, `default` by what it resolves to

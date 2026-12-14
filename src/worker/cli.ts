@@ -8,13 +8,23 @@ import type { KeyPair } from "../wire/noise.ts";
 import { realRoot } from "./paths.ts";
 import { keepServing } from "./serve.ts";
 
-export const WORKER_USAGE = "usage: wisp worker --core NAME --dir PATH [--name LABEL]";
+export const WORKER_USAGE = "usage: wisp worker --core NAME --dir PATH [--name LABEL] [--accept-files COMPUTER]...";
 
 /** `wisp worker`: offers a folder of this machine to a paired core, whose sessions then run their tools here. */
 export async function workerCommand(argv: string[]): Promise<number> {
   const flags: Record<string, string> = {};
+  const acceptFrom: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
+    if (arg === "--accept-files" && i + 1 < argv.length) {
+      i++;
+      acceptFrom.push(
+        ...argv[i]!.split(",")
+          .map((n) => n.trim())
+          .filter(Boolean),
+      );
+      continue;
+    }
     if (!["--core", "--dir", "--name"].includes(arg) || i + 1 >= argv.length) {
       return usage(`wisp worker: unexpected ${arg}`);
     }
@@ -51,6 +61,13 @@ export async function workerCommand(argv: string[]): Promise<number> {
     root,
     note,
     stop: stop.signal,
+    files: {
+      acceptFrom,
+      progress(p) {
+        if (p.state === "done") note(`${p.from} sent ${p.name}: ${p.text ?? ""}`);
+        if (p.state === "failed") note(`${p.name} from ${p.from} did not arrive: ${p.text ?? ""}`);
+      },
+    },
   });
   if (stop.signal.aborted) return 0;
   note(`wisp worker stops: ${why}`);

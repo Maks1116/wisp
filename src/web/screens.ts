@@ -1,17 +1,30 @@
 import { groupCode } from "../client/channel.ts";
+import { shortPath } from "../client/places.ts";
 import { LEND_ELSEWHERE } from "../client/reach.ts";
 import type { SessionInfo } from "../protocol.ts";
 import { coreState, ownCore, slotOf } from "./cores.ts";
 import { type Child, h } from "./dom.ts";
 import { noteEl } from "./note.ts";
 import { pushSection } from "./push-view.ts";
-import { connText, type WebState } from "./state.ts";
+import type { WebState } from "./state.ts";
 import { pickedFolder, placeList } from "./where.ts";
 
-export function header(state: WebState): Child[] {
+/** Screens with no heading of their own are named in the header. */
+const SCREEN_TITLES: Record<string, string> = { usage: "usage", keys: "keys" };
+
+/** The drawer's button on a phone, the mark, and what the page shows: the session's title or the screen's name. */
+export function header(state: WebState, title: string | undefined): Child[] {
+  const shown = state.screen === "session" ? title || "untitled" : SCREEN_TITLES[state.screen];
   return [
-    h("button", { class: "brand", "data-go": "cores" }, h("img", { class: "mark", src: "mark.svg", alt: "" }), "wisp"),
-    h("span", { class: `conn ${state.conn.state}`, role: "status", text: connText(state) }),
+    state.cores.length > 0 &&
+      h("button", { class: "quiet drawer-button", "data-drawer": "1", "aria-label": "sessions", text: "≡" }),
+    h(
+      "button",
+      { class: "brand", "data-go": "cores", "aria-label": "computers" },
+      h("img", { class: "mark", src: "mark.svg", alt: "" }),
+      "wisp",
+    ),
+    shown && h("span", { class: "title", text: shown }),
     state.conn.state === "refused" && h("span", { class: "conn-why", text: state.conn.reason }),
   ];
 }
@@ -140,23 +153,22 @@ const ago = (ms: number, now: number) => {
         : `${Math.floor(s / 86400)} d`;
 };
 
-export function stateOf(s: SessionInfo): { text: string; cls: string } {
-  if (s.agents.some((a) => a.waiting)) return { text: "needs you", cls: "c-warn" };
-  if (s.agents.some((a) => a.state === "working")) return { text: "working", cls: "c-accent" };
-  if (s.agents.some((a) => a.state === "failed")) return { text: "failed", cls: "c-error" };
-  return { text: "", cls: "" };
+/** A session's mark in the sidebar, as the terminal's: a spinner, `?` or `!`. */
+export function stateOf(s: SessionInfo): { text: string; cls: string; mark: Child } {
+  if (s.agents.some((a) => a.waiting)) return { text: "needs you", cls: "c-warn b", mark: "?" };
+  if (s.agents.some((a) => a.state === "working"))
+    return { text: "working", cls: "c-accent", mark: h("span", { class: "spin" }) };
+  if (s.agents.some((a) => a.state === "failed")) return { text: "failed", cls: "c-error b", mark: "!" };
+  return { text: "", cls: "", mark: "" };
 }
 
-export const shortPath = (path: string, home = "") =>
-  home && path.startsWith(home) ? `~${path.slice(home.length)}` : path;
-
+/** The sidebar: each computer's folders and sessions, the new session's form, and the other screens. */
 export function sessionsScreen(state: WebState): Child[] {
   const order = [...state.cores].sort((a, b) => Number(b.name === state.core) - Number(a.name === state.core));
   const live = state.cores.filter((c) => slotOf(state, c.name).conn.state === "connected");
   const picked = pickedFolder(state);
   const guest = ownCore(slotOf(state, state.core));
   return [
-    h("h1", { text: "Sessions" }),
     ...order.map((core) => [noteEl(state, core.name), coreSessions(state, core.name)]),
     guest && !picked.cwd && h("p", { class: "c-textDim", text: LEND_ELSEWHERE }),
     live.length > 0 &&
@@ -185,6 +197,28 @@ export function sessionsScreen(state: WebState): Child[] {
         }),
         h("div", { class: "actions" }, h("button", { class: "primary", type: "submit", text: "Create" })),
       ),
+    h(
+      "nav",
+      { class: "side-nav" },
+      h("button", { class: "quiet", "data-go": "cores", text: "computers" }),
+      h("button", { class: "quiet", "data-go": "usage", text: "usage" }),
+      h("button", { class: "quiet", "data-go": "keys", text: "keys" }),
+    ),
+  ];
+}
+
+/** A wide screen with no session open: the middle of the page, as the terminal's empty pane. */
+export function emptyPane(state: WebState): Child[] {
+  const picked = pickedFolder(state);
+  return [
+    h(
+      "div",
+      { class: "empty" },
+      h("p", { class: "b", text: "No session open." }),
+      picked.cwd
+        ? h("p", { class: "c-textMute", text: `Create - new session in ${shortPath(picked.cwd, state.welcome?.home)}` })
+        : h("p", { class: "c-textMute", text: "pick a folder" }),
+    ),
   ];
 }
 
@@ -193,31 +227,29 @@ function coreSessions(state: WebState, name: string): Child {
   const how = coreState(slot.conn, state.now);
   const row = (s: SessionInfo) => {
     const st = stateOf(s);
+    const open = state.core === name && state.open === s.id && state.screen === "session";
     return h(
       "li",
-      { class: "row" },
+      { class: `row session${open ? " open" : ""}${s.archived ? " archived" : ""}` },
       h(
         "button",
-        { class: "row-main", "data-open": s.id, "data-core": name },
+        { class: "row-main", "data-open": s.id, "data-core": name, title: ago(s.updatedAt, state.now) },
+        h("span", { class: `state-mark ${st.cls}`, "aria-label": st.text }, st.mark),
         h("span", { class: "row-title", text: s.title || "untitled" }),
-      ),
-      h(
-        "span",
-        { class: "row-side" },
-        st.text && h("span", { class: st.cls, text: st.text }),
-        h("span", { class: "c-textMute", text: ago(s.updatedAt, state.now) }),
       ),
     );
   };
   return h(
     "section",
     { class: "core-group", "data-core-group": name },
-    h(
-      "h2",
-      { class: "core-head" },
-      h("span", { text: name }),
-      how && h("span", { class: `core-state ${how.cls}`, text: how.text }),
-    ),
+    // One computer needs no heading unless something is wrong with it, as in the terminal.
+    (state.cores.length > 1 || how) &&
+      h(
+        "h2",
+        { class: "core-head" },
+        h("span", { text: name }),
+        how && h("span", { class: `core-state ${how.cls}`, text: how.text }),
+      ),
     slot.conn.state === "connected" &&
       slot.sessions.length === 0 &&
       h("p", { class: "c-textDim", text: "No sessions yet." }),
@@ -244,5 +276,8 @@ export function sessionsKey(state: WebState): string {
     state.notesHidden,
     state.newFolder,
     state.where,
+    state.screen === "session" && state.open,
+    state.offers,
+    state.archived,
   ]);
 }

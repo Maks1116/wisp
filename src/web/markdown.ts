@@ -5,25 +5,46 @@ import { type Block, parse } from "../tui/markdown.ts";
 import { clean } from "../tui/text.ts";
 import { h } from "./dom.ts";
 
+const URL_RE = /https?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]]/g;
+
+/** Text with each http or https address as a link that opens apart from the page. */
+export function linked(text: string): (HTMLElement | string)[] {
+  const out: (HTMLElement | string)[] = [];
+  let at = 0;
+  for (const m of text.matchAll(URL_RE)) {
+    out.push(text.slice(at, m.index));
+    out.push(h("a", { href: m[0], target: "_blank", rel: "noopener noreferrer", text: m[0] }));
+    at = m.index + m[0].length;
+  }
+  out.push(text.slice(at));
+  return out.filter((p) => p !== "");
+}
+
 export function spans(list: Span[]): HTMLElement[] {
   return list.map((s) => {
     const st = s.style ?? {};
     const cls = [st.fg && `c-${st.fg}`, st.bold && "b", st.italic && "i", st.strike && "s", st.underline && "u"]
       .filter(Boolean)
       .join(" ");
-    return h("span", { class: cls || undefined, text: s.text });
+    return h("span", { class: cls || undefined }, linked(s.text));
   });
 }
 
-function code(lines: string[], lang: string): HTMLElement {
+/** A code block with a copy button whose label is drawn by CSS, so selecting the block copies only the code. */
+export function code(lines: string[], lang: string): HTMLElement {
   const lit = highlight(lines, lang) ?? lines.map((l) => [{ text: l }]);
   return h(
-    "pre",
-    { class: "code" },
+    "div",
+    { class: "codeblock" },
+    h("button", { class: "copy", "data-copy": "code", "aria-label": "copy" }),
     h(
-      "code",
-      {},
-      lit.map((line) => [...spans(line), "\n"]),
+      "pre",
+      { class: "code" },
+      h(
+        "code",
+        {},
+        lit.map((line, i) => [...spans(line), i < lit.length - 1 ? "\n" : ""]),
+      ),
     ),
   );
 }

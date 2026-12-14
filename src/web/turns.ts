@@ -2,10 +2,19 @@ import { responseNamer } from "../client/accounts.ts";
 import type { Landmark } from "../client/landmarks.ts";
 import { plainLine } from "../client/plain.ts";
 import { type Item, inner, type Subagent, type Turn } from "../client/transcript.ts";
-import type { FileChange, Profile } from "../protocol.ts";
+import type { Profile } from "../protocol.ts";
+import { DEFAULTS } from "../tui/defaults.ts";
+import { choiceLabel } from "../tui/views/choice.ts";
+import { cost, seconds, tokens } from "../tui/views/parts.ts";
 import { h } from "./dom.ts";
-import { markdown } from "./markdown.ts";
+import { linked, markdown } from "./markdown.ts";
 import { pictureEls } from "./pictures.ts";
+import { toolEl } from "./tool.ts";
+
+export { diff } from "./tool.ts";
+
+/** An answer's own Markdown, for its copy button: what the terminal's copy gives too. */
+export const answers = new WeakMap<Element, string>();
 
 export type TurnContext = {
   unfolded: Set<string>;
@@ -13,75 +22,18 @@ export type TurnContext = {
   marks: Landmark[];
   me?: string;
   names?: Map<string, string>;
+  /** The turn's tool names by call, for a question's words. */
+  tools?: Map<string, string>;
+  /** The turn's questions by the call they ask about. */
+  asks?: Map<string, Item & { kind: "question" }>;
 };
-
-const tokens = (n: number) => {
-  if (n < 1000) return String(n);
-  return `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k`;
-};
-
-function lineKind(sign: string | undefined): string {
-  if (sign === "+") return "add";
-  if (sign === "-") return "del";
-  return "ctx";
-}
-
-/** A diff wraps instead of scrolling sideways: each line keeps its sign in a gutter. */
-export function diff(change: FileChange): HTMLElement {
-  return h(
-    "div",
-    { class: "diff" },
-    h(
-      "div",
-      { class: "diff-head" },
-      h("span", { text: change.path }),
-      h("span", { class: "c-diffAdded", text: ` +${change.added}` }),
-      h("span", { class: "c-diffRemoved", text: ` -${change.removed}` }),
-    ),
-    (change.hunks ?? []).map((hunk) =>
-      h(
-        "div",
-        { class: "hunk" },
-        hunk.lines.map((line) =>
-          h(
-            "div",
-            {
-              class: `dl ${lineKind(line[0])}`,
-              "data-sign": line[0] === " " ? "" : line[0],
-            },
-            line.slice(1) || " ",
-          ),
-        ),
-      ),
-    ),
-  );
-}
 
 function tool(item: Item & { kind: "tool" }, ctx: TurnContext): HTMLElement {
-  const r = item.result;
-  let state = "failed";
-  if (!r) state = "running";
-  else if (r.denied) state = "denied";
-  else if (r.ok) state = "ok";
-  const body = () => [
-    r?.change ? diff(r.change) : h("pre", { class: "out", text: JSON.stringify(item.input, null, 2) }),
-    r?.denied &&
-      h("p", { class: "c-warn", text: `refused without asking${r.denied.reason ? `: ${r.denied.reason}` : ""}` }),
-    r && !r.change && r.text && h("pre", { class: "out", text: r.text }),
-    item.children.map((c) => itemEl(c, ctx)),
-  ];
-  return h(
-    "details",
-    { class: `tool ${state}`, "data-fold": item.call, open: ctx.unfolded.has(item.call) },
-    h(
-      "summary",
-      {},
-      h("span", { class: "tool-name", text: item.name }),
-      h("span", { class: "tool-title", text: item.title === item.name ? "" : item.title }),
-      h("span", { class: `tool-state ${state}`, text: state === "ok" ? "" : state }),
-    ),
-    ctx.unfolded.has(item.call) ? body() : [],
-  );
+  const ask = ctx.asks?.get(item.call);
+  const choice = ask?.choices.find((c) => c.id === ask.answer)?.kind;
+  // A plan waiting for a decision shows open, as the terminal shows it.
+  const open = ctx.unfolded.has(item.call) || (item.name === "ExitPlanMode" && !!ask && ask.answer === undefined);
+  return toolEl(item, open, choice, open ? item.children.map((c) => itemEl(c, ctx)) : []);
 }
 
 function subagentState(e: Subagent["ended"], ended: boolean): string {
@@ -115,7 +67,7 @@ function subagent(sub: Subagent, ctx: TurnContext, ended: boolean): HTMLElement 
     e?.model,
     u && `${tokens(u.tokens)} tokens`,
     u && `${u.toolUses} tool calls`,
-    u && `${Math.round(u.durationMs / 1000)}s`,
+    u && seconds(u.durationMs),
   ]
     .filter(Boolean)
     .join("   ");
@@ -153,26 +105,44 @@ function subagent(sub: Subagent, ctx: TurnContext, ended: boolean): HTMLElement 
   );
 }
 
+/** What each kind of choice does, beside its words. */
+const DOES: Record<string, string> = {
+  allow: "this once",
+  allow_always: "and alike, without asking again",
+  reject: "the agent is told no",
+};
+
 function question(item: Item & { kind: "question" }, ctx: TurnContext): HTMLElement {
   const settled = item.answer !== undefined;
-  const label =
-    item.answer === null ? "withdrawn" : (item.choices.find((c) => c.id === item.answer)?.label ?? item.answer);
+  const tool = ctx.tools?.get(item.call);
+  const label = (c: (typeof item.choices)[number]) => choiceLabel(DEFAULTS.theme.strings, item, c, tool);
+  const picked = item.choices.find((c) => c.id === item.answer);
+  const said = item.answer === null ? "withdrawn" : picked ? label(picked) : item.answer;
+  const keys = DEFAULTS.keys;
+  const keyOf = (kind: string) =>
+    (kind === "allow" ? keys.answerAllow : kind === "allow_always" ? keys.answerAlways : keys.answerReject)[0] ?? "";
   return h(
     "div",
     { class: `question${settled ? " settled" : ""}` },
-    h("p", { class: "q-title", text: item.title }),
+    h("p", { class: "q-title", text: `${DEFAULTS.theme.glyphs.question} ${item.title}` }),
     item.subagent !== undefined &&
       h("p", {
         class: "c-textDim",
         text: `asked by the subagent ${ctx.names?.get(item.subagent) || "without a name"}`,
       }),
     settled
-      ? h("p", { class: "c-textMute", text: `answered: ${label}` })
+      ? h("p", { class: "c-textMute", text: `answered: ${said}` })
       : h(
           "div",
           { class: "choices" },
           item.choices.map((c) =>
-            h("button", { class: `choice ${c.kind}`, "data-ask": item.ask, "data-choice": c.id, text: c.label }),
+            h(
+              "button",
+              { class: `choice ${c.kind}`, "data-ask": item.ask, "data-choice": c.id },
+              h("span", { class: "key", text: keyOf(c.kind) }),
+              h("span", { class: "choice-label", text: label(c) }),
+              DOES[c.kind] && h("span", { class: "c-textMute does", text: DOES[c.kind] }),
+            ),
           ),
         ),
   );
@@ -197,8 +167,15 @@ function itemEl(item: Item, ctx: TurnContext, ended = false): HTMLElement {
       ctx.unfolded.has(id) ? markdown(item.text) : [],
     );
   }
-  if (item.plain) return h("div", { class: "message plain", text: item.text });
-  return h("div", { class: "message" }, markdown(item.text));
+  if (item.plain) return h("div", { class: "message plain" }, linked(item.text));
+  const el = h(
+    "div",
+    { class: "message" },
+    h("button", { class: "copy", "data-copy": "answer", "aria-label": "copy the answer" }),
+    markdown(item.text),
+  );
+  answers.set(el, item.text);
+  return el;
 }
 
 function mark(m: Landmark, profiles: Profile[]): HTMLElement {
@@ -226,14 +203,18 @@ export function turnEl(turn: Turn, ctx: TurnContext): HTMLElement {
   const marks = ctx.marks.filter((m) => m.turn === turn.seq);
   const items: HTMLElement[] = [];
   const names = new Map<string, string>();
+  const tools = new Map<string, string>();
+  const asks = new Map<string, Item & { kind: "question" }>();
   const name = (list: Item[]): void => {
     for (const i of list) {
       if (i.kind === "subagent") names.set(i.id, i.description);
+      if (i.kind === "tool") tools.set(i.call, i.name);
+      if (i.kind === "question") asks.set(i.call, i);
       name(inner(i));
     }
   };
   name(turn.items);
-  const here = { ...ctx, names };
+  const here = { ...ctx, names, tools, asks };
   turn.items.forEach((item, i) => {
     for (const m of marks.filter((m) => m.at === i)) items.push(mark(m, ctx.profiles));
     items.push(itemEl(item, here, !!turn.ended));
@@ -241,7 +222,8 @@ export function turnEl(turn: Turn, ctx: TurnContext): HTMLElement {
   for (const m of marks.filter((m) => m.at >= turn.items.length)) items.push(mark(m, ctx.profiles));
   const account = responseNamer(ctx.profiles, "auto")?.(turn.profile);
   const end = turn.ended;
-  const usage = end?.usage ? `${tokens(end.usage.input)} in  ${tokens(end.usage.output)} out` : "";
+  const u = end?.usage;
+  const spent = !!u && !!(u.input || u.output || u.cacheRead || u.cacheWrite || u.costUsd);
   return h(
     "section",
     { class: "turn" },
@@ -263,7 +245,10 @@ export function turnEl(turn: Turn, ctx: TurnContext): HTMLElement {
               class: end.reason === "cancelled" ? "c-warn" : "c-error",
               text: `${end.reason}${end.message ? `: ${end.message}` : ""}`,
             }),
-          usage && h("span", { text: usage }),
+          spent && h("span", { text: seconds(u!.durationMs) }),
+          spent &&
+            h("span", { text: `${tokens(u!.input + u!.cacheRead + u!.cacheWrite)} in  ${tokens(u!.output)} out` }),
+          spent && u!.costUsd !== undefined && h("span", { text: cost(u!.costUsd) }),
           account && h("span", { text: account }),
         )
       : h(

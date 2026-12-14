@@ -1,5 +1,5 @@
 ---
-anchors: [src/tui/input.ts#perform, src/tui/link.ts#startLink, src/tui/panel.ts#WISP_COMMANDS]
+anchors: [src/tui/input.ts#perform, src/tui/link.ts#startLink, src/tui/slash.ts#WISP_COMMANDS]
 date: 2026-12-11
 ---
 # `/clear` opens a fresh session made like the open one

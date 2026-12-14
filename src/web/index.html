@@ -14,19 +14,27 @@
 <script type="module" src="app.js"></script>
 </head>
 <body>
-<header id="top"></header>
-<div id="notice" aria-live="polite"></div>
-<main id="main"></main>
-<section id="session" hidden>
-  <div id="session-head"></div>
-  <div id="turns"></div>
-  <footer id="composer">
-    <div id="queue"></div>
-    <div id="attached"></div>
-    <textarea id="prompt" rows="2" placeholder="Ask, or give the next step" enterkeyhint="enter" autocapitalize="sentences"></textarea>
-    <div id="prompt-actions"></div>
-  </footer>
-</section>
+<aside id="side" aria-label="sessions"></aside>
+<div id="scrim" data-drawer="0"></div>
+<div id="pane">
+  <header id="top"></header>
+  <main id="main"></main>
+  <section id="session" hidden>
+    <div id="session-head"></div>
+    <div id="turns"></div>
+    <footer id="composer">
+      <div id="queue"></div>
+      <div id="attached"></div>
+      <div class="prompt-row">
+        <span class="caret" aria-hidden="true">›</span>
+        <textarea id="prompt" rows="1" placeholder="/ - commands" enterkeyhint="enter" autocapitalize="sentences" aria-autocomplete="list" aria-controls="complete"></textarea>
+        <div id="prompt-actions"></div>
+      </div>
+      <div id="complete" role="listbox"></div>
+    </footer>
+  </section>
+  <footer id="bar" aria-live="polite"></footer>
+</div>
 <div id="sheet"></div>
 <noscript>wisp needs JavaScript.</noscript>
 </body>

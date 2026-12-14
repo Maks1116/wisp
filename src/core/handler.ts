@@ -15,6 +15,7 @@ import { type Peer, stopFeed } from "./peer.ts";
 import { checkOwn, ownCoreInfo, ownProfiles } from "./reach.ts";
 import { logPath, removeSessionFiles, Session, type SessionHooks, titleFrom, WispError } from "./session.ts";
 import type { Settings } from "./settings.ts";
+import type { Transfers } from "./transfers.ts";
 import type { Workers } from "./workers.ts";
 
 export type HandlerContext = {
@@ -34,6 +35,7 @@ export type HandlerContext = {
   refreshLimits?(profile?: string): boolean;
   manages?(peer: Peer): boolean;
   workers?: Workers;
+  transfers?: Transfers;
   notes: Notes;
   guestAccounts: GuestAccounts;
   /** Tells each guest whose note changed. */
@@ -93,6 +95,8 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
   if (device) return device;
   const work = ctx.workers?.request(peer, r);
   if (work) return work;
+  const files = ctx.transfers?.request(peer, r);
+  if (files) return files;
   switch (r.type) {
     case "list_sessions": {
       const all = [...sessions.values()]

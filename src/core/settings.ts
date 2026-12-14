@@ -16,6 +16,7 @@ export type SettingsOptions = {
   switchOrder?: string[];
   limitsEvery?: number;
   remote?: CoreConfig["remote"];
+  files?: CoreConfig["files"];
   account?(profile: ProfileSpec): Promise<Account | undefined>;
   baseline?(profile: ProfileSpec): Promise<Baseline | undefined>;
   forget?(profile: ProfileSpec): void;
@@ -52,12 +53,14 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     switchOrder?: string[];
     limitsEvery: number;
     remote: CoreConfig["remote"];
+    files: CoreConfig["files"];
   } = {
     defaults: options.defaults ?? {},
     switchOnLimit: options.switchOnLimit ?? false,
     limitsEvery: options.limitsEvery ?? LIMITS_EVERY,
     ...(options.switchOrder ? { switchOrder: options.switchOrder } : {}),
     remote: options.remote ?? {},
+    files: options.files ?? {},
   };
   let specs: ProfileSpec[] = withDefault(options.profiles ?? []);
   /** Every profile folder the config has named, so a session on a removed profile keeps running there. */
@@ -207,6 +210,7 @@ export function coreSettings(options: SettingsOptions, around: Around) {
       ...(config.switchOrder ? { switchOrder: config.switchOrder } : {}),
       limitsEvery: config.limitsEvery,
       remote: config.remote,
+      files: config.files,
     };
     specs = withDefault(config.profiles);
     for (const spec of specs) {
@@ -283,6 +287,9 @@ export function coreSettings(options: SettingsOptions, around: Around) {
     },
     get remote() {
       return settings.remote;
+    },
+    get files() {
+      return settings.files;
     },
     limitsEvery: () => settings.limitsEvery,
     /** Known to need a sign-in: its folder is missing, or its account said it is not signed in. */

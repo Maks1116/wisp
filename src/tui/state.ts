@@ -1,5 +1,5 @@
 import type { AgentDefaults, Update } from "../client/connection.ts";
-import { type Landmark, landmarkOf } from "../client/landmarks.ts";
+import { landmarkOf, type Landmark as Shared } from "../client/landmarks.ts";
 import type { Place } from "../client/places.ts";
 import { type AgentView, type Item, runningSubagents, Transcript } from "../client/transcript.ts";
 import type {
@@ -18,12 +18,15 @@ import type { Choices } from "./backend.ts";
 import { type CoreState, holdCores } from "./cores.ts";
 import type { Segment } from "./defaults.ts";
 import { type Editor, emptyEditor } from "./editor.ts";
+import type { Arrival, FileOffer } from "./file-offers.ts";
 import type { JoinView } from "./join-view.ts";
 import type { ImageFile } from "./kitty.ts";
 import type { Settings } from "./settings.ts";
 import type { DevicesView, Menu, Offer, Panel, SettingsView } from "./types.ts";
 
-export type { Landmark } from "../client/landmarks.ts";
+/** The client's landmarks, and a file that arrived on the session's computer. */
+export type Landmark =
+  Shared | { turn: number; at: number; kind: "file"; from: string; name: string; path: string; bytes: number };
 export type { DevicesView, Effect, Menu, Panel, PanelKind, PanelRow, SettingsView } from "./types.ts";
 
 export type Scroll = { follow: boolean; top: number; seen: number };
@@ -154,6 +157,9 @@ export type State = {
   mentionDismissed?: string;
   /** Introductions that came, the first one shown over everything until it is answered. */
   offers?: Offer[];
+  /** Files offered to this computer, the first shown in the prompt box until it is answered. */
+  fileOffers?: FileOffer[];
+  arrivals?: Arrival[];
   renaming?: { session: SessionId; editor: Editor };
   /** A guest's note from this core, and the version of it this person opened. */
   note?: GuestNote;
@@ -255,7 +261,14 @@ export function applyUpdate(state: State, session: SessionId, update: Update) {
   }
   view.transcript.apply(update);
   if (update.type !== "event") return;
-  const mark = landmarkOf(view.transcript, update.event);
+  const e = update.event;
+  if (e.type === "file_received") {
+    const turn = view.transcript.turns.at(-1);
+    const at = { turn: turn?.seq ?? -1, at: turn?.items.length ?? 0 };
+    view.marks.push({ ...at, kind: "file", from: e.from, name: e.name, path: e.path, bytes: e.bytes });
+    return;
+  }
+  const mark = landmarkOf(view.transcript, e);
   if (!mark) return;
   if (mark.kind === "profile") view.marks.push({ ...mark, profile: profileLabel(state.profiles, mark.profile) });
   else view.marks.push(mark);

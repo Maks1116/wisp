@@ -137,6 +137,11 @@ export type EventBody =
   /** `choice` is null when the question was withdrawn: the turn was cancelled or the agent died. */
   | { type: "answered"; agent: AgentId; ask: AskId; choice: string | null }
   | { type: "cancel_requested"; agent: AgentId }
+  /**
+   * By the core, in a session on the computer a file was sent to while someone had it open. The
+   * agent is not told: a person may give it `path` in a later prompt.
+   */
+  | { type: "file_received"; from: string; name: string; path: string; bytes: number }
   | {
       type: "turn_ended";
       agent: AgentId;
@@ -324,16 +329,53 @@ export type RequestBody =
    * `shell`: what `run` runs commands in, told to the model, such as "Windows PowerShell".
    */
   | { type: "offer_worker"; name: string; os: string; root: string; shell?: string }
-  /** Answers `work`. `text` is all the agent sees. `change.file` is absolute on the worker. */
-  | { type: "work_done"; call: string; ok: boolean; text: string; change?: WorkChange };
+  /**
+   * Answers `work`. `text` is all the agent sees. `change.file` is absolute on the worker. `data`:
+   * what a file operation brings back, as base64 bytes or JSON.
+   */
+  | { type: "work_done"; call: string; ok: boolean; text: string; change?: WorkChange; data?: string }
+  // Files between computers (kb/file-transfers.md).
+  /** Answers `file_offer`: from the worker it was offered to, or a local connection for the core's machine. */
+  | { type: "file_answer"; transfer: string; accept: boolean }
+  /** Local only: this connection shows a person the files offered to the core's machine. */
+  | { type: "watch_files" };
 
 /** Hunks in Claude Code's own shape. */
 export type WorkChange = { file: string; created: boolean; hunks: Hunk[] };
 
 /** Inputs use Claude Code's own names (file_path, old_string, command...). */
 export type WorkTool = "read" | "write" | "edit" | "glob" | "grep" | "run";
-/** What a worker is asked: an agent's tool, or `folder` for a person's new folder, never the agent's. */
-export type WorkOp = WorkTool | "folder";
+/**
+ * What a worker is asked: an agent's tool, `folder` for a person's new folder, or a step of a file
+ * sent from or to it (`file_*`). Only `WorkTool`s are ever the agent's.
+ */
+export type WorkOp = WorkTool | "folder" | FileOp;
+export type FileOp = "file_list" | "file_read" | "file_open" | "file_write" | "file_end" | "file_abort";
+
+/** What `send_file` sends: one file, or a folder as its files. `path` is relative, with `/`. */
+export type FileListing = {
+  name: string;
+  kind: "file" | "folder";
+  files: { path: string; bytes: number; sha256: string }[];
+  bytes: number;
+  /** Links and other entries that are not plain files, left out of a folder. */
+  skipped: number;
+};
+
+/** A file on its way, as the people at either end see it. `call`: the sending agent's tool call. */
+export type FileProgress = {
+  transfer: string;
+  from: string;
+  to: string;
+  name: string;
+  bytes: number;
+  sent: number;
+  state: "waiting" | "sending" | "done" | "failed";
+  session?: SessionId;
+  call?: CallId;
+  /** Where it landed, as the receiving computer names it, once done. Why not, once failed. */
+  text?: string;
+};
 
 /** In `core_info` for local connections and approvers. `device` is its device id. */
 export type WorkerInfo = { name: string; os: string; root: string; device: string; shell?: string };
@@ -423,6 +465,25 @@ export type CoreMessage =
   | { type: "worker_replaced"; message: string }
   /** `cwd` is under the worker's root. Answered with `work_done` for `call`. */
   | { type: "work"; call: string; cwd: string; tool: WorkOp; input: Record<string, unknown> }
+  /**
+   * A file for this computer, answered with `file_answer` within `expiresAt`. `auto`: between the
+   * owner's own computers, so one of full access takes it without asking.
+   */
+  | {
+      type: "file_offer";
+      transfer: string;
+      from: string;
+      name: string;
+      bytes: number;
+      files: number;
+      expiresAt: number;
+      auto?: boolean;
+      /** The sending agent's word on what it is, at most 200 characters. */
+      note?: string;
+    }
+  /** The offer was answered, by another screen or by nobody in time. */
+  | { type: "file_offer_ended"; transfer: string }
+  | ({ type: "file_progress" } & FileProgress)
   /** To local connections and approver devices whenever they change. */
   | { type: "devices"; devices: Device[]; pending: PendingDevice[] }
   /** To local connections and approver devices. */

@@ -1,31 +1,18 @@
 import type { Item } from "../../client/transcript.ts";
-import type { Strings } from "../defaults.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import { fit } from "../kitty.ts";
 import { pendingSummary, summary } from "../summaries.ts";
 import { clean, width as textWidth, truncate } from "../text.ts";
+import { choiceLabel, PLAN_TOOL } from "./choice.ts";
 import { expandedRows } from "./expanded.ts";
 import { spinner } from "./parts.ts";
 import type { Ctx, Push, Row } from "./transcript.ts";
 
-export type Question = Item & { kind: "question" };
+export type { Question } from "./choice.ts";
+export { choiceLabel };
 
-/** Leaving plan mode: its question shows the plan, and its choices read as about the plan. */
-const PLAN_TOOL = "ExitPlanMode";
-
-/** A choice's words. On leaving plan mode (known by the tool, or the title Claude Code gives it), the theme's. */
-export function choiceLabel(
-  strings: Strings,
-  question: Question,
-  choice: Question["choices"][number],
-  tool?: string,
-): string {
-  const plan = (tool ?? question.title) === PLAN_TOOL;
-  if (plan && choice.kind === "allow") return strings.approvePlan;
-  if (plan && choice.kind === "reject") return strings.keepPlanning;
-  return choice.label;
-}
+import type { Question } from "./choice.ts";
 
 /** A tool call's line, its question or answer, and when expanded its input and output. Not its children. */
 export function toolRows(item: Item & { kind: "tool" }, ctx: Ctx, width: number, prefix: Span[], rows: Row[]) {

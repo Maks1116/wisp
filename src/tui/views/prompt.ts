@@ -1,4 +1,5 @@
 import { layout } from "../editor.ts";
+import { offerLine } from "../file-offers.ts";
 import type { Line } from "../grid.ts";
 import { noteEditHead } from "../note.ts";
 import { openQuestion, openView, running, type State } from "../state.ts";
@@ -27,6 +28,7 @@ export function promptBox(state: State, width: number): { lines: Line[]; cursor?
       line.push({ text: `${truncate(clean(question.title), room - 3, glyphs.ellipsis)}   `, style: { fg: "warn" } });
     return { lines: [[...line, ...hints]] };
   }
+  if (state.fileOffers?.length) return { lines: [offerLine(state, width)] };
   const lead = textWidth(glyphs.prompt) + 1;
   const inner = Math.max(1, width - lead);
   const head = state.noteEdit ? [noteEditHead(state)] : [];

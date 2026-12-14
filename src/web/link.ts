@@ -4,7 +4,7 @@ import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
 import { type Connection, CoreError, connectOver, type Dial, Unpaired } from "../client/lines.ts";
 import { OWN_FORBIDDEN, replyText } from "../client/reach.ts";
 import { workersNow } from "../client/workers.ts";
-import type { IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
+import type { CoreInfo, IntroducedCore, RequestBody, SessionId } from "../protocol.ts";
 import { ownCore, scoped } from "./cores.ts";
 import { applySession, applyUpdate, notice, viewOf, type WebState } from "./state.ts";
 import { workerPushed } from "./where-to.ts";
@@ -101,12 +101,20 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
     }
   }
 
+  function infoArrived(info: CoreInfo) {
+    state.workers = workersNow(state.workers, info.workers);
+    const limits = { ...state.limits };
+    for (const l of info.limits ?? []) limits[l.profile] = { windows: l.windows, at: l.at };
+    state.limits = limits;
+  }
+
   async function connected(c: Connection) {
     conn = c;
     state.conn = { state: "connected" };
     state.welcome = c.welcome;
     state.profiles = c.welcome.profiles ?? [];
     state.note = c.welcome.note;
+    state.limits = Object.fromEntries(Object.entries(c.profileLimits).map(([p, windows]) => [p, { windows }]));
     const updates = (async () => {
       for await (const u of c.updates) {
         applyUpdate(state, u);
@@ -121,7 +129,8 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
         else if (p.type === "note") state.note = p.note;
         else if (p.type === "worker_joined" || p.type === "worker_left" || p.type === "worker_replaced")
           workerPushed(state, p);
-        else if (p.type === "core_info") state.workers = workersNow(state.workers, p.workers);
+        else if (p.type === "core_info") infoArrived(p);
+        else if (p.type === "limits") state.limits = { ...state.limits, [p.profile]: { windows: p.windows, at: p.at } };
         else if (p.type === "error") notice(state, p.message, "warn");
         else if (p.type === "introduced") deps.introduced?.(core.name, p.by, p.cores);
         deps.changed();
@@ -130,7 +139,7 @@ function coreLink(state: WebState, core: KnownCore, deps: LinkDeps) {
     void c.request({ type: "core_info" }).then(
       (info) => {
         if (c !== conn) return;
-        state.workers = workersNow(state.workers, info.workers);
+        infoArrived(info);
         deps.changed();
       },
       () => {},

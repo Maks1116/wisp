@@ -1,4 +1,5 @@
 import { profileLabel } from "../client/accounts.ts";
+import { changedFiles } from "../client/changes.ts";
 import { subagentList } from "../client/subagents.ts";
 import { type AgentView, type Item, inner } from "../client/transcript.ts";
 import type { AgentOptions, Sheet, WebState } from "./state.ts";
@@ -107,4 +108,18 @@ export function subagentPath(state: WebState, id: string): string[] {
       [],
     ) ?? [id]
   );
+}
+
+/** The changed files as a picker: picking one opens its last call and scrolls to it. */
+export function changesSheet(state: WebState): Sheet {
+  const view = state.open ? state.views.get(state.open) : undefined;
+  return {
+    title: "Changes",
+    kind: "changes",
+    options: changedFiles(view?.transcript.turns ?? []).map((f) => ({
+      id: f.call,
+      label: f.path,
+      detail: `+${f.added} −${f.removed}`,
+    })),
+  };
 }

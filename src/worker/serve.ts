@@ -4,10 +4,11 @@ import { type Connection, CoreError, Unpaired } from "../client/connection.ts";
 import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
 import type { CoreMessage, WorkOp } from "../protocol.ts";
 import { runTool, shellName } from "./tools.ts";
+import { FILE_OPS, type FileHandlers, WorkerFiles } from "./transfer.ts";
 
 type Work = Extract<CoreMessage, { type: "work" }>;
 /** `name`: the worker's name, this device's name at the core when left out. */
-type Opts = { name?: string; root: string; note?(line: string): void };
+type Opts = { name?: string; root: string; note?(line: string): void; files?: FileHandlers };
 
 export const OS = process.platform;
 
@@ -30,11 +31,14 @@ export async function serveWorker(
   }
   offered?.(name);
   let replaced: string | undefined;
+  const files = new WorkerFiles(opts.root, opts.files ?? {}, conn.welcome.reach === "all");
   void (async () => {
     // `work` is not one of the client's status types: it arrives there as any other push does.
     for await (const pushed of conn.status) {
       const m = pushed as unknown as CoreMessage;
-      if (m.type === "work") void answer(conn, opts, m);
+      if (m.type === "work") void answer(conn, opts, m, files);
+      if (m.type === "file_offer") void takes(conn, files, m);
+      if (m.type === "file_progress" && (m.to === name || m.from === name)) opts.files?.progress?.(m);
       if (m.type === "worker_replaced") {
         replaced = m.message;
         conn.close();
@@ -42,14 +46,23 @@ export async function serveWorker(
     }
   })();
   const why = await conn.closed;
+  files.close();
   if (replaced) throw new Refused(replaced);
   return why;
 }
 
-async function answer(conn: Connection, opts: Opts, m: Work) {
+async function takes(conn: Connection, files: WorkerFiles, offer: Parameters<WorkerFiles["offer"]>[0]) {
+  const accept = await files.offer(offer);
+  await conn.request({ type: "file_answer", transfer: offer.transfer, accept }).catch(() => {});
+}
+
+async function answer(conn: Connection, opts: Opts, m: Work, files: WorkerFiles) {
   const input = m.input && typeof m.input === "object" ? m.input : {};
-  opts.note?.(`${m.tool} ${describe(m.tool, input)}`);
-  const result = await runTool(opts.root, m.cwd, m.tool, input);
+  const file = (FILE_OPS as readonly string[]).includes(m.tool);
+  if (!file) opts.note?.(`${m.tool} ${describe(m.tool, input)}`);
+  const result = file
+    ? await files.run(m.tool as (typeof FILE_OPS)[number], m.cwd, input)
+    : await runTool(opts.root, m.cwd, m.tool, input);
   try {
     await conn.request({ type: "work_done", call: m.call, ...result });
   } catch (error) {

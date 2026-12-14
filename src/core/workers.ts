@@ -3,7 +3,8 @@ import { cleanName, printable } from "../wire/text.ts";
 import type { Peer } from "./peer.ts";
 import { WispError } from "./session.ts";
 
-export type WorkResult = { ok: boolean; text: string; change?: WorkChange };
+/** `data`: what a file operation brings back (transfers.ts). */
+export type WorkResult = { ok: boolean; text: string; change?: WorkChange; data?: string };
 
 /** The most diff lines a change may carry: a larger one is dropped, its call still answered. */
 export const CHANGE_LINES_MAX = 4000;
@@ -75,6 +76,16 @@ export class Workers {
 
   list(): WorkerInfo[] {
     return [...this.live.values()].map((w) => ({ ...w.info }));
+  }
+
+  /** Workers whose link went less than the grace ago. */
+  awayList(): WorkerInfo[] {
+    return [...this.away.values()].map((a) => ({ ...a.info }));
+  }
+
+  /** The connection a device's worker answers on now. */
+  peerOf(device: string): Peer | undefined {
+    return this.live.get(device)?.peer;
   }
 
   byName(name: string): WorkerInfo | undefined {
@@ -153,7 +164,8 @@ export class Workers {
     const change = r.ok ? workChange(r.change) : undefined;
     let text = r.text;
     if (text.length > WORK_TEXT_MAX) text = `${text.slice(0, WORK_TEXT_MAX)}\n[cut: the answer was longer]`;
-    settle({ ok: r.ok, text, ...(change ? { change } : {}) });
+    const data = typeof r.data === "string" ? r.data : undefined;
+    settle({ ok: r.ok, text, ...(change ? { change } : {}), ...(data !== undefined ? { data } : {}) });
     return { type: "done" };
   }
 

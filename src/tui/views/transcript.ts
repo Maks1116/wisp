@@ -1,4 +1,5 @@
 import type { Item, Subagent, Transcript, Turn } from "../../client/transcript.ts";
+import { sizeText } from "../../files/names.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import type { Box } from "../kitty.ts";
@@ -141,6 +142,7 @@ function markText(c: Landmark): string {
     return `compacted ${c.auto ? "automatically" : "on request"}  ${sizes}`;
   }
   if (c.kind === "profile") return `profile ${c.profile}   ${clean(c.reason)}`;
+  if (c.kind === "file") return `${clean(c.from)} sent ${clean(c.name)}   ${sizeText(c.bytes)}   ${clean(c.path)}`;
   return `context not carried over   ${clean(c.reason)}`;
 }
 

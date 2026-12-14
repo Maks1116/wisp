@@ -220,11 +220,12 @@ test.skipIf(!BROWSER)(
     await until(() => configured().some((c) => c.model === "fake-1" && c.effort === "high"));
     await pick("mode", "Mode", "Plan");
     await until(() => configured().some((c) => c.mode === "plan"));
-    await page.click(`[data-sheet="account"]`);
-    await page.until(`document.querySelector(".sheet .sheet-head span")?.textContent === "Account"`);
-    expect(
-      await page.evaluate<string[]>(`[...document.querySelectorAll(".sheet .row-title")].map((e) => e.textContent)`),
-    ).toEqual(["acc 1"]);
+    // The picked sheet's last frame can still be on screen: reopening waits for it to go.
+    await page.until(`!document.querySelector(".sheet")`);
+    // One account: the bar has no account to pick, as the terminal's has none.
+    expect(await page.evaluate<boolean>(`!document.querySelector('[data-sheet="account"]')`)).toBe(true);
+    await page.click(`[data-sheet="mode"]`);
+    await page.until(`document.querySelector(".sheet .sheet-head span")?.textContent === "Mode"`);
     await page.click(".sheet [data-close]");
     await page.until(`!document.querySelector(".sheet")`);
 

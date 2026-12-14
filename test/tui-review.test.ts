@@ -317,11 +317,8 @@ test("a prompt sent while the first connection is being made waits for it instea
     { kind: "prompt", session: undefined, cwd: state.cwd, text: "h" },
   ]);
   await link.run({ kind: "prompt", cwd: state.cwd, text: "h" });
-  expect(asked.filter((t) => t !== "core_info" && t !== "list_devices")).toEqual([
-    "create_session",
-    "attach",
-    "prompt",
-  ]);
+  const shown = (t: string) => t !== "core_info" && t !== "list_devices" && t !== "watch_files";
+  expect(asked.filter(shown)).toEqual(["create_session", "attach", "prompt"]);
   expect(state.notice).toBeUndefined();
   link.stop();
   conn.close();

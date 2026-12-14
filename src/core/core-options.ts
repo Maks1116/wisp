@@ -27,6 +27,10 @@ export type CoreOptions = {
   limitsClock?: Clock;
   /** `[remote]`: the encrypted listener for devices elsewhere. Off without `listen`. */
   remote?: CoreConfig["remote"];
+  /** `[files]`: what other computers may send here. */
+  files?: CoreConfig["files"];
+  /** How long a file offered waits for an answer, in ms. Tests shorten it. */
+  fileOfferMs?: number;
   /** The account a profile is signed into, or undefined. Asked only for profiles whose folder exists. */
   account?(profile: ProfileSpec): Promise<Account | undefined>;
   /** What the backend runs with under a profile when nothing is chosen. Asked at start, never awaited by `welcome`. */

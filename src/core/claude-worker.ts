@@ -227,6 +227,8 @@ export function workerOptions(
   cwd: string,
   append: string | undefined,
   changed?: Parameters<typeof workerTools>[1],
+  // biome-ignore lint/suspicious/noExplicitAny: each tool has its own schema
+  more: SdkMcpToolDefinition<any>[] = [],
 ): Partial<Options> & { append: string } {
   mkdirSync(worker.scratch, { recursive: true, mode: 0o700 });
   // A neutral folder another user could have made first is not used.
@@ -241,7 +243,12 @@ export function workerOptions(
     disallowedTools: OFF,
     toolAliases: Object.fromEntries(Object.entries(BUILT_IN).map(([tool, builtIn]) => [builtIn, PREFIX + tool])),
     mcpServers: {
-      wisp: createSdkMcpServer({ name: "wisp", version: "1", tools: workerTools(worker, changed), alwaysLoad: true }),
+      wisp: createSdkMcpServer({
+        name: "wisp",
+        version: "1",
+        tools: [...workerTools(worker, changed), ...more],
+        alwaysLoad: true,
+      }),
     },
     strictMcpConfig: true,
     agents: workerAgents(worker, cwd),

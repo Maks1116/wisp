@@ -26,6 +26,7 @@ import type {
   Usage,
 } from "../protocol.ts";
 import { type CatalogMarks, claudeConfigDir, readCatalog } from "./catalog.ts";
+import { FILE_TOOLS, type FileToolsAround, filesServer, fileTools, SEND_FILE } from "./claude-files.ts";
 import { fileChange, limitWindows, resultContent, toolTitle } from "./claude-results.ts";
 import { ClaudeSubagents } from "./claude-subagents.ts";
 import { shownTool, WorkerChanges, workerDecision, workerOptions } from "./claude-worker.ts";
@@ -248,6 +249,12 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const names = new Map<CallId, string>();
   const inputs = new Map<CallId, unknown>();
   const workerChanges = new WorkerChanges();
+  /** `send_file` calls not yet run, by their input: its handler is not told its call id. */
+  const sends = new Map<string, CallId[]>();
+  /** The mode Claude Code last reported, else the one chosen. */
+  let modeNow: string | undefined;
+  /** Aborted at each cancel, so a send stops between parts. */
+  let sendStop = new AbortController();
   let claudeSession: string | undefined;
   let context: { model: string; used: number } | undefined;
   let window: number | undefined;
@@ -265,6 +272,41 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const profile = (): ProfileSpec => specOf(chosen.profile ?? DEFAULT_PROFILE);
   const configDir = (p = profile()) => p.dir ?? claudeConfigDir();
 
+  /** The send tools' view of this driver: its mode, its questions and its calls. */
+  function filesAround(files: NonNullable<DriverContext["files"]>): FileToolsAround {
+    return {
+      files,
+      mode: () => modeNow ?? chosen.mode,
+      stopped: () => sendStop.signal,
+      callOf(input) {
+        const key = JSON.stringify(input);
+        const call = sends.get(key)?.shift();
+        if (!sends.get(key)?.length) sends.delete(key);
+        return call;
+      },
+      ask: (call, title, signal) =>
+        new Promise((resolve) => {
+          const ask = crypto.randomUUID();
+          if (call) asked.add(call);
+          const settle = (choice: string | null) => {
+            asks.delete(ask);
+            resolve(choice === "allow");
+          };
+          asks.set(ask, settle);
+          signal?.addEventListener("abort", () => settle(null), { once: true });
+          const subagent = call ? subagents.caller(call) : undefined;
+          ctx.emit({
+            type: "asked",
+            ask,
+            call: call ?? ask,
+            title,
+            choices: CHOICES.filter((c) => c.kind !== "allow_always"),
+            ...(subagent ? { subagent } : {}),
+          });
+        }),
+    };
+  }
+
   function start(): boolean {
     const spec = profile();
     if (spec.dir && !isDir(spec.dir)) {
@@ -280,11 +322,16 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     costBase = resume ? undefined : 0;
     starting = true;
     ctx.emit({ type: "agent_state", state: "starting" });
+    const files = ctx.files && filesAround(ctx.files);
     const { append, ...hands } = ctx.worker
-      ? workerOptions(ctx.worker, ctx.cwd, options.append?.(), (tool, input, change) =>
-          workerChanges.add(tool, input, change),
+      ? workerOptions(
+          ctx.worker,
+          ctx.cwd,
+          options.append?.(),
+          (tool, input, change) => workerChanges.add(tool, input, change),
+          files ? fileTools(files) : [],
         )
-      : { append: options.append?.() };
+      : { append: options.append?.(), ...(files ? { mcpServers: { wisp: filesServer(files) } } : {}) };
     const q = (options.query ?? query)({
       prompt: inbox,
       options: {
@@ -306,6 +353,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           stderr = (stderr + data).slice(-2000);
         },
         canUseTool: (name, input, { signal, suggestions, title, toolUseID, suppressAlwaysAllowRule, agentID }) => {
+          // A send asks for itself, in every mode (claude-files.ts).
+          if (FILE_TOOLS.includes(name)) return Promise.resolve({ behavior: "allow" as const });
           const decided = ctx.worker ? workerDecision(name, chosen.mode) : "ask";
           if (decided === "allow") return Promise.resolve({ behavior: "allow" as const });
           if (decided === "deny") {
@@ -389,6 +438,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           ctx.remember(m.session_id);
           ctx.emit({ type: "agent_model", model: m.model });
           ctx.emit({ type: "agent_mode", mode: m.permissionMode });
+          modeNow = m.permissionMode;
           if (starting) {
             ctx.emit({ type: "agent_state", state: turn ? "working" : "ready" });
           } else if (!turn && !stopping) {
@@ -397,6 +447,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           starting = false;
         } else if (m.subtype === "status" && m.permissionMode) {
           ctx.emit({ type: "agent_mode", mode: m.permissionMode });
+          modeNow = m.permissionMode;
         } else if (m.subtype === "compact_boundary") {
           const { trigger, pre_tokens, post_tokens } = m.compact_metadata;
           context = undefined;
@@ -486,6 +537,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             ctx.emit({ type: "thinking", id, text: block.thinking, ...from });
           } else if (block.type === "tool_use") {
             names.set(block.id, block.name);
+            if (block.name === SEND_FILE) {
+              const key = JSON.stringify(block.input);
+              sends.set(key, [...(sends.get(key) ?? []), block.id]);
+            }
             if (ctx.worker) inputs.set(block.id, block.input);
             if (subagent) subagents.calledBy(block.id, subagent);
             const name = ctx.worker ? shownTool(block.name) : block.name;
@@ -724,6 +779,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       if (!turn || !run) return;
       cancelled = true;
       for (const settle of asks.values()) settle(null);
+      sendStop.abort();
+      sendStop = new AbortController();
       run.q.interrupt().catch(() => {});
     },
     async options() {

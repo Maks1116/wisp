@@ -1,7 +1,7 @@
 import type { ImageInput } from "../protocol.ts";
 import { keepCore } from "./identity.ts";
 import type { Deps } from "./pairing.ts";
-import { sheetFor, subagentSheet } from "./sheets.ts";
+import { changesSheet, sheetFor, subagentSheet } from "./sheets.ts";
 import { notice, type Sheet } from "./state.ts";
 
 export type { Deps } from "./pairing.ts";
@@ -19,20 +19,31 @@ export async function send(d: Deps, text: string, images: ImageInput[] = []): Pr
   return sent !== undefined;
 }
 
+/** Counts sheets asked for and closed, so a picker's options that come late open nothing closed since. */
+let asks = 0;
+
+/** Closes the sheet now. One still loading its options stays closed. */
+export function closeSheet(d: Pick<Deps, "state" | "changed">) {
+  asks++;
+  d.state.sheet = undefined;
+  d.changed();
+}
+
 export async function openSheet(d: Deps, kind: Sheet["kind"], model?: string) {
   const { state } = d;
   const { open, core } = state;
   if (!open) return;
-  if (kind === "subagents") {
-    state.sheet = subagentSheet(state);
+  const ask = ++asks;
+  if (kind === "subagents" || kind === "changes") {
+    state.sheet = kind === "subagents" ? subagentSheet(state) : changesSheet(state);
     d.changed();
     return;
   }
   let options = state.options;
   if (!options) {
     const got = await d.link.request({ type: "agent_options", session: open });
-    if (!got || state.open !== open || state.core !== core) return;
-    options = state.options = { models: got.models, modes: got.modes, profiles: got.profiles };
+    if (!got || state.open !== open || state.core !== core || ask !== asks) return;
+    options = state.options = { models: got.models, modes: got.modes, profiles: got.profiles, commands: got.commands };
   }
   state.sheet = sheetFor(kind, options, state, model);
   d.changed();
@@ -43,7 +54,7 @@ export async function picked(d: Deps, id: string) {
   const { state } = d;
   const { sheet, open, core, options } = state;
   if (!sheet || !open) return;
-  state.sheet = undefined;
+  closeSheet(d);
   if (sheet.kind === "model" && options?.models.find((m) => m.id === id)?.efforts.length)
     return openSheet(d, "effort", id);
   const change = configureChange(sheet, id);

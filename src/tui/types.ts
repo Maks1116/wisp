@@ -12,7 +12,8 @@ export type DeviceRequest = Extract<
   { type: "list_devices" | "approve_device" | "reject_device" | "revoke_device" | "set_device" | "create_ticket" }
 >;
 
-export type PanelKind = "model" | "mode" | "profile" | "slash" | "files" | "changes" | "subagents" | "invite" | "note";
+export type PanelKind =
+  "model" | "mode" | "profile" | "slash" | "files" | "changes" | "subagents" | "invite" | "note" | "arrivals";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {

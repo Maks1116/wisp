@@ -3,10 +3,12 @@ import { type Landmark, landmarkOf } from "../client/landmarks.ts";
 import type { Update } from "../client/lines.ts";
 import { Transcript } from "../client/transcript.ts";
 import type {
+  Command,
   CoreMessage,
   Device,
   GuestNote,
   IntroducedCore,
+  LimitWindow,
   ModelOption,
   Option,
   Profile,
@@ -35,7 +37,7 @@ export type WebPicture = { mime: string; data: string; bytes: number; width?: nu
 
 export type Sheet = {
   title: string;
-  kind: "model" | "effort" | "mode" | "account" | "subagents";
+  kind: "model" | "effort" | "mode" | "account" | "subagents" | "changes";
   options: { id: string; label: string; detail?: string; current?: boolean; disabled?: boolean }[];
   model?: string;
 };
@@ -56,9 +58,21 @@ export type Pairing = {
   coreLabel?: string;
 };
 
-export type AgentOptions = { models: ModelOption[]; modes: Option[]; profiles: Profile[] };
+export type AgentOptions = { models: ModelOption[]; modes: Option[]; profiles: Profile[]; commands?: Command[] };
 
-export type Screen = "cores" | "pair" | "sessions" | "session" | "devices";
+export type Screen = "cores" | "pair" | "sessions" | "session" | "devices" | "usage" | "keys";
+
+/** A profile's limit windows, and when the core read them. */
+export type Limits = Record<string, { windows: LimitWindow[]; at?: number }>;
+
+/** The list over the prompt: commands while it is a bare `/word`, files while the cursor is in an `@` word. */
+export type Completion = {
+  kind: "slash" | "files";
+  /** What it was opened for: the `/word`, or the `@` word's query. */
+  query: string;
+  rows: { id: string; label: string; description?: string; dir?: boolean }[];
+  selected: number;
+};
 
 /** A core in the introduce list: `ready`, `checking`, or why it is not available. `outcome` once sent. */
 export type IntroRow = {
@@ -114,6 +128,20 @@ export type WebState = {
   push: PushView;
   sheet?: Sheet;
   options?: AgentOptions;
+  /** The shown core's limits by profile, from its pushes and `core_info`. */
+  limits: Limits;
+  completion?: Completion;
+  /** The prompt text a list was closed for with escape: it stays closed until the text changes. */
+  dismissed?: string;
+  /** On a phone, the sessions list over the page. On a wide screen, whether the sidebar is hidden. */
+  drawer: boolean;
+  sideHidden: boolean;
+  /** The session whose title is being typed. */
+  renaming?: SessionId;
+  /** The session a delete waits to be confirmed for. */
+  deleting?: SessionId;
+  /** Archived sessions listed too. */
+  archived: boolean;
   draft: string;
   /** Pictures waiting to go with the next prompt, already shrunk to fit. */
   attached: WebPicture[];
@@ -129,6 +157,9 @@ export function initialState(origin: string, cores: KnownCore[] = []): WebState 
     slots: new Map(),
     unfolded: new Set(),
     notesHidden: [],
+    drawer: false,
+    sideHidden: false,
+    archived: false,
     pairing: { name: "phone", address: "", coreName: "" },
     offers: [],
     push: initialPush(),

@@ -4,12 +4,15 @@ import { channel, pair } from "../client/channel.ts";
 import { type Connection, connectOver } from "../client/connection.ts";
 import { coreName, type KnownCore, knownCores, rememberCore } from "../client/cores.ts";
 import { clientFolder, deviceKey } from "../client/identity.ts";
+import type { FileProgress } from "../protocol.ts";
 import type { KeyPair } from "../wire/noise.ts";
 import { cleanName, printable } from "../wire/text.ts";
 import { realRoot } from "./paths.ts";
 import { keepServing } from "./serve.ts";
+import type { FileHandlers } from "./transfer.ts";
 
-export const JOIN_USAGE = "usage: wisp join [TICKET] [--dir PATH] [--name NAME] [--core CORE] [--headless]";
+export const JOIN_USAGE =
+  "usage: wisp join [TICKET] [--dir PATH] [--name NAME] [--core CORE] [--headless] [--accept-files COMPUTER]...";
 
 export type JoinIO = {
   out(line: string): void;
@@ -32,6 +35,7 @@ export function startWorker(opts: {
   signal?: AbortSignal;
   client?: string;
   first?: Connection;
+  files?: FileHandlers;
 }): Promise<string> {
   const client = opts.client ?? "wisp join";
   let first = opts.first;
@@ -46,6 +50,7 @@ export function startWorker(opts: {
     note: opts.note,
     ...(opts.name ? { name: opts.name } : {}),
     ...(opts.signal ? { stop: opts.signal } : {}),
+    ...(opts.files ? { files: opts.files } : {}),
   });
 }
 
@@ -55,12 +60,24 @@ export function uniqueName(wanted: string, taken: string[]): string {
   return name;
 }
 
-function parse(argv: string[]): { ticket?: string; dir?: string; name?: string; core?: string } | undefined {
+function parse(
+  argv: string[],
+): { ticket?: string; dir?: string; name?: string; core?: string; acceptFrom?: string[] } | undefined {
   const found: Record<string, string> = {};
+  const acceptFrom: string[] = [];
   let ticket: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--headless") continue;
+    if (arg === "--accept-files" && i + 1 < argv.length) {
+      i++;
+      acceptFrom.push(
+        ...argv[i]!.split(",")
+          .map((n) => n.trim())
+          .filter(Boolean),
+      );
+      continue;
+    }
     if (["--dir", "--name", "--core"].includes(arg) && i + 1 < argv.length) {
       i++;
       found[arg.slice(2)] = argv[i]!;
@@ -70,10 +87,18 @@ function parse(argv: string[]): { ticket?: string; dir?: string; name?: string; 
       return undefined;
     }
   }
-  return { ...found, ...(ticket ? { ticket } : {}) };
+  return { ...found, ...(ticket ? { ticket } : {}), ...(acceptFrom.length ? { acceptFrom } : {}) };
 }
 
-export type JoinTarget = { core: KnownCore; keyPair: KeyPair; root: string; name?: string; first?: Connection };
+/** `acceptFrom`: computers whose files this one takes without asking (`--accept-files`). */
+export type JoinTarget = {
+  core: KnownCore;
+  keyPair: KeyPair;
+  root: string;
+  name?: string;
+  first?: Connection;
+  acceptFrom?: string[];
+};
 
 /** A number is the exit code when it cannot, the reason already said on `io.err`. */
 export async function joinTarget(argv: string[], io: JoinIO): Promise<JoinTarget | number> {
@@ -103,6 +128,7 @@ export async function joinTarget(argv: string[], io: JoinIO): Promise<JoinTarget
       root,
       ...(args.name ? { name: args.name } : {}),
       ...(found.first ? { first: found.first } : {}),
+      ...(args.acceptFrom ? { acceptFrom: args.acceptFrom } : {}),
     };
   } catch (error) {
     io.err(`wisp join: ${error instanceof Error ? error.message : String(error)}`);
@@ -116,10 +142,18 @@ export async function joinCommand(argv: string[], io: JoinIO): Promise<number> {
   if (typeof target === "number") return target;
   io.out(`sharing ${target.root} with ${printable(target.core.name)} while this runs. ctrl+c - stop`);
   const note = (line: string) => io.out(`${new Date().toISOString().slice(11, 19)} ${line}`);
-  const why = await startWorker({ ...target, note, ...(io.signal ? { signal: io.signal } : {}) });
+  // Nobody is here to ask: a file is taken only from a computer named with --accept-files.
+  const files: FileHandlers = { acceptFrom: target.acceptFrom ?? [], progress: (p) => fileNote(note, p) };
+  const why = await startWorker({ ...target, note, files, ...(io.signal ? { signal: io.signal } : {}) });
   if (io.signal?.aborted) return 0;
   io.err(`wisp join stops: ${why}`);
   return 1;
+}
+
+function fileNote(note: (line: string) => void, p: FileProgress) {
+  if (p.state === "done") note(`${printable(p.from)} sent ${printable(p.name)}: ${printable(p.text ?? "")}`);
+  if (p.state === "failed")
+    note(`${printable(p.name)} from ${printable(p.from)} did not arrive: ${printable(p.text ?? "")}`);
 }
 
 async function paired(

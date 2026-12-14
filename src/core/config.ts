@@ -64,8 +64,23 @@ export type CoreConfig = {
   limitsEvery: number;
   /** `[remote]`: the encrypted listener, off without `listen`. */
   remote: RemoteConfig;
+  files: FilesConfig;
   problems: string[];
 };
+
+/** `[files]`: files other computers send to this one (kb/file-transfers.md). */
+export type FilesConfig = {
+  /** Where they land, `~/wisp-inbox` by default, in a folder per sending computer. */
+  inbox?: string;
+  /** Computers whose files are taken when nobody is at this one to say yes. */
+  acceptFrom?: string[];
+  /** Ask even between the owner's own computers. */
+  ask?: boolean;
+  /** The largest file or folder sent through this core, 500 MiB by default. */
+  maxBytes?: number;
+};
+
+export const FILES_KEYS = ["inbox", "acceptFrom", "ask", "maxBytes"];
 
 export type RemoteConfig = {
   listen?: string;
@@ -102,6 +117,7 @@ export function readConfig(
     delete defaults.profile;
   }
   const remote = readRemote(path, problems);
+  const files = readFiles(path, problems);
   return {
     ok: true,
     config: {
@@ -111,6 +127,7 @@ export function readConfig(
       limitsEvery: readLimitsEvery(path),
       ...(switchOrder ? { switchOrder } : {}),
       remote,
+      files,
       problems: [...problems, ...more],
     },
   };
@@ -160,6 +177,41 @@ function readRemote(path: string, problems: string[]): RemoteConfig {
     }
   }
   return remote;
+}
+
+function readFiles(path: string, problems: string[]): FilesConfig {
+  if (!existsSync(path)) return {};
+  const table = (Bun.TOML.parse(readFileSync(path, "utf8")) as Record<string, unknown>).files;
+  if (table === undefined) return {};
+  if (typeof table !== "object" || table === null || Array.isArray(table)) {
+    problems.push("files should be a table");
+    return {};
+  }
+  const files: FilesConfig = {};
+  for (const [key, value] of Object.entries(table)) {
+    const problem = filesProblem(key, value);
+    if (problem) problems.push(problem);
+    else if (key === "inbox") files.inbox = (value as string).replace(/^~(?=$|[\\/])/, homedir());
+    else if (key === "acceptFrom") files.acceptFrom = value as string[];
+    else if (key === "ask") files.ask = value as boolean;
+    else files.maxBytes = value as number;
+  }
+  return files;
+}
+
+export function filesProblem(key: string, value: unknown): string | undefined {
+  if (key === "inbox") return typeof value === "string" && value !== "" ? undefined : "files.inbox should be a folder";
+  if (key === "acceptFrom") {
+    const names = Array.isArray(value) && value.every((v) => typeof v === "string" && v !== "");
+    return names ? undefined : "files.acceptFrom should list computer names";
+  }
+  if (key === "ask") return typeof value === "boolean" ? undefined : "files.ask should be true or false";
+  if (key === "maxBytes") {
+    return Number.isSafeInteger(value) && (value as number) > 0
+      ? undefined
+      : "files.maxBytes should be a number of bytes";
+  }
+  return `unknown key files.${key}`;
 }
 
 /** The token's `sub` goes to every push service, so it must be an https address, never an email. */

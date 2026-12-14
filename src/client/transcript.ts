@@ -125,6 +125,9 @@ export class Transcript {
       case "session_titled":
         this.title = e.title;
         return;
+      // A line between items, not part of a turn: landmarks.ts.
+      case "file_received":
+        return;
     }
     const turn = this.#open(e.agent) ?? this.#late(e);
     if (!turn) return;

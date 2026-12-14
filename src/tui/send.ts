@@ -3,7 +3,7 @@ import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
 import { folderCommand } from "./folders.ts";
 import { shut } from "./pairings.ts";
-import { WISP_COMMANDS } from "./panel.ts";
+import { WISP_COMMANDS } from "./slash.ts";
 import { type Effect, notice, type SessionView, type State } from "./state.ts";
 import { sessionWorker, workerProblem } from "./workers.ts";
 

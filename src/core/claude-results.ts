@@ -98,6 +98,9 @@ function saveImage(dir: string, call: CallId, n: number, source: { media_type: s
 export function toolTitle(name: string, input: unknown, cwd: string): string {
   const i = (input ?? {}) as Record<string, unknown>;
   if (name === "Bash" && typeof i.command === "string") return clip(`Bash: ${i.command}`);
+  if (name === "mcp__wisp__send_file" && typeof i.path === "string" && typeof i.to === "string") {
+    return clip(`send ${i.path.split(/[\\/]/).filter(Boolean).at(-1) ?? i.path} to ${i.to}`);
+  }
   const path = i.file_path ?? i.notebook_path ?? i.path;
   if (typeof path === "string") {
     const shown = path.startsWith(`${cwd}/`) ? relative(cwd, path) : path;

@@ -51,7 +51,7 @@ export function placeList(state: WebState, core: string, row: (s: SessionInfo) =
 
 export function noticeEls(state: WebState): Child[] {
   const n = state.notice;
-  return n ? [h("p", { class: `notice ${n.level}`, text: n.text })] : [];
+  return n ? [h("span", { class: `seg notice ${n.level}`, role: "status", text: n.text })] : [];
 }
 
 const placeOf = (core: string, worker: string | undefined, cwd: string) => `${core}\n${worker ?? ""}\n${cwd}`;

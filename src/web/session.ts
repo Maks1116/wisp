@@ -1,61 +1,10 @@
-import { profileLabel } from "../client/accounts.ts";
-import { isAway, whereRuns } from "../client/workers.ts";
 import { type Child, h } from "./dom.ts";
-import { agentOf, sheetFor, subagentsOf } from "./sheets.ts";
+import { agentOf, sheetFor } from "./sheets.ts";
 
 export { agentOf, sheetFor };
 
 import type { SessionView, Sheet, WebState } from "./state.ts";
 import { leadingMarks, type TurnContext, turnEl } from "./turns.ts";
-
-export function chips(state: WebState): Child[] {
-  const a = agentOf(state);
-  if (!a) return [];
-  const mode = a.mode && (state.welcome?.modes[a.backend]?.find((m) => m.id === a.mode)?.name ?? a.mode);
-  return [
-    h("button", {
-      class: "chip",
-      "data-sheet": "model",
-      text: [a.modelName ?? a.model ?? "model", a.effort].filter(Boolean).join(" "),
-    }),
-    h("button", { class: "chip", "data-sheet": "mode", text: mode ?? "mode" }),
-    // The accounts are the owner's: a device that lends a folder sees which, and cannot pick.
-    h(state.welcome?.reach === "own" ? "span" : "button", {
-      class: "chip",
-      ...(state.welcome?.reach === "own" ? {} : { "data-sheet": "account" }),
-      text: profileLabel(state.profiles, a.profile ?? "default"),
-    }),
-    subagentChip(state),
-    workerChip(state),
-  ];
-}
-
-function workerChip(state: WebState): Child {
-  const t = state.open === undefined ? undefined : state.views.get(state.open)?.transcript;
-  const name = t?.worker?.name ?? state.sessions.find((s) => s.id === state.open)?.worker;
-  if (!t || !name) return undefined;
-  const listed = state.workers?.find((w) => w.name === name);
-  if (listed && !t.worker) t.worker = { name, os: listed.os };
-  const on = t.worker ?? { name, os: "" };
-  const away = isAway(state.workers, on.name);
-  if (state.welcome?.reach === "own")
-    return away ? h("span", { class: "chip quiet c-warn", text: "folder not shared now" }) : undefined;
-  return h("span", {
-    class: `chip quiet${away ? " c-warn" : ""}`,
-    "data-worker": on.name,
-    text: `on ${whereRuns(on.name, on.os || undefined)}${away ? ", away" : ""}`,
-  });
-}
-
-function subagentChip(state: WebState): Child {
-  const all = subagentsOf(state);
-  if (!all.length) return undefined;
-  const running = all.filter((r) => !r.sub.ended).length;
-  const text = running
-    ? `${running} subagent${running === 1 ? "" : "s"} working`
-    : `${all.length} subagent${all.length === 1 ? "" : "s"}`;
-  return h("button", { class: `chip${running ? " working" : ""}`, "data-sheet": "subagents", text });
-}
 
 export function sheetEl(sheet: Sheet): HTMLElement {
   return h(

@@ -50,6 +50,9 @@ export const OWN_RULES: Record<RequestBody["type"], "open" | "session" | "closed
   push_test: "open",
   offer_worker: "open",
   work_done: "open",
+  // Answered only for a file offered to this device's own worker (transfers.ts).
+  file_answer: "open",
+  watch_files: "closed",
 };
 
 type Around = { sessions: Map<SessionId, Session>; workers?: Workers };
@@ -137,6 +140,9 @@ export function forOwn(around: Around, device: string, message: CoreMessage, own
       return ownCoreInfo(around, device, message);
     case "agent_defaults":
       return message;
+    // Only of a transfer from or to this guest's computer.
+    case "file_progress":
+      return owner === device ? message : undefined;
     default:
       return undefined;
   }

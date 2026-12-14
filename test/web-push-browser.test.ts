@@ -153,9 +153,8 @@ test.skipIf(!BROWSER)(
     expect(await notes((ns) => ns.length > 0)).toEqual([
       ["wisp on home", "refactor parser needs you", `wisp-${short}-other`],
     ]);
-    await page.click('[data-go="sessions"]');
-    await page.until(`location.search === ""`);
     await page.click('[data-go="cores"]');
+    await page.until(`location.search === ""`);
     await page.until(`document.querySelector(".push-state.on")`);
 
     await page.click('[data-push="off"]');

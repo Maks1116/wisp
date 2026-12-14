@@ -47,7 +47,7 @@ test.skipIf(!BROWSER)(
     await page.click("#turns details.subagent > summary");
     await page.until(`document.querySelector("#turns details.subagent[open] .message")`);
 
-    await page.click('.chips [data-sheet="subagents"]');
+    await page.click('#bar [data-sheet="subagents"]');
     await page.until(`document.querySelectorAll(".sheet [data-pick]").length === 2`);
     expect(await page.evaluate<string>(`document.querySelector(".sheet").innerText.replace(/\\s+/g, " ")`)).toContain(
       "part 1 general-purpose done",
@@ -62,7 +62,7 @@ test.skipIf(!BROWSER)(
     await page.until(
       `document.querySelectorAll("#turns .turn").length === 2 && !document.querySelector("#turns .end.working")`,
     );
-    await page.click('.chips [data-sheet="subagents"]');
+    await page.click('#bar [data-sheet="subagents"]');
     await page.until(`document.querySelectorAll(".sheet [data-pick]").length === 2`);
     const nested = await page.evaluate<string>(`document.querySelectorAll(".sheet [data-pick]")[1].dataset.pick`);
     await page.click(`.sheet [data-pick="${nested}"]`);

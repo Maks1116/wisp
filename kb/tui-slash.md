@@ -1,5 +1,5 @@
 ---
-anchors: [src/tui/panel.ts#syncSlash, src/tui/panel.ts#WISP_COMMANDS, src/tui/panel.ts#choose]
+anchors: [src/tui/panel.ts#syncSlash, src/tui/slash.ts#WISP_COMMANDS, src/tui/panel.ts#choose]
 date: 2026-12-11
 ---
 # A prompt that is a bare `/word` lists commands: wisp's run, the backend's are inserted

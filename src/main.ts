@@ -26,8 +26,8 @@ const USAGE = `usage:
   wisp sessions [--socket PATH]                             list sessions
   wisp limits [--socket PATH] [--json] [--refresh]          each account's usage limits
   wisp ticket [--socket PATH] [--worker] [--approver]       a one-use pairing ticket from this computer
-  wisp join [INVITE] [--dir PATH] [--name NAME] [--core NAME] [--headless]   paste an invite, then share this folder while wisp is open
-  wisp worker --core NAME --dir PATH [--name LABEL]          share PATH with a paired computer, with no one at this one
+  wisp join [INVITE] [--dir PATH] [--name NAME] [--core NAME] [--headless] [--accept-files COMPUTER]   paste an invite, then share this folder while wisp is open
+  wisp worker --core NAME --dir PATH [--name LABEL] [--accept-files COMPUTER]   share PATH with a paired computer, with no one at this one
   wisp tray --socket PATH --config FILE                     the tray icon (started by wisp itself, [core] tray)
   wisp stop [--socket PATH]                                 stop wisp on this computer
   wisp restart [--socket PATH] [--data DIR] [--force]       stop wisp on this computer and start it again
@@ -82,7 +82,15 @@ async function core(args: ReturnType<typeof parse>) {
   if (!read.ok) note(`config: ${read.problem}, so none of it applies until it does`);
   const config: CoreConfig = read.ok
     ? read.config
-    : { defaults: {}, profiles: [], switchOnLimit: false, limitsEvery: LIMITS_EVERY, remote: {}, problems: [] };
+    : {
+        defaults: {},
+        profiles: [],
+        switchOnLimit: false,
+        limitsEvery: LIMITS_EVERY,
+        remote: {},
+        files: {},
+        problems: [],
+      };
   for (const problem of config.problems) note(`config: ${problem}`);
   try {
     const running = await startCore({
@@ -97,6 +105,7 @@ async function core(args: ReturnType<typeof parse>) {
       limitsEvery: config.limitsEvery,
       usage: (profile) => claudeUsage(profile, { keepApiKey }),
       remote: config.remote,
+      files: config.files,
       reload: () => readConfig(path, allowBypass),
       forget: (profile) => claudeForget(profile),
       account: (profile) => claudeAccount(profile, keepApiKey),

@@ -19,6 +19,7 @@ import type { RemoteLayer } from "./remote-layer.ts";
 import { Session, type SessionHooks, WispError } from "./session.ts";
 import { coreSettings } from "./settings.ts";
 import { answers, claimSocket } from "./socket.ts";
+import { Transfers } from "./transfers.ts";
 import { Workers } from "./workers.ts";
 
 export type { CoreOptions } from "./core-options.ts";
@@ -70,6 +71,16 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     ...(options.workMs ? { workMs: options.workMs } : {}),
     ...(options.workerGraceMs !== undefined ? { graceMs: options.workerGraceMs } : {}),
   });
+  const transfers = new Transfers({
+    machine: hostname(),
+    workers,
+    reachOf: (device) => reachOf({ local: false, device: { id: device, name: "" } } as Peer),
+    files: () => settings.files,
+    broadcast,
+    sessions,
+    note,
+    ...(options.fileOfferMs ? { offerMs: options.fileOfferMs } : {}),
+  });
   const limits = coreLimits({
     data,
     note,
@@ -101,6 +112,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     limits: limits.reported,
     profiles: settings.hooks.profiles,
     work: (device, cwd, tool, input) => workers.call(device, cwd, tool, input),
+    files: (from) => transfers.forSession(from),
     // The reach of a device by id: the pairing looks only at the id.
     deviceReach: (device) => reachOf({ local: false, device: { id: device, name: "" } } as Peer),
     guestProfiles: (device) => (hooks.deviceReach!(device) === "own" ? guestAccounts.forDevice(device) : undefined),
@@ -124,6 +136,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     manages,
     refreshLimits: limits.request,
     workers,
+    transfers,
     reachOf,
     notes,
     notesChanged,
@@ -316,7 +329,10 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     return peer.local ? "all" : (remote?.reachOf(peer) ?? "own");
   }
 
-  /** To every client, as each may see it. `owner`: for `session_deleted`, the device of the session's worker. */
+  /**
+   * To every client, as each may see it. `owner`: for `session_deleted`, the device of the session's
+   * worker, and for `file_progress`, the guest's device a transfer involves.
+   */
   function broadcast(message: CoreMessage, owner?: string) {
     const showEmail = settings.remote.showEmail === true;
     for (const peer of peers) {
@@ -354,6 +370,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     peer.attached.clear();
     stopFeeds(peer);
     workers.gone(peer);
+    transfers.gone(peer);
   }
 
   function stop(): Promise<void> {

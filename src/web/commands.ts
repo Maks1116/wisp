@@ -1,0 +1,86 @@
+// What a command from the list does on the page. The words are the terminal's, from its command list.
+import { type Deps, openSheet } from "./actions.ts";
+import { openDevices } from "./introduce.ts";
+import { notice } from "./state.ts";
+
+export type CommandDeps = Deps & {
+  /** Opens the session, after a new one is made. */
+  open: (session: string) => unknown;
+  sidebar: () => void;
+};
+
+/** Runs one of wisp's own commands. False for a name it does not know, which goes to the agent as typed. */
+export async function runCommand(d: CommandDeps, name: string): Promise<boolean> {
+  const { state, link } = d;
+  const session = state.open;
+  const info = state.sessions.find((s) => s.id === session);
+  switch (name) {
+    case "/model":
+      await openSheet(d, "model");
+      return true;
+    case "/mode":
+      await openSheet(d, "mode");
+      return true;
+    case "/profile":
+      await openSheet(d, "account");
+      return true;
+    case "/changes":
+      await openSheet(d, "changes");
+      return true;
+    case "/rename":
+      state.renaming = session;
+      break;
+    case "/new":
+    case "/clear": {
+      if (!session || !info) return true;
+      const view = state.views.get(session)?.transcript;
+      const worker = view?.worker?.name ?? info.worker;
+      const made = await link.request({
+        type: "create_session",
+        cwd: view?.cwd || info.cwd,
+        ...(worker ? { worker } : {}),
+        ...(name === "/clear" ? { like: session } : {}),
+      });
+      if (made) await d.open(made.session.id);
+      return true;
+    }
+    case "/join":
+      state.screen = "pair";
+      break;
+    case "/keys":
+      state.screen = "keys";
+      break;
+    case "/devices":
+      state.screen = "devices";
+      state.devices = undefined;
+      if (state.core) await openDevices(d, state.core);
+      return true;
+    case "/note":
+      state.notesHidden = [];
+      state.screen = "sessions";
+      state.drawer = true;
+      break;
+    case "/sidebar":
+      d.sidebar();
+      break;
+    case "/archive":
+      if (session) await link.request({ type: "archive_session", session, archived: !info?.archived });
+      break;
+    case "/archived": {
+      state.archived = !state.archived;
+      if (state.archived) {
+        const listed = await link.request({ type: "list_sessions", archived: true });
+        if (listed) state.sessions = listed.sessions;
+      }
+      notice(state, state.archived ? "archived shown" : "archived hidden");
+      break;
+    }
+    case "/delete":
+      state.deleting = session;
+      break;
+    default:
+      return false;
+  }
+  d.changed();
+  return true;
+}

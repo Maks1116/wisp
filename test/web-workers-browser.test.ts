@@ -56,12 +56,12 @@ test.skipIf(!BROWSER)(
     await page.until(`document.body.innerText.includes("must be inside box's folder /srv/work")`);
     await page.fill("#new-cwd", "/srv/work/app");
     await page.click('form.new button[type="submit"]');
-    await page.until(`!document.querySelector("#session").hidden && document.querySelector(".chips [data-worker]")`);
-    expect(await page.evaluate<string>(`document.querySelector(".chips [data-worker]").textContent`)).toBe(
+    await page.until(`!document.querySelector("#session").hidden && document.querySelector("#bar [data-worker]")`);
+    expect(await page.evaluate<string>(`document.querySelector("#bar [data-worker]").textContent`)).toBe(
       "on box  Linux",
     );
     box.close();
-    await page.until(`document.querySelector(".chips [data-worker]")?.textContent === "on box  Linux, away"`);
+    await page.until(`document.querySelector("#bar [data-worker]")?.textContent === "on box  Linux, away"`);
 
     const ticket2 = (await owner.request({ type: "create_ticket", worker: true })) as unknown as { ticket: string };
     const pi = await device({ ticket: ticket2.ticket, name: "pi" });

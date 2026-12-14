@@ -72,6 +72,8 @@ export type DriverContext = {
   emit(out: DriverOutput): void;
   /** A profile's folder by id, as the config last named it, including one removed since. */
   profileSpec?(id: string): ProfileSpec | undefined;
+  /** Sending files from this session's computer to another (transfers.ts). */
+  files?: SessionFiles;
   /** Every tool runs on this worker, and `cwd` is a path there. `call` always resolves. */
   worker?: {
     name: string;
@@ -83,6 +85,22 @@ export type DriverContext = {
     reach: "all" | "own";
     call(tool: WorkTool, input: Record<string, unknown>): Promise<{ ok: boolean; text: string; change?: WorkChange }>;
   };
+};
+
+/** A send checked and described, to be asked about and then run. */
+export type PreparedSend = {
+  /** What the person approves: `send build.zip to nook   4.2 MB`. */
+  title: string;
+  /** The file goes to another person's computer: asked in every mode. */
+  asks: boolean;
+  /** Always resolves: a failure is text the agent reads. */
+  run(call: CallId | undefined, signal?: AbortSignal): Promise<{ ok: boolean; text: string }>;
+};
+
+export type SessionFiles = {
+  /** Where files can go, as the `computers` tool says it. */
+  computers(): string;
+  prepare(input: { path?: unknown; to?: unknown; note?: unknown }): Promise<PreparedSend | { refused: string }>;
 };
 
 /** The session's view of one agent's backend. The driver starts its process on the first prompt. */

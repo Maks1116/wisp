@@ -8,6 +8,7 @@ import { ownBuild } from "./build.ts";
 import { isCurrent } from "./cores.ts";
 import { deviceRequest } from "./device-link.ts";
 import { devicePaired, devicesArrived, listGuests, remoteKnown } from "./devices.ts";
+import { offerArrived, offerEnded, progressArrived } from "./file-offers.ts";
 import { newFolderRequest } from "./folders.ts";
 import { accountsRequest } from "./guest-accounts.ts";
 import { filesListed } from "./mentions.ts";
@@ -96,6 +97,8 @@ export function startLink(state: State, opts: LinkOptions) {
       () => {},
     );
     listGuests(state, c, opts.changed);
+    // A person is at this screen: files offered to this computer are asked about here.
+    if (state.local) void c.request({ type: "watch_files" }).catch(() => {});
     const { sessions } = await c.request({ type: "list_sessions" });
     if (first) {
       first = false;
@@ -110,6 +113,12 @@ export function startLink(state: State, opts: LinkOptions) {
     ready.resolve();
     opts.changed();
     await Promise.all([reader, pushes]);
+  }
+
+  /** Whether `name` is this computer: the core's machine for a local link, else the folder it shares there. */
+  function hereIs(c: Connection, name: string): boolean {
+    if (c.welcome.local) return name === c.welcome.name;
+    return (state.workers ?? []).some((w) => w.device === c.welcome.device?.id && w.name === name);
   }
 
   async function follow(c: Connection) {
@@ -134,6 +143,17 @@ export function startLink(state: State, opts: LinkOptions) {
         workerPushed(state, push);
       } else if (push.type === "note") {
         noteArrived(state, push.note);
+      } else if (push.type === "file_offer") {
+        offerArrived(
+          state,
+          push,
+          (accept) => void c.request({ type: "file_answer", transfer: push.transfer, accept }).catch(() => {}),
+          opts.changed,
+        );
+      } else if (push.type === "file_offer_ended") {
+        offerEnded(state, push.transfer);
+      } else if (push.type === "file_progress") {
+        progressArrived(state, push, hereIs(c, push.to));
       } else if (push.type === "introduced") {
         opts.introduced?.(push.by, push.cores);
       } else if (push.type === "agent_defaults") {

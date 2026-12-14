@@ -4,6 +4,7 @@ import { changesRows, showChange } from "./changes.ts";
 import { configWrites } from "./config-owner.ts";
 import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
+import { arrivalRows, copyArrival } from "./file-offers.ts";
 import { INVITE_ROWS, makeInvite } from "./invite.ts";
 import { chord, type Input, type Key } from "./keys.ts";
 import { dismissMention, insertMention } from "./mentions.ts";
@@ -11,35 +12,12 @@ import { noteRows } from "./note.ts";
 import { openOverview, overviewKey, overviewRows, showSubagent } from "./overview.ts";
 import { profileRows } from "./pickers.ts";
 import { offered } from "./reach.ts";
+import { WISP_COMMANDS } from "./slash.ts";
 import { type Effect, notice, openView, type PanelKind, type PanelRow, pickerAgent, type State } from "./state.ts";
 import { overviewLayout } from "./views/overview.ts";
 
 /** The effort row's stand-in for `null`, the backend's own level. */
 export const DEFAULT_EFFORT = "default";
-
-/** wisp's own slash commands, listed before the backend's. */
-export const WISP_COMMANDS: { name: string; description: string; action: Action }[] = [
-  { name: "/model", description: "model and effort", action: "modelPicker" },
-  { name: "/mode", description: "permission mode", action: "modePicker" },
-  { name: "/profile", description: "account", action: "profilePicker" },
-  { name: "/rename", description: "rename the session", action: "rename" },
-  { name: "/new", description: "new session here", action: "newSession" },
-  { name: "/join", description: "join with an invite", action: "join" },
-  { name: "/invite", description: "invite a guest or your own computer", action: "invite" },
-  { name: "/clear", description: "fresh session, same model and mode", action: "clearSession" },
-  { name: "/keys", description: "keys", action: "help" },
-  { name: "/settings", description: "settings", action: "settings" },
-  { name: "/devices", description: "computers and devices", action: "devices" },
-  { name: "/note", description: "the note for guests", action: "note" },
-  { name: "/folder", description: "share another folder", action: "shareFolder" },
-  { name: "/sidebar", description: "sidebar on or off", action: "toggleSidebar" },
-  { name: "/quit", description: "leave, Claude keeps running", action: "quitIfEmpty" },
-  { name: "/exit", description: "leave, Claude keeps running", action: "quitIfEmpty" },
-  { name: "/changes", description: "changed files", action: "changes" },
-  { name: "/archive", description: "archive the session", action: "archive" },
-  { name: "/archived", description: "archived on or off", action: "toggleArchived" },
-  { name: "/delete", description: "delete the session", action: "deleteSession" },
-];
 
 const TITLES: Record<PanelKind, string> = {
   model: "Model",
@@ -51,6 +29,7 @@ const TITLES: Record<PanelKind, string> = {
   subagents: "Subagents",
   invite: "Invite",
   note: "Note",
+  arrivals: "Sent here",
 };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
@@ -66,6 +45,7 @@ export function openPanel(state: State, kind: PanelKind, effects: Effect[], defa
   else if (kind === "changes") rows = changesRows(state);
   else if (kind === "profile") rows = profileRows(state);
   else if (kind === "invite") rows = INVITE_ROWS;
+  else if (kind === "arrivals") rows = arrivalRows(state);
   state.panel = {
     kind,
     title: defaults ? `Default ${TITLES[kind].toLowerCase()}` : TITLES[kind],
@@ -110,7 +90,7 @@ export function closePanel(state: State) {
 export function shownRows(state: State): PanelRow[] {
   const panel = state.panel;
   if (!panel?.rows) return [];
-  if (panel.kind === "files") return panel.rows;
+  if (panel.kind === "files" || panel.kind === "arrivals") return panel.rows;
   if (panel.kind === "note") return noteRows(state);
   const text = state.editor.text.toLowerCase();
   const filter = panel.kind === "slash" ? text.slice(1) : text.trim();
@@ -208,6 +188,7 @@ export function choose(
   closePanel(state);
   if (panel.kind === "files") return insertMention(state, row, effects);
   if (panel.kind === "changes") return showChange(state, row.id);
+  if (panel.kind === "arrivals") return copyArrival(state, row, effects);
   if (panel.kind === "slash") {
     if (row.action) {
       state.editor = ed.emptyEditor();

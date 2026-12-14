@@ -1,0 +1,26 @@
+import type { Action } from "./defaults.ts";
+
+/** wisp's own slash commands, listed before the backend's. */
+export const WISP_COMMANDS: { name: string; description: string; action: Action }[] = [
+  { name: "/model", description: "model and effort", action: "modelPicker" },
+  { name: "/mode", description: "permission mode", action: "modePicker" },
+  { name: "/profile", description: "account", action: "profilePicker" },
+  { name: "/rename", description: "rename the session", action: "rename" },
+  { name: "/new", description: "new session here", action: "newSession" },
+  { name: "/join", description: "join with an invite", action: "join" },
+  { name: "/invite", description: "invite a guest or your own computer", action: "invite" },
+  { name: "/clear", description: "fresh session, same model and mode", action: "clearSession" },
+  { name: "/keys", description: "keys", action: "help" },
+  { name: "/settings", description: "settings", action: "settings" },
+  { name: "/devices", description: "computers and devices", action: "devices" },
+  { name: "/note", description: "the note for guests", action: "note" },
+  { name: "/folder", description: "share another folder", action: "shareFolder" },
+  { name: "/sidebar", description: "sidebar on or off", action: "toggleSidebar" },
+  { name: "/quit", description: "leave, Claude keeps running", action: "quitIfEmpty" },
+  { name: "/exit", description: "leave, Claude keeps running", action: "quitIfEmpty" },
+  { name: "/changes", description: "changed files", action: "changes" },
+  { name: "/files", description: "files sent here", action: "arrivals" },
+  { name: "/archive", description: "archive the session", action: "archive" },
+  { name: "/archived", description: "archived on or off", action: "toggleArchived" },
+  { name: "/delete", description: "delete the session", action: "deleteSession" },
+];

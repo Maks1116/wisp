@@ -25,7 +25,7 @@ const WINDOW_NAMES: Record<string, string> = {
 };
 export const REFRESH_WAIT_MS = 12_000;
 
-function windowName(name: string): string {
+export function windowName(name: string): string {
   const known = WINDOW_NAMES[name];
   if (known) return known;
   if (name.startsWith("seven_day_")) return `7 days ${name.slice(10)}`;
