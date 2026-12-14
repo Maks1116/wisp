@@ -373,3 +373,15 @@ test("summaries: a table by tool name, the first line otherwise, capped. Failure
   expect(s.text).toContain(`▶ Fetch again   ${"e".repeat(71)}…`);
   expect(s.grid.roleOf("eeee")).toBe("error");
 });
+
+test("a prompt keeps its line breaks, each line under the same indent", () => {
+  const state = testState();
+  opened(state, session("s1", `${HOME}/Projects/wisp`, "three lines", 1));
+  feed(state, "s1", [{ type: "prompt", agent: "a1", text: "first line\nsecond line\n\nafter a gap" }]);
+  const rows = shot(state).text.split("\n");
+  const first = rows.findIndex((r) => r.includes("first line"));
+  expect(rows[first]).not.toContain("second line");
+  expect(rows[first + 1]).toContain("second line");
+  expect(rows[first + 3]).toContain("after a gap");
+  expect(rows[first + 1]?.indexOf("second line")).toBe(rows[first]?.indexOf("first line") ?? -1);
+});

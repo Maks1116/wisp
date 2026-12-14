@@ -1,6 +1,6 @@
 import type { Item, Subagent, Transcript, Turn } from "../../client/transcript.ts";
 import { sizeText } from "../../files/names.ts";
-import type { Line, Span } from "../grid.ts";
+import type { Line, Span, Style } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import type { Box } from "../kitty.ts";
 import { codeLines, markdown, preformatted } from "../markdown.ts";
@@ -111,7 +111,7 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
 function promptRows(turn: Turn, width: number, glyphs: Settings["glyphs"]): Row[] {
   const menu = { kind: "prompt" as const, seq: turn.seq };
   if (turn.by.kind === "agent") {
-    return wrap([{ text: clean(turn.prompt), style: { fg: "textMute" } }], width).map((line) => ({ line, menu }));
+    return paragraphs(turn.prompt, width, [], [], { fg: "textMute" }).map((line) => ({ line, menu }));
   }
   const device = turn.by.kind === "user" ? turn.by.device : undefined;
   const head = [
@@ -119,8 +119,15 @@ function promptRows(turn: Turn, width: number, glyphs: Settings["glyphs"]): Row[
     ...(device ? [{ text: ` from ${device.name}`, style: { fg: "textMute" } }] : []),
   ];
   const indent = textWidth(head.map((s) => s.text).join("")) + 1;
-  const lines = wrap([{ text: clean(turn.prompt) }], width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]);
+  const lines = paragraphs(turn.prompt, width, [...head, { text: " " }], [{ text: " ".repeat(indent) }]);
   return lines.map((line) => ({ line, menu }));
+}
+
+/** A prompt keeps the line breaks it was typed with: each of its lines wraps on its own, under the same indent. */
+function paragraphs(text: string, width: number, first: Line, rest: Line, style?: Style): Line[] {
+  return clean(text)
+    .split("\n")
+    .flatMap((part, i) => wrap([{ text: part, ...(style ? { style } : {}) }], width, i ? rest : first, rest));
 }
 
 /** A rule with what happened in it: a compaction, a profile the core moved to, or lost context. */
