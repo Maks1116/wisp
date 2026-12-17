@@ -2,15 +2,14 @@
 
 ## Unreleased
 
+## 2026.12.0 (2026-12-17)
+
 - wisp has a version, `YYYY.MM.N`, and `wisp version` prints it with its commit
 - A built wisp says when a new release is out, and `[update] follow = "commits"` follows main instead
 - A subagent opens in a pane beside the conversation, which keeps its place, and its block stays a few lines
 - The sidebar shows the account's usage and a settings row at its bottom, and its list scrolls above them
 - The sidebar and the subagent pane resize by dragging their edge or by keys, kept across restarts, and prose wraps at `[layout] proseWidth`
 - /effort opens a picker of the levels the model has, with ultracode on or off for the session
-
-## 2026.12.0
-
 - wisp says when main has new commits, and `wisp update` or /update pulls them
 - A launch screen with the logo, this wisp's commit and what is new
 - /changelog and `wisp changelog` show this list
