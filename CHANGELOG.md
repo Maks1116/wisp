@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026.12.1 (2026-12-17)
+
 - What woke the agent (a finished background task) is one short row, not the whole command
 - /send with no name goes to the computer picked in the sidebar
 - A path pasted after /send stays the command's path, not an attached picture
