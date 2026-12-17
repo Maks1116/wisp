@@ -6,6 +6,7 @@
 - A launch screen with the logo, this wisp's commit and what is new
 - /changelog and `wisp changelog` show this list
 - `wisp install` puts a built wisp in ~/.local/bin
+- An installed wisp updates itself from the folder it was built in
 
 ## 2026-12-14
 

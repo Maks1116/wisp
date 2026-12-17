@@ -2,11 +2,13 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { installTo } from "../src/install.ts";
 import { compiledWords, type Run, updateSource } from "../src/update/apply.ts";
 import { markSeen, sections, seenSection, unseen } from "../src/update/changelog.ts";
 import { checkUpdate, EVERY_MS, REPO, updateSettings, updateWords } from "../src/update/check.ts";
-import { afterUpdate, changelogCommand, updateCommand } from "../src/update/cli.ts";
+import { afterUpdate, changelogCommand, HOW_WORDS, howToUpdate, updateCommand } from "../src/update/cli.ts";
 import { commitLine, commitOf } from "../src/update/commit.ts";
+import { installRecord, recordInstall, updateInstalled } from "../src/update/installed.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -206,4 +208,118 @@ test("the changelog: dated sections newest first, none shown before the first la
   const printed: string[] = [];
   changelogCommand({ out: (l) => printed.push(l), err: () => {} });
   expect(printed[0]).toStartWith("# Changelog");
+});
+
+/** A clone that is a checkout of wisp, as `wisp install` finds one: package.json named wisp, and .git. */
+function wispRepos() {
+  const { up, clone } = repos();
+  writeFileSync(join(up, "package.json"), '{"name":"wisp"}');
+  writeFileSync(join(up, ".gitignore"), "dist/\n");
+  git(up, "add", ".");
+  git(up, "commit", "-qm", "Package");
+  git(clone, "pull", "-q", "--ff-only");
+  return { up, clone };
+}
+
+/** Real git, and a build that writes `dist/wisp` with `text`, or fails. */
+function building(text: string, fails = false) {
+  const calls: string[][] = [];
+  const exec: Run = async (cmd, cwd) => {
+    calls.push(cmd);
+    if (cmd.join(" ") === "bun run build:linux") {
+      if (fails) return { code: 1, out: "error: it broke" };
+      Bun.spawnSync(["mkdir", "-p", join(cwd, "dist")]);
+      writeFileSync(join(cwd, "dist", "wisp"), text);
+      return { code: 0, out: "" };
+    }
+    if (cmd[0] === "bun") return { code: 0, out: "" };
+    const got = Bun.spawnSync(cmd, { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } });
+    return { code: got.exitCode ?? 1, out: `${got.stdout}${got.stderr}`.trim() };
+  };
+  return { calls, exec };
+}
+
+test("install records the checkout that built the program, and a program from no checkout records nothing", () => {
+  const { clone } = wispRepos();
+  const folder = temp();
+  const bin = temp();
+  recordInstall(folder, join(clone, "dist", "wisp"), join(bin, "wisp"));
+  expect(installRecord(folder)).toEqual({ source: clone, path: join(bin, "wisp") });
+  expect(howToUpdate({ sha: SHA, date: "" }, folder, "linux")).toEqual({
+    kind: "installed",
+    record: { source: clone, path: join(bin, "wisp") },
+  });
+  expect(howToUpdate({ sha: SHA, date: "" }, folder, "win32")).toEqual({ kind: "told" });
+  expect(HOW_WORDS.installed).toBe("enter - pull, build and install");
+  recordInstall(folder, join(temp(), "dist", "wisp"), join(bin, "wisp"));
+  expect(installRecord(folder)).toBeUndefined();
+  // A checkout that is gone is no record.
+  const gone = wispRepos().clone;
+  recordInstall(folder, join(gone, "dist", "wisp"), join(bin, "wisp"));
+  rmSync(gone, { recursive: true, force: true });
+  expect(installRecord(folder)).toBeUndefined();
+  expect(howToUpdate({ sha: SHA, date: "" }, folder, "linux")).toEqual({ kind: "told" });
+});
+
+test("an installed wisp pulls its checkout, builds, and installs over its path, step by step", async () => {
+  const { up, clone } = wispRepos();
+  const bin = temp();
+  const path = join(bin, "wisp");
+  writeFileSync(path, "old");
+  const record = { source: clone, path };
+  const which = () => "/usr/bin/bun";
+  writeFileSync(join(up, "a.txt"), "2");
+  git(up, "commit", "-qam", "Second");
+  const done = await updateInstalled(record, SHA, { exec: building("new").exec, put: installTo, which });
+  expect(done).toEqual({ ok: true, lines: ["pulled", "built", `installed ${path}`, "updated: reopen wisp to use it"] });
+  expect(readFileSync(path, "utf8")).toBe("new");
+  expect(afterUpdate(done.lines, done.ok, undefined)).toEqual(done.lines);
+  // The program is the checkout's commit already: nothing is built.
+  const head = git(clone, "rev-parse", "HEAD");
+  const same = building("again");
+  expect(await updateInstalled(record, head, { exec: same.exec, put: installTo, which })).toEqual({
+    ok: true,
+    lines: ["already up to date"],
+  });
+  expect(same.calls.some((c) => c.includes("build:linux"))).toBe(false);
+});
+
+test("a failed build leaves the installed program alone, and missing bun or local changes are refused", async () => {
+  const { up, clone } = wispRepos();
+  const path = join(temp(), "wisp");
+  writeFileSync(path, "old");
+  const record = { source: clone, path };
+  const which = () => "/usr/bin/bun";
+  writeFileSync(join(up, "a.txt"), "2");
+  git(up, "commit", "-qam", "Second");
+  const put = (from: string, dir: string) => installTo(from, dir);
+  expect(await updateInstalled(record, SHA, { exec: building("x", true).exec, put, which })).toEqual({
+    ok: false,
+    lines: ["pulled", "the build failed", "error: it broke"],
+  });
+  expect(readFileSync(path, "utf8")).toBe("old");
+  expect(await updateInstalled(record, SHA, { exec: building("x").exec, put, which: () => null })).toEqual({
+    ok: false,
+    lines: ["not updated: bun is not on PATH"],
+  });
+  writeFileSync(join(clone, "a.txt"), "mine");
+  expect(await updateInstalled(record, SHA, { exec: building("x").exec, put, which })).toEqual({
+    ok: false,
+    lines: ["not updated: this folder has local changes"],
+  });
+  expect(readFileSync(path, "utf8")).toBe("old");
+});
+
+test("the install record is written when the config folder does not exist yet", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { installRecord, recordInstall } = await import("../src/update/installed.ts");
+  const root = mkdtempSync(join(tmpdir(), "wisp-record-"));
+  mkdirSync(join(root, "src/.git"), { recursive: true });
+  mkdirSync(join(root, "src/dist"));
+  writeFileSync(join(root, "src/package.json"), JSON.stringify({ name: "wisp" }));
+  const folder = join(root, "config/wisp");
+  recordInstall(folder, join(root, "src/dist/wisp"), join(root, "bin/wisp"));
+  expect(installRecord(folder)).toEqual({ source: join(root, "src"), path: join(root, "bin/wisp") });
 });

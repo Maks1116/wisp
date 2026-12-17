@@ -1,7 +1,9 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import { clientFolder } from "./client/identity.ts";
 import { selfCommand } from "./tray/terminal.ts";
+import { recordInstall } from "./update/installed.ts";
 
 export const INSTALL_USAGE = `usage:
   wisp install [--to DIR]   copy this wisp into DIR (default ~/.local/bin) so it runs as wisp`;
@@ -37,7 +39,7 @@ export function onPath(dir: string, path: string | undefined): boolean {
     .some((entry) => resolve(entry) === resolve(dir));
 }
 
-export function installCommand(argv: string[], out: Io = io): number {
+export function installCommand(argv: string[], out: Io = io, folder = clientFolder()): number {
   let dir = join(homedir(), ".local/bin");
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--to" && i + 1 < argv.length) dir = resolve(argv[++i]!);
@@ -57,6 +59,8 @@ export function installCommand(argv: string[], out: Io = io): number {
   }
   const from = realpathSync(self[0]!);
   const target = join(dir, "wisp");
+  // The checkout that built it, so `wisp update` can rebuild and install again (src/update/installed.ts).
+  recordInstall(folder, from, target);
   if (existsSync(target) && realpathSync(target) === from) {
     out.out(`${target} is already this wisp`);
     return 0;

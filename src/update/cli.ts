@@ -2,10 +2,12 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { clientFolder } from "../client/identity.ts";
+import { installTo } from "../install.ts";
 import { compiledWords, type Run, updateSource } from "./apply.ts";
 import { CHANGELOG } from "./changelog.ts";
-import { checkUpdate, updateSettings, updateWords } from "./check.ts";
+import { checkUpdate, type Update, updateSettings, updateWords } from "./check.ts";
 import { type Commit, thisCommit } from "./commit.ts";
+import { type InstallRecord, installRecord, updateInstalled } from "./installed.ts";
 
 type Io = { out(line: string): void; err(line: string): void };
 
@@ -14,11 +16,47 @@ const stdio: Io = {
   err: (line) => process.stderr.write(`${line}\n`),
 };
 
-type Opts = { commit?: Commit; folder?: string; socket?: string; fetch?: typeof fetch; exec?: Run; io?: Io };
+/** What enter or `wisp update` does here: pull the checkout wisp runs from, rebuild an install, or say how. */
+export type How = { kind: "source"; root: string } | { kind: "installed"; record: InstallRecord } | { kind: "told" };
+
+export function howToUpdate(commit: Commit | undefined, folder: string, platform = process.platform): How {
+  if (commit?.source) return { kind: "source", root: commit.source };
+  const record = platform === "win32" ? undefined : installRecord(folder);
+  return record ? { kind: "installed", record } : { kind: "told" };
+}
+
+/** The panel's hint for `how`. */
+export const HOW_WORDS: Record<How["kind"], string> = {
+  source: "enter - update",
+  installed: "enter - pull, build and install",
+  told: "enter - how to update",
+};
+
+type Steps = {
+  exec?: Run;
+  put?: (from: string, dir: string) => void;
+  which?: (name: string) => string | null;
+};
+
+/** Runs `how`. `update` is main's news, for a wisp that can only say how far behind it is. */
+export async function updateBy(
+  how: How,
+  commit: Commit | undefined,
+  repo: string,
+  update: Update | undefined,
+  steps: Steps = {},
+): Promise<{ ok: boolean; lines: string[] }> {
+  if (how.kind === "source") return updateSource(how.root, steps.exec);
+  if (how.kind === "installed")
+    return updateInstalled(how.record, commit?.sha, { ...steps, put: steps.put ?? installTo });
+  return { ok: true, lines: compiledWords(repo, updateWords(update)) };
+}
+
+type Opts = Steps & { commit?: Commit; folder?: string; socket?: string; fetch?: typeof fetch; io?: Io };
 
 /** The words after an update: reopen, and restart the core here if one runs. */
 export function afterUpdate(lines: string[], ok: boolean, socket: string | undefined): string[] {
-  const restart = ok && lines[0]?.startsWith("updated") && socket && existsSync(socket);
+  const restart = ok && lines.some((l) => l.startsWith("updated")) && socket && existsSync(socket);
   return restart ? [...lines, "wisp restart - restart the core on this computer"] : lines;
 }
 
@@ -27,16 +65,14 @@ export async function updateCommand(o: Opts = {}): Promise<number> {
   const commit = o.commit ?? thisCommit();
   const folder = o.folder ?? clientFolder();
   const { repo } = updateSettings(join(folder, "config.toml"));
-  if (commit?.source) {
-    const done = await updateSource(commit.source, o.exec);
-    for (const line of afterUpdate(done.lines, done.ok, o.socket)) (done.ok ? io.out : io.err)(line);
-    return done.ok ? 0 : 1;
-  }
-  const update = commit
-    ? await checkUpdate({ sha: commit.sha, repo, cache: join(folder, "update.json"), fetch: o.fetch })
-    : undefined;
-  for (const line of compiledWords(repo, updateWords(update))) io.out(line);
-  return 0;
+  const how = howToUpdate(commit, folder);
+  const update =
+    how.kind === "told" && commit
+      ? await checkUpdate({ sha: commit.sha, repo, cache: join(folder, "update.json"), fetch: o.fetch })
+      : undefined;
+  const done = await updateBy(how, commit, repo, update, o);
+  for (const line of afterUpdate(done.lines, done.ok, o.socket)) (done.ok ? io.out : io.err)(line);
+  return done.ok ? 0 : 1;
 }
 
 export function changelogCommand(io: Io = stdio): number {

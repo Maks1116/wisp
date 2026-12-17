@@ -1,12 +1,14 @@
 ---
-anchors: [src/update/apply.ts#updateSource, src/update/apply.ts#compiledWords, src/tui/update.ts#runUpdate]
+anchors: [src/update/apply.ts#pullMain, src/update/installed.ts#updateInstalled, src/update/installed.ts#recordInstall, src/update/cli.ts#howToUpdate]
 date: 2026-12-17
 ---
 # Updating is asked for, and only fast-forwards a clean checkout on main
 
 `wisp update` and the update panel refuse local changes or another branch, then `git pull
---ff-only`, then `bun install --frozen-lockfile` only if `bun.lock` changed. They never restart:
-they say to reopen wisp, and `wisp restart` when a core socket is here, because a restart ends
-running turns. A compiled wisp cannot replace itself, so it says how far behind it is and how to
-build and install a new one.
-**Why:** a merge or a stash would touch the person's own work. **Rules out:** updating on its own.
+--ff-only`, then `bun install --frozen-lockfile` only if `bun.lock` changed. An installed wisp
+does the same in the checkout `wisp install` recorded in `install.json` beside its config, then
+`bun run build:linux`, then the install's rename over the recorded path, only after a build that
+succeeded. With no record, its checkout gone, or on Windows, it says how to update by hand.
+Nothing restarts: a restart ends running turns, so it says to reopen wisp and `wisp restart`.
+**Why:** a merge or a stash would touch the person's own work. **Rules out:** baking the
+checkout path into the program, and updating on its own.

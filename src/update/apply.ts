@@ -5,7 +5,7 @@ import { join } from "node:path";
 /** A command's exit code and output, run in `cwd`. Tests give their own. */
 export type Run = (cmd: string[], cwd: string) => Promise<{ code: number; out: string }>;
 
-const run: Run = async (cmd, cwd) => {
+export const run: Run = async (cmd, cwd) => {
   try {
     const got = Bun.spawn(cmd, { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     const [out, err, code] = await Promise.all([
@@ -24,12 +24,14 @@ const lockOf = (root: string) => {
   return existsSync(path) ? readFileSync(path, "utf8") : "";
 };
 
+type Pulled = { ok: false; lines: string[] } | { ok: true; moved: boolean; lines: string[] };
+
 /**
- * Pulls main into the checkout at `root` when it is clean and on main, then installs when the
- * lockfile changed. Never restarts anything: a restart ends running turns.
+ * Pulls main into the checkout at `root` when it is clean and on main, then installs packages when
+ * the lockfile changed. `lines` says each step done in a few words.
  */
-export async function updateSource(root: string, exec: Run = run): Promise<{ ok: boolean; lines: string[] }> {
-  const no = (why: string) => ({ ok: false, lines: [`not updated: ${why}`] });
+export async function pullMain(root: string, exec: Run = run): Promise<Pulled> {
+  const no = (why: string): Pulled => ({ ok: false, lines: [`not updated: ${why}`] });
   const branch = await exec(["git", "rev-parse", "--abbrev-ref", "HEAD"], root);
   if (branch.code !== 0) return no("git could not read this folder");
   if (branch.out !== "main") return no(`on branch ${branch.out}, not main`);
@@ -41,11 +43,18 @@ export async function updateSource(root: string, exec: Run = run): Promise<{ ok:
   const pulled = await exec(["git", "pull", "--ff-only"], root);
   if (pulled.code !== 0) return no(pulled.out.split("\n").at(-1) || "git pull failed");
   const after = (await exec(["git", "rev-parse", "HEAD"], root)).out;
-  if (before === after) return { ok: true, lines: ["already up to date"] };
-  if (lockOf(root) !== lock) {
-    const installed = await exec(["bun", "install", "--frozen-lockfile"], root);
-    if (installed.code !== 0) return { ok: false, lines: ["pulled, but bun install failed", installed.out] };
-  }
+  if (before === after) return { ok: true, moved: false, lines: [] };
+  if (lockOf(root) === lock) return { ok: true, moved: true, lines: ["pulled"] };
+  const installed = await exec(["bun", "install", "--frozen-lockfile"], root);
+  if (installed.code !== 0) return { ok: false, lines: ["pulled, but bun install failed", installed.out] };
+  return { ok: true, moved: true, lines: ["pulled", "packages installed"] };
+}
+
+/** Updates the checkout wisp runs from. Never restarts anything: a restart ends running turns. */
+export async function updateSource(root: string, exec: Run = run): Promise<{ ok: boolean; lines: string[] }> {
+  const pulled = await pullMain(root, exec);
+  if (!pulled.ok) return pulled;
+  if (!pulled.moved) return { ok: true, lines: ["already up to date"] };
   return { ok: true, lines: ["updated: reopen wisp to use it"] };
 }
 

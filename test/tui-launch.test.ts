@@ -14,6 +14,7 @@ const LAUNCH = {
   update: { behind: 3, subjects: ["Third", "Second", "First"] },
   news: [{ date: "2026-12-17", lines: ["One thing", "Another", "A third", "A fourth"] }],
   repo: "atvalerie/wisp",
+  how: { kind: "source" as const, root: "/home/ada/wisp" },
 };
 
 function launched(width: number, height: number): State {
@@ -60,6 +61,13 @@ test("alt+u lists main's new commits and enter updates, alt+c and /changelog sho
   expect(alt("u")).toEqual([]);
   expect(launchedState.panel?.kind).toBe("update");
   expect(launchedState.panel?.title).toBe("3 new   enter - update");
+  launchedState.launch!.how = {
+    kind: "installed",
+    record: { source: "/home/ada/wisp", path: "/home/ada/.local/bin/wisp" },
+  };
+  handle(launchedState, { type: "key", key: key("escape") });
+  alt("u");
+  expect(launchedState.panel?.title).toBe("3 new   enter - pull, build and install");
   expect(shot(launchedState).text).toContain("Third");
   expect(handle(launchedState, { type: "key", key: key("enter") })).toEqual([{ kind: "update" }]);
   expect(launchedState.panel).toBeUndefined();
