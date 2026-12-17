@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import type { Connection } from "../client/connection.ts";
 import { openPanel } from "./panel.ts";
 import { isOwn, ownWorker } from "./reach.ts";
-import { type Effect, notice, type State } from "./state.ts";
+import { type Effect, notice, openView, type State } from "./state.ts";
 import type { PanelRow } from "./types.ts";
 
 /** The computers a file typed here may go to: the core's machine and each lending one, this one left out. */
@@ -36,6 +36,9 @@ export function sendCommand(state: State, arg: string, effects: Effect[]) {
   if (named) return void effects.push({ kind: "sendFile", path, to: named });
   if (!targets.length) return notice(state, "no other computer to send to", "warn", 6000);
   if (targets.length === 1) return void effects.push({ kind: "sendFile", path, to: targets[0]! });
+  // The computer picked in the sidebar, or the open session's, is who it is for.
+  const shown = state.open === undefined ? state.newWorker : openView(state)?.transcript.worker?.name;
+  if (shown && targets.includes(shown)) return void effects.push({ kind: "sendFile", path, to: shown });
   openPanel(state, "send", effects);
   state.panel!.rows = targets.map((name): PanelRow => ({ id: name, label: name }));
   state.panel!.send = path;

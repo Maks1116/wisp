@@ -54,3 +54,16 @@ test("a guest sends only to the owner's computer, from the folder it lends", () 
   typed(state, "/send out.txt");
   expect(state.notice?.text).toBe("this computer lends no folder now, so nothing here can be sent");
 });
+
+test("/send with no name goes to the computer picked in the sidebar", () => {
+  using dir = tempDir();
+  writeFileSync(join(dir.path, "a.txt"), "x");
+  const state = testState(110, 24);
+  state.local = true;
+  state.machine = "nook";
+  state.cwd = state.newCwd = dir.path;
+  workersArrived(state, { profiles: [], workers: [BOX, DEN] } as never);
+  state.newWorker = "den";
+  expect(typed(state, "/send a.txt")).toEqual([{ kind: "sendFile", path: join(dir.path, "a.txt"), to: "den" }]);
+  expect(state.panel).toBeUndefined();
+});
