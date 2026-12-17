@@ -5,9 +5,9 @@ import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import { clean, width as textWidth, truncate } from "../text.ts";
 import { seconds, spinner, tokens } from "./parts.ts";
-import { type Ctx, itemsRows, type Row } from "./transcript.ts";
+import type { Ctx, Row } from "./transcript.ts";
 
-/** A subagent's target and expanded id: a click or a key toggles it against the default. */
+/** A subagent's target and open id: a click opens it in the side pane, the key for all opens every block. */
 export const subagentId = (sub: Subagent) => `sub:${sub.id}`;
 
 export function subagentOpen(sub: Subagent, ctx: Pick<Ctx, "expanded" | "subagentsOpen">): boolean {
@@ -24,28 +24,39 @@ const within = (sub: Subagent, id: string): boolean =>
 
 /** What it is doing now, or did last: its last tool call, text or nested subagent. */
 export function activity(items: Item[], ctx: Ctx): Span[] | undefined {
+  return recent(items, ctx, 1)[0];
+}
+
+/** Its last `n` steps, oldest first: tool calls, text, thinking and nested subagents. */
+function recent(items: Item[], ctx: Ctx, n: number): Span[][] {
+  const out: Span[][] = [];
+  for (let i = items.length - 1; i >= 0 && out.length < n; i--) {
+    const step = stepOf(items[i]!, ctx);
+    if (step) out.unshift(step);
+  }
+  return out;
+}
+
+function stepOf(item: Item, ctx: Ctx): Span[] | undefined {
   const { glyphs } = ctx.settings;
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i]!;
-    const nested = item.kind === "tool" ? item.children.findLast((c) => c.kind === "subagent") : undefined;
-    if (nested?.kind === "subagent") return subagentActivity(nested, glyphs);
-    if (item.kind === "tool") {
-      const mark = item.result ? glyphs.allowed || glyphs.bullet : spinner(glyphs, ctx.now);
-      return [
-        { text: mark, style: { fg: item.result ? "textMute" : "accent" } },
-        { text: ` ${clean(item.title)}`, style: { fg: "textDim" } },
-      ];
-    }
-    if (item.kind === "subagent") return subagentActivity(item, glyphs);
-    if (item.kind === "message" && item.text.trim()) {
-      return [{ text: "" }, { text: clean(item.text.trim().split("\n").at(-1)!), style: { fg: "textDim" } }];
-    }
-    if (item.kind === "thinking") {
-      return [
-        { text: glyphs.thinking, style: { fg: "textMute" } },
-        { text: " thinking", style: { fg: "textMute", italic: true } },
-      ];
-    }
+  const nested = item.kind === "tool" ? item.children.findLast((c) => c.kind === "subagent") : undefined;
+  if (nested?.kind === "subagent") return subagentActivity(nested, glyphs);
+  if (item.kind === "tool") {
+    const mark = item.result ? glyphs.allowed || glyphs.bullet : spinner(glyphs, ctx.now);
+    return [
+      { text: mark, style: { fg: item.result ? "textMute" : "accent" } },
+      { text: ` ${clean(item.title)}`, style: { fg: "textDim" } },
+    ];
+  }
+  if (item.kind === "subagent") return subagentActivity(item, glyphs);
+  if (item.kind === "message" && item.text.trim()) {
+    return [{ text: "" }, { text: clean(item.text.trim().split("\n").at(-1)!), style: { fg: "textDim" } }];
+  }
+  if (item.kind === "thinking") {
+    return [
+      { text: glyphs.thinking, style: { fg: "textMute" } },
+      { text: " thinking", style: { fg: "textMute", italic: true } },
+    ];
   }
   return undefined;
 }
@@ -70,7 +81,7 @@ function state(sub: Subagent, ctx: Ctx, ended: boolean): Span {
 }
 
 /** Its model and what it spent, once it ended. */
-function spent(sub: Subagent): string {
+export function spent(sub: Subagent): string {
   const e = sub.ended;
   if (!e) return "";
   const u = e.usage;
@@ -84,16 +95,13 @@ function spent(sub: Subagent): string {
     .join("   ");
 }
 
-/** A subagent as one block: its heading, then a few lines collapsed or its own transcript expanded. */
-export function subagentRows(sub: Subagent, ctx: Ctx, width: number, prefix: Span[], rows: Row[], turnEnded: boolean) {
-  const { glyphs, layout } = ctx.settings;
-  const room = width - textWidth(prefix.map((s) => s.text).join(""));
-  const open = subagentOpen(sub, ctx);
-  const target = subagentId(sub);
+/** Its heading in `room` cells: a spinner or mark, its description, kind and state. */
+export function subagentHead(sub: Subagent, ctx: Ctx, room: number, turnEnded: boolean): Line {
+  const { glyphs } = ctx.settings;
   let marker: Span = { text: spinner(glyphs, ctx.now), style: { fg: "accent" } };
   if (sub.ended || asking(sub, ctx)) {
     const fg = sub.ended?.outcome === "failed" ? "error" : "textMute";
-    marker = { text: open ? glyphs.expanded : glyphs.collapsed, style: { fg } };
+    marker = { text: ctx.side === sub.id ? glyphs.expanded : glyphs.collapsed, style: { fg } };
   }
   const said = state(sub, ctx, turnEnded);
   const kind = sub.type ? `   ${sub.type}` : "";
@@ -111,6 +119,19 @@ export function subagentRows(sub: Subagent, ctx: Ctx, width: number, prefix: Spa
   if (room - used > 4) {
     head.push({ text: "   " }, { ...said, text: truncate(said.text, room - used - 3, glyphs.ellipsis) });
   }
+  return head;
+}
+
+/**
+ * A subagent as one block: its heading, then a few lines. Open, a few more: what it was asked and
+ * its last steps. Its whole stream is read in the side pane.
+ */
+export function subagentRows(sub: Subagent, ctx: Ctx, width: number, prefix: Span[], rows: Row[], turnEnded: boolean) {
+  const { glyphs, layout } = ctx.settings;
+  const room = width - textWidth(prefix.map((s) => s.text).join(""));
+  const open = subagentOpen(sub, ctx);
+  const target = subagentId(sub);
+  const head = subagentHead(sub, ctx, room, turnEnded);
   const rule: Span = { text: `${glyphs.nestRule} `, style: { fg: "border" } };
   const body = [...prefix, rule];
   rows.push({ line: [...prefix, ...head], target, menu: sub.call ? { kind: "tool", call: sub.call } : undefined });
@@ -121,36 +142,37 @@ export function subagentRows(sub: Subagent, ctx: Ctx, width: number, prefix: Spa
       target,
     });
   }
-  if (open) {
-    if (sub.prompt) {
-      rows.push({ line: [...body, { text: "asked to", style: { fg: "textMute", italic: true } }], target });
-      const asked: Item = { kind: "message", id: `${target}:prompt`, text: sub.prompt, done: true };
-      itemsRows([asked], ctx, width, [...body, { text: "  " }], rows, "start");
-      rows.push({ line: [...body], target });
-    }
-    itemsRows(sub.items, ctx, width, body, rows, "start");
-    return;
+  const asked = open ? clean(plainLine(sub.prompt?.trim().split("\n")[0] ?? "")) : "";
+  if (asked) {
+    const lead = "asked to ";
+    const text = truncate(asked, Math.max(1, room - 2 - lead.length), glyphs.ellipsis);
+    rows.push({
+      line: [...body, { text: lead, style: { fg: "textMute", italic: true } }, { text, style: { fg: "textDim" } }],
+      target,
+    });
   }
-  let left = Math.max(0, layout.subagentLines - 1 - (cost ? 1 : 0));
+  const want = open ? OPEN_LINES : layout.subagentLines - 1 - (cost ? 1 : 0);
+  let left = Math.max(0, want);
   if (!left) return;
   const report = sub.ended?.summary?.trim();
   let lines: Line[] = [];
   if (report) {
     lines = wrap([{ text: clean(plainLine(report)), style: { fg: "textDim" } }], room - 2);
   } else {
-    const now = activity(sub.items, ctx);
-    if (now) {
-      const [lead, text] = now;
+    lines = recent(sub.items, ctx, open ? left : 1).map(([lead, text]) => {
       const cut = truncate(text!.text, Math.max(1, room - 2 - textWidth(lead!.text)), glyphs.ellipsis);
-      lines = [[lead!, { ...text!, text: cut }]];
-    }
+      return [lead!, { ...text!, text: cut }];
+    });
   }
   for (const line of lines.slice(0, left)) {
     left--;
-    const last = left === 0 && lines.length > layout.subagentLines - 1 - (cost ? 1 : 0);
+    const last = left === 0 && lines.length > want;
     rows.push({ line: [...body, ...(last ? endWith(line, glyphs.ellipsis, room - 2) : line)], target });
   }
 }
+
+/** The steps or summary lines an open block shows under what it was asked. */
+const OPEN_LINES = 4;
 
 /** A summary cut short ends with an ellipsis. */
 function endWith(line: Line, ellipsis: string, room: number): Line {
@@ -159,15 +181,7 @@ function endWith(line: Line, ellipsis: string, room: number): Line {
   return [{ ...line[0]!, text: cut }];
 }
 
-/** Every subagent in these items, nested ones too, for the expand-all key. */
+/** Every subagent in these items, nested ones too, in the order they are drawn. */
 export function allSubagents(items: Item[]): Subagent[] {
   return items.flatMap((i) => [...(i.kind === "subagent" ? [i] : []), ...allSubagents(inner(i))]);
-}
-
-/** The subagents drawn: those not inside a collapsed one. */
-export function shownSubagents(items: Item[], ctx: Pick<Ctx, "expanded" | "subagentsOpen">): Subagent[] {
-  return items.flatMap((i) => {
-    if (i.kind !== "subagent") return shownSubagents(inner(i), ctx);
-    return [i, ...(subagentOpen(i, ctx) ? shownSubagents(i.items, ctx) : [])];
-  });
 }

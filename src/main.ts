@@ -36,6 +36,7 @@ const USAGE = `usage:
   wisp restart [--socket PATH] [--data DIR] [--force]       stop wisp on this computer and start it again
   wisp update [--socket PATH]                               pull the newest wisp, or say where a built one is
   wisp changelog                                            what changed in wisp
+  wisp version                                              this wisp's version and commit
   wisp relay [--listen HOST:PORT] [--files DIR] ...         run a relay (wisp relay --help)
   wisp install [--to DIR]                                   copy this built wisp into ~/.local/bin or DIR`;
 
@@ -364,6 +365,11 @@ if (command === "update") {
   process.exit(await (await import("./update/cli.ts")).updateCommand({ socket }));
 }
 if (command === "changelog") process.exit((await import("./update/cli.ts")).changelogCommand());
+if (command === "version" || command === "--version") {
+  const { thisCommit, thisRelease, versionLine } = await import("./update/commit.ts");
+  process.stdout.write(`${versionLine(thisRelease(), thisCommit())}\n`);
+  process.exit(0);
+}
 if (command === "mcp") {
   const out = (line: string) => process.stdout.write(`${line}\n`);
   process.exit((await import("./worker/mcp-cli.ts")).mcpCli(argv, { out }));

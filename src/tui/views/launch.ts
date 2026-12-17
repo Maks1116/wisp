@@ -6,7 +6,7 @@ import logoSvg from "../../../assets/wisp.svg" with { type: "text" };
 import { pngOf } from "../../client/png.ts";
 import { rasterize } from "../../client/raster.ts";
 import { updateWords } from "../../update/check.ts";
-import { commitLine } from "../../update/commit.ts";
+import { launchLine } from "../../update/commit.ts";
 import type { Line } from "../grid.ts";
 import { type Box, imageId } from "../kitty.ts";
 import type { State } from "../state.ts";
@@ -96,7 +96,8 @@ export function launchRows(state: State, width: number, room: number, own: Line[
   const launch = state.launch;
   const fit = (text: string) => truncate(text, Math.max(1, width), glyphs.ellipsis);
   const name: LaunchRow[] = [{ line: [{ text: "wisp", style: { fg: "accent", bold: true } }] }];
-  if (launch?.commit) name.push({ line: [{ text: fit(commitLine(launch.commit)), style: { fg: "textMute" } }] });
+  if (launch?.commit)
+    name.push({ line: [{ text: fit(launchLine(launch.release, launch.commit, width)), style: { fg: "textMute" } }] });
   const words = updateWords(launch?.update);
   if (words) {
     name.push({

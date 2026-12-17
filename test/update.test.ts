@@ -3,8 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installTo } from "../src/install.ts";
-import { compiledWords, type Run, updateSource } from "../src/update/apply.ts";
-import { markSeen, sections, seenSection, unseen } from "../src/update/changelog.ts";
+import { compiledWords, pullRelease, type Run, updateSource } from "../src/update/apply.ts";
+import { headLine, markSeen, sections, seenLines, unseen } from "../src/update/changelog.ts";
 import { checkUpdate, EVERY_MS, REPO, updateSettings, updateWords } from "../src/update/check.ts";
 import { afterUpdate, changelogCommand, HOW_WORDS, howToUpdate, updateCommand } from "../src/update/cli.ts";
 import { commitLine, commitOf } from "../src/update/commit.ts";
@@ -76,14 +76,47 @@ test("a commit GitHub lacks falls back to main's head and reads as differs, and 
   expect(existsSync(lost)).toBe(false);
 });
 
+test("following releases asks for the latest one, a 404 or an older one says nothing, and a newer one is news", async () => {
+  const cache = join(temp(), "update.json");
+  const latest = `${REPO}/releases/latest`;
+  const none = fakeFetch({ [latest]: { status: 404 } });
+  const o = { sha: SHA, repo: REPO, cache, follow: "releases" as const, version: "2026.12.0", now: 1000 };
+  expect(updateWords(await checkUpdate({ ...o, fetch: none.f }))).toBeUndefined();
+  expect(none.seen).toEqual([{ url: `https://api.github.com/repos/${latest}`, headers: { "User-Agent": "wisp" } }]);
+  const same = fakeFetch({ [latest]: { status: 200, body: { tag_name: "v2026.12.0" } } });
+  const later = { ...o, now: 1000 + EVERY_MS };
+  expect(updateWords(await checkUpdate({ ...later, fetch: same.f }))).toBeUndefined();
+  const newer = fakeFetch({
+    [latest]: { status: 200, body: { tag_name: "v2026.12.1", body: "- One `thing`\n- Two\n\nnot a line" } },
+  });
+  const got = await checkUpdate({ ...later, version: "2026.12.0", now: 1000 + 2 * EVERY_MS, fetch: newer.f });
+  expect(got).toEqual({ behind: 0, subjects: ["One thing", "Two"], release: "2026.12.1" });
+  expect(updateWords(got)).toBe("2026.12.1 available");
+  expect(compiledWords(REPO, updateWords(got))).toEqual([
+    "2026.12.1 available",
+    `download: https://github.com/${REPO}/releases/latest`,
+  ]);
+  // Kept 6 hours, apart from what following commits kept.
+  expect(await checkUpdate({ ...later, now: 1000 + 2 * EVERY_MS + 1, fetch: fakeFetch({}).f })).toEqual(got!);
+  expect(
+    await checkUpdate({ ...later, follow: "commits", now: 1000 + 2 * EVERY_MS + 1, fetch: fakeFetch({}).f }),
+  ).toBeUndefined();
+  const broken = fakeFetch({ [latest]: { status: 200, body: { tag_name: "nightly" } } });
+  expect(await checkUpdate({ ...o, cache: join(temp(), "u.json"), fetch: broken.f })).toBeUndefined();
+});
+
 test("[update] turns the check off or names another repository, and the tests' variable turns it off", () => {
   const dir = temp();
   const file = join(dir, "config.toml");
-  expect(updateSettings(file, {})).toEqual({ check: true, repo: REPO });
-  writeFileSync(file, '[update]\ncheck = false\nrepo = "someone/fork"\n');
-  expect(updateSettings(file, {})).toEqual({ check: false, repo: "someone/fork" });
-  writeFileSync(file, '[update]\nrepo = "../../evil"\n');
-  expect(updateSettings(file, {})).toEqual({ check: true, repo: REPO });
+  // A checkout follows commits, as it is run, and a compiled wisp follows releases.
+  expect(updateSettings(file, {}, true)).toEqual({ check: true, repo: REPO, follow: "commits" });
+  expect(updateSettings(file, {}, false)).toEqual({ check: true, repo: REPO, follow: "releases" });
+  writeFileSync(file, '[update]\ncheck = false\nrepo = "someone/fork"\nfollow = "releases"\n');
+  expect(updateSettings(file, {}, true)).toEqual({ check: false, repo: "someone/fork", follow: "releases" });
+  writeFileSync(file, '[update]\nrepo = "../../evil"\nfollow = "tags"\n');
+  expect(updateSettings(file, {}, true)).toEqual({ check: true, repo: REPO, follow: "commits" });
+  writeFileSync(file, '[update]\nfollow = "commits"\n');
+  expect(updateSettings(file, {}, false).follow).toBe("commits");
   expect(updateSettings(file, { WISP_UPDATE_CHECK: "off" }).check).toBe(false);
 });
 
@@ -155,6 +188,38 @@ test("a clean checkout on main pulls, installs only when the lockfile changed, a
   expect(afterUpdate(["already up to date"], true, socket)).toEqual(["already up to date"]);
 });
 
+test("following releases moves main to the release's tag only as a fast-forward", async () => {
+  const { up, clone } = repos();
+  expect(await updateSource(clone, recorded().exec, { version: undefined })).toEqual({
+    ok: true,
+    lines: ["already up to date"],
+  });
+  writeFileSync(join(up, "a.txt"), "2");
+  git(up, "commit", "-qam", "Second");
+  git(up, "tag", "-a", "v2026.12.1", "-m", "2026.12.1");
+  writeFileSync(join(up, "a.txt"), "3");
+  git(up, "commit", "-qam", "Third, after the release");
+  expect(await updateSource(clone, recorded().exec, { version: "2026.12.1" })).toEqual({
+    ok: true,
+    lines: ["updated: reopen wisp to use it"],
+  });
+  // To the release, not past it to main.
+  expect(readFileSync(join(clone, "a.txt"), "utf8")).toBe("2");
+  expect((await pullRelease(clone, "2026.12.1", recorded().exec)).lines).toEqual([]);
+  // A checkout with its own commit is no fast-forward to a later release.
+  git(up, "tag", "-a", "v2026.12.2", "-m", "2026.12.2");
+  writeFileSync(join(clone, "b.txt"), "mine");
+  git(clone, "add", ".");
+  git(clone, "commit", "-qm", "Mine");
+  expect(await pullRelease(clone, "2026.12.2", recorded().exec)).toEqual({
+    ok: false,
+    lines: ["not updated: release 2026.12.2 is not a fast-forward of main"],
+  });
+  expect((await pullRelease(clone, "2026.12.9", recorded().exec)).lines).toEqual([
+    "not updated: release 2026.12.9 could not be fetched",
+  ]);
+});
+
 test("local changes or another branch are refused in a few words", async () => {
   const { clone } = repos();
   writeFileSync(join(clone, "a.txt"), "mine");
@@ -182,29 +247,48 @@ test("wisp update in a checkout pulls it, and a built wisp only says how far beh
   expect(await updateCommand({ commit, folder: temp(), io, exec: recorded().exec })).toBe(0);
   expect(out).toEqual(["updated: reopen wisp to use it"]);
   out.length = 0;
+  // A built wisp follows releases unless told to follow commits.
+  const released = fakeFetch({ [`${REPO}/releases/latest`]: { status: 200, body: { tag_name: "v2099.1.0" } } });
+  expect(await updateCommand({ commit: { sha: SHA, date: "" }, folder: temp(), io, fetch: released.f })).toBe(0);
+  expect(out[0]).toBe("2099.1.0 available");
+  out.length = 0;
+  const commits = temp();
+  writeFileSync(join(commits, "config.toml"), '[update]\nfollow = "commits"\n');
   const { f } = fakeFetch({ [`${REPO}/compare/${SHA}...main`]: { status: 200, body: { ahead_by: 3, commits: [] } } });
-  expect(await updateCommand({ commit: { sha: SHA, date: "" }, folder: temp(), io, fetch: f })).toBe(0);
+  expect(await updateCommand({ commit: { sha: SHA, date: "" }, folder: commits, io, fetch: f })).toBe(0);
   expect(out).toEqual(compiledWords(REPO, "3 new"));
   expect(out[0]).toBe("3 new on main");
   expect(out[1]).toBe(`source: https://github.com/${REPO}`);
 });
 
-test("the changelog: dated sections newest first, none shown before the first launch, then only newer ones", () => {
-  const all = sections("# Changelog\n\n## 2026-12-17\n\n- B\n- C\n\n## 2026-12-14\n\n- A\n");
+test("the changelog: version sections newest first, none shown before the first launch, then only lines not seen", () => {
+  const md = "# Changelog\n\n## Unreleased\n\n- D\n\n## 2026.12.1 (2026-12-20)\n\n- B\n- C\n\n## 2026.12.0\n\n- A\n";
+  const all = sections(md);
   expect(all).toEqual([
-    { date: "2026-12-17", lines: ["B", "C"] },
-    { date: "2026-12-14", lines: ["A"] },
+    { head: "Unreleased", lines: ["D"] },
+    { head: "2026.12.1", date: "2026-12-20", lines: ["B", "C"] },
+    { head: "2026.12.0", lines: ["A"] },
   ]);
+  expect(headLine(all[1]!)).toBe("2026.12.1  2026-12-20");
   expect(unseen(all, undefined)).toEqual([]);
-  expect(unseen(all, "2026-12-14")).toEqual([all[0]!]);
+  expect(unseen(all, new Set(["A", "B"]))).toEqual([
+    { head: "Unreleased", lines: ["D"] },
+    { head: "2026.12.1", date: "2026-12-20", lines: ["C"] },
+  ]);
   const folder = join(temp(), "wisp");
-  expect(seenSection(folder)).toBeUndefined();
-  markSeen(folder, "2026-12-17");
-  expect(seenSection(folder)).toBe("2026-12-17");
+  expect(seenLines(folder)).toBeUndefined();
+  markSeen(folder, all);
+  expect(unseen(all, seenLines(folder))).toEqual([]);
+  // A line seen under Unreleased stays seen once a release takes it.
+  const released = sections("## Unreleased\n\n## 2026.12.2 (2026-12-21)\n\n- D\n- E\n");
+  expect(unseen(released, seenLines(folder))).toEqual([{ head: "2026.12.2", date: "2026-12-21", lines: ["E"] }]);
+  // The dated changelog's file: everything so far was seen.
+  writeFileSync(join(folder, "changelog-seen"), "2026-12-17\n");
+  expect(unseen(sections(), seenLines(folder))).toEqual([]);
   const real = sections();
-  expect(real.length).toBeGreaterThan(3);
-  expect(real.every((s) => /^\d{4}-\d{2}-\d{2}$/.test(s.date) && s.lines.length)).toBe(true);
-  expect([...real.map((s) => s.date)].sort().reverse()).toEqual(real.map((s) => s.date));
+  expect(real[0]!.head).toBe("Unreleased");
+  expect(real.slice(1).every((s) => /^\d{4}\.\d{1,2}\.\d+$/.test(s.head) && s.lines.length)).toBe(true);
+  expect(real.some((s) => s.head === "2026.12.0")).toBe(true);
   const printed: string[] = [];
   changelogCommand({ out: (l) => printed.push(l), err: () => {} });
   expect(printed[0]).toStartWith("# Changelog");
@@ -248,6 +332,7 @@ test("install records the checkout that built the program, and a program from no
   expect(howToUpdate({ sha: SHA, date: "" }, folder, "linux")).toEqual({
     kind: "installed",
     record: { source: clone, path: join(bin, "wisp") },
+    follow: "releases",
   });
   expect(howToUpdate({ sha: SHA, date: "" }, folder, "win32")).toEqual({ kind: "told" });
   expect(HOW_WORDS.installed).toBe("enter - pull, build and install");

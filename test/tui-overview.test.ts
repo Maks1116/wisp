@@ -130,7 +130,7 @@ test("from the prompt, down walks the pills to the subagents stop, down again op
   expect(state.panel).toBeUndefined();
 });
 
-test("the asking one is answered from the overview, and enter shows a nested one expanded in the transcript", () => {
+test("the asking one is answered from the overview, and enter reads a nested one in the side pane", () => {
   const state = three(150, 34);
   k(state, "s", { alt: true });
   expect(k(state, "y")).toEqual([{ kind: "answer", session: "s1", ask: "q1", choice: "y" }]);
@@ -141,8 +141,9 @@ test("the asking one is answered from the overview, and enter shows a nested one
   k(state, "enter");
   expect(state.panel).toBeUndefined();
   const view = openView(state)!;
-  expect([...view.expanded]).toEqual(["sub:p1", "sub:n1"]);
-  expect(shot(state).text).toContain("Check the ticket's fields");
+  expect(view.side?.sub).toBe("n1");
+  expect(view.expanded.size).toBe(0);
+  expect(shot(state).text).toContain("Read src/wire/ticket.ts");
 });
 
 test("with no subagents there is no stop and the key says so", () => {

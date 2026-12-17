@@ -1,6 +1,12 @@
 # Changelog
 
-## 2026-12-17
+## Unreleased
+
+- wisp has a version, `YYYY.MM.N`, and `wisp version` prints it with its commit
+- A built wisp says when a new release is out, and `[update] follow = "commits"` follows main instead
+- A subagent opens in a pane beside the conversation, which keeps its place, and its block stays a few lines
+
+## 2026.12.0
 
 - wisp says when main has new commits, and `wisp update` or /update pulls them
 - A launch screen with the logo, this wisp's commit and what is new
@@ -20,18 +26,12 @@
 - /mcp lists those servers and turns each on or off
 - /mcp and `wisp mcp` add and remove servers, by command, URL or pasted JSON
 - On Linux the core and each session run in systemd units of their own, so running out of memory stops one session and not wisp
-
-## 2026-12-14
-
 - A prompt keeps its line breaks in the conversation
 - The agent's questions are answered from a form, not allowed or rejected
 - A phone layout for the web client
 - Files can be sent between computers, from the terminal and the web
 - The web client shows what the terminal client shows
 - The guest note wraps, and /note reads a long one
-
-## 2026-12-13
-
 - Each guest can have their own accounts, with a fallback when a limit is hit
 - Models load for a session on another computer
 - New folders from inside wisp, and a computer can share another folder
@@ -47,9 +47,6 @@
 - /invite, and `wisp join` to pair and share the current folder in one command
 - Sessions whose tools run on another computer
 - Account limits kept fresh, and `wisp limits`
-
-## 2026-12-12
-
 - Pictures in prompts: paste, attach and see them in the terminal and on the phone
 - A long session no longer stutters on the phone when the keyboard opens
 - Key hints read "key - action"
@@ -60,9 +57,6 @@
 - A relay, and a web client for the phone
 - Pairing by ticket or code, over an encrypted channel
 - A device can unpair itself, and the ticket QR opens the web client
-
-## 2026-12-11
-
 - The prompt has room around it, and the status bar stands apart
 - The status bar can be walked from the prompt, and a key moves to the next account
 - Each response names the account that produced it
@@ -77,9 +71,6 @@
 - Compaction, agent-started turns and mode names in the conversation
 - /exit as another name for /quit
 - A picker for the model, effort and permission mode
-
-## 2026-12-10
-
 - A notice when the core is older than the client, and `wisp restart`
 - Session titles from Claude Code, denied calls, a right-click menu, and rename
 - wisp: a core that keeps sessions, and a terminal client

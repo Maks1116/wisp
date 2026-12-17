@@ -67,7 +67,7 @@ test("two subagents side by side, collapsed: one says what it does now, the othe
   expect(shot(state).text).toContain("1 subagent");
 });
 
-test("expanded, a subagent shows its own transcript, a nested subagent inside it, drawn as the top level is", () => {
+test("ctrl+g reads the running subagent in the pane, steps reach its parent, and open blocks stay short", () => {
   const state = two();
   feed(state, "s1", [
     agentCall("c3", "Deeper", { subagent: "p1" }),
@@ -76,11 +76,18 @@ test("expanded, a subagent shows its own transcript, a nested subagent inside it
     said("m3", "Tickets are base64url of the addresses and key.", "n1"),
   ]);
   k(state, "g", { ctrl: true });
+  expect(state.views.get("s1")?.side?.sub).toBe("n1");
   expect(shot(state).text).toMatchSnapshot();
+  k(state, "h", { alt: true });
+  expect(shot(state).text).toContain("Check the ticket format");
+  expect(shot(state).text).toContain("Read src/wire/pairing.ts");
+  k(state, "escape");
   k(state, "g", { alt: true });
-  expect(shot(state).text).toContain("Tickets are base64url");
+  const open = shot(state).text;
+  expect(open).toContain("asked to Find where pairing is handled.");
+  expect(open).not.toContain("Tickets are base64url");
   k(state, "g", { alt: true });
-  expect(shot(state).text).not.toContain("Read src/wire/ticket.ts");
+  expect(shot(state).text).not.toContain("asked to");
 });
 
 test("a question from inside a collapsed subagent stands out as a top-level one does, says who asks, and is answered without expanding", () => {

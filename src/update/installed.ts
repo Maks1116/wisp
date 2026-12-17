@@ -1,7 +1,7 @@
 // An installed wisp updates from the checkout it was built in (kb/update-apply.md).
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { pullMain, type Run, run } from "./apply.ts";
+import { pullMain, pullRelease, type Run, run } from "./apply.ts";
 
 /** Where `wisp install` put the program, and the checkout whose `dist/wisp` it copied. */
 export type InstallRecord = { source: string; path: string };
@@ -48,6 +48,8 @@ type Steps = {
   /** Puts the built program in place, as `wisp install` does. */
   put(from: string, dir: string): void;
   which?: (name: string) => string | null;
+  /** Following releases: the newer release to build, if there is one. */
+  release?: { version: string | undefined };
 };
 
 /**
@@ -62,7 +64,9 @@ export async function updateInstalled(
 ): Promise<{ ok: boolean; lines: string[] }> {
   const exec = steps.exec ?? run;
   if (!(steps.which ?? Bun.which)("bun")) return { ok: false, lines: ["not updated: bun is not on PATH"] };
-  const pulled = await pullMain(record.source, exec);
+  const pulled = steps.release
+    ? await pullRelease(record.source, steps.release.version, exec)
+    : await pullMain(record.source, exec);
   if (!pulled.ok) return pulled;
   const head = (await exec(["git", "rev-parse", "HEAD"], record.source)).out;
   if (head === sha) return { ok: true, lines: [...pulled.lines, "already up to date"] };

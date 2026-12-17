@@ -11,7 +11,7 @@ import { clean, width as textWidth, truncate } from "../text.ts";
 import { cost, pill, seconds, spinner, tokens } from "./parts.ts";
 import { promptPictures } from "./prompt-pictures.ts";
 import { gap, type Kind, kindOf } from "./spacing.ts";
-import { subagentOpen, subagentRows } from "./subagent.ts";
+import { subagentRows } from "./subagent.ts";
 import { answerRows, type Question, questionBlock, toolRows } from "./tool.ts";
 
 /** `target` is what a left click toggles. `menu` is what a right click offers actions for. */
@@ -29,8 +29,10 @@ export type Ctx = {
   /** This turn's questions by the call they ask about, shown with that call. */
   questions?: Map<string, Question>;
   marks?: Landmark[];
-  /** Subagents start expanded: `[layout] subagentsOpen`, or the toggle for all. `expanded` flips one. */
+  /** Subagent blocks start open: `[layout] subagentsOpen`, or the toggle for all. `expanded` flips one. */
   subagentsOpen?: boolean;
+  /** The subagent read in the side pane, marked open where its block is. */
+  side?: string;
   /** The turn drawn has ended: a subagent still running there runs in the background. */
   turnEnded?: boolean;
   /** Each subagent's description by id, for saying who asks. */
@@ -79,7 +81,7 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
   const questions = new Map<string, Question>();
   const calls = new Set<string>();
   const subagentNames = new Map<string, string>();
-  collect(turn.items, questions, calls, subagentNames, ctx);
+  collect(turn.items, questions, calls, subagentNames);
   const turnCtx = { ...ctx, questions, subagentNames, turnEnded: !!turn.ended };
   const shown = (items: Item[]) => items.filter((i) => !(i.kind === "question" && calls.has(i.call)));
   let from = 0;
@@ -154,26 +156,25 @@ function markText(c: Landmark): string {
 }
 
 /**
- * The turn's questions by call, and the calls drawn with their question. A call inside a collapsed
- * subagent is not drawn, so its question stands at the top of the turn.
+ * The turn's questions by call, and the calls drawn with their question. A call inside a subagent
+ * is not drawn in the transcript, so its question stands at the top of the turn.
  */
-function collect(
+export function collect(
   items: Item[],
   questions: Map<string, Question>,
   calls: Set<string>,
   names: Map<string, string>,
-  ctx: Ctx,
   shown = true,
 ) {
   for (const item of items) {
     if (item.kind === "question") questions.set(item.call, item);
     if (item.kind === "tool") {
       if (shown) calls.add(item.call);
-      collect(item.children, questions, calls, names, ctx, shown);
+      collect(item.children, questions, calls, names, shown);
     }
     if (item.kind === "subagent") {
       names.set(item.id, item.description);
-      collect(item.items, questions, calls, names, ctx, shown && subagentOpen(item, ctx));
+      collect(item.items, questions, calls, names, false);
     }
   }
 }

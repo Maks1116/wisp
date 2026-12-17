@@ -6,13 +6,13 @@ import { handle } from "../src/tui/input.ts";
 import { key } from "../src/tui/keys.ts";
 import type { State } from "../src/tui/state.ts";
 import { startLaunch } from "../src/tui/update.ts";
-import { seenSection } from "../src/update/changelog.ts";
+import { seenLines } from "../src/update/changelog.ts";
 import { shot, testState } from "./support/tui.ts";
 
 const LAUNCH = {
   commit: { sha: "d7abc37aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", date: "2026-12-14T10:00:00+01:00" },
   update: { behind: 3, subjects: ["Third", "Second", "First"] },
-  news: [{ date: "2026-12-17", lines: ["One thing", "Another", "A third", "A fourth"] }],
+  news: [{ head: "2026.12.0", lines: ["One thing", "Another", "A third", "A fourth"] }],
   repo: "atvalerie/wisp",
   how: { kind: "source" as const, root: "/home/ada/wisp" },
 };
@@ -42,6 +42,12 @@ test("the launch screen: the logo, the commit, main's news and the changelog not
   const row = rows[at("2026-12-14  d7abc37")]!;
   const left = row.indexOf("2026");
   expect(Math.abs(left - (100 - row.trimEnd().length))).toBeLessThanOrEqual(2);
+});
+
+test("a release shows its version before the date and commit, and a narrow pane keeps the version", () => {
+  const state = launched(100, 30);
+  state.launch!.release = "2026.12.0";
+  expect(shot(state).text).toContain("2026.12.0  2026-12-14  d7abc37");
 });
 
 test("a short or narrow terminal drops the logo first, then the news, and keeps the update and the hints", () => {
@@ -75,7 +81,7 @@ test("alt+u lists main's new commits and enter updates, alt+c and /changelog sho
   expect(launchedState.panel?.kind).toBe("changelog");
   const s = shot(launchedState).text;
   expect(s).toContain("Changelog");
-  expect(s).toContain("2026-12-17");
+  expect(s).toContain("2026.12.0");
   handle(launchedState, { type: "key", key: key("escape") });
   expect(launchedState.panel).toBeUndefined();
   for (const c of "/changelog") handle(launchedState, { type: "key", key: key(c, { text: c }) });
@@ -83,13 +89,13 @@ test("alt+u lists main's new commits and enter updates, alt+c and /changelog sho
   expect(launchedState.panel?.kind).toBe("changelog");
 });
 
-test("starting marks the newest section seen without asking GitHub when the check is off", () => {
+test("starting marks every line seen without asking GitHub when the check is off", () => {
   const folder = mkdtempSync(join(tmpdir(), "wisp-launch-"));
   try {
     const state: { launch?: State["launch"] } = {};
     startLaunch(state, () => {}, folder, join(folder, "config.toml"));
     expect(state.launch?.news).toEqual([]);
-    expect(seenSection(folder)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(seenLines(folder)?.size).toBeGreaterThan(10);
     expect(state.launch?.update).toBeUndefined();
   } finally {
     rmSync(folder, { recursive: true, force: true });

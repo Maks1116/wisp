@@ -27,6 +27,7 @@ import { renameKey, startRename } from "./rename.ts";
 import { sendPrompt } from "./send.ts";
 import { deleteKey } from "./sessions.ts";
 import { openSettings, settingsKey } from "./settings-screen.ts";
+import { sideKey, stepSide } from "./side.ts";
 import { type Effect, notice, openQuestion, openView, running, type State } from "./state.ts";
 import { current, type Target } from "./targets.ts";
 import { geometry, helpLayout, helpPane, transcriptWindow } from "./views/frame.ts";
@@ -105,6 +106,7 @@ function onKey(state: State, key: Key): Effect[] {
 }
 
 function typed(state: State, key: Key, effects: Effect[]) {
+  if (sideKey(state, key)) return;
   const focus = state.placeFocus;
   state.placeFocus = undefined;
   for (const action of state.settings.bindings.get(chord(key)) ?? []) {
@@ -297,6 +299,12 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
     case "rename":
       if (typing && state.editor.text) return false;
       act(state, action, current(state, action), effects);
+      return true;
+    case "paneFocus":
+      return true;
+    case "nextSubagent":
+    case "previousSubagent":
+      stepSide(state, action === "nextSubagent" ? 1 : -1);
       return true;
     case "fold": {
       if (!view) return true;

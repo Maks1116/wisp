@@ -1,10 +1,10 @@
 import { type ListedSubagent, subagentList } from "../client/subagents.ts";
-import { type Item, inner, type Subagent } from "../client/transcript.ts";
+import type { Subagent } from "../client/transcript.ts";
 import type { Action } from "./defaults.ts";
 import { chord, type Key } from "./keys.ts";
+import { openSide } from "./side.ts";
 import { type Effect, notice, openView, type SessionView, type State } from "./state.ts";
-import { geometry, transcriptWindow } from "./views/frame.ts";
-import { allSubagents, shownSubagents, subagentId, subagentOpen } from "./views/subagent.ts";
+import { allSubagents, subagentId, subagentOpen } from "./views/subagent.ts";
 
 export type OverviewRow = ListedSubagent;
 
@@ -32,31 +32,11 @@ export function openOverview(state: State): boolean {
   return true;
 }
 
-/** Closes the overview, expands the subagent's block and those around it, and scrolls the transcript to it. */
+/** Closes the overview and opens the subagent in the side pane. The transcript stays where it was. */
 export function showSubagent(state: State, sub: Subagent) {
-  const view = openView(state);
   close(state);
-  if (!view) return;
-  const ctx = { expanded: view.expanded, subagentsOpen: view.subagentsOpen ?? state.settings.layout.subagentsOpen };
-  const items = view.transcript.turns.flatMap((t) => t.items);
-  for (const s of [...ancestors(items, sub), sub]) {
-    if (!subagentOpen(s, ctx)) flip(view, s);
-  }
-  const { rows } = transcriptWindow(state, geometry(state));
-  const at = rows.findIndex((r) => r.target === subagentId(sub));
-  if (at !== -1) view.scroll = { follow: false, top: at, seen: rows.length };
+  openSide(state, sub);
 }
-
-function ancestors(items: Item[], sub: Subagent): Subagent[] {
-  for (const item of items) {
-    if (item === sub) return [];
-    const below = ancestors(inner(item), sub);
-    if (below.length || inner(item).some((i) => i === sub || holds(i, sub)))
-      return item.kind === "subagent" ? [item, ...below] : below;
-  }
-  return [];
-}
-const holds = (item: Item, sub: Subagent): boolean => inner(item).some((i) => i === sub || holds(i, sub));
 
 function close(state: State) {
   const saved = state.panel?.saved;
@@ -107,23 +87,10 @@ export function overviewKey(state: State, key: Key, effects: Effect[]): boolean 
   return true;
 }
 
-/** Toggles the running subagent, or the last drawn. With `all`, flips every one. */
-export function toggleSubagents(view: SessionView, all: boolean, byDefault: boolean) {
-  const items = view.transcript.turns.flatMap((t) => t.items);
+/** Opens every subagent block, or closes them all when every one is open. */
+export function toggleSubagents(view: SessionView, byDefault: boolean) {
+  const every = view.transcript.turns.flatMap((t) => allSubagents(t.items));
   const ctx = { expanded: view.expanded, subagentsOpen: view.subagentsOpen ?? byDefault };
-  if (all) {
-    const every = allSubagents(items);
-    view.subagentsOpen = every.some((s) => !subagentOpen(s, ctx));
-    for (const s of every) view.expanded.delete(subagentId(s));
-    return;
-  }
-  const shown = shownSubagents(items, ctx);
-  const one = shown.findLast((s) => !s.ended) ?? shown.at(-1);
-  if (one) flip(view, one);
-}
-
-function flip(view: SessionView, sub: Subagent) {
-  const id = subagentId(sub);
-  if (view.expanded.has(id)) view.expanded.delete(id);
-  else view.expanded.add(id);
+  view.subagentsOpen = every.some((s) => !subagentOpen(s, ctx));
+  for (const s of every) view.expanded.delete(subagentId(s));
 }

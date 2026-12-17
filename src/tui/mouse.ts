@@ -11,11 +11,12 @@ import { openPanel, panelMouse } from "./panel.ts";
 import { pickPlace } from "./places.ts";
 import { queueRows, runQueue, takeBack } from "./queue.ts";
 import { settingsMouse } from "./settings-screen.ts";
+import { sideScroll, toggleSide } from "./side.ts";
 import { type Effect, openView, type State } from "./state.ts";
 import type { Target } from "./targets.ts";
 import { current } from "./targets.ts";
 import { width } from "./text.ts";
-import { geometry, transcriptWindow } from "./views/frame.ts";
+import { geometry, sideWindow, transcriptWindow } from "./views/frame.ts";
 import { sidebarRows, sidebarTop } from "./views/sidebar.ts";
 import { statusLayout } from "./views/status.ts";
 
@@ -47,7 +48,14 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     const rows = sidebarRows(state, g.sidebar!.width - 3);
     return rows[(state.sidebarTop ?? sidebarTop(rows, state, g.sidebar!.height)) + m.y];
   };
+  const side = g.side;
+  const inSide = !!side && !inSidebar && m.y >= side.y && m.y < side.y + side.height && m.x >= side.x - 1;
   const paneRow = () => {
+    if (inSide) {
+      const win = sideWindow(state, g);
+      if (!win || m.y < win.body.y || m.y >= win.body.y + win.body.height) return undefined;
+      return win.rows[win.top + m.y - win.body.y];
+    }
     if (!openView(state) || m.y < g.pane.y || m.y >= g.pane.y + g.pane.height || m.x < g.pane.x - 1) return undefined;
     const { rows, top } = transcriptWindow(state, g);
     return rows[top + m.y - g.pane.y];
@@ -63,13 +71,15 @@ export function onMouse(state: State, m: Mouse): Effect[] {
         .join("")
         .trimEnd(),
     );
-    return m.x - g.pane.x < extent + 2 ? row.menu : undefined;
+    return m.x - (inSide ? side!.x : g.pane.x) < extent + 2 ? row.menu : undefined;
   };
   if (wheel) {
     if (inSidebar) {
       const rows = sidebarRows(state, g.sidebar!.width - 3);
       const top = state.sidebarTop ?? sidebarTop(rows, state, g.sidebar!.height);
       state.sidebarTop = Math.max(0, Math.min(rows.length - g.sidebar!.height, top + by));
+    } else if (inSide) {
+      sideScroll(state, by);
     } else {
       scroll(state, by);
     }
@@ -120,7 +130,9 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   }
   const view = openView(state);
   const target = paneRow()?.target;
-  if (view && target?.startsWith("fold:")) toggle(view.folded, target.slice(5));
+  if (view?.side && m.y < g.pane.y + g.pane.height) view.side.focus = inSide;
+  if (target?.startsWith("sub:")) toggleSide(state, target.slice(4));
+  else if (view && target?.startsWith("fold:")) toggle(view.folded, target.slice(5));
   else if (view && target?.startsWith("full:")) view.full.add(target.slice(5));
   else if (view && target) toggle(view.expanded, target);
   return effects;

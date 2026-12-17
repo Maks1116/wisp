@@ -1,0 +1,67 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`a click on a subagent opens its stream beside the transcript, which keeps its place 1`] = `
+" this machine  (here)      │                                                           │ ▌ ⠋ Find where pairing i…   Explore   working  1/2
+   ~/Projects/wisp         │ Paragraph 17 of the earlier answer, long enough to wrap   │ ▶ Read src/wire/part2.ts   1 line
+     ▌ Look around ⠋       │ once the side pane narrows the transcript.                │ ▶ Read src/wire/part3.ts   1 line
+                           │                                                           │ ▶ Read src/wire/part4.ts   1 line
+                           │ Paragraph 18 of the earlier answer, long enough to wrap   │ ▶ Read src/wire/part5.ts   1 line
+                           │ once the side pane narrows the transcript.                │ ▶ Read src/wire/part6.ts   1 line
+                           │                                                           │ ▶ Read src/wire/part7.ts   1 line
+                           │ Paragraph 19 of the earlier answer, long enough to wrap   │ ▶ Read src/wire/part8.ts   1 line
+                           │ once the side pane narrows the transcript.                │ ▶ Read src/wire/part9.ts   1 line
+                           │                                                           │ ▶ Read src/wire/part10.ts   1 line
+                           │ Paragraph 20 of the earlier answer, long enough to wrap   │ ▶ Read src/wire/part11.ts   1 line
+                           │ once the side pane narrows the transcript.                │ ▶ Read src/wire/part12.ts   1 line
+                           │                                                           │ ▶ Read src/wire/part13.ts   1 line
+                           │ Paragraph 21 of the earlier answer, long enough to wrap   │ ▶ Read src/wire/part14.ts   1 line
+                           │ once the side pane narrows the transcript.                │ ▶ Read src/wire/part15.ts   1 line
+                           │                                                           │ ▶ Read src/wire/part16.ts   1 line
+                           │ Paragraph 22 of the earlier answer, long enough to wrap   │ ▶ Read src/wire/part17.ts   1 line
+                           │ once the side pane narrows the transcript.                │ ▶ Read src/wire/part18.ts   1 line
+                           │                                                           │ ▶ Read src/wire/part19.ts   1 line
+                           │ Paragraph 23 of the earlier answer, long enough to wrap   │ ▶ Read src/wire/part20.ts   1 line
+                           │ once the side pane narrows the transcript.                │ ▶ Read src/wire/part21.ts   1 line
+                           │                                                           │ ▶ Read src/wire/part22.ts   1 line
+                           │ Paragraph 24 of the earlier answer, long enough to wrap   │ ▶ Read src/wire/part23.ts   1 line
+                           │ once the side pane narrows the transcript.                │ ▶ Read src/wire/part24.ts   1 line
+                           │                                                           │ ▶ Read src/wire/part25.ts   1 line
+                           │ Paragraph 25 of the earlier answer, long enough to wrap   │ ▶ Read src/wire/part26.ts   1 line
+                           │ once the side pane narrows the transcript.                │ ▶ Read src/wire/part27.ts   1 line
+                           │                                                           │ ▶ Read src/wire/part28.ts   1 line
+                           │ Paragraph 26 of the earlier answer, long enough to wrap   │ ▶ Read src/wire/part29.ts   1 line
+                           │ once the side pane narrows the transcript.                │
+                           │                                                           │ Pairing starts in src/wire/pairing.ts and ends in
+                           │ Paragraph 27 of the earlier answer, long enough to wrap   │ src/client/channel.ts.
+                           │ once the side pane narrows the transcript.                │ escape - close   alt+o - switch   alt+l - next
+                           ├───────────────────────────────────────────────────────────┴────────────────────────────────────────────────────
+                           │ › escape - cancel
+                           │  opus-4-5    ⠋ working   ⠋ 2 subagents   ~/Projects/wisp"
+`;
+
+exports[`too narrow for both, the subagent covers the transcript, whose place comes back on close 1`] = `
+" this machine  (here)      │ ▌ ⠋ Find where push is h…   Explore   working  2/2
+   ~/Projects/wisp         │ asked to
+     ▌ Look around ⠋       │   Find where push is handled.
+                           │
+                           │ Push lives in src/web/push.ts.
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │ escape - close   alt+l - next   alt+h - previous
+                           ├────────────────────────────────────────────────────
+                           │ › escape - cancel
+                           │  opus-4-5    ⠋ working   ⠋ 2 subagents   wisp"
+`;

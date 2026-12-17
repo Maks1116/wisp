@@ -8,7 +8,8 @@ import { openPanel } from "./panel.ts";
 import { removeQueued, runQueue, takeBack } from "./queue.ts";
 import { ownRefuses } from "./reach.ts";
 import { askDelete, toggleArchived } from "./sessions.ts";
-import { type Effect, openView, type State } from "./state.ts";
+import { closeSide, openSide, pickSubagent } from "./side.ts";
+import { type Effect, notice, openView, type State } from "./state.ts";
 import type { Target } from "./targets.ts";
 import { geometry } from "./views/frame.ts";
 
@@ -28,10 +29,17 @@ export function actMore(state: State, action: Action, target: Target, effects: E
     case "pasteImage":
       effects.push({ kind: "pasteImage" });
       return true;
-    case "expandSubagent":
+    case "expandSubagent": {
+      const view = openView(state);
+      const sub = view?.side ? undefined : pickSubagent(view);
+      if (view?.side) closeSide(state);
+      else if (sub) openSide(state, sub);
+      else notice(state, "no subagents");
+      return true;
+    }
     case "subagents": {
       const view = openView(state);
-      if (view) toggleSubagents(view, action === "subagents", state.settings.layout.subagentsOpen);
+      if (view) toggleSubagents(view, state.settings.layout.subagentsOpen);
       return true;
     }
     case "archive":

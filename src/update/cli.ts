@@ -5,7 +5,7 @@ import { clientFolder } from "../client/identity.ts";
 import { installTo } from "../install.ts";
 import { compiledWords, type Run, updateSource } from "./apply.ts";
 import { CHANGELOG } from "./changelog.ts";
-import { checkUpdate, type Update, updateSettings, updateWords } from "./check.ts";
+import { checkUpdate, type Follow, type Update, updateSettings, updateWords } from "./check.ts";
 import { type Commit, thisCommit } from "./commit.ts";
 import { type InstallRecord, installRecord, updateInstalled } from "./installed.ts";
 
@@ -17,12 +17,17 @@ const stdio: Io = {
 };
 
 /** What enter or `wisp update` does here: pull the checkout wisp runs from, rebuild an install, or say how. */
-export type How = { kind: "source"; root: string } | { kind: "installed"; record: InstallRecord } | { kind: "told" };
+/** `follow: "releases"` moves to the newer release only. */
+export type How =
+  | { kind: "source"; root: string; follow?: Follow }
+  | { kind: "installed"; record: InstallRecord; follow?: Follow }
+  | { kind: "told" };
 
 export function howToUpdate(commit: Commit | undefined, folder: string, platform = process.platform): How {
-  if (commit?.source) return { kind: "source", root: commit.source };
+  const { follow } = updateSettings(join(folder, "config.toml"), process.env, !!commit?.source);
+  if (commit?.source) return { kind: "source", root: commit.source, follow };
   const record = platform === "win32" ? undefined : installRecord(folder);
-  return record ? { kind: "installed", record } : { kind: "told" };
+  return record ? { kind: "installed", record, follow } : { kind: "told" };
 }
 
 /** The panel's hint for `how`. */
@@ -46,9 +51,10 @@ export async function updateBy(
   update: Update | undefined,
   steps: Steps = {},
 ): Promise<{ ok: boolean; lines: string[] }> {
-  if (how.kind === "source") return updateSource(how.root, steps.exec);
+  const release = how.kind !== "told" && how.follow === "releases" ? { version: update?.release } : undefined;
+  if (how.kind === "source") return updateSource(how.root, steps.exec, release);
   if (how.kind === "installed")
-    return updateInstalled(how.record, commit?.sha, { ...steps, put: steps.put ?? installTo });
+    return updateInstalled(how.record, commit?.sha, { ...steps, put: steps.put ?? installTo, release });
   return { ok: true, lines: compiledWords(repo, updateWords(update)) };
 }
 
@@ -64,11 +70,13 @@ export async function updateCommand(o: Opts = {}): Promise<number> {
   const io = o.io ?? stdio;
   const commit = o.commit ?? thisCommit();
   const folder = o.folder ?? clientFolder();
-  const { repo } = updateSettings(join(folder, "config.toml"));
+  const { repo, follow } = updateSettings(join(folder, "config.toml"), process.env, !!commit?.source);
   const how = howToUpdate(commit, folder);
+  // A wisp that only says how, or one that moves to a release, needs GitHub's answer first.
+  const asks = how.kind === "told" || follow === "releases";
   const update =
-    how.kind === "told" && commit
-      ? await checkUpdate({ sha: commit.sha, repo, cache: join(folder, "update.json"), fetch: o.fetch })
+    asks && commit
+      ? await checkUpdate({ sha: commit.sha, repo, follow, cache: join(folder, "update.json"), fetch: o.fetch })
       : undefined;
   const done = await updateBy(how, commit, repo, update, o);
   for (const line of afterUpdate(done.lines, done.ok, o.socket)) (done.ok ? io.out : io.err)(line);

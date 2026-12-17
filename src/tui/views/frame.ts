@@ -14,7 +14,7 @@ import { shut } from "../pairings.ts";
 import { panelWindow } from "../panel.ts";
 import { queueRows } from "../queue.ts";
 import { isOwn, ownWorker } from "../reach.ts";
-import { openView, type State } from "../state.ts";
+import { openView, type SessionView, type State } from "../state.ts";
 import { truncate } from "../text.ts";
 import { drawDevices } from "./devices.ts";
 import { type LaunchRow, launchRows } from "./launch.ts";
@@ -25,9 +25,12 @@ import { promptBox } from "./prompt.ts";
 import { joinRules } from "./rules.ts";
 import { drawFooter, footerRows, onScreen } from "./screen.ts";
 import { drawRows, drawSettings } from "./settings.ts";
+import { paintRows, sideHead, sideHints, sideOf, sideOpen, sideRows, sideSplit } from "./side.ts";
 import { sidebarRows, sidebarTop } from "./sidebar.ts";
 import { statusLine } from "./status.ts";
-import { type Row, transcriptRows } from "./transcript.ts";
+import { type Ctx, type Row, transcriptRows } from "./transcript.ts";
+
+type Rule = (x: number, y: number, n: number, glyph: string) => void;
 
 export const MIN_WIDTH = 24;
 export const MIN_HEIGHT = 6;
@@ -48,6 +51,8 @@ export type Geometry = {
   promptRule?: number;
   /** The picker in the status line's place, its rule first. */
   panel?: { x: number; y: number; width: number; height: number };
+  /** The side pane beside the transcript, its divider at `rule`. `full`: over the transcript, too narrow for both. */
+  side?: { x: number; y: number; width: number; height: number; rule: number; full: boolean };
 };
 
 /** The sidebar's width now, 0 when hidden or when the terminal is too narrow for it. */
@@ -76,9 +81,17 @@ export function geometry(state: State): Geometry {
   const promptY = bottom - rule - pad - promptH;
   const top = promptY - pad;
   const sidebar = { x: layout.sidebar === "left" ? 0 : width - side, width: side, height: full ? height - 2 : height };
+  const paneH = Math.max(0, top - 1 - queueH);
+  const split = sideOpen(state) ? sideSplit(mainW - 2) : 0;
+  const paneW = split ? mainW - 5 - split : Math.max(1, mainW - 2);
+  let beside: Geometry["side"];
+  if (split)
+    beside = { x: mainX + mainW - 1 - split, y: 0, width: split, height: paneH, rule: mainX + paneW + 2, full: false };
+  else if (sideOpen(state)) beside = { x: mainX + 1, y: 0, width: paneW, height: paneH, rule: -1, full: true };
   return {
     sidebar: side ? sidebar : undefined,
-    pane: { x: mainX + 1, y: 0, width: Math.max(1, mainW - 2), height: Math.max(0, top - 1 - queueH) },
+    pane: { x: mainX + 1, y: 0, width: paneW, height: paneH },
+    side: beside,
     queue: queueH ? { x: mainX + 1, y: top - 1 - queueH, width: mainW - 2, height: queueH } : undefined,
     prompt: { x: mainX + 1, y: promptY, width: mainW - 2, height: promptH },
     promptTop: top,
@@ -118,7 +131,29 @@ function accountOf(state: State, t: Transcript): ((turn: Turn) => string | undef
 export function transcriptWindow(state: State, g: Geometry): { rows: Row[]; top: number; newBelow: boolean } {
   const view = openView(state);
   if (!view) return { rows: [], top: 0, newBelow: false };
-  const ctx = {
+  const rows = transcriptRows(view.transcript, viewCtx(state, view), g.pane.width);
+  const bottom = Math.max(0, rows.length - g.pane.height);
+  const top = view.scroll.follow ? bottom : Math.min(view.scroll.top, bottom);
+  return { rows, top, newBelow: !view.scroll.follow && rows.length > view.scroll.seen && top < bottom };
+}
+
+/** The side pane's body below its heading and above its hints, its rows and the first one shown. */
+export function sideWindow(state: State, g: Geometry) {
+  const view = openView(state);
+  const side = sideOf(view);
+  if (!side || !g.side || !view?.side) return undefined;
+  const hints = g.side.height >= 6 ? 1 : 0;
+  const body = { x: g.side.x, y: g.side.y + 1, width: g.side.width, height: Math.max(0, g.side.height - 1 - hints) };
+  const rows = sideRows(viewCtx(state, view), side, body.width);
+  const scroll = view.side.scroll;
+  const bottom = Math.max(0, rows.length - body.height);
+  const top = scroll.follow ? bottom : Math.min(scroll.top, bottom);
+  return { side, body, hints, rows, top, newBelow: !scroll.follow && rows.length > scroll.seen && top < bottom };
+}
+
+/** What drawing a session's items needs: the settings, the clock and what is open, folded or marked. */
+export function viewCtx(state: State, view: SessionView): Ctx {
+  return {
     settings: state.settings,
     me: state.me,
     now: state.now,
@@ -129,11 +164,8 @@ export function transcriptWindow(state: State, g: Geometry): { rows: Row[]; top:
     graphics: state.graphics,
     marks: view.marks,
     account: accountOf(state, view.transcript),
+    side: view.side?.sub,
   };
-  const rows = transcriptRows(view.transcript, ctx, g.pane.width);
-  const bottom = Math.max(0, rows.length - g.pane.height);
-  const top = view.scroll.follow ? bottom : Math.min(view.scroll.top, bottom);
-  return { rows, top, newBelow: !view.scroll.follow && rows.length > view.scroll.seen && top < bottom };
 }
 
 /** The whole screen for this state: what the terminal will show, and the images it uses. */
@@ -150,7 +182,7 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   const { glyphs } = state.settings;
   const g = geometry(state);
   const rules = new Set<number>();
-  const rule = (x: number, y: number, n: number, glyph: string) => {
+  const rule: Rule = (x, y, n, glyph) => {
     grid.put(x, y, glyph.repeat(n), { fg: "border" });
     for (let k = 0; k < n; k++) rules.add(y * width + x + k * Bun.stringWidth(glyph));
   };
@@ -195,21 +227,12 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   if (!openView(state) || shut(state)) {
     empty(state, grid, g, images);
   } else {
-    const { rows, top, newBelow } = transcriptWindow(state, g);
-    rows.slice(top, top + g.pane.height).forEach((row, y) => {
-      const x = grid.line(g.pane.x, y, row.line, g.pane.x + g.pane.width);
-      if (row.image) {
-        const { row: _, ...box } = row.image;
-        images.set(row.image.id, box);
-        for (let col = 0; col < row.image.cols && x + col < g.pane.x + g.pane.width; col++) {
-          grid.set(x + col, y, placeholder(row.image.row, col), 1, idColor(row.image.id), "none", 0);
-        }
-      }
-    });
-    if (newBelow) {
-      const text = `${glyphs.newBelow} new below`;
-      grid.put(g.pane.x + g.pane.width - Bun.stringWidth(text), g.pane.height - 1, text, { fg: "accent", bold: true });
+    if (!g.side?.full) {
+      const { rows, top, newBelow } = transcriptWindow(state, g);
+      paintRows(grid, rows, top, g.pane, images);
+      if (newBelow) newBelowMark(grid, g.pane, glyphs.newBelow);
     }
+    if (g.side) drawSide(state, grid, g, images, rule);
   }
   const queue = g.queue;
   if (queue) {
@@ -239,6 +262,30 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   drawMenu(state, grid);
   if (state.menu) grid.cursor = null;
   return { grid, images: [...images.values()] };
+}
+
+type Rect = { x: number; y: number; width: number; height: number };
+
+function newBelowMark(grid: Grid, box: Rect, glyph: string) {
+  const text = `${glyph} new below`;
+  grid.put(box.x + box.width - Bun.stringWidth(text), box.y + box.height - 1, text, { fg: "accent", bold: true });
+}
+
+/** The side pane: its divider, its heading with the focus mark, its stream, then its hints. */
+function drawSide(state: State, grid: Grid, g: Geometry, images: Map<number, Box>, rule: Rule) {
+  const view = openView(state)!;
+  const win = sideWindow(state, g);
+  const side = g.side!;
+  if (!win || !side.height) return;
+  const { glyphs } = state.settings;
+  if (!side.full) for (let y = side.y; y < side.y + side.height; y++) rule(side.rule, y, 1, glyphs.ruleVertical);
+  const focused = side.full || !!view.side?.focus;
+  grid.line(side.x, side.y, sideHead(viewCtx(state, view), win.side, side.width, focused), side.x + side.width);
+  paintRows(grid, win.rows, win.top, win.body, images);
+  if (win.newBelow) newBelowMark(grid, win.body, glyphs.newBelow);
+  if (win.hints) {
+    grid.put(side.x, side.y + side.height - 1, sideHints(state, win.side, side.full, side.width), { fg: "textMute" });
+  }
 }
 
 function empty(state: State, grid: Grid, g: Geometry, images: Map<number, Box>) {

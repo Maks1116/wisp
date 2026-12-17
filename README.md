@@ -48,6 +48,16 @@ bun run build:linux     # dist/wisp
 bun run build:windows   # dist/wisp.exe
 ```
 
+## Install and update
+
+Releases are named by date, `2026.12.0` and so on, and are on the
+[releases page](https://github.com/atvalerie/wisp/releases) with built files attached.
+`dist/wisp install` puts a built wisp in `~/.local/bin`. `wisp version` says which one you have.
+
+`wisp update` brings the newest. A checkout follows main by default and a built wisp follows
+releases. `[update] follow = "releases"` or `"commits"` in `~/.config/wisp/config.toml` picks the
+other.
+
 ## Another computer
 
 1. On the computer that runs Claude, type `/invite` and choose who it is for.

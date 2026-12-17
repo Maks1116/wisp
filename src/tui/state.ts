@@ -50,6 +50,11 @@ export type SessionView = {
   subagentsOpen?: boolean;
   /** Where Up has walked to in this session's earlier prompts, and what was typed before. */
   history?: { at: number; draft: Editor };
+  /**
+   * The subagent read in the side pane, by id, with its own scroll and whether keys go to it.
+   * `kept`: the transcript's scroll before it opened and the one it was given then, to go back to on close.
+   */
+  side?: { sub: string; scroll: Scroll; focus: boolean; kept?: { was: Scroll; set: Scroll } };
 };
 
 export type Graphics = {

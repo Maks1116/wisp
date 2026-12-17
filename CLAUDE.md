@@ -30,7 +30,8 @@ formatting.
   build id) and nothing else. A client never imports from `src/core`.
 - **Commits carry no attribution trailers** (`Co-Authored-By` and the like), and pull requests no
   generated-by line.
-- **A change a user would notice adds a line to `CHANGELOG.md`**, under today's date.
+- **A change a user would notice adds a line to `CHANGELOG.md`**, at the end of `## Unreleased`.
+  `bun tools/release.ts` moves those lines under the next version (kb/versions.md).
 - **Tests run with `bun run test`** and never call a real model. A real turn is run by hand
   (`WISP_REAL=1`), and only when asked.
 

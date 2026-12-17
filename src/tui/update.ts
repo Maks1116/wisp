@@ -1,15 +1,17 @@
 // The update check and the changelog as the terminal client shows them (kb/update-check.md).
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { markSeen, type Section, sections, seenSection, unseen } from "../update/changelog.ts";
+import { headLine, markSeen, type Section, sections, seenLines, unseen } from "../update/changelog.ts";
 import { checkUpdate, keptUpdate, type Update, updateSettings, updateWords } from "../update/check.ts";
 import { HOW_WORDS, type How, howToUpdate, updateBy } from "../update/cli.ts";
-import { type Commit, thisCommit } from "../update/commit.ts";
+import { type Commit, thisCommit, thisRelease } from "../update/commit.ts";
 import type { PanelRow } from "./types.ts";
 
 /** What the launch screen says about this wisp: its commit, main's news, and changelog not yet seen. */
 export type Launch = {
   commit?: Commit;
+  /** The release this wisp is, when its commit is one. */
+  release?: string;
   update?: Update;
   news: Section[];
   repo: string;
@@ -27,23 +29,25 @@ type Holder = { launch?: Launch };
 export function startLaunch(state: Holder, changed: () => void, folder: string, configFile: string, live = true) {
   const commit = thisCommit();
   const all = sections();
-  const settings = updateSettings(configFile);
+  const settings = updateSettings(configFile, process.env, !!commit?.source);
+  const release = thisRelease();
   state.launch = {
     ...(commit ? { commit } : {}),
-    news: unseen(all, seenSection(folder)),
+    ...(release ? { release } : {}),
+    news: unseen(all, seenLines(folder)),
     repo: settings.repo,
     how: howToUpdate(commit, folder),
   };
-  if (live && all[0]) markSeen(folder, all[0].date);
+  if (live) markSeen(folder, all);
   if (!settings.check || !commit) return;
   const cache = join(folder, "update.json");
   // A printed frame shows only what is kept: it neither asks GitHub nor marks the news seen.
   if (!live) {
-    const kept = keptUpdate({ sha: commit.sha, repo: settings.repo, cache });
+    const kept = keptUpdate({ sha: commit.sha, repo: settings.repo, follow: settings.follow, cache });
     if (kept) state.launch.update = kept;
     return;
   }
-  void checkUpdate({ sha: commit.sha, repo: settings.repo, cache }).then((update) => {
+  void checkUpdate({ sha: commit.sha, repo: settings.repo, follow: settings.follow, cache }).then((update) => {
     if (!update || !state.launch) return;
     state.launch.update = update;
     changed();
@@ -62,12 +66,14 @@ export function updateTitle(launch: Launch | undefined): string {
   return `${words ? `${words}   ` : ""}${HOW_WORDS[launch?.how?.kind ?? "told"]}`;
 }
 
-/** Every section, its date as a heading over its lines. */
+/** Every section with lines, its version and date as a heading over them. */
 export function changelogRows(): PanelRow[] {
-  return sections().flatMap((s) => [
-    { id: s.date, label: s.date, heading: true },
-    ...s.lines.map((line, i) => ({ id: `${s.date}:${i}`, label: line })),
-  ]);
+  return sections()
+    .filter((s) => s.lines.length)
+    .flatMap((s) => [
+      { id: s.head, label: headLine(s), heading: true },
+      ...s.lines.map((line, i) => ({ id: `${s.head}:${i}`, label: line })),
+    ]);
 }
 
 /** Runs what enter on the update panel says. Each line comes back as a notice. */
