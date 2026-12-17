@@ -48,6 +48,9 @@ export class WispError extends Error {
 
 export type Subscriber = (message: CoreMessage) => void;
 
+/** Tokens by kind, as a running turn spends them. */
+export type TokenUse = { input: number; output: number; cacheRead: number; cacheWrite: number };
+
 /** What a guest's turn would run with, for its caps. `effort` null: the backend's own level. */
 export type TurnChoice = { model?: string; effort: string | null; ultracode: boolean };
 
@@ -79,10 +82,12 @@ export type SessionHooks = {
   guestProfiles?(device: string): string[] | undefined;
   /** Limits on a guest's turns (kb/guest-limits.md). Absent: none. */
   guests?: {
-    /** Why `device` may not start a turn on `profile` now: the owner's reserve or its budget. */
+    /** Why `device` may not start a turn on `profile` now: the owner's reserve or its allowance. */
     blocked(device: string, profile: string): string | undefined;
     /** Why `device` may not run a turn with this choice, or one more beside its others running. */
     refused(device: string, now: TurnChoice, session: SessionId): string | undefined;
+    /** Why a running turn that has spent `tokens` so far is to stop: past the allowance by the margin. */
+    overrun(device: string, profile: string, model: string | undefined, tokens: TokenUse): string | undefined;
   };
   /** A listed profile that is gone or signed out, said once. */
   skippedProfile?(profile: string, why: string): void;
@@ -359,6 +364,8 @@ export class Session {
     }
     if (!retry) agent.tried = new Set([agent.profile ?? "default"]);
     agent.last = { by, text, queued, images };
+    agent.turnBy = by;
+    agent.turnTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     agent.limitHit = false;
     const event = this.record(by, {
       type: "prompt",
@@ -434,6 +441,23 @@ export class Session {
         this.hooks.note(`${this.id} ${agent.id} queue held: ${(error as Error).message}`);
       }
     });
+  }
+
+  /** A guest's turn that passes its allowance while it runs is stopped, saying why (kb/guest-limits.md). */
+  private spending(agent: Agent, tokens: TokenUse) {
+    if (!agent.turn) return;
+    const t = agent.turnTokens;
+    t.input += tokens.input;
+    t.output += tokens.output;
+    t.cacheRead += tokens.cacheRead;
+    t.cacheWrite += tokens.cacheWrite;
+    const guest = this.limitedBy(agent.turnBy ?? { kind: "agent", agent: agent.id });
+    if (!guest || agent.stopWhy) return;
+    const model = agent.resolved ?? agent.chosen.model ?? agent.model;
+    const why = this.hooks.guests!.overrun(guest, agent.profile ?? "default", model, t);
+    if (!why) return;
+    agent.stopWhy = why;
+    agent.driver?.cancel();
   }
 
   /** A turn the agent started in a guest's session over a limit is stopped at once, saying why. */
@@ -719,6 +743,10 @@ export class Session {
       this.hooks.limits?.(agent.backend, agent.profile ?? "default", out.windows);
       return;
     }
+    if (out.type === "turn_tokens") {
+      this.spending(agent, out);
+      return;
+    }
     if (out.type === "limit_status") {
       const profile = agent.profile ?? "default";
       if (out.rejected) {
@@ -791,6 +819,8 @@ export class Session {
       if (!agent.turn) {
         const by: Actor = { kind: "agent", agent: agent.id };
         this.record(by, { type: "prompt", agent: agent.id, text: out.text });
+        agent.turnBy = by;
+        agent.turnTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
         this.holdWoken(agent, by);
       }
       return;

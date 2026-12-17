@@ -1,7 +1,7 @@
 // Every account this device may see with its limit windows, as `wisp limits` prints them.
 import { profileLabel } from "../client/accounts.ts";
 import { span, windowName } from "../client/limits-cli.ts";
-import { personNumbers, shareText, spendNumbers, windowHead } from "../client/stats.ts";
+import { personNumbers, tokensText, usedText, windowHead } from "../client/stats.ts";
 import { DEFAULTS } from "../tui/defaults.ts";
 import { meter, resetTime } from "../tui/views/parts.ts";
 import { ownCore } from "./cores.ts";
@@ -87,7 +87,7 @@ function statsSection(state: WebState): Child[] {
           h(
             "ul",
             { class: "windows" },
-            w.people.map((p) => row(p.who, p.you, spendNumbers(p), shareText(p.share))),
+            w.people.map((p) => row(p.who, p.you, tokensText(p.tokens), usedText(p))),
           ),
         ),
       ),

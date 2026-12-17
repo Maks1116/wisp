@@ -53,7 +53,9 @@ export type DriverOutput =
   /** A title the backend made up for the conversation. The session decides whether to use it. */
   | { type: "title"; title: string }
   /** The account's usage limits as the backend reports them: every window it knows, not stored. */
-  | { type: "limits"; windows: LimitWindow[] };
+  | { type: "limits"; windows: LimitWindow[] }
+  /** Tokens a running turn just spent, its subagents' too: the change since the last report. Not stored. */
+  | { type: "turn_tokens"; input: number; output: number; cacheRead: number; cacheWrite: number };
 
 /** What a backend says a prompt runs with when nothing is chosen, asked without a turn. */
 export type Baseline = { models: { id: string; name: string; resolved?: string }[]; model: string; mode?: string };

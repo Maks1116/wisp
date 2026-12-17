@@ -264,6 +264,35 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const asks = new Map<AskId, (choice: string | null, answers?: QuestionAnswer[]) => void>();
   const streaming = new Map<string, string>();
   const blocks = new Map<string, number>();
+  /** The usage last seen of each API message this turn: Claude Code repeats it per content block. */
+  const spent = new Map<string, { input: number; output: number; cacheRead: number; cacheWrite: number }>();
+  /** Reports what a message spent beyond what it said before, so a guest's turn can be held to its allowance. */
+  const spend = (
+    id: string,
+    u: {
+      input_tokens?: number | null;
+      output_tokens?: number | null;
+      cache_read_input_tokens?: number | null;
+      cache_creation_input_tokens?: number | null;
+    },
+  ) => {
+    const now = {
+      input: u.input_tokens ?? 0,
+      output: u.output_tokens ?? 0,
+      cacheRead: u.cache_read_input_tokens ?? 0,
+      cacheWrite: u.cache_creation_input_tokens ?? 0,
+    };
+    const before = spent.get(id) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    spent.set(id, now);
+    const delta = {
+      input: Math.max(0, now.input - before.input),
+      output: Math.max(0, now.output - before.output),
+      cacheRead: Math.max(0, now.cacheRead - before.cacheRead),
+      cacheWrite: Math.max(0, now.cacheWrite - before.cacheWrite),
+    };
+    if (delta.input + delta.output + delta.cacheRead + delta.cacheWrite > 0)
+      ctx.emit({ type: "turn_tokens", ...delta });
+  };
   const windows = new Map<string, LimitWindow>();
   const denied = new Map<CallId, string | undefined>();
   const asked = new Set<CallId>();
@@ -625,6 +654,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           }
         }
         if (parent) subagents.model(subagent, m.message.model);
+        if (m.message.usage) spend(m.message.id, m.message.usage);
         for (const block of m.message.content) {
           const index = blocks.get(m.message.id) ?? 0;
           blocks.set(m.message.id, index + 1);
@@ -701,6 +731,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           durationMs: m.duration_ms,
         };
         blocks.clear();
+        spent.clear();
         asked.clear();
         subagents.turnEnded(cancelled);
         if (claudeSession) void suggestTitle(claudeSession);

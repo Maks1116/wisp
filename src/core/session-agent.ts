@@ -31,6 +31,9 @@ export type Agent = {
   last?: { by: Actor; text: string; queued?: QueuedId; images?: Image[] };
   /** Profiles this prompt has tried. */
   tried: Set<string>;
+  /** Who started the running or last turn, and what it has spent so far. */
+  turnBy?: Actor;
+  turnTokens: { input: number; output: number; cacheRead: number; cacheWrite: number };
   /** Why the core stopped the running turn: a guest over a limit. Said when it ends. */
   stopWhy?: string;
   /** Whether the running turn hit its profile's limit. */
@@ -54,6 +57,7 @@ export function newAgent(id: AgentId, backend: string): Agent {
     state: "idle",
     chosen: {},
     turn: false,
+    turnTokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     tried: new Set(),
     limitHit: false,
     queue: [],

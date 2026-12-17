@@ -673,17 +673,19 @@ export type Result =
   | { type: "stats"; people: StatsPerson[]; accounts: StatsAccount[] }
   | ({ type: "core_info" } & CoreInfo);
 
+/** Tokens as stats show them. `input` holds cache writes and the subagents' tokens too. `cacheRead`: cache in. */
+export type StatsTokens = { input: number; output: number; cacheRead: number };
+
 /**
  * One person's lifetime numbers. `who` is a name for a viewer of full access, else `you`, `owner`
- * or `guest N`. Tokens count all four kinds and the subagents'. Days are the core's local days.
+ * or `guest N`. Days are the core's local days.
  */
 export type StatsPerson = {
   who: string;
   you?: boolean;
   turns: number;
-  tokens: number;
-  costUsd: number;
-  /** The most tokens in one day. */
+  tokens: StatsTokens;
+  /** The most tokens of every kind in one day. */
   peakDay: number;
   longestTurnMs: number;
   /** Days in a row with a turn, ending today or yesterday. */
@@ -691,35 +693,47 @@ export type StatsPerson = {
   longestStreak: number;
 };
 
-/** A plan window of one profile: what each person spent since it began. */
+/**
+ * A plan window of one profile: what each person used since it began. `spans`: for a viewer of full
+ * access, how many spans of readings the estimate rests on, absent when it is the share of the
+ * window's tokens instead.
+ */
 export type StatsWindow = {
   name: string;
   /** Since when it counts, in ms. From the known reset time, else the window's length back from now. */
   since: number;
   resetsAt?: number;
   usedPercent?: number;
+  spans?: number;
   people: {
     who: string;
     you?: boolean;
-    tokens: number;
-    costUsd: number;
-    /** An estimate: their dollars over all dollars in the window, times `usedPercent`. */
-    share?: number;
-    /** A guest's budget in this window, in dollars: for the guest itself and the owner. */
-    budget?: number;
+    tokens: StatsTokens;
+    /** Percent points of the account's window, by estimate (kb/guest-limits.md). */
+    used?: number;
+    /** A guest's allowance in percent points: for the guest itself and the owner. */
+    allowance?: number;
   }[];
 };
 
 export type StatsAccount = { profile: string; windows: StatsWindow[] };
 
-/** A value per plan window: a percent for the reserve, dollars for a budget. */
+/** A value per plan window, in percent points of the account's limit. */
 export type LimitValues = { five_hour?: number; seven_day?: number };
 
 /**
- * What a guest may spend and pick. `budget`: dollars per account per window. `models`: the ids it
- * may pick, all when absent. `effort`: the highest level. `sessions`: turns running at once.
+ * What a guest may use and pick. `pool`: for every guest together, split evenly among those who can
+ * use the account, in the general rule only. `allowance`: one guest's own, in a device's rule only.
+ * `models`: the ids it may pick, all when absent. `effort`: the highest level. `sessions`: turns
+ * running at once.
  */
-export type GuestRule = { budget?: LimitValues; models?: string[]; effort?: string; sessions?: number };
+export type GuestRule = {
+  pool?: LimitValues;
+  allowance?: LimitValues;
+  models?: string[];
+  effort?: string;
+  sessions?: number;
+};
 
 /** `reserve`: the used percent of an account window above which no guest starts a turn. */
 export type GuestLimitsList = { reserve?: LimitValues; general?: GuestRule; devices: Record<string, GuestRule> };
@@ -885,7 +899,7 @@ export type ErrorCode =
   /** A message over `MAX_LINE`, or a picture over `MAX_IMAGE_BYTES`. */
   | "too_large"
   | "local_only"
-  /** A guest over the owner's reserve, its budget or a cap (kb/guest-limits.md). */
+  /** A guest over the owner's reserve, its allowance or a cap (kb/guest-limits.md). */
   | "over_limit"
   /** An `attach` whose replay a later attach, a detach or the session's end cut short. */
   | "cancelled"

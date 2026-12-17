@@ -6,8 +6,8 @@
 - /send with no name goes to the computer picked in the sidebar
 - A path pasted after /send stays the command's path, not an attached picture
 - A new session starts with the mode, model and effort you last chose on that computer, never yolo
-- /stats and `wisp stats` show who used how much of each account, with guests shown to each other only as numbers
-- Guests can be limited on /devices: a reserve of each account they cannot touch, a budget per window, and which models and effort they may pick
+- /stats and `wisp stats` show who used how much of each account in tokens in, out and cache in, with each person's estimated percent of the plan, and guests shown to each other only as numbers
+- Guests can be limited on /devices: a reserve of each account they cannot touch, an allowance in percent of the plan per window, and which models and effort they may pick
 
 ## 2026.12.0 (2026-12-17)
 

@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { planEstimates } from "../src/core/allowance.ts";
 import { remoteLayer } from "../src/core/remote.ts";
 import { type LedgerEntry, turnReader, UsageLedger } from "../src/core/usage-ledger.ts";
 import { localDay, usageStats } from "../src/core/usage-stats.ts";
@@ -140,7 +141,7 @@ test("a first start fills the ledger from the session logs once, then reads it, 
   expect(new UsageLedger(dir.path, () => []).entries.length).toBe(2);
 });
 
-test("stats: lifetime, peak day, longest turn, streaks in local days, and a share of each window", () => {
+test("stats: lifetime tokens in three, peak day, longest turn, streaks in local days, and an estimate per window", () => {
   const now = new Date(2026, 11, 17, 12).getTime();
   const at = (daysAgo: number, hour = 10) => new Date(2026, 11, 17 - daysAgo, hour).getTime();
   const entries = [
@@ -156,30 +157,40 @@ test("stats: lifetime, peak day, longest turn, streaks in local days, and a shar
   const limits = [
     { backend: "claude", profile: "work", windows: [{ name: "five_hour", usedPercent: 40, resetsAt: now + 2 * HOUR }] },
   ];
-  const stats = usageStats({ entries, viewer: { kind: "full" }, isGuest: () => true, limits, now });
+  const plan = planEstimates({
+    entries: () => entries,
+    since: () => [],
+    readings: () => [],
+    kept: (profile) => limits.find((l) => l.profile === profile),
+    now: () => now,
+  });
+  const allowance = (device: string) => (device === "d1" ? 20 : undefined);
+  const stats = usageStats({ entries, viewer: { kind: "full" }, isGuest: () => true, limits, now, plan, allowance });
   expect(stats.people[0]).toEqual({
     who: "val",
     you: true,
     turns: 7,
-    tokens: 770,
-    costUsd: 3,
+    tokens: { input: 770, output: 0, cacheRead: 0 },
     peakDay: 450,
     longestTurnMs: 3 * HOUR + 12 * 60_000,
     streak: 2,
     longestStreak: 3,
   });
-  expect(stats.people[1]).toMatchObject({ who: "ann", tokens: 7, streak: 1 });
+  expect(stats.people[1]).toMatchObject({ who: "ann", tokens: { input: 7 }, streak: 1 });
   const work = stats.accounts.find((a) => a.profile === "work")!;
   const five = work.windows.find((w) => w.name === "five_hour")!;
-  expect(five).toMatchObject({ since: now - 3 * HOUR, usedPercent: 40 });
+  // No spans of readings yet: the estimate is each one's share of the window's units.
+  expect(five).toMatchObject({ since: now - 3 * HOUR, usedPercent: 40, spans: 0 });
   expect(five.people).toEqual([
-    { who: "val", you: true, tokens: 10, costUsd: 3, share: 30 },
-    { who: "ann", tokens: 7, costUsd: 1, share: 10 },
+    { who: "val", you: true, tokens: { input: 10, output: 0, cacheRead: 0 }, used: 23.5 },
+    { who: "ann", tokens: { input: 7, output: 0, cacheRead: 0 }, used: 16.5, allowance: 20 },
   ]);
-  // No reset known: the window is the last seven days, with no share.
+  // No reset known: the window is the last seven days, with no estimate.
   const week = work.windows.find((w) => w.name === "seven_day")!;
   expect(week.since).toBe(now - 7 * DAY);
-  expect(week.people.every((p) => p.share === undefined)).toBe(true);
+  expect(week.people.every((p) => p.used === undefined)).toBe(true);
+  expect(JSON.stringify(stats)).not.toContain("$");
+  expect(JSON.stringify(stats)).not.toContain("cost");
   expect(localDay(at(0, 0))).toBe(localDay(at(0, 23)));
 });
 

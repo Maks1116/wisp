@@ -11,22 +11,26 @@ import { type Effect, notice, type State } from "./state.ts";
 import type { LimitsView } from "./types.ts";
 import type { SettingRow } from "./views/settings.ts";
 
-type Field = { key: string; label: string; reserve?: boolean };
+/** `only`: shown in the list for every guest, or on one guest. */
+type Field = { key: string; label: string; only?: "general" | "device" };
 
 const FIELDS: Field[] = [
-  { key: "reserve.five_hour", label: "reserve 5 hours", reserve: true },
-  { key: "reserve.seven_day", label: "reserve 7 days", reserve: true },
-  { key: "budget.five_hour", label: "budget 5 hours" },
-  { key: "budget.seven_day", label: "budget 7 days" },
+  { key: "reserve.five_hour", label: "reserve 5 hours", only: "general" },
+  { key: "reserve.seven_day", label: "reserve 7 days", only: "general" },
+  { key: "pool.five_hour", label: "pool 5 hours", only: "general" },
+  { key: "pool.seven_day", label: "pool 7 days", only: "general" },
+  { key: "allowance.five_hour", label: "allowance 5 hours", only: "device" },
+  { key: "allowance.seven_day", label: "allowance 7 days", only: "device" },
   { key: "models", label: "models" },
   { key: "effort", label: "highest effort" },
   { key: "sessions", label: "turns at once" },
 ];
 
-const LABEL = 18;
+const LABEL = 20;
 
-/** Fields of the view: the reserve only on the one for every guest. */
-const fieldsOf = (view: LimitsView) => FIELDS.filter((f) => !f.reserve || !view.device);
+const fieldsFor = (device: string | undefined) => FIELDS.filter((f) => f.only !== (device ? "general" : "device"));
+const fieldsOf = (view: LimitsView) => fieldsFor(view.device);
+const shares = ["pool.", "allowance."];
 
 function windowOf(key: string): keyof LimitValues {
   return key.slice(key.indexOf(".") + 1) as keyof LimitValues;
@@ -36,21 +40,21 @@ function windowOf(key: string): keyof LimitValues {
 export function fieldText(list: GuestLimitsList | undefined, device: string | undefined, key: string): string {
   const rule: GuestRule | undefined = device ? list?.devices[device] : list?.general;
   if (key.startsWith("reserve.")) return String(list?.reserve?.[windowOf(key)] ?? "");
-  if (key.startsWith("budget.")) return String(rule?.budget?.[windowOf(key)] ?? "");
+  if (key.startsWith("pool.")) return String(rule?.pool?.[windowOf(key)] ?? "");
+  if (key.startsWith("allowance.")) return String(rule?.allowance?.[windowOf(key)] ?? "");
   if (key === "models") return rule?.models?.join(", ") ?? "";
   if (key === "effort") return rule?.effort ?? "";
   return String(rule?.sessions ?? "");
 }
 
 function shown(key: string, text: string): string {
-  if (key.startsWith("reserve.")) return `${text}%`;
-  if (key.startsWith("budget.")) return `$${text}`;
+  if (key.startsWith("reserve.") || shares.some((s) => key.startsWith(s))) return `${text}%`;
   return text;
 }
 
 /** One line for the devices screen: what is set for every guest, or for one. */
 export function limitsSummary(list: GuestLimitsList | undefined, device?: string): Line {
-  const parts = FIELDS.filter((f) => !f.reserve || !device).flatMap((f) => {
+  const parts = fieldsFor(device).flatMap((f) => {
     const text = fieldText(list, device, f.key);
     return text ? [`${f.label} ${shown(f.key, text)}`] : [];
   });
@@ -66,7 +70,7 @@ export function startLimits(state: State, device?: Device) {
 export function limitsEdit(list: GuestLimitsList | undefined, device: string | undefined, key: string, text: string) {
   const value = text.trim();
   const number = () => {
-    const n = Number(value.replace(/^\$|%$/g, ""));
+    const n = Number(value.replace(/%$/, ""));
     if (!Number.isFinite(n) || n < 0) throw new Error(`${value} is not a number`);
     return n;
   };
@@ -77,12 +81,14 @@ export function limitsEdit(list: GuestLimitsList | undefined, device: string | u
     return { type: "set_guest_limits" as const, reserve };
   }
   const rule: GuestRule = structuredClone((device ? list?.devices[device] : list?.general) ?? {});
-  if (key.startsWith("budget.")) {
-    const budget: LimitValues = { ...rule.budget };
-    if (value) budget[windowOf(key)] = number();
-    else delete budget[windowOf(key)];
-    if (Object.keys(budget).length) rule.budget = budget;
-    else delete rule.budget;
+  const share = shares.find((s) => key.startsWith(s));
+  if (share) {
+    const name = share === "pool." ? "pool" : "allowance";
+    const values: LimitValues = { ...rule[name] };
+    if (value) values[windowOf(key)] = number();
+    else delete values[windowOf(key)];
+    if (Object.keys(values).length) rule[name] = values;
+    else delete rule[name];
   } else if (key === "models") {
     const models = value.split(/[\s,]+/).filter(Boolean);
     if (models.length) rule.models = models;

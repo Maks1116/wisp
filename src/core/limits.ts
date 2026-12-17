@@ -1,5 +1,6 @@
 import type { CoreMessage, LimitWindow } from "../protocol.ts";
 import type { UsageAnswer } from "./claude-usage.ts";
+import { LimitHistory } from "./limit-history.ts";
 import { type Clock, limitsRefresher } from "./limits-refresh.ts";
 import { limitsStore } from "./limits-store.ts";
 import type { ProfileSpec } from "./profiles.ts";
@@ -25,9 +26,12 @@ export type CoreLimitsOptions = {
  */
 export function coreLimits(o: CoreLimitsOptions) {
   const store = limitsStore(o.data, o.clock?.now);
+  const history = new LimitHistory(o.data);
   const take = (backend: string, profile: string, windows: LimitWindow[], at?: number) => {
     if (!store.set(backend, profile, windows, at)) return;
-    o.broadcast({ type: "limits", ...store.get(backend, profile)! });
+    const kept = store.get(backend, profile)!;
+    if (backend === ASKED_BACKEND) history.add(profile, windows, kept.at ?? (o.clock?.now ?? Date.now)());
+    o.broadcast({ type: "limits", ...kept });
   };
   let refresher: ReturnType<typeof limitsRefresher> | undefined;
   if (o.usage) {
@@ -56,6 +60,8 @@ export function coreLimits(o: CoreLimitsOptions) {
     /** Every kept list, as `limits` messages for a client that just connected. */
     messages: (): CoreMessage[] => store.all().map((k) => ({ type: "limits", ...k })),
     all: () => store.all(),
+    /** A window's kept readings over time, oldest first, for the rate (plan-rate.ts). */
+    readings: (profile: string, window: string) => history.readings(profile, window),
     /** A client asked for fresh limits. False for a profile the config does not name. */
     request: (profile?: string) => {
       if (refresher) return refresher.request(profile);

@@ -1,7 +1,7 @@
 // `/stats`: who used how much of the accounts, as the core lets this device see it (kb/usage-ledger.md).
 import { profileLabel } from "../client/accounts.ts";
 import type { Connection } from "../client/connection.ts";
-import { personNumbers, type Stats, shareText, spendNumbers, windowHead } from "../client/stats.ts";
+import { personNumbers, type Stats, tokensText, usedText, windowHead } from "../client/stats.ts";
 import type { Profile } from "../protocol.ts";
 import { openPanel } from "./panel.ts";
 import { type Effect, notice, type State } from "./state.ts";
@@ -26,12 +26,12 @@ export function statsRows(stats: Stats, profiles: Profile[]): PanelRow[] {
       const head = `${profileLabel(profiles, account.profile)}   ${windowHead(w)}`;
       rows.push({ id: `${account.profile} ${w.name}`, label: head, heading: true });
       w.people.forEach((p, i) => {
-        const share = shareText(p.share);
+        const used = usedText(p);
         rows.push({
           id: `${account.profile} ${w.name} ${i}`,
           label: p.who,
-          description: spendNumbers(p),
-          ...(share ? { tags: [share] } : {}),
+          description: tokensText(p.tokens),
+          ...(used ? { tags: [used] } : {}),
           ...(p.you ? { current: true } : {}),
         });
       });

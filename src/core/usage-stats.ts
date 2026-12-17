@@ -1,4 +1,4 @@
-import type { LimitWindow, StatsAccount, StatsPerson, StatsWindow } from "../protocol.ts";
+import type { LimitWindow, StatsAccount, StatsPerson, StatsTokens, StatsWindow } from "../protocol.ts";
 import { entryTokens, type LedgerEntry } from "./usage-ledger.ts";
 
 /**
@@ -14,12 +14,17 @@ export type StatsInput = {
   isGuest(device: string): boolean;
   limits: { backend: string; profile: string; windows: LimitWindow[] }[];
   now: number;
-  /** A guest's budget in dollars for a window, shown on its row to itself and to a full viewer. */
-  budget?(device: string, window: string): number | undefined;
+  /** Units of a turn and percent points of a window by estimate (allowance.ts). Without it, no estimate. */
+  plan?: {
+    unitsOf(e: LedgerEntry): number;
+    estimate(profile: string, window: string, mine: number, all: number): { used: number; spans?: number } | undefined;
+  };
+  /** A guest's allowance in a window of an account, shown on its row to itself and to a full viewer. */
+  allowance?(device: string, profile: string, window: string): number | undefined;
 };
 
 const DAY_MS = 86_400_000;
-/** The plan windows stats and guest budgets count over, by length. */
+/** The plan windows stats and guest allowances count over, by length. */
 export const WINDOWS: Record<string, number> = { five_hour: 5 * 3_600_000, seven_day: 7 * DAY_MS };
 
 /**
@@ -87,15 +92,22 @@ function streaks(days: Set<number>, today: number): { streak: number; longestStr
   return { streak, longestStreak };
 }
 
+/** Cache writes and subagents' tokens go with input: stats show in, out and cache in. */
+function addTokens(to: StatsTokens, e: LedgerEntry) {
+  to.input += e.input + e.cacheWrite + (e.subagents ?? 0);
+  to.output += e.output;
+  to.cacheRead += e.cacheRead;
+}
+
+const noTokens = (): StatsTokens => ({ input: 0, output: 0, cacheRead: 0 });
+
 function personStats(who: Person, entries: LedgerEntry[], today: number): StatsPerson {
   const perDay = new Map<number, number>();
-  let tokens = 0;
-  let costUsd = 0;
+  const tokens = noTokens();
   let longestTurnMs = 0;
   for (const e of entries) {
     const t = entryTokens(e);
-    tokens += t;
-    costUsd += e.costUsd ?? 0;
+    addTokens(tokens, e);
     longestTurnMs = Math.max(longestTurnMs, e.durationMs);
     const day = localDay(e.at);
     perDay.set(day, (perDay.get(day) ?? 0) + t);
@@ -105,7 +117,6 @@ function personStats(who: Person, entries: LedgerEntry[], today: number): StatsP
     ...(who.you ? { you: true } : {}),
     turns: entries.length,
     tokens,
-    costUsd,
     peakDay: Math.max(0, ...perDay.values()),
     longestTurnMs,
     ...streaks(new Set(perDay.keys()), today),
@@ -114,6 +125,7 @@ function personStats(who: Person, entries: LedgerEntry[], today: number): StatsP
 
 function windowOf(
   name: string,
+  profile: string,
   known: LimitWindow | undefined,
   entries: LedgerEntry[],
   input: StatsInput,
@@ -122,39 +134,42 @@ function windowOf(
   // A window past its reset says nothing of the one running now.
   const kept = known && (known.resetsAt === undefined || known.resetsAt > input.now) ? known : undefined;
   const since = windowSince(name, known, input.now);
-  const spent = new Map<string, { who: Person; tokens: number; costUsd: number }>();
+  const spent = new Map<string, { who: Person; tokens: StatsTokens; units: number }>();
+  let all = 0;
   for (const e of entries) {
     if (e.at < since) continue;
     const who = person(e);
-    const s = spent.get(who.key) ?? { who, tokens: 0, costUsd: 0 };
-    s.tokens += entryTokens(e);
-    s.costUsd += e.costUsd ?? 0;
+    const s = spent.get(who.key) ?? { who, tokens: noTokens(), units: 0 };
+    addTokens(s.tokens, e);
+    const units = input.plan?.unitsOf(e) ?? 0;
+    s.units += units;
+    all += units;
     spent.set(who.key, s);
   }
-  const total = [...spent.values()].reduce((sum, s) => sum + s.costUsd, 0);
-  const used = kept?.usedPercent;
+  let spans: number | undefined;
+  const people = [...spent.values()]
+    .sort((a, b) => b.units - a.units)
+    .map((s) => {
+      const estimate = input.plan?.estimate(profile, name, s.units, all);
+      if (estimate) spans = estimate.spans ?? 0;
+      const allowance =
+        s.who.device && input.isGuest(s.who.device) ? input.allowance?.(s.who.device, profile, name) : undefined;
+      return {
+        who: s.who.who,
+        ...(s.who.you ? { you: true } : {}),
+        tokens: s.tokens,
+        ...(estimate ? { used: Math.round(estimate.used * 10) / 10 } : {}),
+        ...(allowance !== undefined ? { allowance: Math.round(allowance * 10) / 10 } : {}),
+      };
+    });
   return {
     name,
     since,
     ...(kept?.resetsAt !== undefined ? { resetsAt: kept.resetsAt } : {}),
-    ...(used !== undefined ? { usedPercent: used } : {}),
-    people: [...spent.values()]
-      .sort((a, b) => b.costUsd - a.costUsd || b.tokens - a.tokens)
-      .map((s) => ({
-        who: s.who.who,
-        ...(s.who.you ? { you: true } : {}),
-        tokens: s.tokens,
-        costUsd: s.costUsd,
-        ...(used !== undefined && total > 0 ? { share: Math.round((s.costUsd / total) * used * 10) / 10 } : {}),
-        ...budgetOf(s.who, name, input),
-      })),
+    ...(kept ? { usedPercent: kept.usedPercent } : {}),
+    ...(spans !== undefined && input.viewer.kind === "full" ? { spans } : {}),
+    people,
   };
-}
-
-function budgetOf(who: Person, window: string, input: StatsInput): { budget?: number } {
-  if (!who.device || !input.isGuest(who.device)) return {};
-  const budget = input.budget?.(who.device, window);
-  return budget === undefined ? {} : { budget };
 }
 
 /**
@@ -176,7 +191,8 @@ export function usageStats(input: StatsInput): { people: StatsPerson[]; accounts
     byProfile.set(e.profile, list);
   }
   const rows = [...grouped.values()].map((g) => personStats(g.who, g.entries, today));
-  rows.sort((a, b) => Number(!!b.you) - Number(!!a.you) || b.tokens - a.tokens);
+  const total = (t: StatsTokens) => t.input + t.output + t.cacheRead;
+  rows.sort((a, b) => Number(!!b.you) - Number(!!a.you) || total(b.tokens) - total(a.tokens));
   const viewer = input.viewer;
   // A guest sees only the accounts it spent on, as its core_info shows only their limits.
   const mine = (list: LedgerEntry[]) => viewer.kind === "full" || list.some((e) => e.device === viewer.device);
@@ -187,6 +203,7 @@ export function usageStats(input: StatsInput): { people: StatsPerson[]; accounts
     const windows = Object.keys(WINDOWS).map((name) =>
       windowOf(
         name,
+        profile,
         kept.find((w) => w.name === name),
         list,
         input,

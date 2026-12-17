@@ -298,6 +298,7 @@ export function remoteLayer(limits: Partial<RemoteLimits> = {}): (core: CoreInsi
       // Without the device store at hand, a device is held to the least.
       reachOf: (peer) => (peer.local ? "all" : (state?.pairing.reachOf(peer) ?? "own")),
       firstOffer: (peer) => state?.pairing.firstOffer(peer) ?? false,
+      guests: () => state?.pairing.store.list().flatMap((d) => (d.reach === "own" ? [d.id] : [])) ?? [],
       sessionEvent: push.event,
       limit: push.limit,
       async stop() {

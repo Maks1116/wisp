@@ -31,10 +31,15 @@ function screen() {
 }
 
 test("a value typed is saved alone with the rest of its rule, and an empty one is cleared", () => {
-  const list = { reserve: { five_hour: 80 }, general: { budget: { five_hour: 5 }, effort: "high" }, devices: {} };
-  expect(limitsEdit(list, undefined, "budget.seven_day", "$20")).toEqual({
+  const list = { reserve: { five_hour: 80 }, general: { pool: { five_hour: 50 }, effort: "high" }, devices: {} };
+  expect(limitsEdit(list, undefined, "pool.seven_day", "40%")).toEqual({
     type: "set_guest_limits",
-    rule: { budget: { five_hour: 5, seven_day: 20 }, effort: "high" },
+    rule: { pool: { five_hour: 50, seven_day: 40 }, effort: "high" },
+  });
+  expect(limitsEdit(list, ANN, "allowance.five_hour", "12.5")).toEqual({
+    type: "set_guest_limits",
+    device: ANN,
+    rule: { allowance: { five_hour: 12.5 } },
   });
   expect(limitsEdit(list, undefined, "reserve.seven_day", "90%")).toEqual({
     type: "set_guest_limits",
@@ -47,7 +52,7 @@ test("a value typed is saved alone with the rest of its rule, and an empty one i
   });
   expect(limitsEdit(list, undefined, "effort", "")).toEqual({
     type: "set_guest_limits",
-    rule: { budget: { five_hour: 5 } },
+    rule: { pool: { five_hour: 50 } },
   });
   expect(() => limitsEdit(list, undefined, "sessions", "many")).toThrow("many is not a number");
 });
@@ -61,18 +66,19 @@ test("the devices screen sets the limits for every guest and for one, with key h
   let text = shot(state).text;
   expect(text).toContain("Limits for ann");
   expect(text).not.toContain("reserve 5 hours");
-  expect(text).toContain("budget 5 hours    not set");
+  expect(text).not.toContain("pool");
+  expect(text).toContain("allowance 5 hours   not set");
   expect(text).toContain("enter - edit   d - clear   escape - back");
   await send(state, backend, press("enter"));
   await typeText(state, backend, "5");
   expect(await send(state, backend, press("enter"))).toEqual([
     {
       kind: "guestLimits",
-      request: { type: "set_guest_limits", device: ANN, rule: { budget: { five_hour: 5 } } },
+      request: { type: "set_guest_limits", device: ANN, rule: { allowance: { five_hour: 5 } } },
     },
   ]);
   const asked: unknown[] = [];
-  const answer = { type: "guest_limits", devices: { [ANN]: { budget: { five_hour: 5 } } } };
+  const answer = { type: "guest_limits", devices: { [ANN]: { allowance: { five_hour: 5 } } } };
   const c = {
     request: async (body: { type: string }) => {
       asked.push(body.type);
@@ -81,11 +87,11 @@ test("the devices screen sets the limits for every guest and for one, with key h
   } as unknown as Connection;
   await limitsRequest(state, c, {
     kind: "guestLimits",
-    request: { type: "set_guest_limits", device: ANN, rule: { budget: { five_hour: 5 } } },
+    request: { type: "set_guest_limits", device: ANN, rule: { allowance: { five_hour: 5 } } },
   });
   expect(asked).toEqual(["set_guest_limits", "list_guest_limits"]);
   text = shot(state).text;
-  expect(text).toContain("budget 5 hours    $5");
+  expect(text).toContain("allowance 5 hours   5%");
   await send(state, backend, press("escape"));
-  expect(shot(state).text).toContain("budget 5 hours $5");
+  expect(shot(state).text).toContain("allowance 5 hours 5%");
 });

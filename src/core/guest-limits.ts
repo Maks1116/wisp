@@ -4,8 +4,7 @@ import { replaceFile } from "../durable.ts";
 import type { GuestLimitsList, GuestRule, LimitValues, LimitWindow } from "../protocol.ts";
 import type { AgentChoice } from "./driver.ts";
 import { type TurnChoice, WispError } from "./session.ts";
-import type { LedgerEntry } from "./usage-ledger.ts";
-import { WINDOWS, windowSince } from "./usage-stats.ts";
+import { WINDOWS } from "./usage-stats.ts";
 
 /** Effort levels from least to most. A level not listed is above every cap. */
 export const EFFORT_ORDER = ["low", "medium", "high", "xhigh", "max"];
@@ -32,14 +31,25 @@ function values(raw: unknown, max: number, what: string): LimitValues {
 
 const empty = (v: object) => Object.keys(v).length === 0;
 
-/** Checks a rule as a client sent it. Throws `bad_request`. */
-export function checkRule(raw: unknown): GuestRule {
+/**
+ * Checks a rule as a client sent it: `pool` in the general one, `allowance` in a device's. Throws
+ * `bad_request`. Keys it does not know, such as a dollar `budget` from before, are dropped.
+ */
+export function checkRule(raw: unknown, kind: "general" | "device"): GuestRule {
   if (raw === undefined || raw === null) return {};
   if (typeof raw !== "object") throw new WispError("bad_request", "rule must be an object");
   const r = raw as Record<string, unknown>;
   const rule: GuestRule = {};
-  const budget = values(r.budget, 1_000_000, "a budget");
-  if (!empty(budget)) rule.budget = budget;
+  const other = kind === "general" ? "allowance" : "pool";
+  if (r[other] !== undefined) {
+    throw new WispError(
+      "bad_request",
+      kind === "general" ? "an allowance is one guest's" : "a pool is for every guest",
+    );
+  }
+  const key = kind === "general" ? "pool" : "allowance";
+  const share = values(r[key], 100, kind === "general" ? "a pool" : "an allowance");
+  if (!empty(share)) rule[key] = share;
   if (r.models !== undefined) {
     const ok = Array.isArray(r.models) && r.models.every((m) => typeof m === "string" && m !== "" && m.length <= 100);
     if (!ok || (r.models as string[]).length > MODELS_MAX)
@@ -67,11 +77,11 @@ function read(path: string): GuestLimitsList {
     const parsed = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
     const devices: Record<string, GuestRule> = {};
     for (const [id, rule] of Object.entries((parsed.devices as object) ?? {})) {
-      const kept = checkRule(rule);
+      const kept = checkRule(rule, "device");
       if (DEVICE.test(id) && !empty(kept)) devices[id] = kept;
     }
     const reserve = values(parsed.reserve, 100, "a reserve");
-    const general = checkRule(parsed.general);
+    const general = checkRule(parsed.general, "general");
     return { ...(empty(reserve) ? {} : { reserve }), ...(empty(general) ? {} : { general }), devices };
   } catch {
     // A file edited by hand into nonsense limits no one rather than stop the core.
@@ -119,7 +129,7 @@ export class GuestLimits {
       else next.reserve = reserve;
     }
     if (r.rule !== undefined) {
-      const rule = checkRule(r.rule);
+      const rule = checkRule(r.rule, r.device === undefined ? "general" : "device");
       if (r.device === undefined) {
         if (empty(rule)) delete next.general;
         else next.general = rule;
@@ -142,25 +152,29 @@ export function clock(at: number, now: number): string {
   return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} ${time}`;
 }
 
-const WORDS: Record<string, { budget: string; reserve: string }> = {
-  five_hour: { budget: "over budget", reserve: "reserve reached" },
-  seven_day: { budget: "over weekly budget", reserve: "weekly reserve reached" },
+const WORDS: Record<string, { allowance: string; reserve: string }> = {
+  five_hour: { allowance: "allowance used", reserve: "reserve reached" },
+  seven_day: { allowance: "weekly allowance used", reserve: "weekly reserve reached" },
 };
 
+/** Where a guest stands in one window: its allowance and estimate in percent points (allowance.ts). */
+export type Standing = { name: string; allowance: number; used: number; resetsAt?: number };
+
 export type BlockInput = {
-  rule: GuestRule;
   reserve: LimitValues;
   /** The account's kept windows and when they were learned. */
   kept: { windows: LimitWindow[]; at?: number } | undefined;
-  /** The guest's entries on this account, from `since` on, oldest first. */
-  spent(since: number): LedgerEntry[];
+  standing: Standing[];
   now: number;
 };
 
+const resets = (words: string, at: number | undefined, now: number) =>
+  at === undefined ? words : `${words}, resets ${clock(at, now)}`;
+
 /**
  * Why a guest may not start a turn on an account now, with when that ends, or undefined. The
- * reserve reads the account's kept percent, and only one fresh and inside its window. A budget
- * reads the ledger over the windows `/stats` shows.
+ * reserve reads the account's kept percent, and only one fresh and inside its window. An
+ * allowance reads the guest's estimated percent in each window.
  */
 export function guestBlock(input: BlockInput): string | undefined {
   const { now, kept } = input;
@@ -169,26 +183,16 @@ export function guestBlock(input: BlockInput): string | undefined {
     const limit = input.reserve[name as keyof LimitValues];
     const w = kept?.windows.find((x) => x.name === name);
     if (limit === undefined || !fresh || !w || w.resetsAt === undefined || w.resetsAt <= now) continue;
-    if (w.usedPercent >= limit) return `${WORDS[name]!.reserve}, resets ${clock(w.resetsAt, now)}`;
+    if (w.usedPercent >= limit) return resets(WORDS[name]!.reserve, w.resetsAt, now);
   }
-  for (const name of Object.keys(WINDOWS)) {
-    const budget = input.rule.budget?.[name as keyof LimitValues];
-    if (budget === undefined) continue;
-    const w = kept?.windows.find((x) => x.name === name);
-    const since = windowSince(name, w, now);
-    const entries = input.spent(since);
-    let total = entries.reduce((sum, e) => sum + (e.costUsd ?? 0), 0);
-    if (total < budget) continue;
-    let resets = w?.resetsAt !== undefined && w.resetsAt > now ? w.resetsAt : undefined;
-    // A rolling window frees up as its oldest turns leave it.
-    for (const e of entries) {
-      if (resets !== undefined) break;
-      total -= e.costUsd ?? 0;
-      if (total < budget) resets = e.at + WINDOWS[name]!;
-    }
-    return resets === undefined ? WORDS[name]!.budget : `${WORDS[name]!.budget}, resets ${clock(resets, now)}`;
-  }
-  return undefined;
+  const over = input.standing.find((s) => s.used >= s.allowance);
+  return over && resets(WORDS[over.name]!.allowance, over.resetsAt, now);
+}
+
+/** Why a running turn is to stop: its estimate past the allowance by more than `margin` of it. */
+export function overrunWhy(standing: Standing[], margin: number, now: number): string | undefined {
+  const over = standing.find((s) => s.used > s.allowance * (1 + margin));
+  return over && resets(WORDS[over.name]!.allowance, over.resetsAt, now);
 }
 
 export const effortWithin = (effort: string | null | undefined, cap: string) => {

@@ -7,7 +7,8 @@ import { type CoreMessage, type GuestNote, type Hello, PROTOCOL, type Request, t
 import { printable } from "../wire/text.ts";
 import type { Baseline } from "./driver.ts";
 import { GuestAccounts } from "./guest-accounts.ts";
-import { GuestLimits, guestBlock, turnRefusal } from "./guest-limits.ts";
+import { GuestLimits, turnRefusal } from "./guest-limits.ts";
+import { guestPlan } from "./guest-plan.ts";
 import { coreInfoFor, type HandlerContext, handle, profilesFor } from "./handler.ts";
 import { coreLimits } from "./limits.ts";
 import { lockFile } from "./lock.ts";
@@ -97,6 +98,15 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   });
   /** Made once the sessions are open, so a first start can fill it from their logs. */
   let ledger: UsageLedger | undefined;
+  const plan = guestPlan({
+    ledger: () => ledger,
+    limits: () => limits.all(),
+    readings: limits.readings,
+    guestLimits,
+    guestAccounts,
+    guests: () => remote?.guests() ?? [],
+    defaultProfile: () => settings.defaultProfile(),
+  });
   const hooks: SessionHooks = {
     data,
     makeDriver: options.makeDriver,
@@ -126,14 +136,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     deviceReach: (device) => reachOf({ local: false, device: { id: device, name: "" } } as Peer),
     yolo: options.flags?.allowBypass ?? false,
     guests: {
-      blocked: (device, profile) =>
-        guestBlock({
-          rule: guestLimits.ruleFor(device),
-          reserve: guestLimits.reserve,
-          kept: limits.all().find((l) => l.backend === "claude" && l.profile === profile),
-          spent: (since) => ledger?.since(device, profile, since) ?? [],
-          now: Date.now(),
-        }),
+      blocked: (device, profile) => plan.blocked(device, profile),
+      overrun: (device, profile, model, tokens) => plan.overrun(device, profile, model, tokens),
       refused(device, now, session) {
         let running = 0;
         for (const s of sessions.values()) if (s.id !== session && s.workerDevice === device && s.busy) running++;
@@ -171,7 +175,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
           isGuest: (device) => hooks.deviceReach!(device) === "own",
           limits: limits.all(),
           now: Date.now(),
-          budget: (device, window) => guestLimits.ruleFor(device).budget?.[window as "five_hour" | "seven_day"],
+          plan: plan.plan,
+          allowance: plan.allowance,
         }),
       };
     },

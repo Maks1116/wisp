@@ -12,8 +12,7 @@ const STATS: Stats = {
       who: "you",
       you: true,
       turns: 40,
-      tokens: 1_234_000,
-      costUsd: 4.2,
+      tokens: { input: 1_234_000, output: 40_000, cacheRead: 30_000_000 },
       peakDay: 310_000,
       longestTurnMs: (3 * 60 + 12) * 60_000,
       streak: 4,
@@ -22,8 +21,7 @@ const STATS: Stats = {
     {
       who: "guest 1",
       turns: 3,
-      tokens: 870,
-      costUsd: 0.1,
+      tokens: { input: 870, output: 12, cacheRead: 0 },
       peakDay: 870,
       longestTurnMs: 45_000,
       streak: 0,
@@ -38,12 +36,13 @@ const STATS: Stats = {
           name: "five_hour",
           since: 0,
           usedPercent: 62,
+          spans: 7,
           people: [
-            { who: "you", you: true, tokens: 340_000, costUsd: 1.2, share: 41.3 },
-            { who: "guest 1", tokens: 870, costUsd: 0.6, share: 20.7, budget: 5 },
+            { who: "you", you: true, tokens: { input: 340_000, output: 2000, cacheRead: 3_000_000 }, used: 41.3 },
+            { who: "guest 1", tokens: { input: 870, output: 12, cacheRead: 0 }, used: 12.04, allowance: 20 },
           ],
         },
-        { name: "seven_day", since: 0, people: [] },
+        { name: "seven_day", since: 0, spans: 0, people: [] },
       ],
     },
   ],
@@ -67,7 +66,7 @@ test("numbers are compact", () => {
 
 test("/stats asks the core and lists people, then each window with its estimated shares", async () => {
   expect(WISP_COMMANDS.some((c) => c.name === "/stats")).toBe(true);
-  const state = testState(110, 24);
+  const state = testState(140, 24);
   state.profiles = [{ id: "work", label: "work", available: true }];
   const effects: Effect[] = [];
   openStats(state, effects);
@@ -76,9 +75,11 @@ test("/stats asks the core and lists people, then each window with its estimated
   const c = { request: async () => ({ type: "stats", ...STATS }) } as unknown as Connection;
   await statsRequest(state, c, () => {});
   const text = shot(state).text;
-  expect(text).toContain("1.2M tokens   peak 310k/day   longest 3h 12m   streak 4d   best 9d");
-  expect(text).toContain("work   5 hours   62% used");
-  expect(text).toContain("$1.20   340k tokens   ~41%");
+  expect(text).toContain("in 1.2M   out 40k   cache 30M   peak 310k/day   longest 3h 12m   streak 4d   best 9d");
+  expect(text).toContain("work   5 hours   62% used   7 spans");
+  expect(text).toContain("in 340k   out 2k   cache 3M   ~41.3%");
+  expect(text).toContain("in 870   out 12   cache 0   ~12% of 20%");
+  expect(text).not.toContain("$");
   expect(text).not.toContain("7 days");
 });
 
@@ -86,14 +87,15 @@ test("wisp stats prints the same words", () => {
   const text = statsText(STATS, (id) => id);
   expect(text).toBe(
     [
-      "you       1.2M tokens   peak 310k/day   longest 3h 12m   streak 4d   best 9d",
-      "guest 1   870 tokens   peak 870/day   longest 45s   streak 0d   best 1d",
+      "you       in 1.2M   out 40k   cache 30M   peak 310k/day   longest 3h 12m   streak 4d   best 9d",
+      "guest 1   in 870   out 12   cache 0   peak 870/day   longest 45s   streak 0d   best 1d",
       "",
-      "work   5 hours   62% used",
-      "  you       $1.20   340k tokens   ~41%",
-      "  guest 1   $0.60 of $5   870 tokens   ~21%",
+      "work   5 hours   62% used   7 spans",
+      "  you       ~41.3%   in 340k   out 2k   cache 3M",
+      "  guest 1   ~12% of 20%   in 870   out 12   cache 0",
       "",
     ].join("\n"),
   );
+  expect(text).not.toContain("$");
   expect(statsText({ people: [], accounts: [] }, (id) => id)).toBe("no turns yet\n");
 });

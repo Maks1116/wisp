@@ -81,6 +81,7 @@ export const LIMITS: LimitWindow[] = [
  * `default` and carries on. Rejected, it stays in plan. `compact` compacts as `/compact` does.
  * `heavy` fails on its profile's limit when the profile's name starts with `full`, else says
  * which profile it ran on. Moving to a profile named `empty...` cannot carry the conversation.
+ * `spend N` reports N million input tokens spent while running, then waits for cancel.
  * `growing` reports its context twice during the turn, the first size twice over.
  * `edit` edits b.txt, and writes a.txt in the driver's first turn, with changes as Claude Code reports them.
  * `background` starts a subagent that answers after the turn, then starts a turn of its own.
@@ -387,6 +388,14 @@ export function fakeDriver(ctx: DriverContext): Driver & {
         return;
       case "hang":
         emit({ type: "delta", id: `m${n}`, kind: "message", text: "thinking forever" });
+        return;
+      case "spend":
+        // Spends a million input tokens per message while it runs, then waits like `hang`.
+        for (let i = 0; i < Number(arg ?? 3); i++) {
+          emit({ type: "turn_tokens", input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 });
+          await tick();
+        }
+        emit({ type: "delta", id: `m${n}`, kind: "message", text: "spending" });
         return;
       case "work": {
         let result: unknown = { ok: false, text: "no worker" };
