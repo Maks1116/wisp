@@ -10,10 +10,12 @@ import type {
   RequestBody,
   SessionId,
 } from "../protocol.ts";
+import type { McpDef } from "../worker/mcp-edit.ts";
 import type { Attachment } from "./attach.ts";
 import type { Change } from "./backend.ts";
 import type { Action } from "./defaults.ts";
 import type { Editor } from "./editor.ts";
+import type { McpForm } from "./mcp-form.ts";
 import type { Target } from "./targets.ts";
 
 export type DeviceRequest = Extract<
@@ -76,6 +78,8 @@ export type Panel = {
   pick?: string;
   /** The path `/send` sends to the computer picked here. */
   send?: string;
+  /** /mcp: the servers of the wisp config, the add form, the one asked about before removing. */
+  mcp?: { config: string[]; form?: McpForm; confirm?: string };
 };
 
 export type Menu = {
@@ -110,7 +114,7 @@ export type Effect =
   /** Makes `name` in `place` and picks it. `here`: on this computer, then shares it. */
   | { kind: "newFolder"; core: string; place: Place; name: string; here?: boolean }
   | { kind: "sendFile"; path: string; to: string }
-  | { kind: "mcp"; action: "list" | "on" | "off"; server?: string }
+  | { kind: "mcp"; action: "list" | "on" | "off" | "add" | "remove"; server?: string; def?: McpDef }
   | { kind: "coreInfo" }
   /** Edits to the UI's own tables of the config file, written here. */
   | { kind: "writeConfig"; edits: ConfigEdit[] }

@@ -121,6 +121,8 @@ async function mcpWork(
   }
   try {
     const name = String(input.server ?? "");
+    // A list reads the config again, so a server added with /mcp or `wisp mcp` starts without a restart.
+    if (input.action === "list") void hub.refresh().catch(() => {});
     const servers = input.action === "list" ? hub.list() : await hub.turn(name, input.action === "on");
     return { ok: true, text: "", data: JSON.stringify(servers) };
   } catch (error) {

@@ -11,6 +11,7 @@ import { folderKeyFree, newFolderKey, startNewFolder } from "./folders.ts";
 import { joinEffects } from "./join-effects.ts";
 import { chord, type Input, type Key, key } from "./keys.ts";
 import { lendsPicked, removeLentFolder, startAddFolder } from "./lend-folders.ts";
+import { formPaste } from "./mcp-form.ts";
 import { syncMention } from "./mentions.ts";
 import { copy, menuKey } from "./menu.ts";
 import { onMouse } from "./mouse.ts";
@@ -38,6 +39,11 @@ export function handle(state: State, input: Input): Effect[] {
   }
   if (input.type === "key") return onKey(state, input.key);
   if (input.type === "paste") {
+    const form = state.panel?.mcp?.form;
+    if (form) {
+      formPaste(form, input.text);
+      return [];
+    }
     // A field on a screen takes a paste as one line, so a long address or name can be pasted.
     const field = state.settingsView?.input ?? state.devicesView?.input;
     if (field && !state.menu) {

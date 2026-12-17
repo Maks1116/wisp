@@ -87,9 +87,12 @@ function lines(text: string, edit: ConfigEdit): string[] | undefined {
     if (parent) {
       const sibling = new RegExp(String.raw`^\s*\[\s*${escapeRegex(parent)}[^.\]]+\s*\]`);
       siblings = all.flatMap((l, i) => (sibling.test(l) ? [i] : []));
+      // No sibling yet: right after the parent's own table, as [mcp.x.env] goes under [mcp.x].
+      if (!siblings.length) siblings = all.flatMap((l, i) => (header(parent.slice(0, -1)).test(l) ? [i] : []));
     }
     if (siblings.length) {
-      const after = lastContent(all, siblings.at(-1)!, endOf(siblings.at(-1)!));
+      const last = siblings.at(-1)!;
+      const after = lastContent(all, last, endWithin(all, last));
       return [...all.slice(0, after + 1), "", ...block, ...all.slice(after + 1)];
     }
     return text.trim() ? [text.replace(/\n+$/, ""), "", ...block, ""] : [...block, ""];
@@ -119,6 +122,16 @@ function lines(text: string, edit: ConfigEdit): string[] | undefined {
   if (!("value" in edit)) return all;
   const at = lastContent(all, start, end);
   return [...all.slice(0, at + 1), `${edit.key} = ${literal(edit.value)}`, ...all.slice(at + 1)];
+}
+
+/** Where the table at `start` ends, its own subtables ([a.b] under [a]) counted in. */
+function endWithin(all: string[], start: number): number {
+  const name = /^\s*\[\s*([^\]]+?)\s*\]/.exec(all[start]!)?.[1] ?? "";
+  const end = all.findIndex((l, i) => {
+    if (i <= start || !/^\s*\[/.test(l)) return false;
+    return !new RegExp(String.raw`^\s*\[\s*${escapeRegex(name)}\.`).test(l);
+  });
+  return end === -1 ? all.length : end;
 }
 
 /** The last line of a table that is neither blank nor a comment, else its header. */

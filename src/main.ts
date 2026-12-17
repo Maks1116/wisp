@@ -26,6 +26,7 @@ const USAGE = `usage:
   wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] [--image PATH]... <text>
   wisp sessions [--socket PATH]                             list sessions
   wisp limits [--socket PATH] [--json] [--refresh]          each account's usage limits
+  wisp mcp list | add NAME -- COMMAND ARGS... | add NAME URL | remove NAME   this computer's MCP servers for wisp
   wisp send PATH [--to COMPUTER] [--core NAME] [--socket PATH]   send a file or folder from here to another computer
   wisp ticket [--socket PATH] [--worker] [--approver]       a one-use pairing ticket from this computer
   wisp join [INVITE] [--dir PATH] [--add-dir PATH] [--name NAME] [--core NAME] [--headless] [--accept-files COMPUTER]   paste an invite, then share this folder while wisp is open
@@ -363,6 +364,10 @@ if (command === "update") {
   process.exit(await (await import("./update/cli.ts")).updateCommand({ socket }));
 }
 if (command === "changelog") process.exit((await import("./update/cli.ts")).changelogCommand());
+if (command === "mcp") {
+  const out = (line: string) => process.stdout.write(`${line}\n`);
+  process.exit((await import("./worker/mcp-cli.ts")).mcpCli(argv, { out }));
+}
 if (command === "send") {
   const out = (line: string) => process.stdout.write(`${line}\n`);
   const socket = parse([]).socket;

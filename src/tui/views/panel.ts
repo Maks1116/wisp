@@ -1,5 +1,6 @@
 import { shownDescription } from "../backend.ts";
 import type { Grid, Span } from "../grid.ts";
+import { formLines } from "../mcp-form.ts";
 import { MCP_NONE } from "../mcp-panel.ts";
 import { effortsOf, panelWindow } from "../panel.ts";
 import type { PanelKind, State } from "../state.ts";
@@ -18,6 +19,14 @@ export function drawPanel(state: State, grid: Grid, area: { x: number; y: number
   const panel = state.panel!;
   if (panel.kind === "subagents") return drawOverview(state, grid, area);
   const { glyphs } = state.settings;
+  if (panel.mcp?.form) {
+    grid.put(area.x, area.y, "Add an MCP server", { fg: "text", bold: true }, area.x + area.width);
+    formLines(panel.mcp.form, area.width - 1, glyphs.ellipsis).forEach((l, i) => {
+      grid.line(area.x + 1, area.y + 1 + i, l.line, area.x + area.width);
+      if (l.cursor !== undefined) grid.cursor = { x: area.x + 1 + l.cursor, y: area.y + 1 + i };
+    });
+    return;
+  }
   const { rows, top, visible } = panelWindow(state);
   const end = area.x + area.width;
   let x = grid.put(area.x, area.y, panel.title, { fg: "text", bold: true }, end);

@@ -18,6 +18,7 @@
 - /send and `wisp send` send a file to another computer
 - Sessions on a computer that lends a folder can use that computer's own MCP servers
 - /mcp lists those servers and turns each on or off
+- /mcp and `wisp mcp` add and remove servers, by command, URL or pasted JSON
 - On Linux the core and each session run in systemd units of their own, so running out of memory stops one session and not wisp
 
 ## 2026-12-14

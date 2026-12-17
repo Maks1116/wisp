@@ -1,20 +1,29 @@
 // `/mcp`: this computer's own MCP servers, for the sessions that run on it (kb/worker-mcp.md).
-// Asked through the core, which answers only for the device's own computer.
+// Listed and turned on or off through the core, which answers only for the device's own computer.
+// Added and removed here, in this computer's wisp config: env and header values never leave it.
 import { homedir } from "node:os";
+import { join } from "node:path";
 import type { Connection } from "../client/connection.ts";
+import { clientFolder } from "../client/identity.ts";
 import { shortPath } from "../client/places.ts";
 import type { McpServerInfo } from "../protocol.ts";
+import { addServer, configNames, removeServer } from "../worker/mcp-edit.ts";
+import type { Key } from "./keys.ts";
+import { formKey, newForm } from "./mcp-form.ts";
 import { openPanel } from "./panel.ts";
 import { ownWorker } from "./reach.ts";
 import { type Effect, notice, type State } from "./state.ts";
 import type { PanelRow } from "./types.ts";
 
-export type McpEffect = { kind: "mcp"; action: "list" | "on" | "off"; server?: string };
+export type McpEffect = Extract<Effect, { kind: "mcp" }>;
 
 /** How often an open panel asks again, so a server that starts or fails shows it. */
 export const MCP_REFRESH_MS = 2000;
 
-export const MCP_NONE = "none: .mcp.json in a lent folder, or [mcp.NAME] in the wisp config";
+export const MCP_NONE = "none: .mcp.json in a lent folder, or [mcp.NAME] in the wisp config   a - add";
+
+/** This computer's wisp config, which the servers it lends read `[mcp]` from. */
+export const mcpConfig = () => join(clientFolder(), "config.toml");
 
 /** Opens the panel at a computer that lends folders. Elsewhere one short notice. */
 export function openMcp(state: State, effects: Effect[]) {
@@ -23,6 +32,8 @@ export function openMcp(state: State, effects: Effect[]) {
     return notice(state, "this computer lends no folder now", "warn", 6000);
   }
   openPanel(state, "mcp", effects);
+  state.panel!.title = "MCP servers   a - add";
+  state.panel!.mcp = { config: [] };
   effects.push({ kind: "mcp", action: "list" });
 }
 
@@ -31,39 +42,92 @@ function stateWords(s: McpServerInfo): string {
   return s.state;
 }
 
-export function mcpRows(servers: McpServerInfo[], home = homedir()): PanelRow[] {
+/** A config server is always on: its key removes it. A folder's turns on and off. */
+export function mcpRows(servers: McpServerInfo[], home = homedir(), confirm?: string): PanelRow[] {
   return servers.map((s) => {
     const from = s.folder ? `${shortPath(s.folder, home)}/.mcp.json` : "wisp config";
     const tools = s.state === "on" ? `   ${s.tools} tool${s.tools === 1 ? "" : "s"}` : "";
     const on = s.state === "on" || s.state === "starting";
+    let detail = on ? "enter - turn off" : "enter - turn on";
+    if (!s.folder) detail = confirm === s.name ? "remove?   y/n" : "x - remove";
     return {
       id: s.name,
       label: s.name,
       description: `${from}${tools}`,
       tags: [stateWords(s)],
-      detail: on ? "enter - turn off" : "enter - turn on",
+      detail,
       ...(on ? { current: true } : {}),
     };
   });
 }
 
-/** Enter on a row: on turns off, the rest turn on. */
-export function mcpChoose(row: PanelRow, effects: Effect[]) {
+/** Enter on a folder's row: on turns off, the rest turn on. A config row has no enter. */
+export function mcpChoose(state: State, row: PanelRow, effects: Effect[]) {
+  if (state.panel?.mcp?.config.includes(row.id)) return;
   effects.push({ kind: "mcp", action: row.current ? "off" : "on", server: row.id });
 }
 
-/** Asks the core, fills the open panel, and asks again while it stays open. */
-export async function mcpRequest(state: State, c: Connection, effect: McpEffect, changed: () => void) {
+/** The panel's own keys: the form while it is open, `a` to add, `x` and then `y` to remove. */
+export function mcpKey(state: State, key: Key, effects: Effect[]): boolean {
+  const panel = state.panel!;
+  const at = panel.mcp!;
+  if (at.form) {
+    formKey(
+      state,
+      key,
+      (panel.rows ?? []).map((r) => r.id),
+      effects,
+    );
+    return true;
+  }
+  const row = panel.rows?.[panel.selected];
+  if (at.confirm) {
+    const name = at.confirm;
+    at.confirm = undefined;
+    if (key.text === "y") effects.push({ kind: "mcp", action: "remove", server: name });
+    if (panel.rows) panel.rows = panel.rows.map((r) => (r.id === name ? { ...r, detail: "x - remove" } : r));
+    return true;
+  }
+  if (key.ctrl || key.alt || key.super) return false;
+  if (key.text === "a") {
+    at.form = newForm();
+    return true;
+  }
+  if (key.text === "x" && row && at.config.includes(row.id)) {
+    at.confirm = row.id;
+    row.detail = "remove?   y/n";
+    return true;
+  }
+  return key.text === "x";
+}
+
+/** Writes an add or a removal here, then asks the core for the list, and again while the panel is open. */
+export async function mcpRequest(
+  state: State,
+  c: Connection,
+  effect: McpEffect,
+  changed: () => void,
+  config = mcpConfig(),
+) {
   try {
+    let action = effect.action;
+    if (action === "add" || action === "remove") {
+      const problem =
+        action === "add" ? addServer(config, effect.server!, effect.def!) : removeServer(config, effect.server!);
+      if (problem) notice(state, problem, "warn", 8000);
+      else notice(state, `${effect.server} ${action === "add" ? "added" : "removed"}`, "success", 4000);
+      action = "list";
+    }
     const { servers } = await c.request({
       type: "worker_mcp",
-      action: effect.action,
-      ...(effect.server ? { server: effect.server } : {}),
+      action,
+      ...(action !== "list" && effect.server ? { server: effect.server } : {}),
     });
     const panel = state.panel;
-    if (panel?.kind !== "mcp") return;
+    if (panel?.kind !== "mcp" || !panel.mcp) return;
     const at = panel.rows?.[panel.selected]?.id;
-    panel.rows = mcpRows(servers);
+    panel.mcp.config = configNames(config);
+    panel.rows = mcpRows(servers, homedir(), panel.mcp.confirm);
     panel.selected = Math.max(
       0,
       panel.rows.findIndex((r) => r.id === at),
@@ -75,6 +139,6 @@ export async function mcpRequest(state: State, c: Connection, effect: McpEffect,
   changed();
   if (effect.action !== "list") return;
   setTimeout(() => {
-    if (state.panel?.kind === "mcp") void mcpRequest(state, c, { kind: "mcp", action: "list" }, changed);
+    if (state.panel?.kind === "mcp") void mcpRequest(state, c, { kind: "mcp", action: "list" }, changed, config);
   }, MCP_REFRESH_MS).unref?.();
 }

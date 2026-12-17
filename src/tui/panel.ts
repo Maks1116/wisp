@@ -7,7 +7,8 @@ import * as ed from "./editor.ts";
 import { arrivalRows, copyArrival } from "./file-offers.ts";
 import { INVITE_ROWS, makeInvite } from "./invite.ts";
 import { chord, type Input, type Key } from "./keys.ts";
-import { mcpChoose } from "./mcp-panel.ts";
+import { formLines } from "./mcp-form.ts";
+import { mcpChoose, mcpKey } from "./mcp-panel.ts";
 import { dismissMention, insertMention } from "./mentions.ts";
 import { noteRows } from "./note.ts";
 import { openOverview, overviewKey, overviewRows, showSubagent } from "./overview.ts";
@@ -124,6 +125,7 @@ export function shownRows(state: State): PanelRow[] {
 export function panelWindow(state: State): { rows: PanelRow[]; top: number; visible: number } {
   const panel = state.panel!;
   if (panel.kind === "subagents") return { rows: [], top: panel.top, visible: overviewLayout(state).body };
+  if (panel.mcp?.form) return { rows: [], top: 0, visible: formLines(panel.mcp.form, 80, "").length };
   const rows = shownRows(state);
   const visible = Math.max(1, Math.min(state.settings.layout.panelMaxRows, rows.length || 1));
   panel.selected = step(rows, Math.max(0, Math.min(panel.selected, rows.length - 1)), 0);
@@ -142,6 +144,7 @@ export function panelKey(
 ): boolean {
   const panel = state.panel!;
   if (panel.kind === "subagents") return overviewKey(state, key, effects);
+  if (panel.mcp && mcpKey(state, key, effects)) return true;
   const actions = state.settings.bindings.get(chord(key)) ?? [];
   const has = (...names: Action[]) => names.some((a) => actions.includes(a));
   const { rows, visible } = panelWindow(state);
@@ -205,7 +208,7 @@ export function choose(
   if (panel.kind === "mcp") {
     // The panel stays open, its rows replaced by the answer.
     state.panel = panel;
-    return mcpChoose(row, effects);
+    return mcpChoose(state, row, effects);
   }
   if (panel.kind === "slash") {
     if (row.action) {
