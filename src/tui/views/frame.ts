@@ -26,7 +26,8 @@ import { joinRules } from "./rules.ts";
 import { drawFooter, footerRows, onScreen } from "./screen.ts";
 import { drawRows, drawSettings } from "./settings.ts";
 import { paintRows, sideHead, sideHints, sideOf, sideOpen, sideRows, sideSplit } from "./side.ts";
-import { sidebarRows, sidebarTop } from "./sidebar.ts";
+import { sidebarRows, sidebarWindow } from "./sidebar.ts";
+import { sidebarFoot } from "./sidebar-foot.ts";
 import { statusLine } from "./status.ts";
 import { type Ctx, type Row, transcriptRows } from "./transcript.ts";
 
@@ -36,7 +37,10 @@ export const MIN_WIDTH = 24;
 export const MIN_HEIGHT = 6;
 
 export type Geometry = {
-  sidebar?: { x: number; width: number; height: number };
+  /** `list`: the rows its scrolling list has, above the rows pinned at its bottom. */
+  sidebar?: { x: number; width: number; height: number; list: number };
+  /** The bar under the prompt has nothing to show, so the main area has its row. */
+  noBar?: boolean;
   /** The transcript pane, inside its margins. */
   pane: { x: number; y: number; width: number; height: number };
   prompt: { x: number; y: number; width: number; height: number };
@@ -56,31 +60,35 @@ export type Geometry = {
 };
 
 /** The sidebar's width now, 0 when hidden or when the terminal is too narrow for it. */
-function sideWidth(state: State): number {
+export function sidebarWidth(state: State): number {
   const { layout } = state.settings;
   const { width } = state.size;
   return state.sidebar && layout.sidebarWidth > 0 && width >= layout.sidebarWidth + 40 ? layout.sidebarWidth : 0;
 }
 
 /** The width beside the sidebar, the conversation's and the picker's with their margins. */
-export const mainWidth = (state: State) => state.size.width - sideWidth(state);
+export const mainWidth = (state: State) => state.size.width - sidebarWidth(state);
 
 export function geometry(state: State): Geometry {
   const { width, height } = state.size;
   const { layout } = state.settings;
-  const side = sideWidth(state);
+  const side = sidebarWidth(state);
   const mainX = layout.sidebar === "left" ? side : 0;
   const mainW = width - side;
   const panelH = state.panel ? 2 + panelWindow(state).visible : 0;
-  const full = side > 0 && layout.statusSpan === "full" && !panelH;
+  const noBar = !panelH && !statusLine(state, width).length;
+  const full = side > 0 && layout.statusSpan === "full" && !panelH && !noBar;
   let bottom = full ? height - 2 : height - 1;
   if (panelH) bottom = height - panelH;
+  if (noBar) bottom = height;
   const promptH = promptBox(state, mainW - 2).lines.length;
   const queueH = onScreen(state) ? 0 : queueRows(state, mainW - 2).length;
-  const { pad, rule } = promptRoom(state, bottom - promptH - 1 - queueH, !panelH && !full);
+  const { pad, rule } = promptRoom(state, bottom - promptH - 1 - queueH, !panelH && !full && !noBar);
   const promptY = bottom - rule - pad - promptH;
   const top = promptY - pad;
-  const sidebar = { x: layout.sidebar === "left" ? 0 : width - side, width: side, height: full ? height - 2 : height };
+  const sideH = full ? height - 2 : height;
+  const list = sideH - (side ? sidebarFoot(state, side - 3, sideH).length : 0);
+  const sidebar = { x: layout.sidebar === "left" ? 0 : width - side, width: side, height: sideH, list };
   const paneH = Math.max(0, top - 1 - queueH);
   const split = sideOpen(state) ? sideSplit(mainW - 2) : 0;
   const paneW = split ? mainW - 5 - split : Math.max(1, mainW - 2);
@@ -99,6 +107,7 @@ export function geometry(state: State): Geometry {
     status: full ? { x: 1, y: height - 1, width: width - 2 } : { x: mainX + 1, y: height - 1, width: mainW - 2 },
     statusRule: full ? height - 2 : undefined,
     panel: panelH ? { x: mainX + 1, y: height - panelH, width: mainW - 2, height: panelH } : undefined,
+    ...(noBar ? { noBar } : {}),
   };
 }
 
@@ -188,12 +197,18 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   };
   if (g.sidebar && !onScreen(state)) {
     const rows = sidebarRows(state, g.sidebar.width - 3);
-    const top = state.sidebarTop ?? sidebarTop(rows, state, g.sidebar.height);
+    const top = sidebarWindow(state, rows, g.sidebar.list);
     const left = state.settings.layout.sidebar === "left";
     const textX = left ? g.sidebar.x + 1 : g.sidebar.x + 2;
-    rows.slice(top, top + g.sidebar.height).forEach((r, y) => {
-      grid.line(textX, y, r.line, textX + g.sidebar!.width - 3);
+    const end = textX + g.sidebar.width - 3;
+    rows.slice(top, top + g.sidebar.list).forEach((r, y) => {
+      grid.line(textX, y, r.line, end);
       if (r.cursor !== undefined) grid.cursor = { x: textX + r.cursor, y };
+    });
+    if (top > 0) grid.put(end - 1, 0, glyphs.moreAbove, { fg: "accent" });
+    if (top + g.sidebar.list < rows.length) grid.put(end - 1, g.sidebar.list - 1, glyphs.newBelow, { fg: "accent" });
+    sidebarFoot(state, g.sidebar.width - 3, g.sidebar.height).forEach((r, i) => {
+      grid.line(textX, g.sidebar!.list + i, r.line, end);
     });
     const ruleX = left ? g.sidebar.x + g.sidebar.width - 1 : g.sidebar.x;
     for (let y = 0; y < g.sidebar.height; y++) rule(ruleX, y, 1, glyphs.ruleVertical);
@@ -255,7 +270,7 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   if (g.panel) {
     rule(g.panel.x - 1, g.panel.y, g.panel.width + 2, glyphs.rule);
     drawPanel(state, grid, { ...g.panel, y: g.panel.y + 1, height: g.panel.height - 1 });
-  } else {
+  } else if (!g.noBar) {
     grid.line(g.status.x, g.status.y, statusLine(state, g.status.width), g.status.x + g.status.width);
   }
   joinRules(grid, glyphs, rules);

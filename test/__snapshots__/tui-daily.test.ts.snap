@@ -71,6 +71,6 @@ exports[`a click on the changes pill lists files, newest change first, and enter
                            │ ›
                            ├────────────────────────────────────────────────────────────────────────
                            │ Changes
-                           │   b.ts                                                           +2 −0
-                           │   a.ts                                                           +3 −1"
+ ───────────────────────── │   b.ts                                                           +2 −0
+ settings           ctrl+, │   a.ts                                                           +3 −1"
 `;

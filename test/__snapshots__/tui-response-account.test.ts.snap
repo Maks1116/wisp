@@ -28,7 +28,7 @@ exports[`each response ends with its account's label, dim, after its time and co
                            │ Done.
                            │
                            │ 0.9s   3 in  5 out   $0.0010   travel
-                           ├────────────────────────────────────────────────────────────────────────
-                           │ ›
-                           │  sonnet     Ann    ~/x"
+ ───────────────────────── ├────────────────────────────────────────────────────────────────────────
+ Ann  max                  │ ›
+ settings           ctrl+, │  sonnet    ~/x"
 `;

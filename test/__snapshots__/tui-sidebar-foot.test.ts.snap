@@ -1,0 +1,47 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the sidebar pins the account's usage and settings at its bottom, and the bar leaves the usage out 1`] = `
+" this machine  (here)      │
+   ~/Projects/wisp         │
+     ▌ rules               │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+ ───────────────────────── │
+ Ann  max                  │
+ 5h ━━━━━━━━━━ 72% 10:00   ├──────────────────────────────────────────────────────────────────────────────────
+ 7d ━━━━━━━━ 15% Mon 08:00 │ ›
+ settings           ctrl+, │  opus-4-5    ~/Projects/wisp"
+`;
+
+exports[`the sidebar pins the account's usage and settings at its bottom, and the bar leaves the usage out 2`] = `
+"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ›
+  opus-4-5    ~/Projects/wisp   5h ━━━━━━━━━━ 72% 10:00   7d ━━━━━━━━━━ 15% Mon 08:00"
+`;

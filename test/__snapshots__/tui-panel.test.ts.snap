@@ -23,8 +23,8 @@ exports[`/model and enter opens the model picker under the prompt, the current o
                            │ ✓ Sonnet       Sonnet 5.5   fast and capable
                            │   Haiku        Haiku 5.5   the fastest, for quick answers
                            │   older
-                           │   Opus 4.1     an older Opus
-                           │   Sonnet 4.5   an older Sonnet"
+ ───────────────────────── │   Opus 4.1     an older Opus
+ settings           ctrl+, │   Sonnet 4.5   an older Sonnet"
 `;
 
 exports[`typing filters the list, the prompt comes back after 1`] = `
@@ -50,8 +50,8 @@ exports[`typing filters the list, the prompt comes back after 1`] = `
                            │ › op
                            ├────────────────────────────────────────────────────────────────────────
                            │ Model                                                           2 of 6
-                           │   Opus       Opus 5.5   the most capable, for complex work
-                           │   Opus 4.1   an older Opus"
+ ───────────────────────── │   Opus       Opus 5.5   the most capable, for complex work
+ settings           ctrl+, │   Opus 4.1   an older Opus"
 `;
 
 exports[`typing / lists wisp's commands, then the backend's; enter runs ours and inserts theirs 1`] = `
@@ -77,8 +77,8 @@ exports[`typing / lists wisp's commands, then the backend's; enter runs ours and
                            │   /rename      rename the session
                            │   /new         new session here
                            │   /join        join with an invite
-                           │   /invite      invite a guest or your own computer
-                           │   /clear       fresh session, same model and mode"
+ ───────────────────────── │   /invite      invite a guest or your own computer
+ settings           ctrl+, │   /clear       fresh session, same model and mode"
 `;
 
 exports[`the picker on a narrow terminal, capped in height and scrolled to the selection 1`] = `

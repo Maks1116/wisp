@@ -21,8 +21,8 @@ exports[`two subagents side by side, collapsed: one says what it does now, the o
                            │
                            │
                            ├──────────────────────────────────────────────────────────────
-                           │ › escape - cancel
-                           │  opus-4-5    ⠋ working   ⠋ 1 subagent   ~/Projects/wisp"
+ ───────────────────────── │ › escape - cancel
+ settings           ctrl+, │  opus-4-5    ⠋ working   ⠋ 1 subagent   ~/Projects/wisp"
 `;
 
 exports[`ctrl+g reads the running subagent in the pane, steps reach its parent, and open blocks stay short 1`] = `
@@ -46,8 +46,8 @@ exports[`ctrl+g reads the running subagent in the pane, steps reach its parent, 
                            │
                            │ escape - close   alt+l - next   alt+h - previous
                            ├──────────────────────────────────────────────────────────────
-                           │ › escape - cancel
-                           │  opus-4-5    ⠋ working   ⠋ 2 subagents   ~/Projects/wisp"
+ ───────────────────────── │ › escape - cancel
+ settings           ctrl+, │  opus-4-5    ⠋ working   ⠋ 2 subagents   ~/Projects/wisp"
 `;
 
 exports[`a question from inside a collapsed subagent stands out as a top-level one does, says who asks, and is answered without expanding 1`] = `
@@ -71,6 +71,6 @@ exports[`a question from inside a collapsed subagent stands out as a top-level o
                            │
                            │
                            ├──────────────────────────────────────────────────────────────
-                           │ ? Write notes.md   y Allow   n Reject
-                           │  opus-4-5    ? waiting for you   ⠋ 1 subagent   wisp"
+ ───────────────────────── │ ? Write notes.md   y Allow   n Reject
+ settings           ctrl+, │  opus-4-5    ? waiting for you   ⠋ 1 subagent   wisp"
 `;

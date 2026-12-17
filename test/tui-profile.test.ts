@@ -45,6 +45,7 @@ function profiled(width = 100) {
 
 test("the profile pill sits beside the model only when there is more than one profile", () => {
   const { state } = profiled();
+  state.sidebar = false;
   expect(shot(state).line(23)).toMatch(/ sonnet +Ann +~\/x/);
   expect(shot(state).grid.roleOf("Ann ")).toBe("onAccent/accent2");
   state.profiles = [PROFILES[0]!];
@@ -74,7 +75,7 @@ test("the profile picker lists profiles, an unavailable one dimmed with its reas
   await send(state, backend, press("enter"));
   expect(calls).toEqual([{ profile: "work" }]);
   expect(state.notice?.text).toBe("profile: acc 2");
-  expect(shot(state).line(23)).toContain(" acc 2 ");
+  expect(shot(state).text).toContain(" acc 2  team");
 });
 
 test("a profile change during a turn waits, like the model", async () => {
@@ -86,14 +87,17 @@ test("a profile change during a turn waits, like the model", async () => {
   expect(state.notice).toMatchObject({ text: "the profile changes after this turn", role: "warn" });
 });
 
-test("the limit meters follow the open agent's profile", () => {
+test("the limit meters follow the open agent's profile, in the bar and in the sidebar", () => {
   const { state } = profiled(140);
   state.limits = { claude: LIMITS };
   state.profileLimits = { default: LIMITS, work: [{ name: "five_hour", usedPercent: 90 }] };
-  expect(shot(state).line(23)).toContain("5h ━━━━━━━━━━ 72%");
+  expect(shot(state).text).toMatch(/5h ━+ 72%/);
+  expect(shot(state).line(23)).not.toContain("5h");
   feed(state, "s1", [{ type: "agent_profile", agent: "a1", profile: "work" }]);
+  expect(shot(state).text).toMatch(/5h ━+ 10%/);
+  expect(shot(state).text).not.toContain("7d");
+  state.sidebar = false;
   expect(shot(state).line(23)).toContain("5h ━━━━━━━━━━ 10%");
-  expect(shot(state).line(23)).not.toContain("7d");
 });
 
 test("a switch the core made, and a fresh start, are quiet lines where they happened, the fresh one in warn", () => {
@@ -173,6 +177,7 @@ test("a running Edit row counts its strings, and the core's change replaces them
 
 test("a click on the profile pill opens its picker", async () => {
   const { state, backend } = profiled();
+  state.sidebar = false;
   const at = shot(state).line(23).indexOf(" Ann ");
   await send(state, backend, { type: "mouse", button: "left", release: false, x: at + 2, y: 23 });
   expect(state.panel?.kind).toBe("profile");

@@ -50,6 +50,7 @@ export function scroll(state: State, by: number) {
 export function open(state: State, session: string, effects: Effect[]): boolean {
   state.open = session;
   state.sidebarTop = undefined;
+  state.sidebarAnchor = undefined;
   effects.push({ kind: "open", session });
   return true;
 }

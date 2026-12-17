@@ -229,3 +229,46 @@ export function sidebarTop(rows: SidebarRow[], state: State, height: number): nu
   if (at < height || rows.length <= height) return 0;
   return Math.min(at - Math.floor(height / 2), rows.length - height);
 }
+
+/** A row's identity across updates: its session, place or core heading. */
+function rowKey(r: SidebarRow | undefined): string | undefined {
+  if (!r) return undefined;
+  if (r.session) return `s|${r.core}|${r.session}`;
+  if (r.place) return `p|${r.core}|${r.place.worker ?? ""}|${r.place.cwd}|${r.computer ? 1 : 0}`;
+  if (r.heading) return `h|${r.core}`;
+  return undefined;
+}
+
+/** The first list row shown: where the wheel or the keys left it, kept on its row, else the open session in view. */
+export function sidebarWindow(state: State, rows: SidebarRow[], height: number): number {
+  const most = Math.max(0, rows.length - height);
+  if (state.sidebarTop === undefined) return Math.max(0, Math.min(most, sidebarTop(rows, state, height)));
+  let top = state.sidebarTop;
+  const anchor = state.sidebarAnchor;
+  const at = anchor ? rows.findIndex((r) => rowKey(r) === anchor.key) : -1;
+  if (at !== -1) top = at - anchor!.offset;
+  return Math.max(0, Math.min(most, top));
+}
+
+/** Pins the list at `top`, on the first row there that has an identity. */
+export function pinSidebar(state: State, rows: SidebarRow[], top: number) {
+  state.sidebarTop = top;
+  let at = top;
+  while (at < rows.length && !rowKey(rows[at])) at++;
+  const key = rowKey(rows[at]);
+  state.sidebarAnchor = key ? { key, offset: at - top } : undefined;
+}
+
+/** Scrolls the list the least so that the open session, or the picked folder, is in view. */
+export function revealSidebar(state: State, rows: SidebarRow[], height: number, top: number) {
+  const chosen = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };
+  const here = (r: SidebarRow) =>
+    state.open === undefined
+      ? samePlace(r.place, chosen) && !!r.computer === !!state.onComputer
+      : r.session === state.open;
+  const at = rows.findIndex((r) => r.core === state.at && here(r));
+  let next = top;
+  if (at !== -1 && at < top) next = at;
+  else if (at !== -1 && at >= top + height) next = at - height + 1;
+  pinSidebar(state, rows, Math.max(0, Math.min(Math.max(0, rows.length - height), next)));
+}

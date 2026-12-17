@@ -31,8 +31,8 @@ exports[`empty state: says what to do, and the sidebar marks the folder the new 
                            │
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
-                           │ › enter - send   shift+enter - new line
-                           │ ~/Projects/wisp"
+ ───────────────────────── │ › enter - send   shift+enter - new line
+ settings           ctrl+, │ ~/Projects/wisp"
 `;
 
 exports[`empty state: says what to do, and the sidebar marks the folder the new session starts in 2`] = `
@@ -66,8 +66,8 @@ border@27
 border@27
 border@27
 border@27
-border@27 accent@29 textMute@31
-border@27 accent2@29"
+border@1 accent@29 textMute@31
+textDim@1 textMute@20 border@27 accent2@29"
 `;
 
 exports[`mid-stream: deltas show as they come, an open fence already renders as code 1`] = `
@@ -101,8 +101,8 @@ exports[`mid-stream: deltas show as they come, an open fence already renders as 
                            │
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
-                           │ › escape - cancel
-                           │  opus-4-5    ⠋ working   ~/Projects/wisp"
+ ───────────────────────── │ › escape - cancel
+ settings           ctrl+, │  opus-4-5    ⠋ working   ~/Projects/wisp"
 `;
 
 exports[`mid-stream: deltas show as they come, an open fence already renders as code 2`] = `
@@ -136,8 +136,8 @@ border@27
 border@27
 border@27
 border@27
-border@27 accent@29 textMute@31
-border@27 onAccent/modelOpus@29 accent@42 accent2@54"
+border@1 accent@29 textMute@31
+textDim@1 textMute@20 border@27 onAccent/modelOpus@29 accent@42 accent2@54"
 `;
 
 exports[`a finished turn: a tool call, a failed call, a nested call, and the end line 1`] = `
@@ -171,8 +171,8 @@ exports[`a finished turn: a tool call, a failed call, a nested call, and the end
                            │
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
-                           │ ›
-                           │  sonnet-4-5    ~/Projects/wisp"
+ ───────────────────────── │ ›
+ settings           ctrl+, │  sonnet-4-5    ~/Projects/wisp"
 `;
 
 exports[`a finished turn: a tool call, a failed call, a nested call, and the end line 2`] = `
@@ -206,8 +206,8 @@ border@27
 border@27
 border@27
 border@27
-border@27 accent@29
-border@27 onAccent/modelSonnet@29 accent2@44"
+border@1 accent@29
+textDim@1 textMute@20 border@27 onAccent/modelSonnet@29 accent2@44"
 `;
 
 exports[`an open question is a warn block with its keys, and the prompt box shows the keys 1`] = `
@@ -241,8 +241,8 @@ exports[`an open question is a warn block with its keys, and the prompt box show
                            │
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
-                           │ ? Write hello.txt   y Allow   a Always allow   n Reject
-                           │  opus-4-5    ? waiting for you   ~/Projects/wisp"
+ ───────────────────────── │ ? Write hello.txt   y Allow   a Always allow   n Reject
+ settings           ctrl+, │  opus-4-5    ? waiting for you   ~/Projects/wisp"
 `;
 
 exports[`an open question is a warn block with its keys, and the prompt box shows the keys 2`] = `
@@ -276,8 +276,8 @@ border@27
 border@27
 border@27
 border@27
-border@27 warn@29 text@51 warn@59 text@61 warn@76 text@78
-border@27 onAccent/modelOpus@29 warn@42 accent2@62"
+border@1 warn@29 text@51 warn@59 text@61 warn@76 text@78
+textDim@1 textMute@20 border@27 onAccent/modelOpus@29 warn@42 accent2@62"
 `;
 
 exports[`a narrow terminal drops the sidebar and wraps to the pane. A tiny one says so 1`] = `
@@ -312,8 +312,8 @@ exports[`the sidebar: three sessions in two folders, one working, one waiting, t
                            │
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
-                           │ ›
-                           │  opus-4-5    ? 1 other waiting   ~/Projects/wisp"
+ ───────────────────────── │ ›
+ settings           ctrl+, │  opus-4-5    ? 1 other waiting   ~/Projects/wisp"
 `;
 
 exports[`the sidebar: three sessions in two folders, one working, one waiting, the open one active 2`] = `
@@ -331,8 +331,8 @@ border@27
 border@27
 border@27
 border@27
-border@27 accent@29
-border@27 onAccent/modelOpus@29 warn@42 accent2@62"
+border@1 accent@29
+textDim@1 textMute@20 border@27 onAccent/modelOpus@29 warn@42 accent2@62"
 `;
 
 exports[`spacing: calls in a run sit together, text and the end line are set apart. Answers fold into their calls 1`] = `
@@ -358,8 +358,8 @@ exports[`spacing: calls in a run sit together, text and the end line are set apa
                            │
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
-                           │ ›
-                           │  opus-4-5    ~/Projects/wisp"
+ ───────────────────────── │ ›
+ settings           ctrl+, │  opus-4-5    ~/Projects/wisp"
 `;
 
 exports[`a rejected call reads as rejected by the person, in warn, not as a failure 1`] = `
@@ -385,8 +385,8 @@ exports[`a rejected call reads as rejected by the person, in warn, not as a fail
                            │
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
-                           │ ›
-                           │  opus-4-5    ~/Projects/wisp"
+ ───────────────────────── │ ›
+ settings           ctrl+, │  opus-4-5    ~/Projects/wisp"
 `;
 
 exports[`an open question sits right under its call. A withdrawn one is a dim word on the call 1`] = `
@@ -408,6 +408,6 @@ exports[`an open question sits right under its call. A withdrawn one is a dim wo
                            │
                            │
                            ├──────────────────────────────────────────────────────────────────────────────────
-                           │ ? Bash: rm -rf build   y Allow   a Always allow   n Reject
-                           │  opus-4-5    ? waiting for you   ~/x"
+ ───────────────────────── │ ? Bash: rm -rf build   y Allow   a Always allow   n Reject
+ settings           ctrl+, │  opus-4-5    ? waiting for you   ~/x"
 `;

@@ -139,12 +139,14 @@ export function switchCore(state: State, key: string) {
   state.renaming = undefined;
   state.barFocus = undefined;
   state.sidebarTop = undefined;
+  state.sidebarAnchor = undefined;
 }
 
 export function openOn(state: State, key: string, session: SessionId, effects: Effect[]): boolean {
   switchCore(state, key);
   state.open = session;
   state.sidebarTop = undefined;
+  state.sidebarAnchor = undefined;
   effects.push({ kind: "open", session });
   return true;
 }

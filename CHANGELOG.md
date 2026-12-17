@@ -5,6 +5,7 @@
 - wisp has a version, `YYYY.MM.N`, and `wisp version` prints it with its commit
 - A built wisp says when a new release is out, and `[update] follow = "commits"` follows main instead
 - A subagent opens in a pane beside the conversation, which keeps its place, and its block stays a few lines
+- The sidebar shows the account's usage and a settings row at its bottom, and its list scrolls above them
 
 ## 2026.12.0
 

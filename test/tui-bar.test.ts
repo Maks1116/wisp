@@ -50,6 +50,7 @@ test("down with the slash list open still moves in the list", async () => {
 
 test("left and right move between the pills that open something, drawn in the focus role", async () => {
   const { state, key } = barred();
+  state.sidebar = false;
   feed(state, "s1", [{ type: "agent_mode", agent: "a1", mode: "plan" }]);
   await key("down");
   const s = shot(state);

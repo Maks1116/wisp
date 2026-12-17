@@ -9,6 +9,7 @@ import { overviewRows } from "../overview.ts";
 import { isOwn } from "../reach.ts";
 import { markOf, modesOf, openAgent, openQuestion, openView, running, type State } from "../state.ts";
 import { sessionWorker } from "../workers.ts";
+import { sidebarWidth } from "./frame.ts";
 import {
   cost,
   folderName,
@@ -23,6 +24,7 @@ import {
   tokens,
   windowLabel,
 } from "./parts.ts";
+import { USAGE_SEGMENTS, usageShown } from "./sidebar-foot.ts";
 
 /**
  * The row under the prompt box. When the segments do not fit, whole groups go, least important first.
@@ -37,7 +39,11 @@ export function statusLayout(
   state: State,
   width: number,
 ): { line: Line; at: { segment: Segment; from: number; to: number }[] } {
-  const parts = state.settings.layout.status.map((segment) => ({
+  const moved = usageMoved(state);
+  const shown = state.settings.layout.status.filter(
+    (s) => !moved || !(USAGE_SEGMENTS as readonly string[]).includes(s),
+  );
+  const parts = shown.map((segment) => ({
     segment,
     groups: focused(state, segment, segmentGroups(state, segment)),
   }));
@@ -73,6 +79,13 @@ export function statusLayout(
     x += w;
   }
   return { line: joined(parts.flatMap((p) => p.groups)), at };
+}
+
+/** The sidebar shows the account's usage, so the bar leaves it out. */
+function usageMoved(state: State): boolean {
+  const width = sidebarWidth(state);
+  const height = state.size.height - (state.settings.layout.statusSpan === "full" ? 2 : 0);
+  return width > 0 && usageShown(state, width - 3, height);
 }
 
 /** The pill with the bar's focus, drawn in `focus` with an underline, so it follows the theme. */
@@ -248,14 +261,15 @@ function workerOf(state: State) {
 }
 
 /** The open agent's profile's limits. Per backend only from a core that does not say the profile. */
-function limitWindows(state: State, agent: AgentView | undefined): LimitWindow[] {
+export function limitWindows(state: State, agent: AgentView | undefined): LimitWindow[] {
   if (Object.keys(state.profileLimits).length) return state.profileLimits[agent?.profile ?? "default"] ?? [];
   const only = Object.keys(state.limits).length === 1 ? Object.keys(state.limits)[0] : undefined;
   const backend = agent?.backend ?? only;
   return backend ? (state.limits[backend] ?? []) : [];
 }
 
-export function limitGroups(state: State, list: LimitWindow[]): Span[][] {
+/** One group per limit window. Within `width`, the meter shortens, then the reset time goes. */
+export function limitGroups(state: State, list: LimitWindow[], width?: number): Span[][] {
   const { glyphs } = state.settings;
   const { limits, limitLabels } = state.settings.layout;
   const windows = list.filter((w) => limits.includes(w.name));
@@ -263,13 +277,21 @@ export function limitGroups(state: State, list: LimitWindow[]): Span[][] {
     .sort((a, b) => limits.indexOf(a.name) - limits.indexOf(b.name))
     .map((w) => {
       const left = Math.max(0, Math.min(100, Math.round(100 - w.usedPercent)));
-      const bar = meter(left / 100, glyphs, state.settings.layout.meterUsedFirst);
+      const label = `${windowLabel(w.name, limitLabels)} `;
+      let reset = w.resetsAt ? ` ${resetTime(w.resetsAt, state.now)}` : "";
+      let size = 10;
+      if (width !== undefined) {
+        const rest = () => Bun.stringWidth(label + reset) + ` ${left}%`.length;
+        if (width - rest() < 4) reset = "";
+        size = Math.max(3, Math.min(10, width - rest()));
+      }
+      const bar = meter(left / 100, glyphs, state.settings.layout.meterUsedFirst, size);
       const group: Span[] = [
-        { text: `${windowLabel(w.name, limitLabels)} `, style: { fg: "textMute" } },
+        { text: label, style: { fg: "textMute" } },
         ...bar.spans,
         { text: ` ${left}%`, style: { fg: bar.role } },
       ];
-      if (w.resetsAt) group.push({ text: ` ${resetTime(w.resetsAt, state.now)}`, style: { fg: "textMute" } });
+      if (reset) group.push({ text: reset, style: { fg: "textMute" } });
       return group;
     });
 }

@@ -15,8 +15,8 @@ exports[`a guest's note is wrapped at the top of a new session, its line breaks 
                            │
                            │
                            ├──────────────────────────────────────────────────────────────
-                           │ › enter - send   shift+enter - new line
-                           │ ~/Projects/wisp   on paws"
+ ───────────────────────── │ › enter - send   shift+enter - new line
+ settings           ctrl+, │ ~/Projects/wisp   on paws"
 `;
 
 exports[`one long line wraps under its head, and a note too long for the pane ends in an ellipsis and /note - read 1`] = `
@@ -34,8 +34,8 @@ exports[`one long line wraps under its head, and a note too long for the pane en
                            │
                            │
                            ├──────────────────────────────────────────────────────────────
-                           │ › enter - send   shift+enter - new line
-                           │ ~/Projects/wisp   on paws"
+ ───────────────────────── │ › enter - send   shift+enter - new line
+ settings           ctrl+, │ ~/Projects/wisp   on paws"
 `;
 
 exports[`/note reads the whole note, wrapped to the width now, a long word broken, and keeps wrapping after a resize 1`] = `
@@ -53,8 +53,8 @@ exports[`/note reads the whole note, wrapped to the width now, a long word broke
                            │ note from paws
                            │   First.
                            │   https://example.org/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-                           │   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-                           │   bbbbbb"
+ ───────────────────────── │   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+ settings           ctrl+, │   bbbbbb"
 `;
 
 exports[`at the computer that runs Claude /note writes the note for every guest in the prompt box 1`] = `
@@ -72,8 +72,8 @@ exports[`at the computer that runs Claude /note writes the note for every guest 
                            ├──────────────────────────────────────────────────────────────
                            │ Note for every guest   ctrl+s - save   escape - cancel
                            │ › Old news
-                           │   /x @y
-                           │ ~/Projects/wisp"
+ ───────────────────────── │   /x @y
+ settings           ctrl+, │ ~/Projects/wisp"
 `;
 
 exports[`on the devices screen p picks a guest's accounts in order, and the row and the guests' row show them 1`] = `

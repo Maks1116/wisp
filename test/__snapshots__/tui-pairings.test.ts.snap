@@ -52,6 +52,6 @@ exports[`the only computer removed this device: the sidebar and the main pane sa
                            │
                            │
                            ├────────────────────────────────────────────────────────────────────────
-                           │ ›
-                           │ ~/Projects/wisp   nook removed this device"
+ ───────────────────────── │ ›
+ settings           ctrl+, │ ~/Projects/wisp   nook removed this device"
 `;

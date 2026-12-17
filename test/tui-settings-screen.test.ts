@@ -111,6 +111,7 @@ test("the wheel scrolls, a click selects, a right-click copies a value", async (
 test("the account pill is off by default and shows the label and plan, never the email", () => {
   const state = sessionState(140, 24);
   state.profiles = structuredClone(INFO.profiles);
+  state.sidebar = false;
   expect(shot(state).line(23)).not.toContain("max");
   applySettings(state, resolve({ layout: { showEmail: true, status: ["model", "account", "folder"] } }).settings);
   expect(shot(state).line(23)).toContain(" Ann max ");

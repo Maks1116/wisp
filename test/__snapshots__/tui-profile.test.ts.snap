@@ -22,9 +22,9 @@ exports[`the profile picker lists profiles, an unavailable one dimmed with its r
                            │ ›
                            ├──────────────────────────────────────────────────────────────────────────────────────────────────────
                            │ Profile
-                           │ ✓ Ann     max
-                           │   acc 2   ~/.claude-work   team
-                           │   acc 3   not signed in: run CLAUDE_CONFIG_DIR=~/.claude-spare claude"
+ ───────────────────────── │ ✓ Ann     max
+ Ann  max                  │   acc 2   ~/.claude-work   team
+ settings           ctrl+, │   acc 3   not signed in: run CLAUDE_CONFIG_DIR=~/.claude-spare claude"
 `;
 
 exports[`a switch the core made, and a fresh start, are quiet lines where they happened, the fresh one in warn 1`] = `
@@ -49,7 +49,7 @@ exports[`a switch the core made, and a fresh start, are quiet lines where they h
                            │
                            │
                            │
-                           ├────────────────────────────────────────────────────────────────────────
-                           │ ›
-                           │  sonnet     Ann    ~/x"
+ ───────────────────────── ├────────────────────────────────────────────────────────────────────────
+ Ann  max                  │ ›
+ settings           ctrl+, │  sonnet    ~/x"
 `;

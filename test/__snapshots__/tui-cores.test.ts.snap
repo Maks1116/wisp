@@ -22,7 +22,7 @@ exports[`a core that goes away is shown lost under its heading, and one that ref
                            │
                            │
                            │
-                           ├──────────────────────────────────────────────────────────────
-                           │ ›
-                           │ ~/local   lab: removed this device   /devices - forget"
+ ───────────────────────── ├──────────────────────────────────────────────────────────────
+ acc 1                     │ ›
+ settings           ctrl+, │ ~/local   lab: removed this device   /devices - forget"
 `;

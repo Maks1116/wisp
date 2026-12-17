@@ -19,6 +19,6 @@ exports[`attachments are chips above the prompt, taken off by backspace in an em
                            │
                            │ [image 1  1920×1080  412 KB]  [image 2  2.3 MB]
                            ├──────────────────────────────────────────────────────────────
-                           │ ›
-                           │ ~/Projects/wisp"
+ ───────────────────────── │ ›
+ settings           ctrl+, │ ~/Projects/wisp"
 `;

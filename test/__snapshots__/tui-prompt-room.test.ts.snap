@@ -5,14 +5,14 @@ exports[`the prompt has a blank row above and below its text, and a rule sets th
                            │                                                                        
                            │ ›                                                                      
                            │                                                                        
-                           ├────────────────────────────────────────────────────────────────────────
-                           │  opus-4-5    ~/x                                                       "
+ ───────────────────────── ├────────────────────────────────────────────────────────────────────────
+ settings           ctrl+, │  opus-4-5    ~/x                                                       "
 `;
 
 exports[`the default is a rule with no padding, and zeros give the old compact look back 1`] = `
 "                           ├────────────────────────────────────────────────────────────────────────
-                           │ ›                                                                      
-                           │  opus-4-5    ~/x                                                       "
+ ───────────────────────── │ ›                                                                      
+ settings           ctrl+, │  opus-4-5    ~/x                                                       "
 `;
 
 exports[`a picker takes the status line's place under the padded prompt, with no second rule 1`] = `
@@ -24,8 +24,8 @@ exports[`a picker takes the status line's place under the padded prompt, with no
                            │                                                                        
                            ├────────────────────────────────────────────────────────────────────────
                            │ Commands                                                       2 of 26 
-                           │   /model   model and effort                                            
-                           │   /mode    permission mode                                             "
+ ───────────────────────── │   /model   model and effort                                            
+ settings           ctrl+, │   /mode    permission mode                                             "
 `;
 
 exports[`queued prompts sit above the padded box and the file list below it 1`] = `
@@ -35,8 +35,8 @@ exports[`queued prompts sit above the padded box and the file list below it 1`] 
                            │                                                                        
                            │ › escape - cancel                                                      
                            │                                                                        
-                           ├────────────────────────────────────────────────────────────────────────
-                           │  opus-4-5    ⠋ working   ~/x                                           "
+ ───────────────────────── ├────────────────────────────────────────────────────────────────────────
+ settings           ctrl+, │  opus-4-5    ⠋ working   ~/x                                           "
 `;
 
 exports[`queued prompts sit above the padded box and the file list below it 2`] = `
@@ -47,6 +47,6 @@ exports[`queued prompts sit above the padded box and the file list below it 2`] 
                            │                                                                        
                            ├────────────────────────────────────────────────────────────────────────
                            │ Files                                                                  
-                           │   src/                                                                 
-                           │   styles.css                                                           "
+ ───────────────────────── │   src/                                                                 
+ settings           ctrl+, │   styles.css                                                           "
 `;

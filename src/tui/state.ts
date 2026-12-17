@@ -147,6 +147,8 @@ export type State = {
   agentDefaults: Record<string, AgentDefaults>;
   /** The first sidebar row shown once the wheel moved it. Undefined keeps the open session in view. */
   sidebarTop?: number;
+  /** The row `sidebarTop` was pinned to and how far below the top it was, so a list that changes does not jump. */
+  sidebarAnchor?: { key: string; offset: number };
   helpTop: number;
   /** The right-click menu, while open: it takes every key and click. */
   menu?: Menu;

@@ -33,8 +33,8 @@ exports[`the overview on a wide terminal: the one asking first, then the running
                            │                                                                          │
                            │                                                                          │ ⠸ Read src/wire/pairing.ts
                            │                                                                          │
-                           │                                                                          │ ⠸ Check the tick…   general-purpose   working
-                           │                                                                          │ │ ⠸ Read src/wire/ticket.ts"
+ ───────────────────────── │                                                                          │ ⠸ Check the tick…   general-purpose   working
+ settings           ctrl+, │                                                                          │ │ ⠸ Read src/wire/ticket.ts"
 `;
 
 exports[`on a narrow terminal the preview sits under the list, and it follows the selected one as it streams 1`] = `
@@ -76,6 +76,6 @@ exports[`on a narrow terminal the preview sits under the list, and it follows th
                            │
                            │ ⠸ Check the ticket's …   general-purpose   working
                            │ │ ⠸ Read src/wire/ticket.ts
-                           │
-                           │ Pairing by code is in src/core/pairing.ts."
+ ───────────────────────── │
+ settings           ctrl+, │ Pairing by code is in src/core/pairing.ts."
 `;

@@ -38,9 +38,11 @@ test("the empty state shows the model, effort, mode and profile a new session wo
   state.agentDefaults = { claude: DEFAULTS };
   const line = shot(state).line(19);
   expect(line).toContain(" Opus 5.5 high ");
-  expect(line).toContain(" office ");
   expect(line).toContain(" Plan ");
   expect(line).not.toContain("Default (recommended)");
+  expect(shot(state).text).toContain(" office ");
+  state.sidebar = false;
+  expect(shot(state).line(19)).toContain(" office ");
 });
 
 test("default shows the listed name of the model it resolves to, and a chosen model its backend name before the list loads", async () => {

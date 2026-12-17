@@ -144,8 +144,15 @@ test("context and limits arrive from the core and show as meters", async () => {
   await type("context\r");
   await until((t) => t.includes("ctx ━━━━━━━━━━ 21k/1M"), "the context meter");
   await type("limits\r");
-  const t = await until((t) => t.includes("5h ━━━━━━━━━━ 72%") && t.includes("7d ━━━━━━━━━━ 66%"), "the limit meters");
-  expect(t).not.toContain("…");
+  const side = await until((t) => /5h ━+ 72%/.test(t) && /7d ━+ 66%/.test(t), "the limit meters in the sidebar");
+  expect(side).not.toContain("…");
+  expect(side.split("\n").at(-1)).not.toContain("5h");
+  state.sidebar = false;
+  const bar = await until(
+    (t) => t.includes("5h ━━━━━━━━━━ 72%") && t.includes("7d ━━━━━━━━━━ 66%"),
+    "the limit meters in the bar",
+  );
+  expect(bar).not.toContain("…");
 });
 
 test("an image: placeholder cells at its size, sent once, kept across scrolling and resizing. One line without graphics", async () => {

@@ -15,8 +15,8 @@ exports[`right-click on a tool call: its actions with their keys, keyboard and l
                            │
                            │
                            ├──────────────────────────────────────────────────────────────
-                           │ ›
-                           │  opus-4-5    ~/x"
+ ───────────────────────── │ ›
+ settings           ctrl+, │  opus-4-5    ~/x"
 `;
 
 exports[`rename from a session's menu or F2: edited in its row. Enter saves, escape drops 1`] = `
@@ -34,8 +34,8 @@ exports[`rename from a session's menu or F2: edited in its row. Enter saves, esc
                            │
                            │
                            ├──────────────────────────────────────────────────────────────
-                           │ ›
-                           │  opus-4-5    ~/x"
+ ───────────────────────── │ ›
+ settings           ctrl+, │  opus-4-5    ~/x"
 `;
 
 exports[`frames: the elsewhere menu, and the tool menu at the right edge 1`] = `

@@ -8,16 +8,17 @@ import type { Input } from "./keys.ts";
 import { menuMouse, openMenu } from "./menu.ts";
 import { scroll, scrollHelp, toggle } from "./navigate.ts";
 import { openPanel, panelMouse } from "./panel.ts";
-import { pickPlace } from "./places.ts";
+import { keepSidebar, pickPlace } from "./places.ts";
 import { queueRows, runQueue, takeBack } from "./queue.ts";
-import { settingsMouse } from "./settings-screen.ts";
+import { openSettings, settingsMouse } from "./settings-screen.ts";
 import { sideScroll, toggleSide } from "./side.ts";
 import { type Effect, openView, type State } from "./state.ts";
 import type { Target } from "./targets.ts";
 import { current } from "./targets.ts";
 import { width } from "./text.ts";
 import { geometry, sideWindow, transcriptWindow } from "./views/frame.ts";
-import { sidebarRows, sidebarTop } from "./views/sidebar.ts";
+import { pinSidebar, sidebarRows, sidebarWindow } from "./views/sidebar.ts";
+import { sidebarFoot } from "./views/sidebar-foot.ts";
 import { statusLayout } from "./views/status.ts";
 
 type Mouse = Extract<Input, { type: "mouse" }>;
@@ -44,10 +45,16 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   if (state.newFolder && !wheel && !m.release) state.newFolder = undefined;
   const g = geometry(state);
   const inSidebar = g.sidebar && m.x >= g.sidebar.x && m.x < g.sidebar.x + g.sidebar.width && m.y < g.sidebar.height;
+  const inList = inSidebar && m.y < g.sidebar!.list;
   const sidebarRow = () => {
+    if (!inList) return undefined;
     const rows = sidebarRows(state, g.sidebar!.width - 3);
-    return rows[(state.sidebarTop ?? sidebarTop(rows, state, g.sidebar!.height)) + m.y];
+    return rows[sidebarWindow(state, rows, g.sidebar!.list) + m.y];
   };
+  const footRow = () =>
+    inSidebar && !inList
+      ? sidebarFoot(state, g.sidebar!.width - 3, g.sidebar!.height)[m.y - g.sidebar!.list]
+      : undefined;
   const side = g.side;
   const inSide = !!side && !inSidebar && m.y >= side.y && m.y < side.y + side.height && m.x >= side.x - 1;
   const paneRow = () => {
@@ -76,8 +83,8 @@ export function onMouse(state: State, m: Mouse): Effect[] {
   if (wheel) {
     if (inSidebar) {
       const rows = sidebarRows(state, g.sidebar!.width - 3);
-      const top = state.sidebarTop ?? sidebarTop(rows, state, g.sidebar!.height);
-      state.sidebarTop = Math.max(0, Math.min(rows.length - g.sidebar!.height, top + by));
+      const top = sidebarWindow(state, rows, g.sidebar!.list);
+      pinSidebar(state, rows, Math.max(0, Math.min(rows.length - g.sidebar!.list, top + by)));
     } else if (inSide) {
       sideScroll(state, by);
     } else {
@@ -108,7 +115,7 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     return effects;
   }
   if (m.button !== "left") return effects;
-  if (m.y === g.status.y && !inSidebar) {
+  if (m.y === g.status.y && !inSidebar && !g.noBar) {
     const x = m.x - g.status.x;
     const hit = statusLayout(state, g.status.width).at.find((a) => x >= a.from && x < a.to);
     if (hit?.segment === "model" || hit?.segment === "mode" || hit?.segment === "profile")
@@ -117,15 +124,21 @@ export function onMouse(state: State, m: Mouse): Effect[] {
     return effects;
   }
   if (inSidebar) {
+    const foot = footRow();
+    if (foot?.target === "settings") openSettings(state, effects);
+    else if (foot?.target === "usage") openPanel(state, "profile", effects);
     const row = sidebarRow();
-    if (row?.core !== undefined && row.place) {
-      pickPlace(state, row.core, row.place, row.computer);
-      state.placeFocus = true;
-      pickedOwnFolder(state, row.place);
-    } else if (row?.core !== undefined && row.heading) {
-      switchCore(state, row.core);
-      state.open = undefined;
-    } else if (row?.session) openOn(state, row.core ?? state.at, row.session, effects);
+    keepSidebar(state, () => {
+      if (row?.core !== undefined && row.place) {
+        pickPlace(state, row.core, row.place, row.computer);
+        state.placeFocus = true;
+        pickedOwnFolder(state, row.place);
+      } else if (row?.core !== undefined && row.heading) {
+        switchCore(state, row.core);
+        state.open = undefined;
+      } else if (row?.session) openOn(state, row.core ?? state.at, row.session, effects);
+      return true;
+    });
     return effects;
   }
   const view = openView(state);

@@ -34,7 +34,7 @@ for (const [name, overrides] of [
 test("the sidebar's rule runs to the last row and meets the prompt rule with a tee", () => {
   const rows = shot(layoutState({})).grid.rows();
   expect(rows.map((r) => r[27])).toEqual(["│", "│", "│", "│", "│", "│", "│", "├", "│", "│"]);
-  expect(rows[9]!.slice(0, 27).trim()).toBe("");
+  expect(rows[9]!.slice(0, 27).trim()).toBe("settings           ctrl+,");
   const right = shot(layoutState({ layout: { sidebar: "right" } })).grid.rows();
   expect(right[7]![44]).toBe("┤");
   expect(right[9]![44]).toBe("│");
@@ -55,7 +55,7 @@ test("junction glyphs come from the theme", () => {
 });
 
 test("context and limit meters: ten cells coloured by what is left, compact numbers, local reset times", () => {
-  const state = layoutState({}, 140, 10);
+  const state = layoutState({ layout: { sidebarShown: false } }, 140, 10);
   feed(state, "s1", [{ type: "agent_context", agent: "a1", usedTokens: 20744, windowTokens: 1_000_000 }]);
   state.limits = { claude: LIMITS, other: [{ name: "minute", usedPercent: 1 }] };
   const s = shot(state);
@@ -86,15 +86,15 @@ test("a segment with no data shows nothing", () => {
 });
 
 test("a narrow status line drops whole segments, least important first, as the layout says", () => {
-  const state = layoutState({}, 100, 10);
+  const state = layoutState({ layout: { sidebarShown: false } }, 72, 10);
   feed(state, "s1", [{ type: "agent_context", agent: "a1", usedTokens: 20744, windowTokens: 1_000_000 }]);
   state.limits = { claude: LIMITS };
-  const status = shot(state).line(9).slice(28);
+  const status = shot(state).line(9);
   expect(status).toContain("ctx");
   expect(status).toContain("5h");
   expect(status).not.toContain("7d");
   expect(status).not.toContain("~/Projects");
-  const other = layoutState({ layout: { statusPriority: ["folder", "model"] } }, 100, 10);
+  const other = layoutState({ layout: { sidebarShown: false, statusPriority: ["folder", "model"] } }, 72, 10);
   feed(other, "s1", [{ type: "agent_context", agent: "a1", usedTokens: 20744, windowTokens: 1_000_000 }]);
   other.limits = { claude: LIMITS };
   const kept = shot(other).line(9);

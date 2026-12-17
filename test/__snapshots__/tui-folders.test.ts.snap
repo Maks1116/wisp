@@ -19,6 +19,6 @@ exports[`n after a pick in the sidebar asks for a name in place, under a compute
                            │
                            │
                            ├────────────────────────────────────────────────────────────────────────
-                           │ ›
-                           │ on ann  Linux   /srv/work"
+ ───────────────────────── │ ›
+ settings           ctrl+, │ on ann  Linux   /srv/work"
 `;

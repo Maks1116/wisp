@@ -35,8 +35,8 @@ exports[`a click on a subagent opens its stream beside the transcript, which kee
                            │ Paragraph 27 of the earlier answer, long enough to wrap   │ src/client/channel.ts.
                            │ once the side pane narrows the transcript.                │ escape - close   alt+o - switch   alt+l - next
                            ├───────────────────────────────────────────────────────────┴────────────────────────────────────────────────────
-                           │ › escape - cancel
-                           │  opus-4-5    ⠋ working   ⠋ 2 subagents   ~/Projects/wisp"
+ ───────────────────────── │ › escape - cancel
+ settings           ctrl+, │  opus-4-5    ⠋ working   ⠋ 2 subagents   ~/Projects/wisp"
 `;
 
 exports[`too narrow for both, the subagent covers the transcript, whose place comes back on close 1`] = `
@@ -62,6 +62,6 @@ exports[`too narrow for both, the subagent covers the transcript, whose place co
                            │
                            │ escape - close   alt+l - next   alt+h - previous
                            ├────────────────────────────────────────────────────
-                           │ › escape - cancel
-                           │  opus-4-5    ⠋ working   ⠋ 2 subagents   wisp"
+ ───────────────────────── │ › escape - cancel
+ settings           ctrl+, │  opus-4-5    ⠋ working   ⠋ 2 subagents   wisp"
 `;

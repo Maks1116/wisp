@@ -23,8 +23,8 @@ exports[`older models sit under a dim heading the selection steps over, and the 
                            │ ✓ Sonnet       Sonnet 5.5   fast and capable
                            │   Haiku        Haiku 5.5   the fastest, for quick answers
                            │   older
-                           │   Opus 4.1     an older Opus
-                           │   Sonnet 4.5   an older Sonnet"
+ ───────────────────────── │   Opus 4.1     an older Opus
+ settings           ctrl+, │   Sonnet 4.5   an older Sonnet"
 `;
 
 exports[`a compaction is a quiet line where it happened, with its trigger and sizes 1`] = `
@@ -69,6 +69,6 @@ exports[`program models sit after the main rows and above older ones, with their
                            │   Opus            Opus 5.5   the most capable   Leaves Dec 17
                            │   Mythos 5.2      CVP: Defense Access
                            │   Mythos 5.2 1M   Mythos with a long context   CVP: Defense Access   Leaves Dec 17
-                           │   older
-                           │   Opus 4.1        an older Opus"
+ ───────────────────────── │   older
+ settings           ctrl+, │   Opus 4.1        an older Opus"
 `;
