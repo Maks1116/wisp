@@ -3,6 +3,7 @@ import * as ed from "./editor.ts";
 import type { Grid, Line } from "./grid.ts";
 import type { Input, Key } from "./keys.ts";
 import { truncate } from "./text.ts";
+import { logoText } from "./views/launch.ts";
 
 export type JoinChoice = "join" | "local" | "quit";
 
@@ -16,6 +17,8 @@ export type JoinView = {
   editor: ed.Editor;
   error?: string;
   cwd: string;
+  /** This wisp's commit, under the name on the first-run screen. */
+  version?: string;
 };
 
 export type JoinOutcome = { kind: "pair"; ticket: string } | { kind: "local" } | { kind: "quit" } | { kind: "close" };
@@ -109,6 +112,7 @@ export function joinLines(
   const title = { line: [{ text: "wisp", style: { fg: "accent", bold: true } }] as Line };
   const lines: { line: Line; selected?: boolean; cursor?: number }[] = [
     title,
+    ...(v.version ? [plain(v.version, "textMute")] : []),
     plain("Claude, a coding agent, on this computer or on one that invites you."),
     { line: [] },
   ];
@@ -145,6 +149,10 @@ export function drawJoin(
   note?: { text: string; role: string },
 ) {
   const { lines, hint } = joinLines(v, pane.width);
+  // The first-run screen opens with the logo, as the launch screen does, when the rows allow it.
+  const logo = logoText();
+  if (v.alone && lines.length + logo.length + 3 <= pane.height)
+    lines.unshift(...logo.map((text) => ({ line: [{ text, style: { fg: "accent" } }] as Line })));
   if (note && !v.alone) {
     lines.push({ line: [] }, { line: [{ text: truncate(note.text, pane.width, "…"), style: { fg: note.role } }] });
   }

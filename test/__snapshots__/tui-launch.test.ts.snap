@@ -1,0 +1,53 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the launch screen: the logo, the commit, main's news and the changelog not yet seen, centred 1`] = `
+"
+
+
+
+
+
+                                              ⣠⠀⠀⠀⠀⠀⢀⡆
+                                              ⢻⡆⢰⡿⣧⠀⣼⠀
+                                              ⠈⠷⠿⠁⠻⠾⠃⠀
+                                                wisp
+                                        2026-12-14  d7abc37
+                                       3 new   alt+u - update
+
+                                            - One thing
+                                            - Another
+                                            - A third
+                                         alt+c - changelog
+
+                                          No session open.
+                                enter - start one in ~/Projects/wisp
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ › enter - send   shift+enter - new line
+ ~/Projects/wisp"
+`;
+
+exports[`a short or narrow terminal drops the logo first, then the news, and keeps the update and the hints 1`] = `
+"
+                            wisp
+                    2026-12-14  d7abc37
+                   3 new   alt+u - update
+
+                        - One thing
+                        - Another
+                        - A third
+                     alt+c - changelog
+
+                      No session open.
+            enter - start one in ~/Projects/wisp
+
+────────────────────────────────────────────────────────────
+ › enter - send   shift+enter - new line
+ ~/Projects/wisp"
+`;

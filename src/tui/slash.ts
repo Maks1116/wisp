@@ -15,6 +15,8 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/devices", description: "computers and devices", action: "devices" },
   { name: "/note", description: "the note for guests", action: "note" },
   { name: "/folder", description: "share another folder", action: "shareFolder" },
+  { name: "/update", description: "what is new on main, and update", action: "update" },
+  { name: "/changelog", description: "what changed in wisp", action: "changelog" },
   { name: "/sidebar", description: "sidebar on or off", action: "toggleSidebar" },
   { name: "/quit", description: "leave, Claude keeps running", action: "quitIfEmpty" },
   { name: "/exit", description: "leave, Claude keeps running", action: "quitIfEmpty" },

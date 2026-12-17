@@ -68,7 +68,8 @@ test("on a kitty-like terminal: queries answered, keys pushed, a turn shown, Ctr
   t.send("\x1b[99;5u");
   expect(await t.proc.exited).toBe(0);
   const out = t.out();
-  expect(out).toEndWith(POP_KEYS + LEAVE);
+  // The launch screen's logo is deleted on leaving too.
+  expect(out.replace(/\x1b_Ga=d,d=I,q=2,i=\d+\x1b\\/g, "")).toEndWith(POP_KEYS + LEAVE);
   expect(count(out, PUSH_KEYS)).toBe(1);
   expect(count(out, POP_KEYS)).toBe(1);
   expect(count(out, "\x1b[?1049h")).toBe(1);
@@ -117,10 +118,12 @@ test("an image through the running app: sent once by path, drawn as placeholders
   t.send("\x03\x03");
   expect(await t.proc.exited).toBe(0);
   const out = t.out();
-  expect(count(out, "\x1b_Ga=T")).toBe(1);
+  // The picture once by path. The launch screen's logo, if it was drawn in time, goes by its bytes.
+  expect(count(out, ",t=f;")).toBe(1);
   const id = /\x1b_Ga=T,U=1,q=2,f=100,i=(\d+),p=1,c=2,r=1,t=f;([A-Za-z0-9+/=]+)\x1b\\/.exec(out)!;
   expect(atob(id[2]!)).toEndWith(".png");
-  expect(out).toContain(`\x1b_Ga=d,d=I,q=2,i=${id[1]}\x1b\\${LEAVE}`);
+  expect(out).toContain(`\x1b_Ga=d,d=I,q=2,i=${id[1]}\x1b\\`);
+  expect(out).toEndWith(LEAVE);
 });
 
 test("an image on a terminal without graphics is one line", async () => {

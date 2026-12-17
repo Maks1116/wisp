@@ -24,6 +24,7 @@ import type { JoinView } from "./join-view.ts";
 import type { ImageFile } from "./kitty.ts";
 import type { Settings } from "./settings.ts";
 import type { DevicesView, Menu, Offer, Panel, SettingsView } from "./types.ts";
+import type { Launch } from "./update.ts";
 
 /** The client's landmarks, and a file that arrived on the session's computer. */
 export type Landmark =
@@ -160,6 +161,8 @@ export type State = {
   offers?: Offer[];
   /** Files offered to this computer, the first shown in the prompt box until it is answered. */
   fileOffers?: FileOffer[];
+  /** This wisp's commit, main's news and the changelog not yet seen: the launch screen's. */
+  launch?: Launch;
   /** Where the person is in the agent's open questions. */
   askForm?: AskForm;
   arrivals?: Arrival[];

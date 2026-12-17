@@ -12,13 +12,13 @@ exports[`empty state: says what to do, and the sidebar marks the folder the new 
                            │
                            │
                            │
-                           │
+                           │                                     ⣠⠀⠀⠀⠀⠀⢀⡆
+                           │                                     ⢻⡆⢰⡿⣧⠀⣼⠀
+                           │                                     ⠈⠷⠿⠁⠻⠾⠃⠀
+                           │                                       wisp
                            │
                            │                                 No session open.
                            │                       enter - start one in ~/Projects/wisp
-                           │
-                           │
-                           │
                            │
                            │
                            │
@@ -47,13 +47,13 @@ border@27
 border@27
 border@27
 border@27
-border@27
+border@27 accent@65
+border@27 accent@65
+border@27 accent@65
+border@27 accent@67
 border@27
 border@27 text@61
 border@27 textMute@51
-border@27
-border@27
-border@27
 border@27
 border@27
 border@27

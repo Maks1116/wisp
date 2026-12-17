@@ -99,6 +99,8 @@ test("typing / lists wisp's commands, then the backend's; enter runs ours and in
     "/devices",
     "/note",
     "/folder",
+    "/update",
+    "/changelog",
     "/sidebar",
     "/quit",
     "/exit",

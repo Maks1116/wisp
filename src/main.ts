@@ -31,7 +31,10 @@ const USAGE = `usage:
   wisp tray --socket PATH --config FILE                     the tray icon (started by wisp itself, [core] tray)
   wisp stop [--socket PATH]                                 stop wisp on this computer
   wisp restart [--socket PATH] [--data DIR] [--force]       stop wisp on this computer and start it again
-  wisp relay [--listen HOST:PORT] [--files DIR] ...         run a relay (wisp relay --help)`;
+  wisp update [--socket PATH]                               pull the newest wisp, or say where a built one is
+  wisp changelog                                            what changed in wisp
+  wisp relay [--listen HOST:PORT] [--files DIR] ...         run a relay (wisp relay --help)
+  wisp install [--to DIR]                                   copy this built wisp into ~/.local/bin or DIR`;
 
 const VALUED = new Set(["--data", "--socket", "--cwd", "--session"]);
 const SWITCHES = ["--keep-api-key", "--allow-bypass", "--force", "--json", "--refresh", "--worker", "--approver"];
@@ -352,7 +355,13 @@ if (command === "relay") {
   await (await import("./relay/main.ts")).relayMain(argv);
   process.exit(0);
 }
+if (command === "update") {
+  const socket = parse(argv).socket;
+  process.exit(await (await import("./update/cli.ts")).updateCommand({ socket }));
+}
+if (command === "changelog") process.exit((await import("./update/cli.ts")).changelogCommand());
 if (command === "web") process.exit(await (await import("./web/serve.ts")).webCommand(argv));
+if (command === "install") process.exit((await import("./install.ts")).installCommand(argv));
 if (command === "tray") process.exit(await (await import("./tray/main.ts")).trayCommand(argv));
 if (command === "join") {
   const joined = await (await import("./tui/join.ts")).joinEntry(argv);

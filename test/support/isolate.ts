@@ -12,4 +12,6 @@ process.env.XDG_RUNTIME_DIR = join(home, "run");
 mkdirSync(process.env.XDG_RUNTIME_DIR, { mode: 0o700 });
 // Nor the owner's desktop: a core a test starts must not put a tray on the live session bus.
 delete process.env.DBUS_SESSION_BUS_ADDRESS;
+// Nor GitHub: a client a test starts never asks it for updates (src/update/check.ts).
+process.env.WISP_UPDATE_CHECK = "off";
 process.on("exit", () => rmSync(home, { recursive: true, force: true }));

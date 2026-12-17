@@ -183,6 +183,10 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       if (typing && state.editor.text) return false;
       if (!ownRefuses(state, "devices")) openDevices(state, effects);
       return true;
+    case "update":
+    case "changelog":
+      openPanel(state, action, effects);
+      return true;
     case "help":
       if (typing && state.editor.text) return false;
       state.help = true;

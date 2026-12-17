@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Connection } from "../client/connection.ts";
 import { runAttach } from "./attach-run.ts";
 import { coreKeys, forEachCore, scoped } from "./cores.ts";
@@ -30,6 +30,7 @@ import {
   type State,
 } from "./state.ts";
 import { enterTerminal, osc52, type Terminal } from "./term.ts";
+import { runUpdate, startLaunch } from "./update.ts";
 import { frame } from "./views/frame.ts";
 
 /**
@@ -45,6 +46,8 @@ export type AppOptions = {
   extra?: Extra;
   notices?: string[];
   started?(state: State, changed: () => void): void;
+  /** The local core's socket, so an update can say to restart it. */
+  socket?: string;
 };
 
 const size = () => ({ width: process.stdout.columns || 80, height: process.stdout.rows || 24 });
@@ -107,6 +110,7 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
   );
   const ended = Promise.withResolvers<"firstRun" | undefined>();
   opts.started?.(state, changed);
+  startLaunch(state, changed, dirname(opts.configPath), opts.configPath);
   if (opts.core) void lendHere(state, changed, state.at, opts.core);
   for (const other of opts.others ?? []) void lendHere(state, changed, other.name, other.name);
 
@@ -205,6 +209,16 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
         });
       } else if (effect.kind === "pairInvite") {
         void runJoinEffect(state, effect, changed, (name) => link.run({ kind: "addCore", name }));
+      } else if (effect.kind === "update") {
+        notice(state, "updating", "textDim", 60_000);
+        void runUpdate(
+          state,
+          (lines, ok) => {
+            notice(state, lines[0] ?? "", ok ? "success" : "warn", 15_000, lines.slice(1).join("   "));
+            changed();
+          },
+          opts.socket,
+        );
       } else if (effect.kind === "openFile") {
         openHere(state, effect.path);
       } else if (effect.kind === "attachPath" || effect.kind === "pasteImage") {

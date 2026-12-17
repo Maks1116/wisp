@@ -22,7 +22,18 @@ export type DeviceRequest = Extract<
 >;
 
 export type PanelKind =
-  "model" | "mode" | "profile" | "slash" | "files" | "changes" | "subagents" | "invite" | "note" | "arrivals";
+  | "model"
+  | "mode"
+  | "profile"
+  | "slash"
+  | "files"
+  | "changes"
+  | "subagents"
+  | "invite"
+  | "note"
+  | "arrivals"
+  | "update"
+  | "changelog";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -102,6 +113,7 @@ export type Effect =
   | { kind: "signIn"; profile: string; dir?: string }
   | { kind: "refreshProfile"; profile: string }
   | { kind: "suspend" }
+  | { kind: "update" }
   | { kind: "pairInvite"; ticket: string }
   | { kind: "addCore"; name: string }
   | { kind: "forgetCore"; name: string }

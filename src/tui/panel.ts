@@ -14,6 +14,7 @@ import { profileRows } from "./pickers.ts";
 import { offered } from "./reach.ts";
 import { WISP_COMMANDS } from "./slash.ts";
 import { type Effect, notice, openView, type PanelKind, type PanelRow, pickerAgent, type State } from "./state.ts";
+import { changelogRows, updateRows, updateTitle } from "./update.ts";
 import { overviewLayout } from "./views/overview.ts";
 
 /** The effort row's stand-in for `null`, the backend's own level. */
@@ -30,6 +31,8 @@ const TITLES: Record<PanelKind, string> = {
   invite: "Invite",
   note: "Note",
   arrivals: "Sent here",
+  update: "Update",
+  changelog: "Changelog",
 };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
@@ -46,9 +49,12 @@ export function openPanel(state: State, kind: PanelKind, effects: Effect[], defa
   else if (kind === "profile") rows = profileRows(state);
   else if (kind === "invite") rows = INVITE_ROWS;
   else if (kind === "arrivals") rows = arrivalRows(state);
+  else if (kind === "update") rows = updateRows(state.launch);
+  else if (kind === "changelog") rows = changelogRows();
   state.panel = {
     kind,
-    title: defaults ? `Default ${TITLES[kind].toLowerCase()}` : TITLES[kind],
+    title:
+      kind === "update" ? updateTitle(state.launch) : defaults ? `Default ${TITLES[kind].toLowerCase()}` : TITLES[kind],
     rows,
     selected: 0,
     top: 0,
@@ -90,7 +96,8 @@ export function closePanel(state: State) {
 export function shownRows(state: State): PanelRow[] {
   const panel = state.panel;
   if (!panel?.rows) return [];
-  if (panel.kind === "files" || panel.kind === "arrivals") return panel.rows;
+  if (panel.kind === "files" || panel.kind === "arrivals" || panel.kind === "update" || panel.kind === "changelog")
+    return panel.rows;
   if (panel.kind === "note") return noteRows(state);
   const text = state.editor.text.toLowerCase();
   const filter = panel.kind === "slash" ? text.slice(1) : text.trim();
@@ -189,6 +196,8 @@ export function choose(
   if (panel.kind === "files") return insertMention(state, row, effects);
   if (panel.kind === "changes") return showChange(state, row.id);
   if (panel.kind === "arrivals") return copyArrival(state, row, effects);
+  if (panel.kind === "update") return void effects.push({ kind: "update" });
+  if (panel.kind === "changelog") return;
   if (panel.kind === "slash") {
     if (row.action) {
       state.editor = ed.emptyEditor();

@@ -5,13 +5,13 @@ exports[`a guest's note is wrapped at the top of a new session, its line breaks 
                            │                   Ask before installing anything.
                            │                   Thanks!
                            │
+                           │                           ⣠⠀⠀⠀⠀⠀⢀⡆
+                           │                           ⢻⡆⢰⡿⣧⠀⣼⠀
+                           │                           ⠈⠷⠿⠁⠻⠾⠃⠀
+                           │                             wisp
                            │
                            │                       No session open.
                            │             enter - start one in ~/Projects/wisp
-                           │
-                           │
-                           │
-                           │
                            │
                            │
                            ├──────────────────────────────────────────────────────────────
@@ -27,10 +27,10 @@ exports[`one long line wraps under its head, and a note too long for the pane en
                            │                   word word word word word word word word
                            │                   word word word word word…   /note - read
                            │
+                           │                             wisp
+                           │
                            │                       No session open.
                            │             enter - start one in ~/Projects/wisp
-                           │
-                           │
                            │
                            │
                            ├──────────────────────────────────────────────────────────────
@@ -44,9 +44,9 @@ exports[`/note reads the whole note, wrapped to the width now, a long word broke
                            │                   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
                            │                   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
                            │
+                           │                             wisp
                            │                       No session open.
                            │             enter - start one in ~/Projects/wisp
-                           │
                            ├──────────────────────────────────────────────────────────────
                            │ › enter - send   shift+enter - new line
                            ├──────────────────────────────────────────────────────────────
@@ -60,13 +60,13 @@ exports[`/note reads the whole note, wrapped to the width now, a long word broke
 exports[`at the computer that runs Claude /note writes the note for every guest in the prompt box 1`] = `
 " this machine  (here)      │
  ▌ ~/Projects/wisp         │
-                           │
+                           │                           ⣠⠀⠀⠀⠀⠀⢀⡆
+                           │                           ⢻⡆⢰⡿⣧⠀⣼⠀
+                           │                           ⠈⠷⠿⠁⠻⠾⠃⠀
+                           │                             wisp
                            │
                            │                       No session open.
                            │             enter - start one in ~/Projects/wisp
-                           │
-                           │
-                           │
                            │
                            │
                            ├──────────────────────────────────────────────────────────────

@@ -2,9 +2,20 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { buildIdOf } from "../src/build.ts";
 import { icoOf } from "../src/tray/ico.ts";
+import { commitOf } from "../src/update/commit.ts";
 
 mkdirSync("dist", { recursive: true });
 writeFileSync("dist/wisp.ico", icoOf());
+// The commit too, so a compiled wisp can say how far behind it is (src/update/commit.ts).
+const commit = commitOf(".");
+const stamp = [
+  "--define",
+  `WISP_BUILD_ID=${JSON.stringify(buildIdOf("."))}`,
+  "--define",
+  `WISP_COMMIT=${JSON.stringify(commit?.sha ?? "")}`,
+  "--define",
+  `WISP_COMMIT_DATE=${JSON.stringify(commit?.date ?? "")}`,
+];
 const icon = process.platform === "win32" ? ["--windows-icon=dist/wisp.ico", "--windows-title=wisp"] : [];
 // `linux` builds dist/wisp instead. dbus-next asks for an optional X11 module that is not installed.
 if (process.argv[2] === "linux") {
@@ -16,8 +27,7 @@ if (process.argv[2] === "linux") {
       "--target=bun-linux-x64-baseline",
       "--external",
       "x11",
-      "--define",
-      `WISP_BUILD_ID=${JSON.stringify(buildIdOf("."))}`,
+      ...stamp,
       "src/main.ts",
       "--outfile",
       "dist/wisp",
@@ -32,8 +42,7 @@ const built = Bun.spawnSync(
     "build",
     "--compile",
     "--target=bun-windows-x64",
-    "--define",
-    `WISP_BUILD_ID=${JSON.stringify(buildIdOf("."))}`,
+    ...stamp,
     ...icon,
     "src/main.ts",
     "--outfile",

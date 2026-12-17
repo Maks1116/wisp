@@ -6,13 +6,13 @@ exports[`n after a pick in the sidebar asks for a name in place, under a compute
                            │
  ann                       │
    + site/v2               │
-   /srv/work               │
-   /srv/old  not shared    │
-       old work            │                            No session open.
+   /srv/work               │                                ⣠⠀⠀⠀⠀⠀⢀⡆
+   /srv/old  not shared    │                                ⢻⡆⢰⡿⣧⠀⣼⠀
+       old work            │                                ⠈⠷⠿⠁⠻⠾⠃⠀
+                           │                                  wisp
+                           │
+                           │                            No session open.
                            │                 enter - start one in /srv/work on ann
-                           │
-                           │
-                           │
                            │
                            │
                            │

@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import { dirname } from "node:path";
 import { channel } from "../client/channel.ts";
 import { type Connection, connect, connectOrStart } from "../client/connection.ts";
 import { type KnownCore, knownCores, rememberCore, storedCores } from "../client/cores.ts";
@@ -14,6 +15,7 @@ import { refusal } from "./refusal.ts";
 import { configPath, defaultsToml, load } from "./settings.ts";
 import { infoArrived } from "./settings-screen.ts";
 import { applyUpdate, initialState } from "./state.ts";
+import { startLaunch } from "./update.ts";
 import { frame } from "./views/frame.ts";
 
 /** Takes the UI's own flags out of argv. The rest are the shared ones `main.ts` parses. */
@@ -93,6 +95,7 @@ export async function ui(args: UiArgs): Promise<void> {
     others: args.local || !load(configPath()).settings.layout.allCores ? [] : otherCores(),
     extra: { remember: remember(clientFolder()), stored: () => knownCores(clientFolder()), dial: dialStored },
     notices: storedCores(clientFolder()).skipped,
+    socket: args.socket,
     connect: () => {
       if (!first) return connect(args.socket, "wisp ui");
       first = false;
@@ -172,6 +175,7 @@ export async function remoteUi(
 async function printFrame(args: UiArgs, size: { width: number; height: number }) {
   const { settings } = load(configPath());
   const state = initialState(settings, size, process.cwd(), homedir());
+  startLaunch(state, () => {}, dirname(configPath()), configPath(), false);
   const conn = await connect(args.socket, "wisp ui --frame");
   state.me = conn.welcome.user;
   state.modes = conn.welcome.modes ?? {};

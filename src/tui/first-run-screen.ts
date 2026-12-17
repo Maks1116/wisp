@@ -1,3 +1,4 @@
+import { commitLine, thisCommit } from "../update/commit.ts";
 import type { JoinTarget } from "../worker/join.ts";
 import { vtOutput } from "./console-win.ts";
 import { Grid } from "./grid.ts";
@@ -39,6 +40,8 @@ export async function firstRunScreen(opts: Opts): Promise<FirstRunChoice> {
   if (!(await vtOutput())) return (await import("./first-run-plain.ts")).plainFirstRun(opts);
   const { settings } = load(configPath());
   const view = joinView(true, opts.local, opts.cwd);
+  const commit = thisCommit();
+  if (commit) view.version = commitLine(commit);
   const term = enterTerminal();
   let prev: Grid | null = null;
   const render = () => {

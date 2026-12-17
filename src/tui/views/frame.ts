@@ -15,6 +15,7 @@ import { isOwn, ownWorker } from "../reach.ts";
 import { openView, type State } from "../state.ts";
 import { truncate } from "../text.ts";
 import { drawDevices } from "./devices.ts";
+import { type LaunchRow, launchRows } from "./launch.ts";
 import { drawMenu } from "./menu.ts";
 import { drawPanel } from "./panel.ts";
 import { home } from "./parts.ts";
@@ -190,7 +191,7 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
     return { grid, images: [] };
   }
   if (!openView(state) || shut(state)) {
-    empty(state, grid, g);
+    empty(state, grid, g, images);
   } else {
     const { rows, top, newBelow } = transcriptWindow(state, g);
     rows.slice(top, top + g.pane.height).forEach((row, y) => {
@@ -238,7 +239,7 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
   return { grid, images: [...images.values()] };
 }
 
-function empty(state: State, grid: Grid, g: Geometry) {
+function empty(state: State, grid: Grid, g: Geometry, images: Map<number, Box>) {
   const { keys, glyphs } = state.settings;
   const name = nameOf(state, state.at);
   const forget = `${keys.forgetCore[0] ?? ""} - forget`;
@@ -269,14 +270,25 @@ function empty(state: State, grid: Grid, g: Geometry) {
   const note = shut(state) ? [] : noteHead(state, g.pane.width - 2, most);
   for (const [i, line] of note.entries()) grid.line(g.pane.x + 1, g.pane.y + i, line, g.pane.x + g.pane.width);
   const below = note.length ? note.length + 1 : 0;
-  const y0 = g.pane.y + Math.max(below, Math.floor((g.pane.height - lines.length) / 2));
-  lines.forEach((line, i) => {
+  const rows: LaunchRow[] = shut(state)
+    ? lines.map((line) => ({ line }))
+    : launchRows(state, g.pane.width, g.pane.height - below, lines);
+  const y0 = g.pane.y + Math.max(below, Math.floor((g.pane.height - rows.length) / 2));
+  const imageCols = Math.max(0, ...rows.map((r) => r.image?.cols ?? 0));
+  rows.forEach(({ line, image }, i) => {
+    if (y0 + i >= g.pane.y + g.pane.height) return;
+    if (image) {
+      images.set(image.id, { id: image.id, path: image.path, cols: image.cols, rows: image.rows, data: image.data });
+      const x = g.pane.x + Math.max(0, Math.floor((g.pane.width - imageCols) / 2));
+      for (let col = 0; col < image.cols && x + col < g.pane.x + g.pane.width; col++)
+        grid.set(x + col, y0 + i, placeholder(image.row, col), 1, idColor(image.id), "none", 0);
+      return;
+    }
     const text = line.map((s) => s.text).join("");
     const x = g.pane.x + Math.max(0, Math.floor((g.pane.width - Bun.stringWidth(text)) / 2));
-    if (y0 + i >= g.pane.y + g.pane.height) return;
     const cut = line.map((s) => ({ ...s, text: truncate(s.text, g.pane.width, glyphs.ellipsis) }));
     grid.line(x, y0 + i, cut, g.pane.x + g.pane.width);
-    const typing = state.newFolder?.here && i === lines.length - 1 ? state.newFolder.editor : undefined;
+    const typing = state.newFolder?.here && i === rows.length - 1 ? state.newFolder.editor : undefined;
     if (typing)
       grid.cursor = { x: x + Bun.stringWidth(text) - Bun.stringWidth(typing.text.slice(typing.cursor)), y: y0 + i };
   });
