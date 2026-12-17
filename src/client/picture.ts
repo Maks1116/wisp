@@ -51,6 +51,12 @@ const EXT = /\.(png|jpe?g|gif|webp)$/i;
 
 /** A picture path as a file manager or terminal pastes it: plain, quoted, escaped or a `file://` URL. */
 export function pastedPath(text: string): string | undefined {
+  const t = plainPath(text);
+  return t && EXT.test(t) ? t : undefined;
+}
+
+/** A pasted or dropped path without its quotes, escapes or `file://`. Any file, not only a picture. */
+export function plainPath(text: string): string | undefined {
   let t = text.trim();
   if (!t || /[\r\n]/.test(t)) return undefined;
   if ((t.startsWith("'") && t.endsWith("'")) || (t.startsWith('"') && t.endsWith('"'))) t = t.slice(1, -1);
@@ -62,7 +68,7 @@ export function pastedPath(text: string): string | undefined {
       return undefined;
     }
   }
-  return (t.startsWith("/") || t.startsWith("~/")) && EXT.test(t) ? t : undefined;
+  return t.startsWith("/") || t.startsWith("~/") ? t : undefined;
 }
 
 /** 412 KB, 2.4 MB. */

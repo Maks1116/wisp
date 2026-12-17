@@ -1,4 +1,5 @@
-import { byteSize, pastedPath } from "../client/picture.ts";
+import { byteSize, pastedPath, plainPath } from "../client/picture.ts";
+import { insert } from "./editor.ts";
 import type { Line } from "./grid.ts";
 import { type Effect, notice, type State } from "./state.ts";
 import { width as textWidth, truncate } from "./text.ts";
@@ -40,9 +41,16 @@ export function takeAttached(state: State): { images?: Attachment[] } {
  * A paste that is a picture's path becomes an attachment (the runtime reads it, and puts the text
  * back if it is not a picture). An empty paste asks the clipboard for a picture. True when handled.
  */
-export function pasted(_state: State, text: string, effects: Effect[]): boolean {
+export function pasted(state: State, text: string, effects: Effect[]): boolean {
   if (!text.trim()) {
     effects.push({ kind: "pasteImage" });
+    return true;
+  }
+  // A path pasted after a command such as /send is that command's path, never an attachment.
+  if (/^\/[\w-]+\s/.test(state.editor.text)) {
+    const plain = plainPath(text);
+    if (!plain) return false;
+    state.editor = insert(state.editor, plain);
     return true;
   }
   const path = pastedPath(text);

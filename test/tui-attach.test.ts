@@ -130,3 +130,12 @@ test("the clipboard is read with wl-paste or xclip, the first picture type it of
   expect(await clipboardPicture({ PATH: bin, DISPLAY: ":0" })).toEqual(new Uint8Array(tinyPng()));
   expect(await clipboardPicture({ PATH: temp() })).toBe("missing");
 });
+
+test("a path pasted after /send is the command's path, unquoted, and never an attachment", () => {
+  const state = testState();
+  state.editor = { text: "/send ", cursor: 6 };
+  const effects = paste(state, "'/home/ada/My Pictures/shot one.png'");
+  expect(effects.some((e) => e.kind === "attachPath")).toBe(false);
+  expect(state.editor.text).toBe("/send /home/ada/My Pictures/shot one.png");
+  expect(attachedOf(state)).toHaveLength(0);
+});

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A path pasted after /send stays the command's path, not an attached picture
+
 ## 2026.12.0 (2026-12-17)
 
 - wisp has a version, `YYYY.MM.N`, and `wisp version` prints it with its commit
