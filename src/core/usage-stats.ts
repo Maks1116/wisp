@@ -3,15 +3,15 @@ import { entryTokens, type LedgerEntry } from "./usage-ledger.ts";
 
 /**
  * Who asks. `full`: a person at the core's machine (no `device`) or a device of full access, who
- * sees names. `guest`: a device of `own` reach, who sees only numbers for everyone else.
+ * sees names, limited or not. `guest`: a device of `own` reach, who sees only numbers for everyone else.
  */
 export type Viewer = { kind: "full"; device?: string } | { kind: "guest"; device: string };
 
 export type StatsInput = {
   entries: readonly LedgerEntry[];
   viewer: Viewer;
-  /** Whether a device is a guest now. The rest belong with the owner. */
-  isGuest(device: string): boolean;
+  /** Whether the owner's limits apply to a device now. A guest sees each as "guest N", the rest as the owner. */
+  isLimited(device: string): boolean;
   limits: { backend: string; profile: string; windows: LimitWindow[] }[];
   now: number;
   /** Units of a turn and percent points of a window by estimate (allowance.ts). Without it, no estimate. */
@@ -19,7 +19,7 @@ export type StatsInput = {
     unitsOf(e: LedgerEntry): number;
     estimate(profile: string, window: string, mine: number, all: number): { used: number; spans?: number } | undefined;
   };
-  /** A guest's allowance in a window of an account, shown on its row to itself and to a full viewer. */
+  /** A limited device's allowance in a window of an account, shown on its row to itself and to a full viewer. */
   allowance?(device: string, profile: string, window: string): number | undefined;
 };
 
@@ -63,7 +63,7 @@ function people(input: StatsInput): (e: LedgerEntry) => Person {
   const numbers = new Map<string, number>();
   for (const e of input.entries) {
     const d = e.device;
-    if (d === undefined || d === viewer.device || numbers.has(d) || !input.isGuest(d)) continue;
+    if (d === undefined || d === viewer.device || numbers.has(d) || !input.isLimited(d)) continue;
     numbers.set(d, numbers.size + 1);
   }
   return (e) => {
@@ -101,7 +101,7 @@ function addTokens(to: StatsTokens, e: LedgerEntry) {
 
 const noTokens = (): StatsTokens => ({ input: 0, output: 0, cacheRead: 0 });
 
-function personStats(who: Person, entries: LedgerEntry[], today: number): StatsPerson {
+function personStats(who: Person, entries: LedgerEntry[], today: number, local: boolean): StatsPerson {
   const perDay = new Map<number, number>();
   const tokens = noTokens();
   let longestTurnMs = 0;
@@ -115,6 +115,7 @@ function personStats(who: Person, entries: LedgerEntry[], today: number): StatsP
   return {
     who: who.who,
     ...(who.you ? { you: true } : {}),
+    ...(local && who.device ? { device: who.device } : {}),
     turns: entries.length,
     tokens,
     peakDay: Math.max(0, ...perDay.values()),
@@ -153,7 +154,7 @@ function windowOf(
       const estimate = input.plan?.estimate(profile, name, s.units, all);
       if (estimate) spans = estimate.spans ?? 0;
       const allowance =
-        s.who.device && input.isGuest(s.who.device) ? input.allowance?.(s.who.device, profile, name) : undefined;
+        s.who.device && input.isLimited(s.who.device) ? input.allowance?.(s.who.device, profile, name) : undefined;
       return {
         who: s.who.who,
         ...(s.who.you ? { you: true } : {}),
@@ -174,7 +175,7 @@ function windowOf(
 
 /**
  * The stats a viewer may see, decided here and never in a client. Rows carry only a label and
- * numbers: no device id, device name, session, folder or email of anyone but a full viewer's names.
+ * numbers: no session, folder or email, names only for a full viewer, device ids only for the core's machine.
  */
 export function usageStats(input: StatsInput): { people: StatsPerson[]; accounts: StatsAccount[] } {
   const person = people(input);
@@ -190,7 +191,9 @@ export function usageStats(input: StatsInput): { people: StatsPerson[]; accounts
     list.push(e);
     byProfile.set(e.profile, list);
   }
-  const rows = [...grouped.values()].map((g) => personStats(g.who, g.entries, today));
+  // Only the core's machine gets device ids, to open a person's limits from its row.
+  const local = input.viewer.kind === "full" && input.viewer.device === undefined;
+  const rows = [...grouped.values()].map((g) => personStats(g.who, g.entries, today, local));
   const total = (t: StatsTokens) => t.input + t.output + t.cacheRead;
   rows.sort((a, b) => Number(!!b.you) - Number(!!a.you) || total(b.tokens) - total(a.tokens));
   const viewer = input.viewer;

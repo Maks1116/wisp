@@ -350,7 +350,7 @@ export const DESCRIPTIONS: Record<Action, string> = {
   addFolder: "add a folder this computer lends",
   removeFolder: "stop lending the picked folder",
   guestAccounts: "a guest's accounts",
-  guestLimits: "a guest's limits",
+  guestLimits: "a device's limits",
   shareFolder: "share another folder of this computer",
   sendFile: "send a file to another computer",
   mcp: "MCP servers of this computer",

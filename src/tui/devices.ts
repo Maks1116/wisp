@@ -177,7 +177,7 @@ export function devicesKey(state: State, key: Key, effects: Effect[]): boolean {
     startAccounts(state);
   } else if (selected === "guestLimits" && key.name === "enter") {
     startLimits(state);
-  } else if (device && actions.includes("guestLimits") && state.local && device.reach === "own") {
+  } else if (device && actions.includes("guestLimits") && state.local) {
     startLimits(state, device);
   } else if (device && actions.includes("guestAccounts") && state.local && device.reach === "own") {
     startAccounts(state, device);

@@ -345,7 +345,16 @@ export type RequestBody =
   /** From a paired device about itself: the core forgets it, and the connection closes after the reply. */
   | { type: "unpair" }
   /** `approver` and `worker` change only from the core's machine. */
-  | { type: "set_device"; device: string; name?: string; approver?: boolean; worker?: boolean; reach?: Reach }
+  /** `limited`: the owner's limits apply to a device of `all` reach too (kb/guest-limits.md). */
+  | {
+      type: "set_device";
+      device: string;
+      name?: string;
+      approver?: boolean;
+      worker?: boolean;
+      reach?: Reach;
+      limited?: boolean;
+    }
   /**
    * A one-use pairing ticket, live five minutes. `worker`: the device may offer a worker at once.
    * `approver` and `worker` only from the core's machine. Replies `ticket`.
@@ -683,6 +692,8 @@ export type StatsTokens = { input: number; output: number; cacheRead: number };
 export type StatsPerson = {
   who: string;
   you?: boolean;
+  /** The device of the row, for the core's machine only: there `l` opens its limits. */
+  device?: string;
   turns: number;
   tokens: StatsTokens;
   /** The most tokens of every kind in one day. */
@@ -866,6 +877,8 @@ export type Device = {
   approver: boolean;
   worker?: true;
   reach?: Reach;
+  /** The owner's limits apply to it though its reach is `all`. A device of `own` reach always has them. */
+  limited?: true;
   connected: boolean;
 };
 

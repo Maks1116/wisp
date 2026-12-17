@@ -78,6 +78,8 @@ export type SessionHooks = {
   deviceReach?(device: string): "all" | "own";
   /** Whether this core allows yolo (`bypassPermissions`) at all (kb/yolo.md). */
   yolo?: boolean;
+  /** Whether the owner's limits apply to a device: one of `own` reach, or one switched to them. */
+  deviceLimited?(device: string): boolean;
   /** The owner's ordered profiles for a guest device, undefined for none or a device of full access. */
   guestProfiles?(device: string): string[] | undefined;
   /** Limits on a guest's turns (kb/guest-limits.md). Absent: none. */
@@ -114,6 +116,8 @@ export class Session {
   private readonly subscribers = new Set<Subscriber>();
   private cwd = "";
   private worker: { name: string; os: string; device: string; shell?: string; reach?: "own" } | undefined;
+  /** The device whose person made the session, undefined for the core's machine. */
+  private creator: string | undefined;
   private title = "";
   /** Who gave the current title: a person (at creation or later) is never overridden. */
   private titledBy: "none" | "person" | "core" | "agent" = "none";
@@ -235,6 +239,11 @@ export class Session {
   /** The device whose worker this session's tools run on, undefined for a session on the core's machine. */
   get workerDevice(): string | undefined {
     return this.worker?.device;
+  }
+
+  /** The device that started this session, wherever it runs: undefined for the core's machine. */
+  get starter(): string | undefined {
+    return this.creator ?? this.worker?.device;
   }
 
   get events(): readonly Event[] {
@@ -472,11 +481,13 @@ export class Session {
     }
   }
 
-  /** The guest a turn started by `by` is held to: none for the owner or a device of full access. */
+  /**
+   * The limited device a turn started by `by` is held to: a person's own device, or for a turn
+   * the agent starts, the session's starter. None for the core's machine or an unlimited device.
+   */
   private limitedBy(by: Actor): string | undefined {
-    const device = this.worker?.device;
-    if (!device || !this.hooks.guests || this.hooks.deviceReach?.(device) !== "own") return undefined;
-    if (by.kind === "user" && by.device?.id !== device) return undefined;
+    const device = by.kind === "user" ? by.device?.id : this.starter;
+    if (!device || !this.hooks.guests || !this.hooks.deviceLimited?.(device)) return undefined;
     return device;
   }
 
@@ -916,6 +927,7 @@ export class Session {
       case "session_created":
         this.cwd = event.cwd;
         this.worker = event.worker;
+        if (event.by.kind === "user" && event.by.device) this.creator = event.by.device.id;
         this.title = event.title;
         if (event.title) this.titledBy = "person";
         break;

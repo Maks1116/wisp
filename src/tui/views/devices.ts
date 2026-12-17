@@ -86,7 +86,7 @@ function reachRows(state: State, withJoin: boolean): SettingRow[] {
     rows.push({
       id: "guestLimits",
       act: { kind: "keys" },
-      line: [{ text: "  limits for guests   ", style: { fg: "text" } }, ...limitsSummary(state.guestLimits)],
+      line: [{ text: "  default limits   ", style: { fg: "text" } }, ...limitsSummary(state.guestLimits)],
       hint: "enter - set",
     });
   }
@@ -144,7 +144,7 @@ function deviceRow(state: State, d: Device): SettingRow {
     hints.push(`${keys.toggleReach[0] ?? ""} - ${d.reach === "own" ? "make mine" : "make a guest"}`);
     if (d.reach === "own") hints.push(`${keys.note[0] ?? ""} - note`);
     if (d.reach === "own") hints.push(`${keys.guestAccounts[0] ?? ""} - accounts`);
-    if (d.reach === "own") hints.push(`${keys.guestLimits[0] ?? ""} - limits`);
+    hints.push(`${keys.guestLimits[0] ?? ""} - limits`);
   }
   if (state.cores.size > 1) hints.push(`${keys.introduce[0] ?? ""} - introduce`);
   hints.push(`${keys.removeProfile[0] ?? ""} - revoke`);
@@ -153,7 +153,8 @@ function deviceRow(state: State, d: Device): SettingRow {
   if (d.reach === "own" && state.notes?.devices[d.id]) line.push({ text: "   note", style: { fg: "accent2" } });
   const own = d.reach === "own" ? state.guestAccounts?.devices[d.id] : undefined;
   if (own) line.push({ text: "   " }, ...accountsLine(state, own));
-  if (d.reach === "own" && state.guestLimits?.devices[d.id]) {
+  if (d.limited) line.push({ text: "   limited", style: { fg: "accent2" } });
+  if ((d.reach === "own" || d.limited) && state.guestLimits?.devices[d.id]) {
     line.push({ text: "   " }, ...limitsSummary(state.guestLimits, d.id));
   }
   if (d.approver) line.push({ text: "   approver", style: { fg: "accent2" } });

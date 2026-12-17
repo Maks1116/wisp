@@ -21,6 +21,8 @@ export type StoredDevice = {
   worker?: true;
   offered?: true;
   reach?: "own";
+  /** The owner's limits apply to it though it reaches every session. */
+  limited?: true;
 };
 
 export type PushSub = { endpoint: string; p256dh: string; auth: string; added: number };
@@ -100,7 +102,8 @@ function readDevices(path: string): Stored[] {
       typeof d.approver === "boolean" &&
       (d.worker === undefined || d.worker === true) &&
       (d.offered === undefined || d.offered === true) &&
-      (d.reach === undefined || d.reach === "own");
+      (d.reach === undefined || d.reach === "own") &&
+      (d.limited === undefined || d.limited === true);
     if (!ok) throw new StoreProblem(`${path}: device ${i + 1} is not valid: fix it or remove it`);
     const push = readPush(d.push);
     return {
@@ -113,6 +116,7 @@ function readDevices(path: string): Stored[] {
       ...(d.worker ? { worker: true } : {}),
       ...(d.offered ? { offered: true } : {}),
       ...(d.reach === "own" ? { reach: "own" } : {}),
+      ...(d.limited ? { limited: true } : {}),
       ...(push ? { push } : {}),
     } as Stored;
   });
@@ -192,12 +196,15 @@ export class DeviceStore {
       worker?: boolean;
       offered?: true;
       reach?: "all" | "own";
+      limited?: boolean;
       lastSeen?: number;
     },
   ): StoredDevice | undefined {
     const device = this.devices.find((d) => d.id === id);
     if (!device) return undefined;
-    const { worker, reach, ...rest } = change;
+    const { worker, reach, limited, ...rest } = change;
+    if (limited === true) device.limited = true;
+    else if (limited === false) delete device.limited;
     Object.assign(device, rest);
     if (reach === "own") {
       device.reach = "own";

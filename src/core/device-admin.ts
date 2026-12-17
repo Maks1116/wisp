@@ -42,6 +42,10 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
   if (!peer.local && sets && r.reach !== undefined) {
     throw new WispError("forbidden", "only the core's machine may set what a device reaches: do it there");
   }
+  const limited = (r as { limited?: unknown }).limited;
+  if (!peer.local && r.type === "set_device" && limited !== undefined) {
+    throw new WispError("forbidden", "only the core's machine may limit a device: do it there");
+  }
   if (sets && r.reach !== undefined && r.reach !== "all" && r.reach !== "own") {
     throw new WispError("bad_request", "reach is all or own");
   }
@@ -124,7 +128,8 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
       return done;
     }
     case "set_device": {
-      const change: { name?: string; approver?: boolean; worker?: boolean; reach?: "all" | "own" } = {};
+      const change: { name?: string; approver?: boolean; worker?: boolean; reach?: "all" | "own"; limited?: boolean } =
+        {};
       if (r.name !== undefined) {
         const name = cleanName(r.name);
         if (!name) throw new WispError("bad_request", "a device needs a name");
@@ -143,6 +148,10 @@ export function deviceRequest(pairing: Pairing, peer: Peer, r: Request): Result 
       if (r.worker !== undefined) {
         if (typeof r.worker !== "boolean") throw new WispError("bad_request", "worker is true or false");
         change.worker = r.worker;
+      }
+      if (r.limited !== undefined) {
+        if (typeof r.limited !== "boolean") throw new WispError("bad_request", "limited is true or false");
+        change.limited = r.limited;
       }
       if (!store.update(r.device, change)) throw new WispError("bad_request", `no device ${printable(r.device)}`);
       if (change.name) renameLive(pairing, r.device, change.name);

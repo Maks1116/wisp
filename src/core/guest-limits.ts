@@ -90,7 +90,7 @@ function read(path: string): GuestLimitsList {
 }
 
 /**
- * The owner's limits for guests, in `guest-limits.json` in the data folder beside
+ * The owner's limits for guests and limited devices, in `guest-limits.json` in the data folder beside
  * `guest-accounts.json`: a reserve for every guest, and rules for every guest or one device.
  */
 export class GuestLimits {
@@ -200,33 +200,33 @@ export const effortWithin = (effort: string | null | undefined, cap: string) => 
   return at !== -1 && at <= EFFORT_ORDER.indexOf(cap);
 };
 
-/** Why a guest may not make this choice, or undefined. Ultracode goes with a cap on effort. */
+/** Why a limited device may not make this choice, or undefined. Ultracode goes with a cap on effort. */
 export function capRefusal(rule: GuestRule, change: AgentChoice): string | undefined {
   if (change.model !== undefined && rule.models && !rule.models.includes(change.model)) {
-    return `${change.model.slice(0, 40)} is not allowed for guests`;
+    return `${change.model.slice(0, 40)} is outside your limits`;
   }
   if (change.effort !== undefined && rule.effort && !effortWithin(change.effort, rule.effort)) {
-    return `effort above ${rule.effort} is not allowed for guests`;
+    return `effort above ${rule.effort} is outside your limits`;
   }
-  if (change.ultracode === true && rule.effort) return "ultracode is not allowed for guests";
+  if (change.ultracode === true && rule.effort) return "ultracode is outside your limits";
   return undefined;
 }
 
-/** Why a guest's turn may not run with what its session has now, or beside `running` others. */
+/** Why a limited device's turn may not run with what its session has now, or beside `running` others. */
 export function turnRefusal(rule: GuestRule, now: TurnChoice, running: number): string | undefined {
   if (rule.models && now.model && !rule.models.includes(now.model)) {
-    return `${now.model.slice(0, 40)} is not allowed for guests: /model`;
+    return `${now.model.slice(0, 40)} is outside your limits: /model`;
   }
   if (rule.effort && !effortWithin(now.effort, rule.effort))
-    return `effort above ${rule.effort} is not allowed for guests: /effort`;
-  if (rule.effort && now.ultracode) return "ultracode is not allowed for guests";
+    return `effort above ${rule.effort} is outside your limits: /effort`;
+  if (rule.effort && now.ultracode) return "ultracode is outside your limits";
   if (rule.sessions !== undefined && running >= rule.sessions) {
     return rule.sessions === 1 ? "one session at a time" : `${rule.sessions} sessions at a time`;
   }
   return undefined;
 }
 
-/** A guest's new session: a model and effort inside its caps when the defaults are not. */
+/** A limited device's new session: a model and effort inside its caps when the defaults are not. */
 export function cappedChoice(rule: GuestRule, like: AgentChoice, defaults: AgentChoice): AgentChoice {
   const out: AgentChoice = { ...like };
   const model = like.model || defaults.model;

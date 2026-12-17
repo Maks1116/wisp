@@ -59,7 +59,7 @@ test("a value typed is saved alone with the rest of its rule, and an empty one i
 
 test("the devices screen sets the limits for every guest and for one, with key hints", async () => {
   const { state, backend } = screen();
-  expect(shot(state).text).toContain("limits for guests   reserve 5 hours 80%");
+  expect(shot(state).text).toContain("default limits   reserve 5 hours 80%");
   state.devicesView!.selected = `device.${ANN}`;
   expect(shot(state).text).toContain("l - limits");
   await send(state, backend, press("l"));
@@ -94,4 +94,27 @@ test("the devices screen sets the limits for every guest and for one, with key h
   expect(text).toContain("allowance 5 hours   5%");
   await send(state, backend, press("escape"));
   expect(shot(state).text).toContain("allowance 5 hours 5%");
+});
+
+test("a device of full access is switched to limited at the top of its limits", async () => {
+  const { state, backend } = screen();
+  const BO = "b".repeat(24);
+  const bo: Device = { id: BO, key: "22".repeat(32), name: "bo", added: state.now, approver: true, connected: true };
+  devicesArrived(state, [...state.devicesView!.devices!, bo], []);
+  state.devicesView!.selected = `device.${BO}`;
+  expect(shot(state).text).toContain("l - limits");
+  await send(state, backend, press("l"));
+  let text = shot(state).text;
+  expect(text).toContain("Limits for bo");
+  expect(text).toMatch(/limited +off/);
+  expect(text).toContain("enter - turn on   escape - back");
+  expect(await send(state, backend, press("enter"))).toEqual([
+    { kind: "device", request: { type: "set_device", device: BO, limited: true } },
+  ]);
+  devicesArrived(state, [state.devicesView!.devices![0]!, { ...bo, limited: true }], []);
+  text = shot(state).text;
+  expect(text).toMatch(/limited +on/);
+  expect(text).toContain("enter - turn off");
+  await send(state, backend, press("escape"));
+  expect(shot(state).text).toMatch(/bo +connected {3}limited/);
 });

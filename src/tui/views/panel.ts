@@ -31,6 +31,9 @@ export function drawPanel(state: State, grid: Grid, area: { x: number; y: number
   const { rows, top, visible } = panelWindow(state);
   const end = area.x + area.width;
   let x = grid.put(area.x, area.y, panel.title, { fg: "text", bold: true }, end);
+  if (panel.kind === "stats" && state.local && rows[panel.selected]?.device) {
+    x = grid.put(x, area.y, `   ${state.settings.keys.guestLimits[0] ?? ""} - limits`, { fg: "textMute" }, end);
+  }
   const levels = effortsOf(rows[panel.selected]);
   if (levels.length) {
     const chosen = levels.includes(panel.effort ?? "") ? panel.effort : levels[0];

@@ -102,14 +102,14 @@ test("a rolling window frees an allowance as the guest's oldest turns leave it",
 test("caps refuse a model, an effort above the cap, ultracode with a cap, and one turn too many", () => {
   const rule = { models: ["fake-2"], effort: "medium", sessions: 1 };
   expect(turnRefusal(rule, { model: "fake-1", effort: "low", ultracode: false }, 0)).toBe(
-    "fake-1 is not allowed for guests: /model",
+    "fake-1 is outside your limits: /model",
   );
   expect(turnRefusal(rule, { model: "fake-2", effort: "high", ultracode: false }, 0)).toBe(
-    "effort above medium is not allowed for guests: /effort",
+    "effort above medium is outside your limits: /effort",
   );
   expect(turnRefusal(rule, { model: "fake-2", effort: null, ultracode: false }, 0)).toMatch(/^effort above/);
   expect(turnRefusal(rule, { model: "fake-2", effort: "low", ultracode: true }, 0)).toBe(
-    "ultracode is not allowed for guests",
+    "ultracode is outside your limits",
   );
   expect(turnRefusal(rule, { model: "fake-2", effort: "low", ultracode: false }, 1)).toBe("one session at a time");
   expect(turnRefusal(rule, { model: "fake-2", effort: "low", ultracode: false }, 0)).toBeUndefined();
@@ -307,7 +307,7 @@ test("a guest is offered and allowed only its models and efforts, whatever its c
   // A cap set after the session was made holds its next turn.
   await ask(owner, { type: "set_guest_limits", rule: { models: ["fake-2"] } });
   expect(await refusal(ask(ann, { type: "prompt", session: s, text: "hello" }))).toBe(
-    "over_limit: fake-1 is not allowed for guests: /model",
+    "over_limit: fake-1 is outside your limits: /model",
   );
   // The owner's own picker is whole.
   const { session: mine } = await ask(owner, { type: "create_session", cwd: dir!.path });

@@ -1,5 +1,5 @@
-// The owner's limits for guests on the devices screen (kb/guest-limits.md): the reserve and the
-// rule for every guest, or one guest's own rule. Each value is typed in place and saved alone.
+// The owner's limits on the devices screen (kb/guest-limits.md): the reserve and the default rule,
+// or one device's own rule and, for a device of full access, its switch. Each value is saved alone.
 
 import type { Connection } from "../client/connection.ts";
 import type { Device, GuestLimitsList, GuestRule, LimitValues } from "../protocol.ts";
@@ -11,7 +11,7 @@ import { type Effect, notice, type State } from "./state.ts";
 import type { LimitsView } from "./types.ts";
 import type { SettingRow } from "./views/settings.ts";
 
-/** `only`: shown in the list for every guest, or on one guest. */
+/** `only`: shown in the default list, or on one device. */
 type Field = { key: string; label: string; only?: "general" | "device" };
 
 const FIELDS: Field[] = [
@@ -28,8 +28,17 @@ const FIELDS: Field[] = [
 
 const LABEL = 20;
 
+/** The switch that puts a device of full access under the limits. Not a rule field. */
+const LIMITED: Field = { key: "limited", label: "limited", only: "device" };
+
 const fieldsFor = (device: string | undefined) => FIELDS.filter((f) => f.only !== (device ? "general" : "device"));
-const fieldsOf = (view: LimitsView) => fieldsFor(view.device);
+const deviceOf = (state: State, view: LimitsView) => state.devicesView?.devices?.find((d) => d.id === view.device);
+
+function fieldsOf(state: State, view: LimitsView): Field[] {
+  const fields = fieldsFor(view.device);
+  const d = deviceOf(state, view);
+  return d && d.reach !== "own" ? [LIMITED, ...fields] : fields;
+}
 const shares = ["pool.", "allowance."];
 
 function windowOf(key: string): keyof LimitValues {
@@ -52,7 +61,7 @@ function shown(key: string, text: string): string {
   return text;
 }
 
-/** One line for the devices screen: what is set for every guest, or for one. */
+/** One line for the devices screen: what is set by default, or for one device. */
 export function limitsSummary(list: GuestLimitsList | undefined, device?: string): Line {
   const parts = fieldsFor(device).flatMap((f) => {
     const text = fieldText(list, device, f.key);
@@ -62,7 +71,7 @@ export function limitsSummary(list: GuestLimitsList | undefined, device?: string
   return [{ text: parts.join("   "), style: { fg: "textDim" } }];
 }
 
-export function startLimits(state: State, device?: Device) {
+export function startLimits(state: State, device?: Pick<Device, "id" | "name">) {
   state.devicesView!.limits = { ...(device ? { device: device.id, name: device.name } : {}), selected: 0 };
 }
 
@@ -108,8 +117,9 @@ export function limitsEdit(list: GuestLimitsList | undefined, device: string | u
 export function limitsKey(state: State, key: Key, actions: string[], effects: Effect[]): boolean {
   const devices = state.devicesView!;
   const view = devices.limits!;
-  const fields = fieldsOf(view);
+  const fields = fieldsOf(state, view);
   const field = fields[view.selected]!;
+  const d = deviceOf(state, view);
   if (view.editor) {
     if (key.name === "escape" || actions.includes("cancel")) {
       view.editor = undefined;
@@ -128,6 +138,9 @@ export function limitsKey(state: State, key: Key, actions: string[], effects: Ef
     view.selected = Math.max(0, view.selected - 1);
   } else if (actions.includes("down")) {
     view.selected = Math.min(fields.length - 1, view.selected + 1);
+  } else if (field === LIMITED && d && (key.name === "enter" || actions.includes("removeProfile"))) {
+    const limited = key.name === "enter" ? !d.limited : false;
+    effects.push({ kind: "device", request: { type: "set_device", device: d.id, limited } });
   } else if (key.name === "enter") {
     const text = fieldText(state.guestLimits, view.device, field.key);
     view.editor = { text, cursor: text.length } satisfies Editor;
@@ -148,22 +161,29 @@ function save(state: State, key: string, text: string, effects: Effect[]) {
 
 export function limitsRows(state: State, view: LimitsView): SettingRow[] {
   const { keys } = state.settings;
-  const title = view.name ? `Limits for ${view.name}` : "Limits for guests";
+  const title = view.name ? `Limits for ${view.name}` : "Default limits";
   const rows: SettingRow[] = [
     { line: [{ text: title, style: { fg: "accent2", bold: true } }] },
     {
       line: [
         {
-          text: view.device ? "  empty - as for every guest" : "  the owner and devices of full access have none",
+          text: view.device ? "  empty - as by default" : "  for guests and limited devices",
           style: { fg: "textMute" },
         },
       ],
     },
     { line: [] },
   ];
-  fieldsOf(view).forEach((f, i) => {
+  const d = deviceOf(state, view);
+  fieldsOf(state, view).forEach((f, i) => {
     const id = `limit.${i}`;
     const head = { text: `  ${f.label.padEnd(LABEL)}`, style: { fg: "text" } };
+    if (f === LIMITED) {
+      const on = d?.limited === true;
+      const hint = `enter - ${on ? "turn off" : "turn on"}   escape - back`;
+      rows.push({ id, act: { kind: "keys" }, hint, line: [head, { text: on ? "on" : "off", style: { fg: "text" } }] });
+      return;
+    }
     if (view.editor && view.selected === i) {
       const after = [{ text: "enter - save   escape - drop", style: { fg: "textMute" } }];
       rows.push({ id, act: { kind: "keys" }, field: { editor: view.editor, after, column: 12 }, line: [head] });

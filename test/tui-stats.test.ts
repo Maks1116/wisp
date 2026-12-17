@@ -5,6 +5,7 @@ import { WISP_COMMANDS } from "../src/tui/slash.ts";
 import type { Effect } from "../src/tui/state.ts";
 import { openStats, statsRequest } from "../src/tui/stats.ts";
 import { shot, testState } from "./support/tui.ts";
+import { fakeBackend, press, send, sessionState } from "./support/tui-pickers.ts";
 
 const STATS: Stats = {
   people: [
@@ -98,4 +99,37 @@ test("wisp stats prints the same words", () => {
   );
   expect(text).not.toContain("$");
   expect(statsText({ people: [], accounts: [] }, (id) => id)).toBe("no turns yet\n");
+});
+
+test("at the core's machine, l on a person's row opens that device's limits", async () => {
+  const state = sessionState(140, 24);
+  const { backend } = fakeBackend(state);
+  state.local = true;
+  const BO = "b".repeat(24);
+  const stats: Stats = { people: [STATS.people[0]!, { ...STATS.people[1]!, who: "bo", device: BO }], accounts: [] };
+  const c = { request: async () => ({ type: "stats", ...stats }) } as unknown as Connection;
+  openStats(state, []);
+  await statsRequest(state, c, () => {});
+  expect(shot(state).text).not.toContain("l - limits");
+  await send(state, backend, press("down"));
+  expect(shot(state).text).toContain("l - limits");
+  const effects = await send(state, backend, press("l"));
+  expect(effects).toContainEqual({ kind: "device", request: { type: "list_devices" } });
+  expect(state.panel).toBeUndefined();
+  expect(state.devicesView?.limits).toEqual({ device: BO, name: "bo", selected: 0 });
+  expect(shot(state).text).toContain("Limits for bo");
+});
+
+test("away from the core's machine, l on a person's row does nothing", async () => {
+  const state = sessionState(140, 24);
+  const { backend } = fakeBackend(state);
+  state.local = false;
+  const stats: Stats = { people: [STATS.people[0]!, { ...STATS.people[1]!, who: "bo" }], accounts: [] };
+  const c = { request: async () => ({ type: "stats", ...stats }) } as unknown as Connection;
+  openStats(state, []);
+  await statsRequest(state, c, () => {});
+  await send(state, backend, press("down"));
+  expect(shot(state).text).not.toContain("l - limits");
+  await send(state, backend, press("l"));
+  expect(state.devicesView).toBeUndefined();
 });

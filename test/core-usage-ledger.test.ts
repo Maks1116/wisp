@@ -165,7 +165,7 @@ test("stats: lifetime tokens in three, peak day, longest turn, streaks in local 
     now: () => now,
   });
   const allowance = (device: string) => (device === "d1" ? 20 : undefined);
-  const stats = usageStats({ entries, viewer: { kind: "full" }, isGuest: () => true, limits, now, plan, allowance });
+  const stats = usageStats({ entries, viewer: { kind: "full" }, isLimited: () => true, limits, now, plan, allowance });
   expect(stats.people[0]).toEqual({
     who: "val",
     you: true,
@@ -207,7 +207,7 @@ test("a guest sees you, owner and guest numbers that hold across asks, and only 
     usageStats({
       entries,
       viewer: { kind: "guest", device },
-      isGuest: (d) => d.startsWith("g-"),
+      isLimited: (d) => d.startsWith("g-"),
       limits: [],
       now,
     });
@@ -221,6 +221,17 @@ test("a guest sees you, owner and guest numbers that hold across asks, and only 
   for (const secret of ["g-late", "full-phone", "g-other", "zed", "phone", 'bo"', "val", '"s"']) {
     expect(text).not.toContain(secret);
   }
+  const full = (device?: string) =>
+    usageStats({
+      entries,
+      viewer: { kind: "full", ...(device ? { device } : {}) },
+      isLimited: () => false,
+      limits: [],
+      now,
+    });
+  expect(full().people.find((p) => p.who === "zed")?.device).toBe("g-late");
+  expect(full().people.find((p) => p.who === "val")?.device).toBeUndefined();
+  expect(JSON.stringify(full("full-phone"))).not.toContain("g-late");
 });
 
 const ask = (c: Watched | Device, body: RequestBody) => c.request(body) as Promise<any>;

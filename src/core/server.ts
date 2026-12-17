@@ -104,7 +104,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     readings: limits.readings,
     guestLimits,
     guestAccounts,
-    guests: () => remote?.guests() ?? [],
+    limitedDevices: () => remote?.limited() ?? [],
     defaultProfile: () => settings.defaultProfile(),
   });
   const hooks: SessionHooks = {
@@ -134,13 +134,14 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     files: (from) => transfers.forSession(from),
     // The reach of a device by id: the pairing looks only at the id.
     deviceReach: (device) => reachOf({ local: false, device: { id: device, name: "" } } as Peer),
+    deviceLimited: (device) => remote?.limited().some((d) => d.id === device) ?? false,
     yolo: options.flags?.allowBypass ?? false,
     guests: {
       blocked: (device, profile) => plan.blocked(device, profile),
       overrun: (device, profile, model, tokens) => plan.overrun(device, profile, model, tokens),
       refused(device, now, session) {
         let running = 0;
-        for (const s of sessions.values()) if (s.id !== session && s.workerDevice === device && s.busy) running++;
+        for (const s of sessions.values()) if (s.id !== session && s.starter === device && s.busy) running++;
         return turnRefusal(guestLimits.ruleFor(device), now, running);
       },
     },
@@ -172,7 +173,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
           viewer: own
             ? { kind: "guest", device: own.id }
             : { kind: "full", ...(peer.device ? { device: peer.device.id } : {}) },
-          isGuest: (device) => hooks.deviceReach!(device) === "own",
+          isLimited: (device) => hooks.deviceLimited!(device),
           limits: limits.all(),
           now: Date.now(),
           plan: plan.plan,

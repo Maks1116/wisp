@@ -133,12 +133,12 @@ test("before enough spans the estimate is the share of the window's units, after
   expect(plan.estimate("a", "five_hour", 100, 400)).toEqual({ used: 5, spans: 3 });
 });
 
-test("the pool is split evenly among the guests who can use the account, and an override stands alone", () => {
+test("the pool is split evenly among the limited devices that can use the account, and an override stands alone", () => {
   dir = tempDir();
   const g = (c: string) => c.repeat(24);
   const limits = new GuestLimits(dir.path);
   const accounts = new GuestAccounts(dir.path);
-  const guests = [g("a")];
+  const guests: { id: string; reach: "all" | "own" }[] = [{ id: g("a"), reach: "own" }];
   limits.set({ rule: { pool: { seven_day: 40 } } });
   const plan = guestPlan({
     ledger: () => undefined,
@@ -146,16 +146,21 @@ test("the pool is split evenly among the guests who can use the account, and an 
     readings: () => [],
     guestLimits: limits,
     guestAccounts: accounts,
-    guests: () => guests,
+    limitedDevices: () => guests,
     defaultProfile: () => "a",
   });
   expect(plan.allowance(g("a"), "a", "seven_day")).toBe(40);
-  guests.push(g("b"));
+  guests.push({ id: g("b"), reach: "own" });
   expect(plan.allowance(g("a"), "a", "seven_day")).toBe(20);
   // A guest whose list leaves the account out does not share it.
   accounts.set(g("b"), ["b"], ["a", "b"]);
   expect(plan.allowance(g("a"), "a", "seven_day")).toBe(40);
   expect(plan.allowance(g("b"), "b", "seven_day")).toBe(40);
+  // A limited device of full access may pick any account, so it shares every one.
+  guests.push({ id: g("c"), reach: "all" });
+  expect(plan.allowance(g("a"), "a", "seven_day")).toBe(20);
+  expect(plan.allowance(g("b"), "b", "seven_day")).toBe(20);
+  expect(plan.allowance(g("c"), "b", "seven_day")).toBe(20);
   limits.set({ device: g("a"), rule: { allowance: { seven_day: 15 } } });
   expect(plan.allowance(g("a"), "a", "seven_day")).toBe(15);
   expect(plan.allowance(g("a"), "a", "five_hour")).toBeUndefined();

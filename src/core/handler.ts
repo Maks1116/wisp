@@ -95,6 +95,8 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
   // A device lending a folder: deny by default, before anything else answers (reach.ts).
   const own = !peer.local && peer.device && ctx.reachOf?.(peer) === "own" ? peer.device.id : undefined;
   if (own) checkOwn({ sessions, ...(ctx.workers ? { workers: ctx.workers } : {}) }, own, r);
+  // The owner's caps hold for any limited device, of either reach (kb/guest-limits.md).
+  const limited = !peer.local && peer.device && ctx.hooks.deviceLimited?.(peer.device.id) ? peer.device.id : undefined;
   const device = ctx.devices?.(peer, r);
   if (device) return device;
   const work = ctx.workers?.request(peer, r);
@@ -119,9 +121,9 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       need(optionalString(r.like), "like must be a session id");
       const id = newId(ctx);
       let like = r.like === undefined ? undefined : sessions.get(r.like)?.choices();
-      // A guest's session starts inside its caps, whatever it was made like (kb/guest-limits.md).
-      if (own && ctx.guestLimits)
-        like = cappedChoice(ctx.guestLimits.ruleFor(own), like ?? {}, ctx.hooks.defaults ?? {});
+      // A limited device's session starts inside its caps, whatever it was made like.
+      if (limited && ctx.guestLimits)
+        like = cappedChoice(ctx.guestLimits.ruleFor(limited), like ?? {}, ctx.hooks.defaults ?? {});
       const session = Session.create(id, r.cwd, titleFrom(r.title ?? ""), by, ctx.hooks, like, worker);
       sessions.set(id, session);
       const baseline = settings.baselineOf(session.profileOf());
@@ -228,8 +230,8 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         .options(r.agent)
         .then(async (o): Promise<Result> => {
           const profiles = await settings.profilesNow();
-          const rule = own && ctx.guestLimits?.ruleFor(own);
-          // A guest is offered only what its caps allow.
+          const rule = limited && ctx.guestLimits?.ruleFor(limited);
+          // A limited device is offered only what its caps allow.
           const models = !rule
             ? o.models
             : o.models
@@ -279,7 +281,7 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       if (r.profile !== undefined) change.profile = r.profile;
       if (r.ultracode !== undefined) change.ultracode = r.ultracode;
       const session = find(ctx, r.session);
-      const refused = own && ctx.guestLimits ? capRefusal(ctx.guestLimits.ruleFor(own), change) : undefined;
+      const refused = limited && ctx.guestLimits ? capRefusal(ctx.guestLimits.ruleFor(limited), change) : undefined;
       if (refused) throw new WispError("over_limit", refused);
       // yolo runs commands unasked on the session's computer: the person there decides (kb/yolo.md).
       if (r.mode === "bypassPermissions" && !session.mayYolo(peer.local ? undefined : peer.device?.id)) {

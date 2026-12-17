@@ -13,5 +13,6 @@ made the session. A missing file is filled once from the session logs, which hol
 peak day, the longest turn, streaks in the core's local days, and per profile each person's
 estimated percent points in the current 5 hour and 7 day windows (kb/plan-rate.md).
 **Why:** a client cannot be trusted to hide names. A local person or a full-access device sees
-names. A guest sees `you`, `owner` (the core's machine and full-access devices) and `guest N`,
-numbered by first turn, with no ids, names, sessions or folders, and only profiles it spent on.
+names, limited or not, and only the core's machine gets device ids, to open limits from a row. A
+guest sees `you`, `owner` (the core's machine and unlimited devices) and `guest N` for each limited
+device, numbered by first turn, with no ids, names, sessions or folders, and only profiles it spent on.

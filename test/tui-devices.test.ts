@@ -10,7 +10,7 @@ import { fakeBackend, press, send, sessionState, typeText } from "./support/tui-
 
 const MIN = 60_000;
 /** Made-up devices and a made-up waiting one, around the test clock. */
-function screen(width = 110, height = 30) {
+function screen(width = 120, height = 30) {
   const state = sessionState(width, height);
   const { backend } = fakeBackend(state);
   const now = state.now;
@@ -60,7 +60,7 @@ test("the devices screen: paired devices with when and whether they approve, the
   const laptop = shot(state).text;
   expect(laptop).toContain("laptop            seen 5 min ago   approver\n");
   expect(laptop.split("\n").at(-1)).toBe(
-    " r - rename   a - stop approving   w - let share folders   e - make a guest   d - revoke   escape - back",
+    " r - rename   a - stop approving   w - let share folders   e - make a guest   l - limits   d - revoke   escape - back",
   );
 });
 
@@ -214,7 +214,7 @@ test("at the core's machine a device's worker flag and reach show and toggle, an
   const s = shot(state).text;
   expect(s).toContain("phone             connected   shares folders\n");
   expect(s.split("\n").at(-1)).toBe(
-    " r - rename   a - let approve   w - stop sharing   e - make a guest   d - revoke   escape - back",
+    " r - rename   a - let approve   w - stop sharing   e - make a guest   l - limits   d - revoke   escape - back",
   );
   expect(await send(state, backend, press("w"))).toEqual([
     { kind: "device", request: { type: "set_device", device: "d4e5f6", worker: false } },

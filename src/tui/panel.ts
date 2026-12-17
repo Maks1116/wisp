@@ -17,6 +17,7 @@ import { profileRows } from "./pickers.ts";
 import { offered } from "./reach.ts";
 import { WISP_COMMANDS } from "./slash.ts";
 import { type Effect, notice, openView, type PanelKind, type PanelRow, pickerAgent, type State } from "./state.ts";
+import { statsLimits } from "./stats.ts";
 import { changelogRows, updateRows, updateTitle } from "./update.ts";
 import { overviewLayout } from "./views/overview.ts";
 
@@ -151,6 +152,7 @@ export function panelKey(
   const actions = state.settings.bindings.get(chord(key)) ?? [];
   const has = (...names: Action[]) => names.some((a) => actions.includes(a));
   const { rows, visible } = panelWindow(state);
+  if (panel.kind === "stats" && has("guestLimits") && statsLimits(state, rows[panel.selected], effects)) return true;
   if (has("up", "scrollUp")) panel.selected = step(rows, panel.selected, -1);
   else if (has("down", "scrollDown")) panel.selected = step(rows, panel.selected, 1);
   else if (has("pageUp")) panel.selected = step(rows, panel.selected, -visible);

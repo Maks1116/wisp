@@ -31,8 +31,8 @@ export type RemoteLayer = {
   early(peer: Peer, message: any): boolean;
   manages(peer: Peer): boolean;
   mayWork(peer: Peer): boolean;
-  /** The paired devices of `own` reach, by id. */
-  guests(): string[];
+  /** The paired devices the owner's limits apply to: every one of `own` reach, and those switched to it. */
+  limited(): { id: string; reach: "all" | "own" }[];
   /** What `peer` may touch (reach.ts). `all` for a local peer. */
   reachOf(peer: Peer): "all" | "own";
   /** True the first time this device offers a worker since it was paired, false after. */

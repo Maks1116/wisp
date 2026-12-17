@@ -7,7 +7,7 @@ exports[`the devices screen: paired devices with when and whether they approve, 
    + pairing ticket
    + invite
    accounts for guests   not set
-   limits for guests   not set
+   default limits   not set
    + join with an invite
 
  Waiting   approve only a matching code

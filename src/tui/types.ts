@@ -59,6 +59,8 @@ export type PanelRow = {
   dir?: boolean;
   /** A heading between rows: never selected or chosen. */
   heading?: boolean;
+  /** The device a `/stats` row stands for, at the core's machine: `l` opens its limits. */
+  device?: string;
 };
 
 export type Panel = {

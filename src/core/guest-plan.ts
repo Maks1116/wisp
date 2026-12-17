@@ -14,8 +14,8 @@ export type GuestPlanDeps = {
   readings(profile: string, window: string): Reading[];
   guestLimits: GuestLimits;
   guestAccounts: GuestAccounts;
-  /** The paired devices of `own` reach now. */
-  guests(): string[];
+  /** The paired devices the owner's limits apply to now. */
+  limitedDevices(): { id: string; reach: "all" | "own" }[];
   /** Where a session without a list of accounts runs. */
   defaultProfile(): string;
   now?(): number;
@@ -31,12 +31,15 @@ export function guestPlan(d: GuestPlanDeps) {
     kept,
     now,
   });
-  /** How many guests can use `profile`: those whose list names it, or who run on the default, with `device`. */
+  /**
+   * How many limited devices can use `profile`, with `device`: a guest whose list names it or who
+   * runs on the default, and every limited device of full access, which may pick any account.
+   */
   const sharing = (profile: string, device: string) => {
     const can = new Set([device]);
-    for (const g of d.guests()) {
-      const list = d.guestAccounts.forDevice(g) ?? [d.defaultProfile()];
-      if (list.includes(profile)) can.add(g);
+    for (const g of d.limitedDevices()) {
+      const list = g.reach === "all" ? [profile] : (d.guestAccounts.forDevice(g.id) ?? [d.defaultProfile()]);
+      if (list.includes(profile)) can.add(g.id);
     }
     return can.size;
   };
