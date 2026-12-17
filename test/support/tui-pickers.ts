@@ -73,6 +73,8 @@ export function fakeBackend(state: State, models = MODELS) {
       if (change.model !== undefined) feed(state, id, [{ type: "agent_model", agent: "a1", model: change.model }]);
       if (change.effort !== undefined) feed(state, id, [{ type: "agent_effort", agent: "a1", effort: change.effort }]);
       if (change.mode !== undefined) feed(state, id, [{ type: "agent_mode", agent: "a1", mode: change.mode }]);
+      if (change.ultracode !== undefined)
+        feed(state, id, [{ type: "agent_ultracode", agent: "a1", on: change.ultracode }]);
     },
     refreshProfile: async (profile) => void refreshed.push(profile),
   };

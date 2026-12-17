@@ -2,6 +2,7 @@ import { addDirCommand } from "./add-dir.ts";
 import { attachedOf, takeAttached } from "./attach.ts";
 import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
+import { effortCommand } from "./effort.ts";
 import { folderCommand } from "./folders.ts";
 import { shut } from "./pairings.ts";
 import { sendCommand } from "./send-file.ts";
@@ -34,6 +35,12 @@ export function sendPrompt(
   if (dir) {
     state.editor = ed.emptyEditor();
     addDirCommand(state, dir[2]?.trim() ?? "", effects, dir[1] === "remove");
+    return true;
+  }
+  const effort = text.trim().match(/^\/effort\s+(\S+)$/);
+  if (effort) {
+    state.editor = ed.emptyEditor();
+    effortCommand(state, effort[1]!, effects);
     return true;
   }
   const own = WISP_COMMANDS.find((c) => c.name === text.trim());

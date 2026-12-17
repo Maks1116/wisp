@@ -11,6 +11,12 @@ export function agentOf(state: WebState): (Partial<AgentView> & { backend: strin
   return state.sessions.find((s) => s.id === state.open)?.agents[0];
 }
 
+/** A session whose tools run on another computer, which ultracode does not reach. */
+export function onWorker(state: WebState): boolean {
+  const view = state.open ? state.views.get(state.open) : undefined;
+  return !!(view?.transcript.worker ?? state.sessions.find((s) => s.id === state.open)?.worker);
+}
+
 /** Accounts are listed by label only. */
 export function sheetFor(kind: Sheet["kind"], options: AgentOptions, state: WebState, model?: string): Sheet {
   const a = agentOf(state);
@@ -33,7 +39,19 @@ export function sheetFor(kind: Sheet["kind"], options: AgentOptions, state: WebS
       title: `Effort for ${m?.name ?? model}`,
       kind,
       model,
-      options: (m?.efforts ?? []).map((e) => ({ id: e, label: e, current: e === a?.effort })),
+      options: [
+        ...(m?.efforts ?? []).map((e) => ({ id: e, label: e, current: e === a?.effort })),
+        // Not a level: Claude Code's standing workflows, where its own tools run (kb/ultracode.md).
+        ...(onWorker(state)
+          ? []
+          : [
+              {
+                id: "ultracode",
+                label: `ultracode ${a?.ultracode ? "on" : "off"}`,
+                detail: "agent workflows, uses much more of the plan",
+              },
+            ]),
+      ],
     };
   }
   if (kind === "mode")

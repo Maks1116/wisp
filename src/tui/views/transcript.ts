@@ -285,7 +285,9 @@ function itemRows(item: Item, ctx: Ctx, width: number, prefix: Span[], rows: Row
   const push: Push = (line, extra = {}) => rows.push({ line: [...prefix, ...line], ...extra });
   switch (item.kind) {
     case "message": {
-      const lines = item.plain ? preformatted(item.text, inner) : markdown(item.text, inner, glyphs);
+      const cap = ctx.settings.layout.proseWidth;
+      const prose = cap > 0 ? Math.min(inner, cap) : inner;
+      const lines = item.plain ? preformatted(item.text, inner) : markdown(item.text, prose, glyphs, {}, inner - prose);
       for (const line of lines) {
         const code = codeLines.get(line);
         if (!line.some((s) => s.text.trim())) push(line);

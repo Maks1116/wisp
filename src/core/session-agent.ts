@@ -85,6 +85,9 @@ export function trackAgent(agent: Agent, event: Event): void {
       agent.chosen.effort = event.effort;
       break;
     }
+    case "agent_ultracode":
+      agent.chosen.ultracode = event.on;
+      break;
     case "agent_profile": {
       agent.profile = event.profile;
       agent.chosen.profile = event.profile;

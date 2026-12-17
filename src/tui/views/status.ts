@@ -110,7 +110,7 @@ function segmentGroups(state: State, segment: Segment): Span[][] {
       if (!agent?.model) return [];
       return [
         pill(
-          [modelLabel(state, agent), agent.effort].filter(Boolean).join(" "),
+          [modelLabel(state, agent), agent.effort, agent.ultracode && "ultracode"].filter(Boolean).join(" "),
           modelRole(agent.resolved ?? agent.model),
           glyphs,
         ),

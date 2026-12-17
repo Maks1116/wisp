@@ -3,6 +3,7 @@ import type { Action } from "./defaults.ts";
 /** wisp's own slash commands, listed before the backend's. */
 export const WISP_COMMANDS: { name: string; description: string; action: Action }[] = [
   { name: "/model", description: "model and effort", action: "modelPicker" },
+  { name: "/effort", description: "effort and ultracode", action: "effortPicker" },
   { name: "/mode", description: "permission mode", action: "modePicker" },
   { name: "/profile", description: "account", action: "profilePicker" },
   { name: "/rename", description: "rename the session", action: "rename" },

@@ -10,6 +10,7 @@ import { scroll, scrollHelp, toggle } from "./navigate.ts";
 import { openPanel, panelMouse } from "./panel.ts";
 import { keepSidebar, pickPlace } from "./places.ts";
 import { queueRows, runQueue, takeBack } from "./queue.ts";
+import { dividerAt, pressDivider, releaseDivider } from "./resize.ts";
 import { openSettings, settingsMouse } from "./settings-screen.ts";
 import { sideScroll, toggleSide } from "./side.ts";
 import { type Effect, openView, type State } from "./state.ts";
@@ -17,6 +18,7 @@ import type { Target } from "./targets.ts";
 import { current } from "./targets.ts";
 import { width } from "./text.ts";
 import { geometry, sideWindow, transcriptWindow } from "./views/frame.ts";
+import { onScreen } from "./views/screen.ts";
 import { pinSidebar, sidebarRows, sidebarWindow } from "./views/sidebar.ts";
 import { sidebarFoot } from "./views/sidebar-foot.ts";
 import { statusLayout } from "./views/status.ts";
@@ -26,7 +28,18 @@ type Mouse = Extract<Input, { type: "mouse" }>;
 /** An open menu or the keys overlay takes every mouse event, so nothing under it is clicked through. */
 export function onMouse(state: State, m: Mouse): Effect[] {
   if (!m.release && m.button !== "wheelUp" && m.button !== "wheelDown") state.barFocus = undefined;
+  if (state.drag && m.release) {
+    const effects: Effect[] = [];
+    releaseDivider(state, m.x, effects);
+    return effects;
+  }
   if (state.menu) return menuMouse(state, m, act);
+  const divider = m.button === "left" && !m.release && !onScreen(state) ? dividerAt(state, m.x, m.y) : undefined;
+  if (divider) {
+    const effects: Effect[] = [];
+    pressDivider(state, divider, effects);
+    return effects;
+  }
   if (state.panel) {
     const run = (action: Action, out: Effect[]) => act(state, action, current(state, action), out);
     return panelMouse(state, m, geometry(state).panel!, run);

@@ -190,8 +190,9 @@ export function preformatted(text: string, max: number, base: Style = {}): Line[
     });
 }
 
-export function markdown(text: string, max: number, glyphs: MarkdownGlyphs, base: Style = {}): Line[] {
-  return render(parse(clean(text).split("\n")), Math.max(max, 4), glyphs, base, false, { n: 0 });
+/** `wider`: how many more cells code blocks and tables get than prose, which wraps at `max`. */
+export function markdown(text: string, max: number, glyphs: MarkdownGlyphs, base: Style = {}, wider = 0): Line[] {
+  return render(parse(clean(text).split("\n")), Math.max(max, 4), glyphs, base, false, { n: 0, wider });
 }
 
 function render(
@@ -200,7 +201,7 @@ function render(
   g: MarkdownGlyphs,
   base: Style,
   tight: boolean,
-  codes: { n: number },
+  codes: { n: number; wider?: number },
 ): Line[] {
   const out: Line[] = [];
   blocks.forEach((block, n) => {
@@ -210,7 +211,13 @@ function render(
   return out;
 }
 
-function renderBlock(block: Block, max: number, g: MarkdownGlyphs, base: Style, codes: { n: number }): Line[] {
+function renderBlock(
+  block: Block,
+  max: number,
+  g: MarkdownGlyphs,
+  base: Style,
+  codes: { n: number; wider?: number },
+): Line[] {
   switch (block.kind) {
     case "para":
       return wrap(inline(block.text, base), max);
@@ -224,7 +231,7 @@ function renderBlock(block: Block, max: number, g: MarkdownGlyphs, base: Style, 
     case "hr":
       return [[{ text: g.rule.repeat(max), style: { fg: "border" } }]];
     case "code": {
-      const lines = codeBlock(block.lines, block.lang, max, g, base.fg ?? "text");
+      const lines = codeBlock(block.lines, block.lang, max + (codes.wider ?? 0), g, base.fg ?? "text");
       for (const line of lines) codeLines.set(line, codes.n);
       codes.n++;
       return lines;
@@ -251,7 +258,7 @@ function renderBlock(block: Block, max: number, g: MarkdownGlyphs, base: Style, 
       return out;
     }
     case "table":
-      return table(block.rows, max, g, base);
+      return table(block.rows, max + (codes.wider ?? 0), g, base);
   }
 }
 

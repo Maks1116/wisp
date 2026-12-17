@@ -24,6 +24,7 @@ import { stepPlace } from "./places.ts";
 import { queueOf, takeBack } from "./queue.ts";
 import { ownRefuses } from "./reach.ts";
 import { renameKey, startRename } from "./rename.ts";
+import { dragTo, resizeKey } from "./resize.ts";
 import { sendPrompt } from "./send.ts";
 import { deleteKey } from "./sessions.ts";
 import { openSettings, settingsKey } from "./settings-screen.ts";
@@ -65,6 +66,7 @@ export function handle(state: State, input: Input): Effect[] {
     return effects;
   }
   if (input.type === "mouse") return onMouse(state, input);
+  if (input.type === "drag" && state.drag) dragTo(state, input.x);
   return [];
 }
 
@@ -264,12 +266,20 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       state.sidebar = !state.sidebar;
       return true;
     case "modelPicker":
+    case "effortPicker":
     case "modePicker":
     case "profilePicker":
       if (typing && state.editor.text) return false;
       openPanel(
         state,
-        ({ modelPicker: "model", modePicker: "mode", profilePicker: "profile" } as const)[action],
+        (
+          {
+            modelPicker: "model",
+            effortPicker: "effort",
+            modePicker: "mode",
+            profilePicker: "profile",
+          } as const
+        )[action],
         effects,
       );
       return true;
@@ -302,6 +312,11 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       return true;
     case "paneFocus":
       return true;
+    case "sidebarWider":
+    case "sidebarNarrower":
+    case "paneWider":
+    case "paneNarrower":
+      return resizeKey(state, action, effects);
     case "nextSubagent":
     case "previousSubagent":
       stepSide(state, action === "nextSubagent" ? 1 : -1);

@@ -29,6 +29,8 @@ exports[`the screen: accounts by label with plan and meters, the open profile ma
    accountLabel      auto
    account pill      off
    sidebarWidth      28
+   sidePanePercent   45
+   proseWidth        100
    promptMaxLines    10
    promptPadding     0
    panelMaxRows      8
@@ -42,8 +44,6 @@ exports[`the screen: accounts by label with plan and meters, the open profile ma
 
  About
    build             0.1.0+abc123
-   config file       ~/.config/wisp/config.toml
-   data folder       ~/.local/share/wisp
  enter - switch   r - rename   escape - back                                                           ↓ more"
 `;
 
@@ -83,13 +83,13 @@ exports[`elsewhere: the core's listener has its place, and what needs the core's
    accountLabel      auto
    account pill      off
    sidebarWidth      28
+   sidePanePercent   45
+   proseWidth        100
    promptMaxLines    10
    promptPadding     0
    panelMaxRows      8
    queueMaxRows      4
    wheelLines        3
    imageMaxRows      14
-   summaryWidth      48
-
  enter - switch   r - rename   escape - back                                                           ↓ more"
 `;

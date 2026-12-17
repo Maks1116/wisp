@@ -4,6 +4,7 @@ import { changesRows, showChange } from "./changes.ts";
 import { configWrites } from "./config-owner.ts";
 import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
+import { chooseEffort } from "./effort.ts";
 import { arrivalRows, copyArrival } from "./file-offers.ts";
 import { INVITE_ROWS, makeInvite } from "./invite.ts";
 import { chord, type Input, type Key } from "./keys.ts";
@@ -37,6 +38,7 @@ const TITLES: Record<PanelKind, string> = {
   changelog: "Changelog",
   send: "Send to",
   mcp: "MCP servers",
+  effort: "Effort",
 };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
@@ -66,7 +68,7 @@ export function openPanel(state: State, kind: PanelKind, effects: Effect[], defa
     ...(defaults ? { defaults } : {}),
   };
   if (kind === "profile") state.panel.rows = profileRows(state);
-  if (kind === "model" || kind === "mode" || kind === "profile" || kind === "slash") {
+  if (kind === "model" || kind === "effort" || kind === "mode" || kind === "profile" || kind === "slash") {
     effects.push({ kind: "load", panel: kind });
   }
   if (kind === "profile")
@@ -220,6 +222,7 @@ export function choose(
   }
   if (panel.kind === "subagents" || panel.kind === "note") return;
   if (panel.kind === "invite") return makeInvite(state, row.id === "all" ? "all" : "own", effects);
+  if (panel.kind === "effort") return chooseEffort(state, row, effects);
   const change: Change = {};
   const said: string[] = [];
   if (!row.current) {

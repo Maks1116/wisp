@@ -6,14 +6,14 @@ const E = "\x1b[";
 
 test("suspending pops the keyboard flags, deletes images, then turns off mouse, paste and the alternate screen with the cursor shown", () => {
   expect(suspendBytes(true, "<images>")).toBe(
-    `${E}<u<images>${E}?1006l${E}?1000l${E}?2004l${E}?7h${E}0m${E}?25h${E}?1049l`,
+    `${E}<u<images>${E}?1006l${E}?1002l${E}?2004l${E}?7h${E}0m${E}?25h${E}?1049l`,
   );
-  expect(suspendBytes(false, "")).toBe(`${E}?1006l${E}?1000l${E}?2004l${E}?7h${E}0m${E}?25h${E}?1049l`);
+  expect(suspendBytes(false, "")).toBe(`${E}?1006l${E}?1002l${E}?2004l${E}?7h${E}0m${E}?25h${E}?1049l`);
 });
 
 test("resuming turns every mode back on, hides the cursor and pushes the keyboard flags again, with no queries", () => {
-  expect(resumeBytes(true)).toBe(`${E}?1049h${E}?25l${E}?7l${E}?2004h${E}?1000h${E}?1006h${E}>1u`);
-  expect(resumeBytes(false)).toBe(`${E}?1049h${E}?25l${E}?7l${E}?2004h${E}?1000h${E}?1006h`);
+  expect(resumeBytes(true)).toBe(`${E}?1049h${E}?25l${E}?7l${E}?2004h${E}?1002h${E}?1006h${E}>1u`);
+  expect(resumeBytes(false)).toBe(`${E}?1049h${E}?25l${E}?7l${E}?2004h${E}?1002h${E}?1006h`);
 });
 
 test("images deleted on suspend are sent again on the next frame", () => {

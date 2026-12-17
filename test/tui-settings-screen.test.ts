@@ -97,7 +97,7 @@ test("the wheel scrolls, a click selects, a right-click copies a value", async (
   await send(state, backend, { type: "mouse", button: "left", release: false, x: 10, y: sidebar });
   expect(state.settingsView!.selected).toBe("layout.sidebar");
   if (socket === -1) {
-    for (let i = 0; i < 20; i++) await send(state, backend, press("down"));
+    for (let i = 0; i < 30; i++) await send(state, backend, press("down"));
   }
   const at = shot(state)
     .grid.rows()

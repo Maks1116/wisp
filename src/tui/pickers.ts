@@ -4,6 +4,7 @@ import type { ModelOption, SessionId } from "../protocol.ts";
 import { profileLabel } from "./accounts.ts";
 import type { Backend, Choices } from "./backend.ts";
 import { isCurrent } from "./cores.ts";
+import { effortRows } from "./effort.ts";
 import { DEFAULT_EFFORT, shownRows, slashRows } from "./panel.ts";
 import { type Effect, modesOf, notice, openAgent, type PanelRow, pickerAgent, type State, withYolo } from "./state.ts";
 
@@ -38,6 +39,7 @@ export async function runPicker(
     let what = "effort";
     if (change.addFolder !== undefined || change.removeFolder !== undefined) what = "folders";
     else if (change.profile !== undefined) what = "profile";
+    else if (change.ultracode !== undefined) what = "ultracode";
     else if (change.mode !== undefined) what = "mode";
     else if (change.model !== undefined) what = "model";
     if (error instanceof CoreError && error.code === "turn_running") {
@@ -59,6 +61,8 @@ function fill(state: State, choices: Choices) {
     panel.rows = slashRows(state);
   } else if (panel.kind === "profile") {
     panel.rows = profileRows(state);
+  } else if (panel.kind === "effort") {
+    panel.rows = effortRows(state, choices.models);
   } else if (panel.kind === "mode") {
     panel.rows = withYolo(state, choices.modes).map((m) => ({
       id: m.id,

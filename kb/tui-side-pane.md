@@ -5,7 +5,7 @@ date: 2026-12-17
 # A subagent is read in a pane beside the transcript, which keeps its place
 
 A click on a subagent's block, `ctrl+g` (the running one, else the last), or enter in the overview
-opens it in the side pane: about 45 percent of the main area (`SIDE_PERCENT`), at least `SIDE_MIN`
+opens it in the side pane: `[layout] sidePanePercent` (45) of the main area or a dragged share (`tui-resize`), at least `SIDE_MIN`
 cells, with `MAIN_MIN` left for the transcript. Narrower, it covers the transcript instead. The pane
 shows what it spent, what it was asked, then its items drawn by `itemsRows` at its width, so diffs
 and pictures look as they do in the transcript. It follows its end unless scrolled up. The wheel

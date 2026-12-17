@@ -246,15 +246,21 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       );
       need(r.mode === undefined || (typeof r.mode === "string" && r.mode !== ""), "mode must be a name");
       need(r.profile === undefined || (typeof r.profile === "string" && r.profile !== ""), "profile must be a name");
+      need(r.ultracode === undefined || typeof r.ultracode === "boolean", "ultracode is on or off");
       need(
-        r.model !== undefined || r.effort !== undefined || r.mode !== undefined || r.profile !== undefined,
-        "configure_agent needs a model, an effort, a mode or a profile",
+        r.model !== undefined ||
+          r.effort !== undefined ||
+          r.mode !== undefined ||
+          r.profile !== undefined ||
+          r.ultracode !== undefined,
+        "configure_agent needs a model, an effort, a mode, a profile or ultracode",
       );
       const change: AgentChoice = {};
       if (r.model !== undefined) change.model = r.model;
       if (r.effort !== undefined) change.effort = r.effort;
       if (r.mode !== undefined) change.mode = r.mode;
       if (r.profile !== undefined) change.profile = r.profile;
+      if (r.ultracode !== undefined) change.ultracode = r.ultracode;
       const session = find(ctx, r.session);
       // yolo runs commands unasked on the session's computer: the person there decides (kb/yolo.md).
       if (r.mode === "bypassPermissions" && !session.mayYolo(peer.local ? undefined : peer.device?.id)) {

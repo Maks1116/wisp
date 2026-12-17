@@ -7,6 +7,7 @@ import { join } from "node:path";
 const home = mkdtempSync(join(tmpdir(), "wisp-test-home-"));
 process.env.XDG_CONFIG_HOME = join(home, "config");
 process.env.XDG_DATA_HOME = join(home, "data");
+process.env.XDG_STATE_HOME = join(home, "state");
 // Nor the owner's running core: the default socket lives under XDG_RUNTIME_DIR.
 process.env.XDG_RUNTIME_DIR = join(home, "run");
 mkdirSync(process.env.XDG_RUNTIME_DIR, { mode: 0o700 });

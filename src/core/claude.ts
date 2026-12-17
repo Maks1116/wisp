@@ -428,6 +428,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         ...(!ctx.worker && chosen.folders?.length ? { additionalDirectories: chosen.folders } : {}),
         model: chosen.model,
         effort: chosen.effort ? (chosen.effort as EffortLevel) : undefined,
+        // Session-scoped in Claude Code, off unless a person turned it on (kb/ultracode.md).
+        ...(chosen.ultracode && !ctx.worker ? { settings: { ultracode: true } } : {}),
         permissionMode: modes.some((m) => m.id === chosen.mode)
           ? (forClaude(chosen.mode) as PermissionMode)
           : undefined,
@@ -788,7 +790,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   }
 
   async function configure(change: AgentChoice): Promise<AgentChoice> {
-    const { model, effort, mode } = change;
+    const { model, effort, mode, ultracode } = change;
+    if (ultracode !== undefined && ctx.worker) {
+      throw new Error("ultracode runs only in sessions on the computer that runs Claude");
+    }
     if (effort != null && !EFFORTS.includes(effort as EffortLevel)) {
       throw new Error(`effort must be one of ${EFFORTS.join(" ")}`);
     }
@@ -809,10 +814,21 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       chosen.model = model;
       applied.model = model;
     }
+    // A new level sent alone turns ultracode off: both go together to keep it (sdk.d.ts applyFlagSettings).
+    const keep = ultracode ?? (effort !== undefined && chosen.ultracode ? true : undefined);
+    if (effort !== undefined || ultracode !== undefined) {
+      await q?.applyFlagSettings({
+        ...(effort !== undefined ? { effortLevel: effort as EffortLevel | null } : {}),
+        ...(keep !== undefined ? { ultracode: keep } : {}),
+      });
+    }
     if (effort !== undefined) {
-      await q?.applyFlagSettings({ effortLevel: effort as EffortLevel | null });
       chosen.effort = effort;
       applied.effort = effort;
+    }
+    if (ultracode !== undefined) {
+      chosen.ultracode = ultracode;
+      applied.ultracode = ultracode;
     }
     if (mode !== undefined) {
       let now = mode;

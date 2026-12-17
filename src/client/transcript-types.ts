@@ -94,6 +94,8 @@ export type AgentView = {
   modelName?: string;
   /** Absent: the backend's default. */
   effort?: string;
+  /** Claude Code's standing workflows are on (kb/ultracode.md). */
+  ultracode?: true;
   mode?: string;
   profile?: string;
   /** Folders on the core's machine it may use beside the session's (kb/add-dir.md). */

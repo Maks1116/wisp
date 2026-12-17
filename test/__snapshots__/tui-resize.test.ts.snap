@@ -1,0 +1,55 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`dragging the sidebar's edge resizes it live, lights the edge while held, and the release keeps it 1`] = `
+" this machine  (here)                  │  ada  hello
+   ~/Projects/wisp                     │
+     ▌ Look around ⠋                   │ ⠋ working
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       │
+                                       ├────────────────────────────────────────────────────────────────────────────────
+ ───────────────────────────────────── │ › escape - cancel
+ settings                       ctrl+, │  opus-4-5    ⠋ working   ~/Projects/wisp"
+`;
+
+exports[`dragging the divider beside the subagent pane gives the pane a share of the main area 1`] = `
+" this machine  (here)      │  ada  hello                                      │ ▌ ⠋ Look around   Explore   working
+   ~/Projects/wisp         │                                                  │ asked to
+     ▌ Look around ⠋       │ ⠋ Look around   Explore   working                │   Look around.
+                           │                                                  │
+                           │ ⠋ working                                        │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │
+                           │                                                  │ escape - close   alt+o - switch
+                           ├──────────────────────────────────────────────────┴─────────────────────────────────────────────────────────────────────────────────
+ ───────────────────────── │ › escape - cancel
+ settings           ctrl+, │  opus-4-5    ⠋ working   ⠋ 1 subagent   ~/Projects/wisp"
+`;

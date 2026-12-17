@@ -11,6 +11,7 @@ export type Change = {
   profile?: string;
   addFolder?: string;
   removeFolder?: string;
+  ultracode?: boolean;
 };
 
 /** What the pickers ask of the core. A refused change rejects with the core's error. */

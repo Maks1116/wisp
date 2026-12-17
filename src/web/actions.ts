@@ -1,7 +1,7 @@
 import type { ImageInput } from "../protocol.ts";
 import { keepCore } from "./identity.ts";
 import type { Deps } from "./pairing.ts";
-import { changesSheet, sheetFor, subagentSheet } from "./sheets.ts";
+import { agentOf, changesSheet, sheetFor, subagentSheet } from "./sheets.ts";
 import { notice, type Sheet } from "./state.ts";
 
 export type { Deps } from "./pairing.ts";
@@ -72,14 +72,15 @@ export async function picked(d: Deps, id: string) {
   closeSheet(d);
   if (sheet.kind === "model" && options?.models.find((m) => m.id === id)?.efforts.length)
     return openSheet(d, "effort", id);
-  const change = configureChange(sheet, id);
+  const change = configureChange(sheet, id, !!agentOf(state)?.ultracode);
   await d.link.request({ type: "configure_agent", session: open, ...change }, core);
   if (state.open === open && state.core === core) state.options = undefined;
   d.changed();
 }
 
-function configureChange(sheet: Sheet, id: string) {
+function configureChange(sheet: Sheet, id: string, ultracode: boolean) {
   if (sheet.kind === "model") return { model: id };
+  if (sheet.kind === "effort" && id === "ultracode") return { model: sheet.model, ultracode: !ultracode };
   if (sheet.kind === "effort") return { model: sheet.model, effort: id };
   if (sheet.kind === "mode") return { mode: id };
   return { profile: id };

@@ -12,6 +12,8 @@ export type Input =
       x: number;
       y: number;
     }
+  /** The pointer moved with a button held: a drag. */
+  | { type: "drag"; x: number; y: number }
   | { type: "keyboardFlags"; flags: number }
   | { type: "deviceAttributes" }
   | { type: "graphics"; reply: string }
@@ -246,6 +248,7 @@ function csi(params: string, final: string, inputs: Input[]) {
     const base = b & ~(4 | 8 | 16 | 32);
     const button = BUTTONS[base];
     if (button && !(b & 32)) inputs.push({ type: "mouse", button, release: final === "m", x: x - 1, y: y - 1 });
+    else if (button === "left") inputs.push({ type: "drag", x: x - 1, y: y - 1 });
     return;
   }
   const parts = params.split(";");

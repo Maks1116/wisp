@@ -14,6 +14,7 @@ import { lendHere } from "./lend.ts";
 import { type Extra, type OtherCore, startLinks } from "./links.ts";
 import { paint } from "./paint.ts";
 import { canSuspend } from "./platform.ts";
+import { loadSizes, saveSizes } from "./resize.ts";
 import { load, watchConfig } from "./settings.ts";
 import { runWrite } from "./settings-edit.ts";
 import { launchEnv, signInPlan } from "./signin.ts";
@@ -56,6 +57,7 @@ export async function runApp(opts: AppOptions): Promise<"firstRun" | undefined> 
   const loaded = load(opts.configPath);
   const state = initialState(loaded.settings, size(), process.cwd(), homedir());
   state.pairings = () => pairingsHere();
+  state.sizes = loadSizes();
   configProblems(state, loaded.problems);
   if (opts.notices?.length) {
     const more = opts.notices.length > 1 ? `and ${opts.notices.length - 1} more` : undefined;
@@ -219,6 +221,8 @@ async function run(state: State, term: Terminal, opts: AppOptions) {
           },
           opts.socket,
         );
+      } else if (effect.kind === "saveSizes") {
+        saveSizes(state.sizes);
       } else if (effect.kind === "openFile") {
         openHere(state, effect.path);
       } else if (effect.kind === "attachPath" || effect.kind === "pasteImage") {

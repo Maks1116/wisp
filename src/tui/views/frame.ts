@@ -14,6 +14,7 @@ import { shut } from "../pairings.ts";
 import { panelWindow } from "../panel.ts";
 import { queueRows } from "../queue.ts";
 import { isOwn, ownWorker } from "../reach.ts";
+import { dividers } from "../resize.ts";
 import { openView, type SessionView, type State } from "../state.ts";
 import { truncate } from "../text.ts";
 import { drawDevices } from "./devices.ts";
@@ -59,11 +60,22 @@ export type Geometry = {
   side?: { x: number; y: number; width: number; height: number; rule: number; full: boolean };
 };
 
-/** The sidebar's width now, 0 when hidden or when the terminal is too narrow for it. */
+/** The sidebar is never narrower than this, and leaves the main area `MAIN_KEEP` columns. */
+export const SIDEBAR_MIN = 16;
+export const MAIN_KEEP = 40;
+
+/**
+ * The sidebar's width now, 0 when hidden or when the terminal is too narrow for it. A dragged width
+ * gives way to a narrow terminal down to `SIDEBAR_MIN`. The `[layout]` one hides instead, as it did.
+ */
 export function sidebarWidth(state: State): number {
   const { layout } = state.settings;
   const { width } = state.size;
-  return state.sidebar && layout.sidebarWidth > 0 && width >= layout.sidebarWidth + 40 ? layout.sidebarWidth : 0;
+  const dragged = state.sizes.sidebar;
+  if (!state.sidebar || (dragged === undefined && layout.sidebarWidth <= 0)) return 0;
+  if (dragged === undefined) return width >= layout.sidebarWidth + MAIN_KEEP ? layout.sidebarWidth : 0;
+  const most = width - MAIN_KEEP;
+  return most < SIDEBAR_MIN ? 0 : Math.max(SIDEBAR_MIN, Math.min(most, dragged));
 }
 
 /** The width beside the sidebar, the conversation's and the picker's with their margins. */
@@ -90,7 +102,8 @@ export function geometry(state: State): Geometry {
   const list = sideH - (side ? sidebarFoot(state, side - 3, sideH).length : 0);
   const sidebar = { x: layout.sidebar === "left" ? 0 : width - side, width: side, height: sideH, list };
   const paneH = Math.max(0, top - 1 - queueH);
-  const split = sideOpen(state) ? sideSplit(mainW - 2) : 0;
+  const share = state.sizes.side ?? layout.sidePanePercent / 100;
+  const split = sideOpen(state) ? sideSplit(mainW - 2, share) : 0;
   const paneW = split ? mainW - 5 - split : Math.max(1, mainW - 2);
   let beside: Geometry["side"];
   if (split)
@@ -274,9 +287,17 @@ export function frame(state: State): { grid: Grid; images: Box[] } {
     grid.line(g.status.x, g.status.y, statusLine(state, g.status.width), g.status.x + g.status.width);
   }
   joinRules(grid, glyphs, rules);
+  if (state.drag) lightDivider(state, grid, g);
   drawMenu(state, grid);
   if (state.menu) grid.cursor = null;
   return { grid, images: [...images.values()] };
+}
+
+/** The divider being dragged, drawn in the accent so it shows it is held. */
+function lightDivider(state: State, grid: Grid, g: Geometry) {
+  const d = dividers(state, g).find((each) => each.divider === state.drag);
+  if (!d) return;
+  for (let y = d.y; y < d.y + d.height; y++) grid.fg[y * grid.width + d.x] = "accent";
 }
 
 type Rect = { x: number; y: number; width: number; height: number };

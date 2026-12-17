@@ -66,6 +66,8 @@ export type AgentChoice = {
   mode?: string;
   profile?: string;
   folders?: string[];
+  /** Claude Code's standing workflows, off unless a person turned them on (kb/ultracode.md). */
+  ultracode?: boolean;
 };
 
 export type DriverContext = {

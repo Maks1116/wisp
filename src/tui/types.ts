@@ -37,7 +37,8 @@ export type PanelKind =
   | "update"
   | "changelog"
   | "send"
-  | "mcp";
+  | "mcp"
+  | "effort";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -100,6 +101,7 @@ export type Effect =
   | { kind: "rename"; session: SessionId; title: string }
   | { kind: "copy"; text: string }
   | { kind: "openFile"; path: string }
+  | { kind: "saveSizes" }
   | { kind: "load"; panel: PanelKind }
   | { kind: "configure"; change: Change; label: string }
   | { kind: "cycleMode" }

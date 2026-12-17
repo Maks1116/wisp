@@ -20,6 +20,7 @@ import { startPush } from "./push.ts";
 import { browserPlatform } from "./push-browser.ts";
 import { openTarget, shortKey } from "./push-shapes.ts";
 import { subagentPath } from "./sheets.ts";
+import { startSideDrag } from "./side-drag.ts";
 import { initialState, notice, type Sheet } from "./state.ts";
 import { memoryStore, type Store } from "./store.ts";
 import { answers } from "./turns.ts";
@@ -422,6 +423,8 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     cancel: () => actions.cancel!(prompt),
   });
   const keys = listenKeys({ ...d, prompt });
+  const sideEl = document.getElementById("side");
+  if (sideEl) startSideDrag(sideEl);
   phoneLayers = startPhone({
     state,
     changed,

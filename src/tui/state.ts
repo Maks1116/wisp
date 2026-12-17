@@ -32,6 +32,12 @@ export type Landmark =
   Shared | { turn: number; at: number; kind: "file"; from: string; name: string; path: string; bytes: number };
 export type { DevicesView, Effect, Menu, Panel, PanelKind, PanelRow, SettingsView } from "./types.ts";
 
+/** The sidebar's edge, and the rule between the transcript and the subagent side pane. */
+export type Divider = "sidebar" | "side";
+
+/** `sidebar`: its width in columns. `side`: the side pane's share of the main area, 0 to 1. */
+export type Sizes = { sidebar?: number; side?: number };
+
 export type Scroll = { follow: boolean; top: number; seen: number };
 
 export type SessionView = {
@@ -149,6 +155,12 @@ export type State = {
   sidebarTop?: number;
   /** The row `sidebarTop` was pinned to and how far below the top it was, so a list that changes does not jump. */
   sidebarAnchor?: { key: string; offset: number };
+  /** Sizes set by dragging a divider or by its keys, kept across restarts. They override `[layout]` until reset. */
+  sizes: Sizes;
+  /** The divider being dragged, from the press until the release. */
+  drag?: Divider;
+  /** The last press on a divider, for a double click. */
+  dividerPress?: { divider: Divider; at: number };
   helpTop: number;
   /** The right-click menu, while open: it takes every key and click. */
   menu?: Menu;
@@ -218,6 +230,7 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
     now: Date.now(),
     configProblems: [],
     helpTop: 0,
+    sizes: {},
   } as unknown as State;
   return holdCores(state, local);
 }

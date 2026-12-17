@@ -46,6 +46,8 @@ export type SettingRow = {
 /** The numeric `[layout]` values the screen changes with left and right or by typing. */
 export const NUMBERS = [
   "sidebarWidth",
+  "sidePanePercent",
+  "proseWidth",
   "promptMaxLines",
   "promptPadding",
   "panelMaxRows",
@@ -60,6 +62,14 @@ function shown(v: unknown): string {
   if (v === true) return "on";
   if (v === false) return "off";
   return String(v);
+}
+
+/** A width a divider was dragged to, which wins over the setting until a double click on it. */
+function dragged(state: State, key: (typeof NUMBERS)[number]): string {
+  const { sidebar, side } = state.sizes;
+  if (key === "sidebarWidth" && sidebar !== undefined) return `   dragged to ${sidebar}`;
+  if (key === "sidePanePercent" && side !== undefined) return `   dragged to ${Math.round(side * 100)}`;
+  return "";
 }
 
 /** The settings screen's rows: accounts, the agent's defaults, the interface, keys, then the facts. */
@@ -94,7 +104,7 @@ export function settingsRows(state: State): SettingRow[] {
   rows.push(row("layout.account", "account pill", shown(layout.status.includes("account")), { kind: "segment" }));
   for (const key of NUMBERS) {
     const input = view.input?.id === `layout.${key}` ? view.input : undefined;
-    const text = input ? "" : String(layout[key]);
+    const text = input ? "" : `${layout[key]}${dragged(state, key)}`;
     const r = row(`layout.${key}`, key, text, { kind: "number", key, now: layout[key] }, "left/right - change");
     if (!input) {
       rows.push(r);

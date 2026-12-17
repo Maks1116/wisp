@@ -345,6 +345,7 @@ export function startLink(state: State, opts: LinkOptions) {
           return;
         case "copy":
         case "openFile":
+        case "saveSizes":
         case "quit":
           return;
       }

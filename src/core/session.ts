@@ -244,6 +244,7 @@ export class Session {
         ...(a.resolved ? { resolved: a.resolved } : {}),
         ...(a.modelName ? { modelName: a.modelName } : {}),
         ...(a.effort ? { effort: a.effort } : {}),
+        ...(a.chosen.ultracode ? { ultracode: true as const } : {}),
         ...(a.mode ? { mode: a.mode } : {}),
         profile: a.profile ?? "default",
         ...(a.queue.length ? { queued: a.queue.length } : {}),
@@ -457,12 +458,19 @@ export class Session {
   /** Applies a choice now and at every later start. Model and effort wait for the turn to end. */
   async configure(by: Actor, agentId: AgentId | undefined, change: AgentChoice): Promise<void> {
     const agent = this.agent(agentId);
-    const waits = change.model !== undefined || change.effort !== undefined || change.profile !== undefined;
+    const waits =
+      change.model !== undefined ||
+      change.effort !== undefined ||
+      change.profile !== undefined ||
+      change.ultracode !== undefined;
     if (agent.turn && waits) {
       throw new WispError(
         "turn_running",
-        `${agent.id} is still working: change the model, effort or profile after the turn`,
+        `${agent.id} is still working: change the model, effort, ultracode or profile after the turn`,
       );
+    }
+    if (change.ultracode !== undefined && this.worker) {
+      throw new WispError("unsupported", "ultracode runs only in sessions on the computer that runs Claude");
     }
     const profiles = this.hooks.profiles;
     if (change.profile !== undefined && profiles && !profiles.list().some((p) => p.id === change.profile)) {
@@ -478,6 +486,9 @@ export class Session {
     }
     if (applied.effort !== undefined && applied.effort !== agent.chosen.effort) {
       this.record(by, { type: "agent_effort", agent: agent.id, effort: applied.effort });
+    }
+    if (applied.ultracode !== undefined && applied.ultracode !== (agent.chosen.ultracode ?? false)) {
+      this.record(by, { type: "agent_ultracode", agent: agent.id, on: applied.ultracode });
     }
     if (applied.mode !== undefined && (applied.mode !== agent.mode || agent.chosen.mode === undefined)) {
       this.record(by, { type: "agent_mode", agent: agent.id, mode: applied.mode });

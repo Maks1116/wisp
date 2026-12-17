@@ -45,6 +45,8 @@ export type EventBody =
   | { type: "agent_model"; agent: AgentId; model: string; resolved?: string; name?: string }
   /** `null` is the backend's default. */
   | { type: "agent_effort"; agent: AgentId; effort: string | null }
+  /** Ultracode on or off: Claude Code's standing workflows, for sessions that run its own tools (kb/ultracode.md). */
+  | { type: "agent_ultracode"; agent: AgentId; on: boolean }
   /** As chosen (by a person or the core) or as the backend reports it (by the agent). */
   | { type: "agent_mode"; agent: AgentId; mode: string }
   /** `reason` when the core moved it on its own, as when a profile reached its limit. */
@@ -300,6 +302,8 @@ export type RequestBody =
       effort?: string | null;
       mode?: string;
       profile?: string;
+      /** Ultracode on or off. Not for a session on another computer (kb/ultracode.md). */
+      ultracode?: boolean;
       /**
        * A folder on the core's machine the agent may use too, or one to take back (kb/add-dir.md).
        * Not for a session on another computer: its folders are added there.
@@ -746,6 +750,7 @@ export type SessionInfo = {
     resolved?: string;
     modelName?: string;
     effort?: string;
+    ultracode?: true;
     mode?: string;
     profile?: string;
     queued?: number;

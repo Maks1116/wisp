@@ -5,13 +5,13 @@ import { endSignals } from "./platform.ts";
 
 const CSI = "\x1b[";
 
-/** Alternate screen, hidden cursor, no autowrap, bracketed paste, SGR mouse. Then the queries, DA1 last. */
-export const ENTER = `${CSI}?1049h${CSI}?25l${CSI}?7l${CSI}?2004h${CSI}?1000h${CSI}?1006h${CSI}?u${QUERY}${CSI}16t${CSI}c`;
+/** Alternate screen, hidden cursor, no autowrap, bracketed paste, SGR mouse with drags. Then the queries, DA1 last. */
+export const ENTER = `${CSI}?1049h${CSI}?25l${CSI}?7l${CSI}?2004h${CSI}?1002h${CSI}?1006h${CSI}?u${QUERY}${CSI}16t${CSI}c`;
 export const PUSH_KEYS = `${CSI}>1u`;
 export const POP_KEYS = `${CSI}<u`;
-export const LEAVE = `${CSI}?1006l${CSI}?1000l${CSI}?2004l${CSI}?7h${CSI}0m${CSI}?25h${CSI}?1049l`;
+export const LEAVE = `${CSI}?1006l${CSI}?1002l${CSI}?2004l${CSI}?7h${CSI}0m${CSI}?25h${CSI}?1049l`;
 /** ENTER without the queries, for coming back: their answers are known. */
-export const RETURN = `${CSI}?1049h${CSI}?25l${CSI}?7l${CSI}?2004h${CSI}?1000h${CSI}?1006h`;
+export const RETURN = `${CSI}?1049h${CSI}?25l${CSI}?7l${CSI}?2004h${CSI}?1002h${CSI}?1006h`;
 
 /** Giving the terminal back: keyboard flags popped, images deleted, then every mode undone. */
 export function suspendBytes(pushed: boolean, images: string): string {

@@ -76,6 +76,9 @@ export class Transcript {
       case "agent_effort":
         this.agents[e.agent] = { ...this.agents[e.agent]!, effort: e.effort ?? undefined };
         return;
+      case "agent_ultracode":
+        this.agents[e.agent] = { ...this.agents[e.agent]!, ultracode: e.on || undefined };
+        return;
       case "agent_mode":
         this.agents[e.agent] = { ...this.agents[e.agent]!, mode: e.mode };
         return;

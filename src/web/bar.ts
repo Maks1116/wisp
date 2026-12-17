@@ -79,7 +79,10 @@ export function modelText(state: WebState): { name: string; role: string } | und
   const listed = state.options?.models.find((m) => m.id === a.model)?.name;
   let name = listed ?? a.modelName ?? readableModel(a.model);
   if (a.model === "default" && a.resolved) name = readableModel(a.resolved);
-  return { name: [name, a.effort].filter(Boolean).join(" "), role: modelRole(a.resolved ?? a.model) };
+  return {
+    name: [name, a.effort, a.ultracode && "ultracode"].filter(Boolean).join(" "),
+    role: modelRole(a.resolved ?? a.model),
+  };
 }
 
 function model(state: WebState): Child {

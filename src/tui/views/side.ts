@@ -7,15 +7,15 @@ import { allSubagents, spent, subagentHead } from "./subagent.ts";
 import type { Question } from "./tool.ts";
 import { type Ctx, collect, itemsRows, type Row } from "./transcript.ts";
 
-/** The side pane takes this share of the main area, if both it and the transcript keep their minimum. */
-export const SIDE_PERCENT = 45;
+/** Neither the side pane nor the transcript beside it gets narrower than these. */
 export const SIDE_MIN = 36;
 export const MAIN_MIN = 48;
 
-/** The side pane's width beside a transcript area `inner` cells wide, or 0 when both do not fit. */
-export function sideSplit(inner: number): number {
-  const side = Math.max(SIDE_MIN, Math.round((inner * SIDE_PERCENT) / 100));
-  return inner - side - 3 >= MAIN_MIN ? side : 0;
+/** The side pane's width at `share` of a transcript area `inner` cells wide, kept within both minimums, or 0 when both do not fit. */
+export function sideSplit(inner: number, share: number): number {
+  const most = inner - 3 - MAIN_MIN;
+  if (most < SIDE_MIN) return 0;
+  return Math.max(SIDE_MIN, Math.min(most, Math.round(inner * share)));
 }
 
 export type Side = { sub: Subagent; turn: Turn; all: Subagent[] };

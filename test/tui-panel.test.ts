@@ -87,6 +87,7 @@ test("typing / lists wisp's commands, then the backend's; enter runs ours and in
   expect(s.text).toMatchSnapshot();
   expect(state.panel!.rows!.map((r) => r.label)).toEqual([
     "/model",
+    "/effort",
     "/mode",
     "/profile",
     "/rename",

@@ -125,12 +125,17 @@ p {
 
 /* Two columns as in the terminal: the sidebar beside the pane, a thin rule between. */
 #side {
-  width: 34ch;
+  width: var(--side-width, 34ch);
   flex: none;
   overflow-y: auto;
   border-right: 1px solid var(--border);
   padding: 6px 0 12px;
   overscroll-behavior: contain;
+}
+#side.edge,
+#side.dragging {
+  cursor: col-resize;
+  border-right-color: var(--accent);
 }
 body.no-side #side,
 body.side-hidden #side {

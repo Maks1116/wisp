@@ -51,7 +51,7 @@ const count = (s: string, needle: string) => s.split(needle).length - 1;
 test("on a kitty-like terminal: queries answered, keys pushed, a turn shown, Ctrl+C twice restores everything", async () => {
   const t = await pty();
   await t.until("\x1b[c");
-  expect(t.out()).toStartWith("\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?2004h\x1b[?1000h\x1b[?1006h\x1b[?u");
+  expect(t.out()).toStartWith("\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?2004h\x1b[?1002h\x1b[?1006h\x1b[?u");
   t.send("\x1b[?0u\x1b_Gi=31;OK\x1b\\\x1b_Gi=32,e=T,U=1;OK\x1b\\\x1b[6;18;9t\x1b[?62;22c");
   await t.until(PUSH_KEYS);
   await t.until("No session open.");
