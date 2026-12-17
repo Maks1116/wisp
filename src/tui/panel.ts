@@ -7,6 +7,7 @@ import * as ed from "./editor.ts";
 import { arrivalRows, copyArrival } from "./file-offers.ts";
 import { INVITE_ROWS, makeInvite } from "./invite.ts";
 import { chord, type Input, type Key } from "./keys.ts";
+import { mcpChoose } from "./mcp-panel.ts";
 import { dismissMention, insertMention } from "./mentions.ts";
 import { noteRows } from "./note.ts";
 import { openOverview, overviewKey, overviewRows, showSubagent } from "./overview.ts";
@@ -33,6 +34,8 @@ const TITLES: Record<PanelKind, string> = {
   arrivals: "Sent here",
   update: "Update",
   changelog: "Changelog",
+  send: "Send to",
+  mcp: "MCP servers",
 };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
@@ -198,6 +201,12 @@ export function choose(
   if (panel.kind === "arrivals") return copyArrival(state, row, effects);
   if (panel.kind === "update") return void effects.push({ kind: "update" });
   if (panel.kind === "changelog") return;
+  if (panel.kind === "send") return void effects.push({ kind: "sendFile", path: panel.send ?? "", to: row.id });
+  if (panel.kind === "mcp") {
+    // The panel stays open, its rows replaced by the answer.
+    state.panel = panel;
+    return mcpChoose(row, effects);
+  }
   if (panel.kind === "slash") {
     if (row.action) {
       state.editor = ed.emptyEditor();

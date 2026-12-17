@@ -113,6 +113,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     profiles: settings.hooks.profiles,
     work: (device, cwd, tool, input) => workers.call(device, cwd, tool, input),
     workerFolders: (device) => workers.foldersOf(device),
+    workerTools: (device) => workers.toolsOf(device),
     files: (from) => transfers.forSession(from),
     // The reach of a device by id: the pairing looks only at the id.
     deviceReach: (device) => reachOf({ local: false, device: { id: device, name: "" } } as Peer),

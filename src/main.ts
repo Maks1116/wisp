@@ -26,6 +26,7 @@ const USAGE = `usage:
   wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] [--image PATH]... <text>
   wisp sessions [--socket PATH]                             list sessions
   wisp limits [--socket PATH] [--json] [--refresh]          each account's usage limits
+  wisp send PATH [--to COMPUTER] [--core NAME] [--socket PATH]   send a file or folder from here to another computer
   wisp ticket [--socket PATH] [--worker] [--approver]       a one-use pairing ticket from this computer
   wisp join [INVITE] [--dir PATH] [--add-dir PATH] [--name NAME] [--core NAME] [--headless] [--accept-files COMPUTER]   paste an invite, then share this folder while wisp is open
   wisp worker --core NAME --dir PATH [--add-dir PATH] [--name LABEL] [--accept-files COMPUTER]   share PATH with a paired computer, with no one at this one
@@ -362,6 +363,11 @@ if (command === "update") {
   process.exit(await (await import("./update/cli.ts")).updateCommand({ socket }));
 }
 if (command === "changelog") process.exit((await import("./update/cli.ts")).changelogCommand());
+if (command === "send") {
+  const out = (line: string) => process.stdout.write(`${line}\n`);
+  const socket = parse([]).socket;
+  process.exit(await (await import("./client/send-cli.ts")).sendCli(argv, { out, cwd: process.cwd(), socket }));
+}
 if (command === "web") process.exit(await (await import("./web/serve.ts")).webCommand(argv));
 if (command === "install") process.exit((await import("./install.ts")).installCommand(argv));
 if (command === "tray") process.exit(await (await import("./tray/main.ts")).trayCommand(argv));

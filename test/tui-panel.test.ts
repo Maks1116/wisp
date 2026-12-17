@@ -107,6 +107,8 @@ test("typing / lists wisp's commands, then the backend's; enter runs ours and in
     "/exit",
     "/changes",
     "/files",
+    "/send",
+    "/mcp",
     "/archive",
     "/archived",
     "/delete",

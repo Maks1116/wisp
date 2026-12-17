@@ -89,6 +89,8 @@ the folder you opened wisp in. Commands do not.
   prints them for a status bar widget.
 - **Pictures in prompts.** Paste one, or `wisp say --image PATH`.
 - **Subagents and plan mode** as in Claude Code.
+- **MCP servers of the computer a session runs on.** A guest's `.mcp.json` and `[mcp]` servers
+  run on the guest's computer, for the guest's sessions there.
 - **A tray icon** on Linux that marks sessions waiting for you.
 
 ## Commands

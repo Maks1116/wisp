@@ -11,12 +11,14 @@ import { devicePaired, devicesArrived, listGuests, remoteKnown } from "./devices
 import { offerArrived, offerEnded, progressArrived } from "./file-offers.ts";
 import { newFolderRequest } from "./folders.ts";
 import { accountsRequest } from "./guest-accounts.ts";
+import { mcpRequest } from "./mcp-panel.ts";
 import { filesListed } from "./mentions.ts";
 import { noteArrived, noteRequest } from "./note.ts";
 import { runPicker } from "./pickers.ts";
 import { pictureFetcher, picturesOf } from "./pictures.ts";
 import { forbiddenText, homePlace } from "./reach.ts";
 import { elsewhere, napper, refusedNow } from "./refusal.ts";
+import { sendFileRequest } from "./send-file.ts";
 import { removeSession } from "./sessions.ts";
 import { configTaken } from "./settings-edit.ts";
 import { infoArrived, profilesArrived } from "./settings-screen.ts";
@@ -303,6 +305,11 @@ export function startLink(state: State, opts: LinkOptions) {
           return opts.changed();
         case "newFolder":
           return await newFolderRequest(state, c, effect);
+        case "sendFile":
+          await sendFileRequest(state, c, effect);
+          return opts.changed();
+        case "mcp":
+          return await mcpRequest(state, c, effect, opts.changed);
         case "setConfig":
           try {
             await c.request({ type: "set_config", edits: effect.edits });

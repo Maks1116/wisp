@@ -29,6 +29,7 @@ import {
   type QuestionAnswer,
   type Usage,
 } from "../protocol.ts";
+import { spawnIn, type Units, units } from "../units.ts";
 import { type CatalogMarks, claudeConfigDir, readCatalog } from "./catalog.ts";
 import {
   FETCH_FILE,
@@ -42,6 +43,7 @@ import {
 import { fileChange, limitWindows, resultContent, toolTitle } from "./claude-results.ts";
 import { ClaudeSubagents } from "./claude-subagents.ts";
 import { lentText, shownTool, WorkerChanges, workerDecision, workerOptions } from "./claude-worker.ts";
+import { mcpNames } from "./claude-worker-mcp.ts";
 import type { AgentChoice, Baseline, Driver, DriverContext } from "./driver.ts";
 import { carryConversation, DEFAULT_PROFILE, type ProfileSpec, signInCommand } from "./profiles.ts";
 import { ASK_TOOL, QUESTION_CHOICES, questionsFrom, toolAnswers } from "./questions.ts";
@@ -58,6 +60,8 @@ export type ClaudeOptions = {
   query?: typeof query;
   /** Text added after Claude Code's own system prompt, asked for each time a conversation starts. */
   append?: () => string | undefined;
+  /** systemd's user manager, to start each agent process in a scope of the session's own. */
+  units?: Units;
 };
 
 const EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
@@ -245,7 +249,9 @@ const CHOICES: Choice[] = [
 
 /** One long-lived Claude Code process per agent, fed prompts through its streaming input. */
 export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver {
-  let run: { q: Query; inbox: Inbox<SDKUserMessage>; done: Promise<void>; dir: string } | undefined;
+  let run:
+    | { q: Query; inbox: Inbox<SDKUserMessage>; done: Promise<void>; dir: string; where: { scope?: string } }
+    | undefined;
   let turn = false;
   let cancelled = false;
   let refused = false;
@@ -254,6 +260,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   let starting = false;
   let costBase: number | undefined;
   let stderr = "";
+  const placer = options.units ?? units;
   const asks = new Map<AskId, (choice: string | null, answers?: QuestionAnswer[]) => void>();
   const streaming = new Map<string, string>();
   const blocks = new Map<string, number>();
@@ -269,6 +276,10 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   let modeNow: string | undefined;
   /** The folders the agent was last told its worker lends (kb/add-dir.md). */
   let toldLent = "";
+  /** The worker's MCP tools the running process was started with (kb/worker-mcp.md). */
+  let startedTools = "";
+  let startedNames: string[] = [];
+  const toolsNow = () => JSON.stringify(ctx.worker?.tools?.() ?? []);
   /** Aborted at each cancel, so a send stops between parts. */
   let sendStop = new AbortController();
   let claudeSession: string | undefined;
@@ -374,11 +385,17 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     const inbox = createInbox<SDKUserMessage>();
     const env = childEnv();
     stderr = "";
+    const where: { scope?: string } = {};
+    const keepTail = (data: string) => {
+      stderr = (stderr + data).slice(-2000);
+    };
     const resume = claudeSession ?? resumeId;
     costBase = resume ? undefined : 0;
     starting = true;
     ctx.emit({ type: "agent_state", state: "starting" });
     toldLent = JSON.stringify(ctx.worker?.folders?.() ?? []);
+    startedTools = toolsNow();
+    startedNames = mcpNames(ctx.worker?.tools?.() ?? []);
     const files = ctx.files && filesAround(ctx.files);
     const { append, ...hands } = ctx.worker
       ? workerOptions(
@@ -415,16 +432,24 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           ? (forClaude(chosen.mode) as PermissionMode)
           : undefined,
         allowDangerouslySkipPermissions: (!away && options.allowBypass) || undefined,
-        stderr: (data) => {
-          stderr = (stderr + data).slice(-2000);
-        },
+        stderr: keepTail,
+        // Its own scope, so the memory killer takes this session and not the core (kb/systemd-units.md).
+        ...(placer.slice(ctx.session)
+          ? {
+              spawnClaudeCodeProcess: spawnIn((command) => {
+                const placed = placer.agent(ctx.session, ctx.agent, command);
+                where.scope = placed?.scope;
+                return placed?.command ?? command;
+              }, keepTail),
+            }
+          : {}),
         canUseTool: (name, input, { signal, suggestions, title, toolUseID, suppressAlwaysAllowRule, agentID }) => {
           // The agent's own questions are answered, never allowed or rejected, in every mode.
           const questions = name === ASK_TOOL ? questionsFrom(input) : undefined;
           if (questions) return askQuestions(input, questions, signal, toolUseID, agentID);
           // A send asks for itself, in every mode (claude-files.ts).
           if (FILE_TOOLS.includes(name)) return Promise.resolve({ behavior: "allow" as const });
-          const decided = ctx.worker ? workerDecision(name, chosen.mode) : "ask";
+          const decided = ctx.worker ? workerDecision(name, chosen.mode, startedNames) : "ask";
           if (decided === "allow") return Promise.resolve({ behavior: "allow" as const });
           if (decided === "deny") {
             return Promise.resolve({
@@ -463,7 +488,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         },
       },
     });
-    const current = { q, inbox, done: Promise.resolve(), dir: configDir() };
+    const current = { q, inbox, done: Promise.resolve(), dir: configDir(), where };
     current.done = consume(current);
     run = current;
     running.set(current.dir, (running.get(current.dir) ?? new Set()).add(q));
@@ -481,7 +506,11 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     if (stopping || run !== current) return;
     run = undefined;
     for (const settle of asks.values()) settle(null);
-    const message = stderr.trim() ? `${why}: ${stderr.trim()}` : why;
+    const tail = stderr.trim();
+    const oom = !!current.where.scope && (await placer.outOfMemory(current.where.scope));
+    // A prompt or a stop while systemd was asked belongs to what came after.
+    if (stopping || run) return;
+    const message = oom ? "stopped: out of memory" : tail ? `${why}: ${tail}` : why;
     subagents.processEnded("the agent's process ended");
     if (turn) end("failed", message);
     ctx.emit({
@@ -849,6 +878,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       cancelled = false;
       refused = false;
       loggedOut = false;
+      // Claude Code takes its MCP servers at its start: new tools there mean a start that resumes.
+      if (run && ctx.worker && toolsNow() !== startedTools) close();
       const running = !!run;
       if (run) ctx.emit({ type: "agent_state", state: "working" });
       else if (!start()) return;
@@ -884,6 +915,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       const done = run?.done;
       close();
       await Promise.race([done, Bun.sleep(3000)]);
+      // For good: what the agent started and left running goes too, never at a turn's end.
+      placer.stopSession(ctx.session);
     },
   };
 }

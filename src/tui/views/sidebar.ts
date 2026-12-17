@@ -119,23 +119,26 @@ function coreRows(state: State, width: number, here: boolean): SidebarRow[] {
     chosen = { ...(state.newWorker ? { worker: state.newWorker } : {}), cwd: state.newCwd };
   const typing = here && state.newFolder?.core === state.at && !state.newFolder.here ? state.newFolder : undefined;
   for (const c of list) {
-    const root = c.worker && !c.away ? state.workers?.find((w) => w.name === c.worker)?.root : undefined;
+    const lends = c.worker && !c.away ? state.workers?.find((w) => w.name === c.worker) : undefined;
+    const root = lends?.root;
+    const lent = lends ? [lends.root, ...(lends.folders ?? [])] : [];
+    const base = baseOf(c, root);
     if (many) {
       if (rows.length) rows.push({ line: [] });
-      const base = baseOf(c, root);
       const picked = !!state.onComputer && samePlace(base, chosen);
       const tags = [c.here && "here", c.guest && "guest", c.away && "away"].filter(Boolean).join(", ");
       const name = truncate(c.name, Math.max(4, width - (tags ? tags.length + 4 : 0)), glyphs.ellipsis);
       const line: Line = [{ text: name, style: { fg: picked ? "accent" : c.away ? "textMute" : "text", bold: true } }];
       if (tags) line.push({ text: `  (${tags})`, style: { fg: c.away ? "warn" : "textMute" } });
       rows.push({ line, ...(base ? { place: base, computer: true } : {}) });
-      if (typing?.computer && samePlace(typing.place, base))
-        rows.push(typingRow(typing.editor, width, state.settings.glyphs.ellipsis));
     }
+    // Under the computer's row, or above its folders when it has no row.
+    if (typing?.computer && samePlace(typing.place, base))
+      rows.push(typingRow(typing.editor, width, state.settings.glyphs.ellipsis));
     for (const f of c.folders) {
       const place: Place = { ...(c.worker ? { worker: c.worker } : {}), cwd: f.cwd };
       const picked = !state.onComputer && samePlace(place, chosen);
-      const unshared = root !== undefined && !withinRoot(root, f.cwd, c.os);
+      const unshared = lends !== undefined && !lent.some((r) => withinRoot(r, f.cwd, c.os));
       const tag = unshared ? "  not shared" : "";
       const path = shortPath(f.cwd, c.home, Math.max(5, width - 2 - tag.length));
       const line: Line = [

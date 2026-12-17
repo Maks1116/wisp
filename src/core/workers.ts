@@ -2,6 +2,9 @@ import {
   type CoreMessage,
   FOLDERS_MAX,
   MAX_IMAGE_BYTES,
+  MCP_LIMITS,
+  type McpServerInfo,
+  type McpToolInfo,
   type Request,
   type Result,
   type WorkChange,
@@ -79,7 +82,45 @@ export const WORK_MS = 120_000;
 export const RUN_SLACK_MS = 15_000;
 export const WORK_TEXT_MAX = 100_000;
 
-type Live = { peer: Peer; info: WorkerInfo; calls: Map<string, (result: WorkResult) => void> };
+type Live = {
+  peer: Peer;
+  info: WorkerInfo;
+  calls: Map<string, (result: WorkResult) => void>;
+  /** Its MCP servers' tools (kb/worker-mcp.md). */
+  tools: McpToolInfo[];
+};
+
+const MCP_NAME = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The tools a worker says its MCP servers offer, checked and capped, or undefined when malformed. */
+export function mcpTools(tools: unknown): McpToolInfo[] | undefined {
+  if (!Array.isArray(tools)) return undefined;
+  const kept: McpToolInfo[] = [];
+  const perServer = new Map<string, number>();
+  for (const t of tools as Partial<McpToolInfo>[]) {
+    if (typeof t !== "object" || t === null) return undefined;
+    if (typeof t.server !== "string" || !MCP_NAME.test(t.server) || t.server.length > 40 || t.server === "wisp")
+      return undefined;
+    if (typeof t.name !== "string" || !MCP_NAME.test(t.name)) return undefined;
+    if (t.description !== undefined && typeof t.description !== "string") return undefined;
+    const schema = t.inputSchema;
+    if (typeof schema !== "object" || schema === null || Array.isArray(schema) || schema.type !== "object")
+      return undefined;
+    if (JSON.stringify(schema).length > MCP_LIMITS.schema) return undefined;
+    const n = perServer.get(t.server) ?? 0;
+    if (n >= MCP_LIMITS.perServer || kept.length >= MCP_LIMITS.tools) continue;
+    if (kept.some((k) => k.server === t.server && k.name === t.name)) continue;
+    perServer.set(t.server, n + 1);
+    kept.push({
+      server: t.server,
+      name: t.name,
+      ...(t.description ? { description: printable(t.description, MCP_LIMITS.description) } : {}),
+      inputSchema: schema,
+      ...(t.readOnly === true ? { readOnly: true } : {}),
+    });
+  }
+  return kept;
+}
 
 export type WorkersAround = {
   /** Whether the core's machine let this device take work. Asked at the offer and at each call. */
@@ -128,10 +169,12 @@ export class Workers {
     return found && { ...found.info };
   }
 
-  request(peer: Peer, r: Request): Result | undefined {
+  request(peer: Peer, r: Request): Result | Promise<Result> | undefined {
     if (r.type === "offer_worker") return this.offer(peer, r);
     if (r.type === "work_done") return this.done(peer, r);
     if (r.type === "worker_folders") return this.folders(peer, r);
+    if (r.type === "worker_tools") return this.toolsChanged(peer, r);
+    if (r.type === "worker_mcp") return this.mcp(peer, r);
     return undefined;
   }
 
@@ -168,6 +211,8 @@ export class Workers {
       before.peer.send({ type: "worker_replaced", message: REPLACED });
       this.gone(before.peer, true);
     }
+    const tools = r.tools === undefined ? [] : mcpTools(r.tools);
+    if (!tools) throw new WispError("bad_request", "tools is a list of MCP tools");
     const folders = r.folders === undefined ? [] : workFolders(r.folders);
     if (!folders) throw new WispError("bad_request", `folders is a list of at most ${FOLDERS_MAX} absolute paths`);
     const info: WorkerInfo = {
@@ -181,7 +226,7 @@ export class Workers {
     const back = this.away.get(device.id);
     if (back) clearTimeout(back.timer);
     this.away.delete(device.id);
-    this.live.set(device.id, { peer, info, calls: new Map() });
+    this.live.set(device.id, { peer, info, calls: new Map(), tools });
     this.around.note(`worker ${name} offered by device ${printable(device.name)}`);
     const first = this.around.firstOffer?.(peer) ?? false;
     // The same worker again after a blip, or a link it replaced, is no news.
@@ -226,6 +271,38 @@ export class Workers {
     this.around.note(`worker ${w.info.name} lends ${folders.length + 1} folders`);
     this.around.changed();
     return { type: "done" };
+  }
+
+  private toolsChanged(peer: Peer, r: Extract<Request, { type: "worker_tools" }>): Result {
+    const w = peer.device && this.live.get(peer.device.id);
+    if (!w || w.peer !== peer) throw new WispError("bad_request", "this connection offers no worker");
+    const tools = mcpTools(r.tools);
+    if (!tools) throw new WispError("bad_request", "tools is a list of MCP tools");
+    w.tools = tools;
+    this.around.note(`worker ${w.info.name} offers ${tools.length} MCP tools`);
+    return { type: "done" };
+  }
+
+  /** A device's own servers, listed or turned on or off by its own worker. Never another's. */
+  private async mcp(peer: Peer, r: Extract<Request, { type: "worker_mcp" }>): Promise<Result> {
+    const w = peer.device && this.live.get(peer.device.id);
+    if (!w) throw new WispError("forbidden", "only a device that lends a folder now has MCP servers here");
+    if (!["list", "on", "off"].includes(r.action)) throw new WispError("bad_request", "action is list, on or off");
+    if (r.action !== "list" && (typeof r.server !== "string" || !MCP_NAME.test(r.server))) {
+      throw new WispError("bad_request", "server is the name of one of its MCP servers");
+    }
+    const done = await this.call(w.info.device, w.info.root, "mcp", { action: r.action, server: r.server });
+    if (!done.ok) throw new WispError("bad_request", done.text);
+    let servers: McpServerInfo[] = [];
+    try {
+      servers = JSON.parse(done.data ?? "[]") as McpServerInfo[];
+    } catch {}
+    return { type: "mcp_servers", servers: Array.isArray(servers) ? servers.slice(0, 50) : [] };
+  }
+
+  /** The tools of a device's worker's MCP servers, now. */
+  toolsOf(device: string): McpToolInfo[] {
+    return [...(this.live.get(device)?.tools ?? [])];
   }
 
   /** The folders a device's worker lends beside its root, now. */

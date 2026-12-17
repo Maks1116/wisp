@@ -20,6 +20,24 @@ export async function storedTarget(name: string, cwd: string): Promise<JoinTarge
   return core && { core, keyPair: deviceKey(folder), root: realRoot(cwd) };
 }
 
+/** Lends again what was added for this core before, then keeps each change (kb/lent-folders.md). */
+async function keepAdded(lent: Lent, core: string, stop: AbortSignal) {
+  const [{ storedLent, keepLent }, { clientFolder }] = await Promise.all([
+    import("../client/lent-store.ts"),
+    import("../client/identity.ts"),
+  ]);
+  const folder = clientFolder();
+  for (const path of storedLent(folder, core)) {
+    try {
+      lent.add(path);
+    } catch {
+      // Gone, or inside the folder lent now: left out, and dropped at the next change.
+    }
+  }
+  const unwatch = lent.onChange((added) => keepLent(folder, core, added));
+  stop.addEventListener("abort", unwatch, { once: true });
+}
+
 export async function lendHere(
   state: State,
   changed: () => void,
@@ -72,6 +90,7 @@ async function share(
   const stop = new AbortController();
   signal?.addEventListener("abort", () => stop.abort(), { once: true });
   const lent = to.lent?.root === to.root ? to.lent : new Lent(to.root);
+  await keepAdded(lent, to.core.key, stop.signal);
   at.lending = { root: to.root, stop: () => stop.abort(), move, lent };
   changed();
   const { startWorker } = await import("../worker/join.ts");

@@ -4,13 +4,22 @@ import { type Connection, CoreError, Unpaired } from "../client/connection.ts";
 import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
 import type { CoreMessage, WorkOp } from "../protocol.ts";
 import { Lent } from "./lent.ts";
+import type { McpHub } from "./mcp.ts";
 import { runTool, shellName } from "./tools.ts";
 import { FILE_OPS, type FileHandlers, WorkerFiles } from "./transfer.ts";
 
 type Work = Extract<CoreMessage, { type: "work" }>;
 /** `name`: the worker's name, this device's name at the core when left out. */
 /** `lent`: the folders lent, `root` first, kept by whoever lets the person here add one. */
-type Opts = { name?: string; root: string; lent?: Lent; note?(line: string): void; files?: FileHandlers };
+/** `mcp`: this computer's own MCP servers, whose tools its sessions get (kb/worker-mcp.md). */
+type Opts = {
+  name?: string;
+  root: string;
+  lent?: Lent;
+  mcp?: McpHub;
+  note?(line: string): void;
+  files?: FileHandlers;
+};
 
 export const OS = process.platform;
 
@@ -26,6 +35,7 @@ export async function serveWorker(
   const name = opts.name ?? conn.welcome.device?.name ?? hostname();
   const lent = opts.lent ?? new Lent(opts.root);
   const folders = lent.added;
+  const tools = opts.mcp?.tools() ?? [];
   try {
     await conn.request({
       type: "offer_worker",
@@ -34,6 +44,7 @@ export async function serveWorker(
       root: opts.root,
       shell: shellName(),
       ...(folders.length ? { folders } : {}),
+      ...(tools.length ? { tools } : {}),
     });
   } catch (error) {
     conn.close();
@@ -45,6 +56,9 @@ export async function serveWorker(
   const files = new WorkerFiles(lent, opts.files ?? {}, conn.welcome.reach === "all");
   const unwatch = lent.onChange((now) => {
     conn.request({ type: "worker_folders", folders: now }).catch(() => {});
+  });
+  const unmcp = opts.mcp?.onChange((now) => {
+    conn.request({ type: "worker_tools", tools: now }).catch(() => {});
   });
   void (async () => {
     // `work` is not one of the client's status types: it arrives there as any other push does.
@@ -62,6 +76,7 @@ export async function serveWorker(
   })();
   const why = await conn.closed;
   unwatch();
+  unmcp?.();
   files.close();
   if (replaced) throw new Refused(replaced);
   return why;
@@ -81,14 +96,35 @@ async function answer(conn: Connection, opts: Opts, lent: Lent, m: Work, files: 
   const input = m.input && typeof m.input === "object" ? m.input : {};
   const file = (FILE_OPS as readonly string[]).includes(m.tool);
   if (!file) opts.note?.(`${m.tool} ${describe(m.tool, input)}`);
-  const result = file
-    ? await files.run(m.tool as (typeof FILE_OPS)[number], m.cwd, input)
-    : await runTool(lent.all, m.cwd, m.tool, input);
+  let result: Awaited<ReturnType<typeof runTool>> & { data?: string };
+  if (file) result = await files.run(m.tool as (typeof FILE_OPS)[number], m.cwd, input);
+  else if (m.tool === "mcp_call" || m.tool === "mcp") result = await mcpWork(opts.mcp, m.tool, input);
+  else result = await runTool(lent.all, m.cwd, m.tool, input);
   try {
     await conn.request({ type: "work_done", call: m.call, ...result });
   } catch (error) {
     // Too late, or the link went: the core already failed the call.
     opts.note?.(`answer not taken: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** A tool of this computer's MCP servers, or the servers listed or turned on or off. */
+async function mcpWork(
+  hub: McpHub | undefined,
+  op: "mcp_call" | "mcp",
+  input: Record<string, unknown>,
+): Promise<{ ok: boolean; text: string; data?: string }> {
+  if (!hub) return { ok: false, text: "this computer runs no MCP servers for wisp" };
+  if (op === "mcp_call") {
+    const r = await hub.call(String(input.server ?? ""), String(input.tool ?? ""), input.arguments);
+    return { ok: r.ok, text: "", data: JSON.stringify(r.blocks) };
+  }
+  try {
+    const name = String(input.server ?? "");
+    const servers = input.action === "list" ? hub.list() : await hub.turn(name, input.action === "on");
+    return { ok: true, text: "", data: JSON.stringify(servers) };
+  } catch (error) {
+    return { ok: false, text: (error as Error).message };
   }
 }
 

@@ -378,7 +378,7 @@ function workerFor(
   need(typeof name === "string", "worker must be a name");
   const w = ctx.workers?.byName(name);
   if (!w) throw new WispError("bad_request", `no worker named ${printable(name)} is connected`);
-  need(withinRoot(w, cwd), `cwd must be an absolute path inside the worker's root, ${w.root}`);
+  need(withinLent(w, cwd), `cwd must be an absolute path inside a folder the worker lends, such as ${w.root}`);
   return {
     name: w.name,
     os: w.os,
@@ -392,6 +392,11 @@ function isDir(path: string): boolean {
   return existsSync(path) && statSync(path).isDirectory();
 }
 
+/** Inside the worker's first folder or one it added (kb/lent-folders.md). */
+function withinLent(w: { os: string; root: string; folders?: string[] }, cwd: unknown): boolean {
+  return [w.root, ...(w.folders ?? [])].some((root) => withinRoot({ os: w.os, root }, cwd));
+}
+
 function withinRoot(w: { os: string; root: string }, cwd: unknown): boolean {
   const path = w.os === "win32" ? win32 : posix;
   if (typeof cwd !== "string" || !path.isAbsolute(cwd)) return false;
@@ -403,7 +408,7 @@ function withinRoot(w: { os: string; root: string }, cwd: unknown): boolean {
 function unshared(ctx: HandlerContext, session: Session) {
   const info = session.info();
   const w = info.worker === undefined ? undefined : ctx.workers?.byName(info.worker);
-  if (w && w.device === session.workerDevice && !withinRoot(w, info.cwd)) {
+  if (w && w.device === session.workerDevice && !withinLent(w, info.cwd)) {
     throw new WispError("bad_request", `folder not shared: ${w.name} shares ${w.root} now`);
   }
 }

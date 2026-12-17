@@ -14,4 +14,6 @@ mkdirSync(process.env.XDG_RUNTIME_DIR, { mode: 0o700 });
 delete process.env.DBUS_SESSION_BUS_ADDRESS;
 // Nor GitHub: a client a test starts never asks it for updates (src/update/check.ts).
 process.env.WISP_UPDATE_CHECK = "off";
+// No test starts a systemd unit on the machine it runs on. test/units.test.ts injects its own runner.
+process.env.WISP_SYSTEMD ??= "off";
 process.on("exit", () => rmSync(home, { recursive: true, force: true }));

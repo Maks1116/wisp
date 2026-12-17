@@ -125,8 +125,11 @@ export type State = {
   onComputer?: boolean;
   /** The last thing done was picking in the sidebar, so `n` makes a folder there. */
   placeFocus?: boolean;
-  /** A new folder's name being typed. `here`: in the folder this computer would share, then shared. */
-  newFolder?: { core: string; place: Place; editor: Editor; here?: boolean; computer?: boolean };
+  /**
+   * A new folder's name being typed. `here`: in the folder this computer would share, then shared.
+   * `lend`: a path to lend too (lend-folders.ts).
+   */
+  newFolder?: { core: string; place: Place; editor: Editor; here?: boolean; computer?: boolean; lend?: boolean };
   joinView?: JoinView;
   pairings?(): { name: string; addresses: string[] }[];
   quitArmed?: number;

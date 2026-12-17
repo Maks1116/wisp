@@ -10,6 +10,7 @@ import { fileOfferKey } from "./file-offers.ts";
 import { folderKeyFree, newFolderKey, startNewFolder } from "./folders.ts";
 import { joinEffects } from "./join-effects.ts";
 import { chord, type Input, type Key, key } from "./keys.ts";
+import { lendsPicked, removeLentFolder, startAddFolder } from "./lend-folders.ts";
 import { syncMention } from "./mentions.ts";
 import { copy, menuKey } from "./menu.ts";
 import { onMouse } from "./mouse.ts";
@@ -101,7 +102,8 @@ function typed(state: State, key: Key, effects: Effect[]) {
   const focus = state.placeFocus;
   state.placeFocus = undefined;
   for (const action of state.settings.bindings.get(chord(key)) ?? []) {
-    if (action === "newFolder" && focus) state.placeFocus = true;
+    if (focus && (action === "newFolder" || action === "addFolder" || action === "removeFolder"))
+      state.placeFocus = true;
     if (perform(state, action, key, effects)) return;
     state.placeFocus = undefined;
   }
@@ -173,8 +175,18 @@ function perform(state: State, action: Action, key: Key, effects: Effect[]): boo
       state.placeFocus = undefined;
       startNewFolder(state);
       return true;
+    case "addFolder":
+    case "removeFolder":
+      if (typing && !(state.placeFocus && folderKeyFree(state) && lendsPicked(state))) return false;
+      state.placeFocus = undefined;
+      if (action === "addFolder") startAddFolder(state);
+      else removeLentFolder(state);
+      return true;
     case "shareFolder":
       state.editor = { text: "/folder ", cursor: 8 };
+      return true;
+    case "sendFile":
+      state.editor = { text: "/send ", cursor: 6 };
       return true;
     case "note":
       // A letter never reads the note: /note does, so no prompt loses its first letter.

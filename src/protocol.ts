@@ -360,7 +360,23 @@ export type RequestBody =
    * This connection runs tools for worker sessions under `root` until it closes. One per device.
    * `shell`: what `run` runs commands in, told to the model, such as "Windows PowerShell".
    */
-  | { type: "offer_worker"; name: string; os: string; root: string; shell?: string; folders?: string[] }
+  | {
+      type: "offer_worker";
+      name: string;
+      os: string;
+      root: string;
+      shell?: string;
+      folders?: string[];
+      /** The tools of this computer's own MCP servers that are on (kb/worker-mcp.md). */
+      tools?: McpToolInfo[];
+    }
+  /** From a worker: the tools of its MCP servers now, whenever they change. */
+  | { type: "worker_tools"; tools: McpToolInfo[] }
+  /**
+   * This computer's MCP servers: listed, or one turned on or off. Answered only for a device that
+   * lends a folder now, by its own worker. Replies `mcp_servers`.
+   */
+  | { type: "worker_mcp"; action: "list" | "on" | "off"; server?: string }
   /** From a worker: the folders it lends beside `root` now, as the person there set them (kb/add-dir.md). */
   | { type: "worker_folders"; folders: string[] }
   /**
@@ -381,10 +397,19 @@ export type RequestBody =
   /** Answers `file_offer`: from the worker it was offered to, or a local connection for the core's machine. */
   | { type: "file_answer"; transfer: string; accept: boolean }
   /** Local only: this connection shows a person the files offered to the core's machine. */
-  | { type: "watch_files" };
+  | { type: "watch_files" }
+  /**
+   * A person sends `path` from the computer they type on to the computer `to` (kb/send-command.md):
+   * the core's machine for a local connection, else the folders this device lends now. No `to`:
+   * the only computer it could go to.
+   */
+  | { type: "send_file"; path: string; to?: string };
 
 /** Most folders a computer lends beside the one it was started in (kb/add-dir.md). */
 export const FOLDERS_MAX = 20;
+
+/** What a worker's MCP servers may offer (kb/worker-mcp.md): tools a server and in all, a result's text, a description. */
+export const MCP_LIMITS = { perServer: 30, tools: 60, result: 100_000, description: 2048, schema: 16_384 };
 
 /** A PNG, JPEG, GIF or WebP of at most `MAX_IMAGE_BYTES`, as base64. */
 export type WorkImage = { mime: string; data: string };
@@ -398,7 +423,31 @@ export type WorkTool = "read" | "write" | "edit" | "glob" | "grep" | "run";
  * What a worker is asked: an agent's tool, `folder` for a person's new folder, or a step of a file
  * sent from or to it (`file_*`). Only `WorkTool`s are ever the agent's.
  */
-export type WorkOp = WorkTool | "folder" | FileOp;
+export type WorkOp = WorkTool | "folder" | FileOp | McpOp;
+/** `mcp_call`: a tool of one of its MCP servers. `mcp`: its servers listed or turned on or off. */
+export type McpOp = "mcp_call" | "mcp";
+
+/** A tool of an MCP server on a worker, as its server gave it. `inputSchema` is JSON Schema. */
+export type McpToolInfo = {
+  server: string;
+  name: string;
+  description?: string;
+  inputSchema: Record<string, unknown>;
+  readOnly?: boolean;
+};
+
+/**
+ * An MCP server on a worker. `folder`: the lent folder whose `.mcp.json` names it, absent for
+ * one of that computer's wisp config. `off` until its person turns on one from a folder.
+ */
+export type McpServerInfo = {
+  name: string;
+  folder?: string;
+  transport: "stdio" | "http" | "sse";
+  state: "off" | "starting" | "on" | "failed";
+  tools: number;
+  error?: string;
+};
 export type FileOp = "file_list" | "file_read" | "file_open" | "file_write" | "file_end" | "file_abort";
 
 /** What `send_file` sends: one file, or a folder as its files. `path` is relative, with `/`. */
@@ -601,6 +650,9 @@ export type Result =
   | { type: "notes"; general?: string; devices: Record<string, string> }
   | { type: "guest_accounts"; general?: string[]; devices: Record<string, string[]> }
   | { type: "folder"; cwd: string }
+  /** `send_file` began: its `file_progress` carries `transfer`. */
+  | { type: "sending"; transfer: string; name: string }
+  | { type: "mcp_servers"; servers: McpServerInfo[] }
   | ({ type: "core_info" } & CoreInfo);
 
 /** The owner's note a guest reads, never given to the agent. `version` changes with the text. */

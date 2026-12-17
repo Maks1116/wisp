@@ -5,7 +5,9 @@ import { connectOver } from "../client/connection.ts";
 import { knownCores } from "../client/cores.ts";
 import { clientFolder, deviceKey } from "../client/identity.ts";
 import type { KeyPair } from "../wire/noise.ts";
-import { lentWith } from "./join.ts";
+import { lentWith, withMcp } from "./join.ts";
+import { Lent } from "./lent.ts";
+import { hubHere } from "./mcp.ts";
 import { realRoot } from "./paths.ts";
 import { keepServing } from "./serve.ts";
 
@@ -68,21 +70,26 @@ export async function workerCommand(argv: string[]): Promise<number> {
     stop.abort();
   });
   const dial = () => connectOver(channel(core, keys, "wisp worker"), "wisp worker");
-  const why = await keepServing(dial, {
-    core: core.name,
-    name: flags["--name"] ?? hostname(),
-    root,
-    ...(lent ? { lent } : {}),
-    note,
-    stop: stop.signal,
-    files: {
-      acceptFrom,
-      progress(p) {
-        if (p.state === "done") note(`${p.from} sent ${p.name}: ${p.text ?? ""}`);
-        if (p.state === "failed") note(`${p.name} from ${p.from} did not arrive: ${p.text ?? ""}`);
+  const folders = lent ?? new Lent(root);
+  const mcp = hubHere(folders, note);
+  const why = await withMcp(mcp, true, () =>
+    keepServing(dial, {
+      core: core.name,
+      name: flags["--name"] ?? hostname(),
+      root,
+      lent: folders,
+      mcp,
+      note,
+      stop: stop.signal,
+      files: {
+        acceptFrom,
+        progress(p) {
+          if (p.state === "done") note(`${p.from} sent ${p.name}: ${p.text ?? ""}`);
+          if (p.state === "failed") note(`${p.name} from ${p.from} did not arrive: ${p.text ?? ""}`);
+        },
       },
-    },
-  });
+    }),
+  );
   if (stop.signal.aborted) return 0;
   note(`wisp worker stops: ${why}`);
   return 1;

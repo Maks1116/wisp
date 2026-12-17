@@ -23,6 +23,8 @@ export const WISP_COMMANDS: { name: string; description: string; action: Action 
   { name: "/exit", description: "leave, Claude keeps running", action: "quitIfEmpty" },
   { name: "/changes", description: "changed files", action: "changes" },
   { name: "/files", description: "files sent here", action: "arrivals" },
+  { name: "/send", description: "send a file to another computer", action: "sendFile" },
+  { name: "/mcp", description: "MCP servers of this computer", action: "mcp" },
   { name: "/archive", description: "archive the session", action: "archive" },
   { name: "/archived", description: "archived on or off", action: "toggleArchived" },
   { name: "/delete", description: "delete the session", action: "deleteSession" },

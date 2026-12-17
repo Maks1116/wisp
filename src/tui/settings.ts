@@ -32,7 +32,7 @@ export function configPath(
 }
 
 const COLOR = /^#[0-9a-fA-F]{6}$/;
-const ROOT_KEYS = ["theme", "layout", "keys", "menu", "agent", "profiles", "remote", "files", "core", "update"];
+const ROOT_KEYS = ["theme", "layout", "keys", "menu", "agent", "profiles", "remote", "files", "core", "update", "mcp"];
 
 function color(v: unknown): unknown {
   if (typeof v === "string" && (COLOR.test(v) || v === "none" || v === "default")) return v.toLowerCase();

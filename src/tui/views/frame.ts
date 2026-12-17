@@ -7,6 +7,7 @@ import { fieldView } from "../field.ts";
 import { Grid, type Line } from "../grid.ts";
 import { drawJoin } from "../join-view.ts";
 import { type Box, idColor, placeholder } from "../kitty.ts";
+import { lendsPicked } from "../lend-folders.ts";
 import { noteHead } from "../note.ts";
 import { offerRows } from "../offer.ts";
 import { shut } from "../pairings.ts";
@@ -267,7 +268,14 @@ function empty(state: State, grid: Grid, g: Geometry, images: Map<number, Box>) 
   } else {
     lines.push([{ text: "No session open.", style: { fg: "text", bold: true } }]);
     lines.push([{ text: `${keys.send[0] ?? "enter"} - start one in ${where}`, style: { fg: "textMute" } }]);
-    if (state.placeFocus) lines.push([{ text: `${keys.newFolder[0] ?? ""} - new folder`, style: { fg: "textMute" } }]);
+    if (state.placeFocus) {
+      const hints = [`${keys.newFolder[0] ?? ""} - new folder`];
+      if (lendsPicked(state)) hints.push(`${keys.addFolder[0] ?? ""} - add folder`);
+      if (lendsPicked(state) && state.newCwd !== state.lending?.root) {
+        hints.push(`${keys.removeFolder[0] ?? ""} - remove folder`);
+      }
+      lines.push([{ text: hints.join("   "), style: { fg: "textMute" } }]);
+    }
   }
   // The note at the top, then a blank row, and the lines above centred below it, never overlapped.
   const most = Math.min(6, g.pane.height - lines.length - 1);

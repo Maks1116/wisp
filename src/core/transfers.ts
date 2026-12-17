@@ -23,8 +23,11 @@ import {
 } from "./transfer-ends.ts";
 import type { Workers } from "./workers.ts";
 
-/** The computer a session sends from: the core's machine without `device`. `guest`: a guest's session. */
-export type SendFrom = { session: SessionId; cwd: string; device?: string; guest: boolean };
+/**
+ * The computer a send starts on: the core's machine without `device`. `guest`: a guest's. No
+ * `session` for one a person typed (`send_file`, kb/send-command.md).
+ */
+export type SendFrom = { session?: SessionId; cwd: string; device?: string; guest: boolean };
 
 /** A computer files can go to. `person`: "owner", or the device of the guest it belongs to. */
 type Computer = { name: string; os: string; device?: string; root?: string; person: string; online: boolean };
@@ -118,6 +121,32 @@ export class Transfers {
     from: SendFrom,
     input: { path?: unknown; to?: unknown; note?: unknown },
   ): Promise<PreparedSend | { refused: string }> {
+    const job = await this.sendJob(from, input);
+    if ("refused" in job) return job;
+    const { sender, target, listing } = job;
+    return {
+      title: `send ${listing.name} to ${target.name}   ${sizeText(listing.bytes)}`,
+      asks: sender.person !== target.person,
+      run: (call, signal) => this.run(job, call, signal),
+    };
+  }
+
+  /**
+   * A send a person typed: no question at the sending end, the receiver asked as for any file. It
+   * runs on after the answer, which names the transfer its `file_progress` follows.
+   */
+  async sendNow(from: SendFrom, input: { path?: unknown; to?: unknown }): Promise<{ transfer: string; name: string }> {
+    const job = await this.sendJob(from, input);
+    if ("refused" in job) throw new WispError("bad_request", job.refused);
+    const id = crypto.randomUUID();
+    void this.run(job, undefined, undefined, id);
+    return { transfer: id, name: job.listing.name };
+  }
+
+  private async sendJob(
+    from: SendFrom,
+    input: { path?: unknown; to?: unknown; note?: unknown },
+  ): Promise<Job | { refused: string }> {
     const { path, to } = input;
     if (typeof path !== "string" || path === "") return { refused: "path is the file or folder to send." };
     if (typeof to !== "string" || to === "")
@@ -137,11 +166,7 @@ export class Transfers {
     const big = this.tooBig(listing);
     if (big) return big;
     const note = typeof input.note === "string" ? printable(input.note, 200) : undefined;
-    return {
-      title: `send ${listing.name} to ${to}   ${sizeText(listing.bytes)}`,
-      asks: sender.person !== target.person,
-      run: (call, signal) => this.run({ from, sender, target, listing, ...(note ? { note } : {}) }, call, signal),
-    };
+    return { from, sender, target, listing, ...(note ? { note } : {}) };
   }
 
   /**
@@ -247,9 +272,13 @@ export class Transfers {
     return this.wait(id, holder, peers, push, `Nobody at ${holder.name} allowed ${shown}`, signal);
   }
 
-  private async run(job: Job, call: CallId | undefined, signal?: AbortSignal): Promise<{ ok: boolean; text: string }> {
+  private async run(
+    job: Job,
+    call: CallId | undefined,
+    signal?: AbortSignal,
+    id: string = crypto.randomUUID(),
+  ): Promise<{ ok: boolean; text: string }> {
     const { sender, target, listing } = job;
-    const id = crypto.randomUUID();
     const guest = [sender, target].find((c) => c.person !== "owner")?.device;
     const p: FileProgress = {
       transfer: id,
@@ -259,7 +288,7 @@ export class Transfers {
       bytes: listing.bytes,
       sent: 0,
       state: "waiting",
-      session: job.from.session,
+      ...(job.from.session ? { session: job.from.session } : {}),
       ...(call ? { call } : {}),
     };
     let shown = 0;
@@ -464,8 +493,9 @@ export class Transfers {
     }
   }
 
-  /** `file_answer` and `watch_files`. Undefined for any other request. */
-  request(peer: Peer, r: Request): Result | undefined {
+  /** `file_answer`, `watch_files` and `send_file`. Undefined for any other request. */
+  request(peer: Peer, r: Request): Result | Promise<Result> | undefined {
+    if (r.type === "send_file") return this.typed(peer, r);
     if (r.type === "watch_files") {
       if (!peer.local) throw new WispError("local_only", "watch_files only from the core's own machine");
       this.watchers.add(peer);
@@ -478,6 +508,34 @@ export class Transfers {
     if (!mine) throw new WispError("forbidden", "that file was not offered to this computer");
     w.settle(r.accept === true);
     return { type: "done" };
+  }
+
+  /** `send_file`: from where the person types, the core's machine or the folders their device lends. */
+  private async typed(peer: Peer, r: Extract<Request, { type: "send_file" }>): Promise<Result> {
+    if (typeof r.path !== "string" || r.path === "" || (r.to !== undefined && typeof r.to !== "string")) {
+      throw new WispError("bad_request", "send_file needs a path");
+    }
+    let from: SendFrom;
+    if (peer.local) {
+      if (!isAbsolute(r.path)) throw new WispError("bad_request", "a path from / on this computer");
+      from = { cwd: homedir(), guest: false };
+    } else {
+      const device = peer.device?.id;
+      const w = device ? this.around.workers.list().find((x) => x.device === device) : undefined;
+      if (!device || !w)
+        throw new WispError("bad_request", "this computer lends no folder now, so nothing here can be sent");
+      from = { cwd: w.root, device, guest: this.around.reachOf(device) === "own" };
+    }
+    const names = this.computers(from)
+      .filter((c) => !c.here)
+      .map((c) => c.name);
+    const to = r.to ?? (names.length === 1 ? names[0] : undefined);
+    if (to === undefined)
+      throw new WispError("bad_request", `name a computer: ${names.join(", ") || "none can take it"}`);
+    if (!names.includes(to)) {
+      throw new WispError("bad_request", `no computer ${printable(to, 80)}: ${names.join(", ") || "none"} can take it`);
+    }
+    return { type: "sending", ...(await this.sendNow(from, { path: r.path, to })) };
   }
 
   /** A connection closed: an offer it alone could answer ends now. */

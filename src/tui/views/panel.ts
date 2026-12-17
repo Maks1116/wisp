@@ -1,5 +1,6 @@
 import { shownDescription } from "../backend.ts";
 import type { Grid, Span } from "../grid.ts";
+import { MCP_NONE } from "../mcp-panel.ts";
 import { effortsOf, panelWindow } from "../panel.ts";
 import type { PanelKind, State } from "../state.ts";
 import { truncate, width } from "../text.ts";
@@ -9,6 +10,7 @@ const EMPTY: Partial<Record<PanelKind, string>> = {
   slash: "no command matches   enter - send as text",
   files: "no file matches   escape - close",
   changes: "no changes yet",
+  mcp: MCP_NONE,
 };
 
 /** The picker: a title row with the effort levels and how many rows the filter left, then the rows. */

@@ -6,6 +6,7 @@ import type {
   EventBody,
   Image,
   LimitWindow,
+  McpToolInfo,
   ModelOption,
   Option,
   QuestionAnswer,
@@ -94,10 +95,12 @@ export type DriverContext = {
     reach: "all" | "own";
     /** What that computer lends beside the session's folder, now. */
     folders?(): string[];
+    /** The tools of that computer's own MCP servers, now (kb/worker-mcp.md). */
+    tools?(): McpToolInfo[];
     call(
-      tool: WorkTool,
+      tool: WorkTool | "mcp_call",
       input: Record<string, unknown>,
-    ): Promise<{ ok: boolean; text: string; change?: WorkChange; image?: WorkImage }>;
+    ): Promise<{ ok: boolean; text: string; change?: WorkChange; image?: WorkImage; data?: string }>;
   };
 };
 

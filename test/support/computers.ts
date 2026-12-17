@@ -10,7 +10,8 @@ import { remoteLayer } from "../../src/core/remote.ts";
 import type { CoreMessage, RequestBody } from "../../src/protocol.ts";
 import { toHex } from "../../src/wire/bytes.ts";
 import { generateKeyPair } from "../../src/wire/noise.ts";
-import type { Lent } from "../../src/worker/lent.ts";
+import { Lent } from "../../src/worker/lent.ts";
+import type { McpHub } from "../../src/worker/mcp.ts";
 import { realRoot } from "../../src/worker/paths.ts";
 import { keepServing } from "../../src/worker/serve.ts";
 import type { FileHandlers } from "../../src/worker/transfer.ts";
@@ -62,6 +63,7 @@ export class Rig {
     reach: "all" | "own",
     files: FileHandlers = {},
     lent?: (root: string) => Lent,
+    mcp?: (lent: Lent) => McpHub,
   ) {
     const info = await ask(owner, { type: "core_info" });
     const keys = generateKeyPair();
@@ -75,12 +77,16 @@ export class Rig {
     this.ends.push(() => stop.abort());
     const notes: string[] = [];
     const progress: CoreMessage[] = [];
-    const folders = lent?.(root);
+    const folders = lent?.(root) ?? (mcp ? new Lent(root) : undefined);
+    const hub = folders && mcp?.(folders);
+    await hub?.refresh();
+    if (hub) this.ends.push(() => void hub.stop());
     void keepServing(() => connectOver(channel(core, keys, "test worker"), "test worker"), {
       core: "main",
       name,
       root,
       ...(folders ? { lent: folders } : {}),
+      ...(hub ? { mcp: hub } : {}),
       note: (l) => notes.push(l),
       stop: stop.signal,
       sleep: () => Bun.sleep(20),

@@ -8,6 +8,7 @@ import type { FileProgress } from "../protocol.ts";
 import type { KeyPair } from "../wire/noise.ts";
 import { cleanName, printable } from "../wire/text.ts";
 import { Lent } from "./lent.ts";
+import { hubHere, type McpHub } from "./mcp.ts";
 import { realRoot } from "./paths.ts";
 import { keepServing } from "./serve.ts";
 import type { FileHandlers } from "./transfer.ts";
@@ -39,23 +40,40 @@ export function startWorker(opts: {
   files?: FileHandlers;
   /** The folders lent, `root` first: whoever holds it can lend more while this runs. */
   lent?: Lent;
+  /** This computer's MCP servers: made here and stopped with the worker when not given. */
+  mcp?: McpHub;
 }): Promise<string> {
   const client = opts.client ?? "wisp join";
+  const lent = opts.lent ?? new Lent(opts.root);
+  const mcp = opts.mcp ?? hubHere(lent, opts.note);
   let first = opts.first;
   const dial = () => {
     const ready = first;
     first = undefined;
     return ready ? Promise.resolve(ready) : connectOver(channel(opts.core, opts.keyPair, client), client);
   };
-  return keepServing(dial, {
-    core: opts.core.name,
-    root: opts.root,
-    note: opts.note,
-    ...(opts.lent ? { lent: opts.lent } : {}),
-    ...(opts.name ? { name: opts.name } : {}),
-    ...(opts.signal ? { stop: opts.signal } : {}),
-    ...(opts.files ? { files: opts.files } : {}),
-  });
+  return withMcp(mcp, !opts.mcp, () =>
+    keepServing(dial, {
+      core: opts.core.name,
+      root: opts.root,
+      note: opts.note,
+      lent,
+      mcp,
+      ...(opts.name ? { name: opts.name } : {}),
+      ...(opts.signal ? { stop: opts.signal } : {}),
+      ...(opts.files ? { files: opts.files } : {}),
+    }),
+  );
+}
+
+/** Starts the servers that are on before the first offer, and stops them after when `own`. */
+export async function withMcp(mcp: McpHub, own: boolean, serve: () => Promise<string>): Promise<string> {
+  await mcp.refresh();
+  try {
+    return await serve();
+  } finally {
+    if (own) await mcp.stop();
+  }
 }
 
 export function uniqueName(wanted: string, taken: string[]): string {

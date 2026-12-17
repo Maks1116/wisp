@@ -11,6 +11,7 @@ import type {
   EventBody,
   Image,
   LimitWindow,
+  McpToolInfo,
   Profile,
   QueuedId,
   SessionId,
@@ -79,13 +80,15 @@ export type SessionHooks = {
   files?(from: SendFrom): SessionFiles;
   /** The folders a device's worker lends beside its root now (kb/add-dir.md). */
   workerFolders?(device: string): string[];
+  /** The tools of a device's worker's own MCP servers now (kb/worker-mcp.md). */
+  workerTools?(device: string): McpToolInfo[];
   /** Runs a tool of a worker session on its worker's device (workers.ts). */
   work?(
     device: string,
     cwd: string,
-    tool: WorkTool,
+    tool: WorkTool | "mcp_call",
     input: Record<string, unknown>,
-  ): Promise<{ ok: boolean; text: string; change?: WorkChange }>;
+  ): Promise<{ ok: boolean; text: string; change?: WorkChange; data?: string }>;
 };
 
 const CORE: Actor = { kind: "core" };
@@ -621,6 +624,7 @@ export class Session {
       // A path with no user name in it: Claude Code shows the model its own working folder.
       scratch: scratchFolder(this.id),
       folders: () => this.hooks.workerFolders?.(worker.device) ?? [],
+      tools: () => this.hooks.workerTools?.(worker.device) ?? [],
       call: (tool, input) => {
         if (!work) return Promise.resolve({ ok: false, text: "This core runs no workers." });
         return work(worker.device, cwd, tool, input);

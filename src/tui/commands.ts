@@ -2,6 +2,7 @@ import { addDirCommand } from "./add-dir.ts";
 import type { Action } from "./defaults.ts";
 import { invite } from "./invite.ts";
 import { openJoin } from "./join-effects.ts";
+import { openMcp } from "./mcp-panel.ts";
 import { openOverview, toggleSubagents } from "./overview.ts";
 import { openPanel } from "./panel.ts";
 import { removeQueued, runQueue, takeBack } from "./queue.ts";
@@ -61,6 +62,9 @@ export function actMore(state: State, action: Action, target: Target, effects: E
       return true;
     case "addDir":
       addDirCommand(state, "", effects);
+      return true;
+    case "mcp":
+      openMcp(state, effects);
       return true;
   }
   return false;

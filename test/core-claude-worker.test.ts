@@ -256,7 +256,7 @@ test("reads and searches go ahead, writes and commands are asked by mode, and ca
   expect(await hook("Bash")).toMatchObject({
     hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny" },
   });
-  expect(shownTool("mcp__other__run")).toBe("mcp__other__run");
+  expect(shownTool("mcp__other__run")).toBe("other: run");
 
   using dir = tempDir();
   const seen: { options?: any } = {};
@@ -402,4 +402,32 @@ test("a session on the core's machine starts Claude Code with its added folders"
   driver.prompt("hi");
   await waitFor(() => !!seen.options);
   expect(seen.options.additionalDirectories).toEqual(["/srv/docs"]);
+});
+
+test("new MCP tools on the worker start the agent again at the next prompt, with them, resuming", async () => {
+  using dir = tempDir();
+  const starts: any[] = [];
+  const seen: { options?: any } = {};
+  const query = recorded([{ type: "system", subtype: "init", ...S, model: "m", permissionMode: "default" }], seen);
+  let tools: { server: string; name: string; inputSchema: Record<string, unknown> }[] = [];
+  const ctx = context(dir.path, [], []);
+  ctx.worker!.tools = () => tools;
+  const driver = claudeDriver(ctx, {
+    keepApiKey: false,
+    query: ((params: any) => {
+      starts.push(params.options);
+      return query(params);
+    }) as typeof query,
+  });
+  driver.prompt("one");
+  await waitFor(() => starts.length === 1);
+  expect(Object.keys(starts[0].mcpServers)).toEqual(["wisp"]);
+  driver.prompt("two");
+  await Bun.sleep(20);
+  expect(starts).toHaveLength(1);
+  tools = [{ server: "db", name: "query", inputSchema: { type: "object" } }];
+  driver.prompt("three");
+  await waitFor(() => starts.length === 2);
+  expect(Object.keys(starts[1].mcpServers)).toEqual(["db", "wisp"]);
+  expect(starts[1].resume).toBe("cs");
 });

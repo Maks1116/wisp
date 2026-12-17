@@ -13,6 +13,12 @@
 - Reading a picture on another computer gives the agent the picture, not its bytes
 - /add-dir adds a folder to a session, and on another computer only the person there can add one
 - fetch_file brings a file from another computer once the person there allows it
+- Every folder a computer lends is listed under it in the sidebar, and a session can start in any
+- a - add folder and x - remove folder in the sidebar, kept across restarts
+- /send and `wisp send` send a file to another computer
+- Sessions on a computer that lends a folder can use that computer's own MCP servers
+- /mcp lists those servers and turns each on or off
+- On Linux the core and each session run in systemd units of their own, so running out of memory stops one session and not wisp
 
 ## 2026-12-14
 

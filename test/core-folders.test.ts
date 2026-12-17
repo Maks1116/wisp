@@ -146,7 +146,7 @@ test("make_folder over the wire: a guest only on its own computer, a device of f
     "bad_request: a name cannot go up with ..",
   );
   expect(await why(ann.request({ type: "make_folder", parent: root, name: "x", worker: "ann" }))).toStartWith(
-    "bad_request: cwd must be an absolute path inside the worker's root",
+    "bad_request: cwd must be an absolute path inside a folder the worker lends",
   );
   expect(
     await ask(owner, { type: "make_folder", parent: join(root, "ann"), name: "from-owner", worker: "ann" }),

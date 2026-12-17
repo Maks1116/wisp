@@ -33,7 +33,9 @@ export type PanelKind =
   | "note"
   | "arrivals"
   | "update"
-  | "changelog";
+  | "changelog"
+  | "send"
+  | "mcp";
 
 /** A row of the picker: `action` runs a wisp command, otherwise `id` is what is chosen. */
 export type PanelRow = {
@@ -72,6 +74,8 @@ export type Panel = {
   defaults?: boolean;
   /** The subagent the overview has selected, kept while the list reorders. */
   pick?: string;
+  /** The path `/send` sends to the computer picked here. */
+  send?: string;
 };
 
 export type Menu = {
@@ -105,6 +109,8 @@ export type Effect =
   | { kind: "create"; cwd: string; like: SessionId }
   /** Makes `name` in `place` and picks it. `here`: on this computer, then shares it. */
   | { kind: "newFolder"; core: string; place: Place; name: string; here?: boolean }
+  | { kind: "sendFile"; path: string; to: string }
+  | { kind: "mcp"; action: "list" | "on" | "off"; server?: string }
   | { kind: "coreInfo" }
   /** Edits to the UI's own tables of the config file, written here. */
   | { kind: "writeConfig"; edits: ConfigEdit[] }

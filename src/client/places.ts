@@ -60,7 +60,8 @@ export function computers(i: PlacesInput): Computer[] {
       here: mine,
       guest: !!i.guests?.has(w.device),
       away,
-      folders: away ? [] : [{ cwd: w.root, sessions: [] }],
+      // Every folder it lends, the one it was opened in first (kb/lent-folders.md).
+      folders: away ? [] : [w.root, ...(w.folders ?? [])].map((cwd) => ({ cwd, sessions: [] })),
     });
   }
   if (i.local && i.openCwd !== undefined) core.folders.push({ cwd: i.openCwd, sessions: [] });

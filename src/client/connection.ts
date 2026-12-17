@@ -2,6 +2,7 @@ import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { buildId } from "../build.ts";
 import { MAX_LINE } from "../protocol.ts";
+import { units } from "../units.ts";
 import { type Connection, CoreError, connectOver, type Dial } from "./lines.ts";
 
 export * from "./lines.ts";
@@ -54,7 +55,10 @@ export function unixSocket(path: string): Dial {
   };
 }
 
-/** Connects, or starts a core in the background (stderr to `<data>/core.log`) and waits for it. */
+/**
+ * Connects, or starts a core in the background (stderr to `<data>/core.log`) and waits for it.
+ * On Linux with a user manager the core gets a scope of its own (kb/systemd-units.md).
+ */
 export async function connectOrStart(
   path: string,
   data: string,
@@ -68,7 +72,7 @@ export async function connectOrStart(
   }
   mkdirSync(data, { recursive: true, mode: 0o700 });
   const log = openSync(join(data, "core.log"), "a", 0o600);
-  Bun.spawn(command, { stdio: ["ignore", "ignore", log], detached: true, env: { ...process.env } }).unref();
+  Bun.spawn(units.core(command), { stdio: ["ignore", "ignore", log], detached: true, env: { ...process.env } }).unref();
   closeSync(log);
   for (let waited = 0; ; waited += 50) {
     await Bun.sleep(50);

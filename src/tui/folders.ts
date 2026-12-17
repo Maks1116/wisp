@@ -8,6 +8,7 @@ import { confine, folderNameProblem, realRoot, WorkFailure } from "../worker/pat
 import { switchCore } from "./cores.ts";
 import * as ed from "./editor.ts";
 import { chord, type Key } from "./keys.ts";
+import { addLentFolder } from "./lend-folders.ts";
 import { pickPlace } from "./places.ts";
 import { isOwn, ownWorker } from "./reach.ts";
 import { EDITS } from "./rename.ts";
@@ -50,6 +51,10 @@ export function newFolderKey(state: State, key: Key): Effect[] {
     state.newFolder = undefined;
     const name = typing.editor.text.trim();
     if (!name) return [];
+    if (typing.lend) {
+      addLentFolder(state, name);
+      return [];
+    }
     const { core, place, here } = typing;
     return [{ kind: "newFolder", core, place, name, ...(here ? { here } : {}) }];
   }
@@ -122,6 +127,7 @@ export function pickedOwnFolder(state: State, place: Place) {
   const lent = state.lending;
   const mine = ownWorker(state);
   if (!lent?.move || !mine || place.worker !== mine.name || lent.broad) return;
-  if (withinRoot(lent.root, place.cwd, process.platform)) return;
+  const all = lent.lent?.all ?? [lent.root];
+  if (all.some((root) => withinRoot(root, place.cwd, process.platform))) return;
   shareHere(state, place.cwd);
 }

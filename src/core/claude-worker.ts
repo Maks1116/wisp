@@ -12,6 +12,7 @@ import { z } from "zod";
 import type { FileChange, WorkChange, WorkTool } from "../protocol.ts";
 import { fetchGuard } from "./claude-files.ts";
 import { fileChange } from "./claude-results.ts";
+import { mcpNames, workerMcpServers } from "./claude-worker-mcp.ts";
 import type { DriverContext } from "./driver.ts";
 import { GUEST, workerSystemPrompt } from "./worker-prompt.ts";
 
@@ -54,17 +55,32 @@ export const OFF = [
   "LS",
 ];
 
-const allowed = (name: string) => name.startsWith(PREFIX) || KEEP.includes(name);
+/** `mcp`: the worker's own MCP tools this process was started with (claude-worker-mcp.ts). */
+const allowed = (name: string, mcp: readonly string[] = []) =>
+  name.startsWith(PREFIX) || KEEP.includes(name) || mcp.includes(name);
 
-/** The built-in name a wisp tool reads as in the transcript. Other names pass. */
+/** A tool of one of the worker's own MCP servers. */
+const theirs = (name: string) => name.startsWith("mcp__") && !name.startsWith(PREFIX);
+
+/** The built-in name a wisp tool reads as, `server: tool` for a worker's MCP tool. Other names pass. */
 export function shownTool(name: string): string {
+  if (theirs(name)) {
+    const [server, ...rest] = name.slice("mcp__".length).split("__");
+    return `${server}: ${rest.join("__")}`;
+  }
   const tool = name.startsWith(PREFIX) ? (name.slice(PREFIX.length) as WorkTool) : undefined;
   return (tool && BUILT_IN[tool]) || name;
 }
 
 /** What a worker session does with a tool before anyone is asked. */
-export function workerDecision(name: string, mode: string | undefined): "allow" | "deny" | "ask" {
-  if (!allowed(name)) return "deny";
+export function workerDecision(
+  name: string,
+  mode: string | undefined,
+  mcp: readonly string[] = [],
+): "allow" | "deny" | "ask" {
+  if (!allowed(name, mcp)) return "deny";
+  // A worker's own MCP tool runs there as `run` does: plan refuses it, yolo set there allows it.
+  if (theirs(name)) return mode === "plan" ? "deny" : mode === "bypassPermissions" ? "allow" : "ask";
   if (!name.startsWith(PREFIX)) return "ask";
   const tool = shownTool(name);
   if (tool === "Read" || tool === "Glob" || tool === "Grep") return "allow";
@@ -75,17 +91,24 @@ export function workerDecision(name: string, mode: string | undefined): "allow" 
   return "ask";
 }
 
-/** Refuses, in every permission mode and for every subagent, any tool but the wisp tools and `KEEP`. */
-export const guard: HookCallback = async (input) => {
-  if (input.hook_event_name !== "PreToolUse" || allowed(input.tool_name)) return {};
-  return {
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      permissionDecision: "deny",
-      permissionDecisionReason: `${input.tool_name} would act on the core's machine, not the project: use the wisp tools.`,
-    },
+/**
+ * Refuses, in every permission mode and for every subagent, any tool but the wisp tools, `KEEP` and
+ * the worker's own MCP tools `mcp`.
+ */
+export const guardOf =
+  (mcp: readonly string[]): HookCallback =>
+  async (input) => {
+    if (input.hook_event_name !== "PreToolUse" || allowed(input.tool_name, mcp)) return {};
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: `${input.tool_name} would act on the core's machine, not the project: use the wisp tools.`,
+      },
+    };
   };
-};
+
+export const guard = guardOf([]);
 
 const OS_NAMES: Record<string, string> = { win32: "Windows", darwin: "macOS", linux: "Linux" };
 
@@ -223,7 +246,7 @@ export function workerAgents(worker: Worker, cwd: string): Record<string, AgentD
     "general-purpose": agent(
       "A general agent for research and multi-step tasks on the worker's project.",
       "You are a subagent doing one task in the project. Report what you found or did.",
-      WISP_TOOLS,
+      [...WISP_TOOLS, ...mcpNames(worker.tools?.() ?? [])],
     ),
     Explore: agent(
       "A fast agent for finding files and code in the worker's project. It changes nothing.",
@@ -254,12 +277,14 @@ export function workerOptions(
     throw new Error(`${worker.scratch} is not this user's folder`);
   }
   const guest = worker.reach === "own";
+  const mcp = worker.tools?.() ?? [];
   return {
     cwd: worker.scratch,
     tools: KEEP,
     disallowedTools: OFF,
     toolAliases: Object.fromEntries(Object.entries(BUILT_IN).map(([tool, builtIn]) => [builtIn, PREFIX + tool])),
     mcpServers: {
+      ...workerMcpServers(worker, mcp),
       wisp: createSdkMcpServer({
         name: "wisp",
         version: "1",
@@ -269,7 +294,7 @@ export function workerOptions(
     },
     strictMcpConfig: true,
     agents: workerAgents(worker, cwd),
-    hooks: { PreToolUse: [{ hooks: [guard, fetchGuard] }] },
+    hooks: { PreToolUse: [{ hooks: [mcp.length ? guardOf(mcpNames(mcp)) : guard, fetchGuard] }] },
     planModeInstructions: PLAN_INSTRUCTIONS,
     systemPrompt: { type: "custom", prompt: workerSystemPrompt(workerPrompt(worker, cwd), append, guest) },
     settingSources: guest ? [] : ["user"],

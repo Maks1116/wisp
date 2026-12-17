@@ -4,6 +4,7 @@ import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
 import { folderCommand } from "./folders.ts";
 import { shut } from "./pairings.ts";
+import { sendCommand } from "./send-file.ts";
 import { WISP_COMMANDS } from "./slash.ts";
 import { type Effect, notice, type SessionView, type State } from "./state.ts";
 import { sessionWorker, workerProblem } from "./workers.ts";
@@ -21,6 +22,12 @@ export function sendPrompt(
   if (folder) {
     state.editor = ed.emptyEditor();
     folderCommand(state, folder[1]?.trim() ?? "");
+    return true;
+  }
+  const sent = text.trim().match(/^\/send(?:\s+([\s\S]*))?$/);
+  if (sent) {
+    state.editor = ed.emptyEditor();
+    sendCommand(state, sent[1]?.trim() ?? "", effects);
     return true;
   }
   const dir = text.trim().match(/^\/(add|remove)-dir(?:\s+([\s\S]*))?$/);
