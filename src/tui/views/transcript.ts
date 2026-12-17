@@ -1,6 +1,6 @@
 import type { Item, Subagent, Transcript, Turn } from "../../client/transcript.ts";
 import { sizeText } from "../../files/names.ts";
-import type { Line, Span, Style } from "../grid.ts";
+import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import type { Box } from "../kitty.ts";
 import { codeLines, markdown, preformatted } from "../markdown.ts";
@@ -113,7 +113,9 @@ function turnRows(turn: Turn, ctx: Ctx, width: number, rows: Row[]) {
 function promptRows(turn: Turn, width: number, glyphs: Settings["glyphs"]): Row[] {
   const menu = { kind: "prompt" as const, seq: turn.seq };
   if (turn.by.kind === "agent") {
-    return paragraphs(turn.prompt, width, [], [], { fg: "textMute" }).map((line) => ({ line, menu }));
+    // One row: what woke the agent is often a whole shell command. The menu copies it in full.
+    const text = truncate(clean(turn.prompt).replace(/\s+/g, " ").trim(), width, "…");
+    return [{ line: [{ text, style: { fg: "textMute" } }], menu }];
   }
   const device = turn.by.kind === "user" ? turn.by.device : undefined;
   const head = [
@@ -126,10 +128,10 @@ function promptRows(turn: Turn, width: number, glyphs: Settings["glyphs"]): Row[
 }
 
 /** A prompt keeps the line breaks it was typed with: each of its lines wraps on its own, under the same indent. */
-function paragraphs(text: string, width: number, first: Line, rest: Line, style?: Style): Line[] {
+function paragraphs(text: string, width: number, first: Line, rest: Line): Line[] {
   return clean(text)
     .split("\n")
-    .flatMap((part, i) => wrap([{ text: part, ...(style ? { style } : {}) }], width, i ? rest : first, rest));
+    .flatMap((part, i) => wrap([{ text: part }], width, i ? rest : first, rest));
 }
 
 /** A rule with what happened in it: a compaction, a profile the core moved to, or lost context. */

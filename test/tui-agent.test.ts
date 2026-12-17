@@ -250,3 +250,27 @@ test("/clear starts a fresh session like the open one and opens it, and is never
   expect(await send(state, backend, press("enter"))).toEqual([]);
   expect(state.open).toBeUndefined();
 });
+
+test("what woke the agent is one row, however long the command in it", () => {
+  const state = testState(60, 12, { layout: { sidebarShown: false } });
+  opened(state, session("s1", `${HOME}/x`, "x", 1));
+  feed(state, "s1", [{ type: "message", agent: "a1", id: "x", text: "" }]);
+  state.views.get("s1")!.transcript.apply({
+    type: "event",
+    session: "s1",
+    event: {
+      seq: 10,
+      at: 0,
+      by: { kind: "agent", agent: "a1" },
+      type: "prompt",
+      agent: "a1",
+      text: `Background task completed: cd /tmp; for r in ${"repo ".repeat(60)}\ndo echo $r; done`,
+    },
+  });
+  state.views.get("s1")!.lastSeq = 10;
+  feed(state, "s1", [{ type: "message", agent: "a1", id: "m1", text: "Done." }]);
+  const s = shot(state);
+  expect(s.line(0)).toStartWith(" Background task completed: cd /tmp; for r in repo");
+  expect(s.line(0)).toEndWith("…");
+  expect(s.line(1)).not.toContain("repo");
+});

@@ -485,6 +485,10 @@ pre.out,
 }
 .prompt .c-textMute.prompt-text {
   margin-left: 0;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .message {
   position: relative;

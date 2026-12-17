@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- What woke the agent (a finished background task) is one short row, not the whole command
 - /send with no name goes to the computer picked in the sidebar
 - A path pasted after /send stays the command's path, not an attached picture
 - A new session starts with the mode, model and effort you last chose on that computer, never yolo
