@@ -34,6 +34,8 @@ export type HandlerContext = {
   /** Asks for fresh plan limits. False for a profile the config does not name. */
   refreshLimits?(profile?: string): boolean;
   manages?(peer: Peer): boolean;
+  /** The usage ledger's stats as this peer may see them (usage-stats.ts). */
+  stats?(peer: Peer): Result;
   workers?: Workers;
   transfers?: Transfers;
   notes: Notes;
@@ -275,6 +277,9 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         throw new WispError("bad_request", `no profile ${r.profile}`);
       }
       return { type: "refreshing" };
+    case "stats":
+      if (!ctx.stats) throw new WispError("unsupported", "this core keeps no usage ledger");
+      return ctx.stats(peer);
     case "core_info":
       return settings.profilesNow().then((profiles): Result => {
         const info = settings.coreInfo(profiles);

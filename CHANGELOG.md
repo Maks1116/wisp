@@ -6,6 +6,7 @@
 - /send with no name goes to the computer picked in the sidebar
 - A path pasted after /send stays the command's path, not an attached picture
 - A new session starts with the mode, model and effort you last chose on that computer, never yolo
+- /stats and `wisp stats` show who used how much of each account, with guests shown to each other only as numbers
 
 ## 2026.12.0 (2026-12-17)
 

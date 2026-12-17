@@ -1,6 +1,7 @@
 // Every account this device may see with its limit windows, as `wisp limits` prints them.
 import { profileLabel } from "../client/accounts.ts";
 import { span, windowName } from "../client/limits-cli.ts";
+import { personNumbers, shareText, spendNumbers, windowHead } from "../client/stats.ts";
 import { DEFAULTS } from "../tui/defaults.ts";
 import { meter, resetTime } from "../tui/views/parts.ts";
 import { ownCore } from "./cores.ts";
@@ -53,6 +54,55 @@ export function usageScreen(state: WebState): Child[] {
   return [
     !state.core && h("p", { class: "c-textMute", text: "no computer" }),
     ...rows,
+    ...statsSection(state),
     state.core && !guest && h("button", { class: "quiet", "data-refresh-limits": "1", text: "refresh" }),
+  ];
+}
+
+/** Who used how much: names or numbers as the core decided (kb/usage-ledger.md). */
+function statsSection(state: WebState): Child[] {
+  const stats = state.stats;
+  if (!state.core || !stats?.people.length) return [];
+  const row = (who: string, you: boolean | undefined, numbers: string, tag = "") =>
+    h(
+      "li",
+      { class: "window" },
+      h("span", { class: `w-name${you ? " c-success" : ""}`, text: who }),
+      h("span", { class: "c-textMute", text: numbers }),
+      tag && h("span", { class: "c-textDim", text: tag }),
+    );
+  const windows = stats.accounts.flatMap((a) =>
+    a.windows
+      .filter((w) => w.people.length)
+      .map((w) =>
+        h(
+          "section",
+          { class: "usage" },
+          h(
+            "h2",
+            {},
+            h("span", { text: profileLabel(state.profiles, a.profile) }),
+            h("span", { class: "c-textMute", text: `  ${windowHead(w)}` }),
+          ),
+          h(
+            "ul",
+            { class: "windows" },
+            w.people.map((p) => row(p.who, p.you, spendNumbers(p), shareText(p.share))),
+          ),
+        ),
+      ),
+  );
+  return [
+    h(
+      "section",
+      { class: "usage stats" },
+      h("h2", { text: "stats" }),
+      h(
+        "ul",
+        { class: "windows" },
+        stats.people.map((p) => row(p.who, p.you, personNumbers(p))),
+      ),
+    ),
+    ...windows,
   ];
 }

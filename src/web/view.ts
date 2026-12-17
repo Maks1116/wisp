@@ -157,7 +157,7 @@ function ownSheet(state: WebState, kind: Sheet["kind"]): { key: string; build: (
   if (kind === "files") return { key: JSON.stringify(state.transfers), build: () => filesRows(state) };
   if (kind === "usage")
     return {
-      key: JSON.stringify([state.limits, state.profiles, state.core, Math.floor(state.now / 60_000)]),
+      key: JSON.stringify([state.limits, state.stats, state.profiles, state.core, Math.floor(state.now / 60_000)]),
       build: () => usageScreen(state),
     };
   if (kind === "keys") return { key: "keys", build: () => gesturesList() };
@@ -179,7 +179,7 @@ function main(state: WebState, d: ViewDeps) {
   else if (state.screen === "usage")
     region(
       m,
-      `usage|${JSON.stringify([state.limits, state.profiles, state.core, Math.floor(state.now / 60_000)])}`,
+      `usage|${JSON.stringify([state.limits, state.stats, state.profiles, state.core, Math.floor(state.now / 60_000)])}`,
       () => usageScreen(state),
     );
   else if (state.screen === "keys") region(m, "keys", () => keysScreen());

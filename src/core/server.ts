@@ -20,6 +20,8 @@ import { Session, type SessionHooks, WispError } from "./session.ts";
 import { coreSettings } from "./settings.ts";
 import { answers, claimSocket } from "./socket.ts";
 import { Transfers } from "./transfers.ts";
+import { UsageLedger } from "./usage-ledger.ts";
+import { usageStats } from "./usage-stats.ts";
 import { Workers } from "./workers.ts";
 
 export type { CoreOptions } from "./core-options.ts";
@@ -91,6 +93,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     ...(options.usage ? { usage: options.usage } : {}),
     ...(options.limitsClock ? { clock: options.limitsClock } : {}),
   });
+  /** Made once the sessions are open, so a first start can fill it from their logs. */
+  let ledger: UsageLedger | undefined;
   const hooks: SessionHooks = {
     data,
     makeDriver: options.makeDriver,
@@ -100,6 +104,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     },
     changed: (session) => broadcast({ type: "session", session: session.info() }),
     recorded(session, event) {
+      ledger?.recorded(session, event);
       // Only what may become a push: the rest costs one comparison.
       const pushable =
         event.type === "asked" ||
@@ -137,6 +142,21 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     allowBypass: options.flags?.allowBypass ?? false,
     devices: (peer, r) => remote?.devices(peer, r),
     manages,
+    stats(peer) {
+      const own = reachOf(peer) === "own" && peer.device;
+      return {
+        type: "stats",
+        ...usageStats({
+          entries: ledger?.entries ?? [],
+          viewer: own
+            ? { kind: "guest", device: own.id }
+            : { kind: "full", ...(peer.device ? { device: peer.device.id } : {}) },
+          isGuest: (device) => hooks.deviceReach!(device) === "own",
+          limits: limits.all(),
+          now: Date.now(),
+        }),
+      };
+    },
     refreshLimits: limits.request,
     workers,
     transfers,
@@ -158,6 +178,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     const id = file.slice(0, -".jsonl".length);
     sessions.set(id, Session.open(id, hooks));
   }
+  ledger = new UsageLedger(data, () => sessions.values(), note);
   // Warmed now, so a first frame need not wait for it.
   settings.baselineOf(settings.defaultProfile());
   const stopWatching = settings.watch();

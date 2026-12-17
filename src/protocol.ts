@@ -407,7 +407,12 @@ export type RequestBody =
    * the core's machine for a local connection, else the folders this device lends now. No `to`:
    * the only computer it could go to.
    */
-  | { type: "send_file"; path: string; to?: string };
+  | { type: "send_file"; path: string; to?: string }
+  /**
+   * Who spent how much of the accounts, from the core's ledger (kb/usage-ledger.md). A guest sees
+   * itself as `you` and the rest as `owner` or `guest N`. Replies `stats`.
+   */
+  | { type: "stats" };
 
 /** Most folders a computer lends beside the one it was started in (kb/add-dir.md). */
 export const FOLDERS_MAX = 20;
@@ -657,7 +662,45 @@ export type Result =
   /** `send_file` began: its `file_progress` carries `transfer`. */
   | { type: "sending"; transfer: string; name: string }
   | { type: "mcp_servers"; servers: McpServerInfo[] }
+  | { type: "stats"; people: StatsPerson[]; accounts: StatsAccount[] }
   | ({ type: "core_info" } & CoreInfo);
+
+/**
+ * One person's lifetime numbers. `who` is a name for a viewer of full access, else `you`, `owner`
+ * or `guest N`. Tokens count all four kinds and the subagents'. Days are the core's local days.
+ */
+export type StatsPerson = {
+  who: string;
+  you?: boolean;
+  turns: number;
+  tokens: number;
+  costUsd: number;
+  /** The most tokens in one day. */
+  peakDay: number;
+  longestTurnMs: number;
+  /** Days in a row with a turn, ending today or yesterday. */
+  streak: number;
+  longestStreak: number;
+};
+
+/** A plan window of one profile: what each person spent since it began. */
+export type StatsWindow = {
+  name: string;
+  /** Since when it counts, in ms. From the known reset time, else the window's length back from now. */
+  since: number;
+  resetsAt?: number;
+  usedPercent?: number;
+  people: {
+    who: string;
+    you?: boolean;
+    tokens: number;
+    costUsd: number;
+    /** An estimate: their dollars over all dollars in the window, times `usedPercent`. */
+    share?: number;
+  }[];
+};
+
+export type StatsAccount = { profile: string; windows: StatsWindow[] };
 
 /** The owner's note a guest reads, never given to the agent. `version` changes with the text. */
 export type GuestNote = { text: string; version: string };

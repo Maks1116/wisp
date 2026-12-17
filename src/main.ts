@@ -2,9 +2,11 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
+import { profileLabel } from "./client/accounts.ts";
 import { connect, connectOrStart, type Update } from "./client/connection.ts";
 import { limitsCommand } from "./client/limits-cli.ts";
 import { sniffMime } from "./client/picture.ts";
+import { statsText } from "./client/stats.ts";
 import { claudeAccount, claudeBaseline, claudeDriver, claudeForget, claudeModes } from "./core/claude.ts";
 import { claudeUsage } from "./core/claude-usage.ts";
 import { type CoreConfig, configPath, LIMITS_EVERY, readConfig } from "./core/config.ts";
@@ -14,6 +16,7 @@ import { AlreadyRunning, startCore } from "./core/server.ts";
 import type { AgentId, Event } from "./protocol.ts";
 import { readTrayConfig } from "./tray/config.ts";
 import { selfCommand } from "./tray/terminal.ts";
+import { hideEmails } from "./wire/text.ts";
 
 const USAGE = `usage:
   wisp [ui] [--socket PATH] [--data DIR] [--session ID] [--frame WxH [--ansi] [--settings]] [--print-defaults]   the terminal UI
@@ -26,6 +29,7 @@ const USAGE = `usage:
   wisp say [--socket PATH] [--data DIR] [--cwd DIR] [--session ID] [--image PATH]... <text>
   wisp sessions [--socket PATH]                             list sessions
   wisp limits [--socket PATH] [--json] [--refresh]          each account's usage limits
+  wisp stats [--socket PATH] [--json]                       who used how much of the accounts
   wisp mcp list | add NAME -- COMMAND ARGS... | add NAME URL | remove NAME   this computer's MCP servers for wisp
   wisp send PATH [--to COMPUTER] [--core NAME] [--socket PATH]   send a file or folder from here to another computer
   wisp ticket [--socket PATH] [--worker] [--approver]       a one-use pairing ticket from this computer
@@ -296,6 +300,20 @@ async function limits(args: ReturnType<typeof parse>) {
   conn.close();
 }
 
+async function stats(args: ReturnType<typeof parse>) {
+  const conn = await connect(args.socket, "wisp stats").catch(() =>
+    fail("wisp is not running on this computer: start it with wisp", 1),
+  );
+  const { type: _, ...answer } = await conn.request({ type: "stats" });
+  const info = await conn.request({ type: "core_info" });
+  conn.close();
+  if (args.flags["--json"] === true) {
+    process.stdout.write(`${JSON.stringify(answer)}\n`);
+    return;
+  }
+  process.stdout.write(statsText(answer, (id) => hideEmails(profileLabel(info.profiles, id))));
+}
+
 async function stop(args: ReturnType<typeof parse>) {
   const conn = await connect(args.socket, "wisp stop").catch(() =>
     fail("wisp is not running on this computer: start it with wisp", 1),
@@ -400,6 +418,7 @@ const commands: Record<string, (args: ReturnType<typeof parse>) => Promise<void>
   say,
   sessions,
   limits,
+  stats,
   stop,
   restart,
   ticket,

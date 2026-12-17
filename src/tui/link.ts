@@ -24,6 +24,7 @@ import { removeSession } from "./sessions.ts";
 import { configTaken } from "./settings-edit.ts";
 import { infoArrived, profilesArrived } from "./settings-screen.ts";
 import { applySession, applyUpdate, type Effect, notice, type State, viewOf } from "./state.ts";
+import { statsRequest } from "./stats.ts";
 import { workerPushed, workersArrived } from "./workers.ts";
 
 export type LinkOptions = {
@@ -316,6 +317,8 @@ export function startLink(state: State, opts: LinkOptions) {
           return opts.changed();
         case "mcp":
           return await mcpRequest(state, c, effect, opts.changed);
+        case "stats":
+          return await statsRequest(state, c, opts.changed);
         case "setConfig":
           try {
             await c.request({ type: "set_config", edits: effect.edits });

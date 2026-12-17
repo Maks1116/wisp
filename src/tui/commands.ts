@@ -10,6 +10,7 @@ import { ownRefuses } from "./reach.ts";
 import { askDelete, toggleArchived } from "./sessions.ts";
 import { closeSide, openSide, pickSubagent } from "./side.ts";
 import { type Effect, notice, openView, type State } from "./state.ts";
+import { openStats } from "./stats.ts";
 import type { Target } from "./targets.ts";
 import { geometry } from "./views/frame.ts";
 
@@ -73,6 +74,9 @@ export function actMore(state: State, action: Action, target: Target, effects: E
       return true;
     case "mcp":
       openMcp(state, effects);
+      return true;
+    case "stats":
+      openStats(state, effects);
       return true;
   }
   return false;

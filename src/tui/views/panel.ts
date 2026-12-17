@@ -11,6 +11,7 @@ const EMPTY: Partial<Record<PanelKind, string>> = {
   slash: "no command matches   enter - send as text",
   files: "no file matches   escape - close",
   changes: "no changes yet",
+  stats: "no turns yet",
   mcp: MCP_NONE,
 };
 

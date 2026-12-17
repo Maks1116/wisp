@@ -116,6 +116,16 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     changed();
     return true;
   };
+  /** The usage page's stats, asked again each time it opens. */
+  const loadStats = async () => {
+    const asked = state.core;
+    state.stats = undefined;
+    const answer = await link.request({ type: "stats" }).catch(() => undefined);
+    if (!answer || state.core !== asked) return;
+    const { type: _, ...stats } = answer;
+    state.stats = stats;
+    changed();
+  };
   const d: Deps = { state, link, store, keyPair, page, changed };
   const cmd = { ...d, open: (session: string) => link.open(session), sidebar: () => keys.sidebar() };
   if (!kept) notice(state, "This browser keeps nothing: pairing ends on reload.", "warn", 15_000);
@@ -208,6 +218,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     go: (el) => {
       const to = el.dataset.go as typeof state.screen;
       state.drawer = false;
+      if (to === "usage") void loadStats();
       // A phone lists these over the page it was on. Computers stay a page: pairing and notifications live there.
       if (phone() && (to === "usage" || to === "keys")) return openSheet(d, to);
       if (state.sheet) closeSheet(d);
@@ -269,6 +280,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
     },
     complete: (el) => typed.choose(Number(el.dataset.complete)),
     refreshLimits: async () => {
+      void loadStats();
       notice(state, "refreshing");
       changed();
       await link.request({ type: "refresh_limits" });

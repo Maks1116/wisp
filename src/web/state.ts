@@ -1,6 +1,7 @@
 import type { KnownCore } from "../client/cores.ts";
 import { type Landmark, landmarkOf } from "../client/landmarks.ts";
 import type { Update } from "../client/lines.ts";
+import type { Stats } from "../client/stats.ts";
 import { Transcript } from "../client/transcript.ts";
 import type {
   Command,
@@ -156,6 +157,8 @@ export type WebState = {
   options?: AgentOptions;
   /** The shown core's limits by profile, from its pushes and `core_info`. */
   limits: Limits;
+  /** Who used how much, asked each time the usage page opens. */
+  stats?: Stats;
   completion?: Completion;
   /** The prompt text a list was closed for with escape: it stays closed until the text changes. */
   dismissed?: string;

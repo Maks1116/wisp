@@ -39,6 +39,7 @@ const TITLES: Record<PanelKind, string> = {
   send: "Send to",
   mcp: "MCP servers",
   effort: "Effort",
+  stats: "Stats",
 };
 
 /** Opens a picker under the prompt box. The prompt is kept and becomes the filter until it closes. */
@@ -102,8 +103,8 @@ export function closePanel(state: State) {
 export function shownRows(state: State): PanelRow[] {
   const panel = state.panel;
   if (!panel?.rows) return [];
-  if (panel.kind === "files" || panel.kind === "arrivals" || panel.kind === "update" || panel.kind === "changelog")
-    return panel.rows;
+  const whole = ["files", "arrivals", "update", "changelog", "stats"];
+  if (whole.includes(panel.kind)) return panel.rows;
   if (panel.kind === "note") return noteRows(state);
   const text = state.editor.text.toLowerCase();
   const filter = panel.kind === "slash" ? text.slice(1) : text.trim();
@@ -205,7 +206,7 @@ export function choose(
   if (panel.kind === "changes") return showChange(state, row.id);
   if (panel.kind === "arrivals") return copyArrival(state, row, effects);
   if (panel.kind === "update") return void effects.push({ kind: "update" });
-  if (panel.kind === "changelog") return;
+  if (panel.kind === "changelog" || panel.kind === "stats") return;
   if (panel.kind === "send") return void effects.push({ kind: "sendFile", path: panel.send ?? "", to: row.id });
   if (panel.kind === "mcp") {
     // The panel stays open, its rows replaced by the answer.

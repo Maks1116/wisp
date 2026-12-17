@@ -59,6 +59,8 @@ export const OWN_RULES: Record<RequestBody["type"], "open" | "session" | "closed
   file_answer: "open",
   // From its own folders only, to its own computer or the owner's (Transfers.typed).
   send_file: "open",
+  // Answered for this device: its own row by name, every other person by a number (usage-stats.ts).
+  stats: "open",
   watch_files: "closed",
 };
 
