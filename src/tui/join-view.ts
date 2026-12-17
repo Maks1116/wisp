@@ -1,5 +1,6 @@
 import { decodeTicket } from "../wire/pairing.ts";
 import * as ed from "./editor.ts";
+import { fieldView } from "./field.ts";
 import type { Grid, Line } from "./grid.ts";
 import type { Input, Key } from "./keys.ts";
 import { truncate } from "./text.ts";
@@ -72,7 +73,16 @@ export function joinInput(v: JoinView, input: Input): JoinOutcome | undefined {
       v.step = "pairing";
       return { kind: "pair", ticket };
     }
-    if (key.name === "backspace") v.editor = ed.backspace(v.editor);
+    const moves: Record<string, (e: ed.Editor) => ed.Editor> = {
+      backspace: ed.backspace,
+      delete: ed.del,
+      left: ed.left,
+      right: ed.right,
+      home: ed.lineStart,
+      end: ed.lineEnd,
+    };
+    const move = !key.ctrl && !key.alt ? moves[key.name] : undefined;
+    if (move) v.editor = move(v.editor);
     else if (key.text && !key.ctrl && !key.alt) v.editor = ed.insert(v.editor, key.text.trim());
     return undefined;
   }
@@ -123,13 +133,13 @@ export function joinLines(
     });
     if (c !== "join" || v.step === "choose") continue;
     if (v.step === "ticket") {
-      const shown = truncate(v.editor.text, Math.max(8, width - 8), "…");
+      const field = fieldView(v.editor, Math.max(8, width - 7), "…");
       lines.push({
         line: [
           { text: "    › ", style: { fg: "accent" } },
-          { text: shown || "paste the invite here", style: { fg: shown ? "text" : "textMute" } },
+          ...(v.editor.text ? field.spans : [{ text: "paste the invite here", style: { fg: "textMute" } }]),
         ],
-        cursor: 6 + Math.min(v.editor.cursor, shown.length),
+        cursor: 6 + field.cursor,
       });
     }
     if (v.step === "pairing") lines.push(plain("    joining", "textMute"));

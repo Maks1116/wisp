@@ -3,6 +3,7 @@ import type { Transcript, Turn } from "../../client/transcript.ts";
 import { responseNamer } from "../accounts.ts";
 import { nameOf } from "../cores.ts";
 import { type Action, DESCRIPTIONS } from "../defaults.ts";
+import { fieldView } from "../field.ts";
 import { Grid, type Line } from "../grid.ts";
 import { drawJoin } from "../join-view.ts";
 import { type Box, idColor, placeholder } from "../kitty.ts";
@@ -249,6 +250,7 @@ function empty(state: State, grid: Grid, g: Geometry, images: Map<number, Box>) 
   let where = home(state.newCwd, mine ? homedir() : state.home);
   if (state.newWorker && !isOwn(state)) where = `${where} on ${state.newWorker}`;
   const lines: Line[] = [];
+  let typedAt: number | undefined;
   if (shut(state)) {
     const said = state.connection.state === "removed" ? `${name} removed this device` : `${name} refused this device`;
     lines.push([{ text: said, style: { fg: "error", bold: true } }]);
@@ -259,7 +261,9 @@ function empty(state: State, grid: Grid, g: Geometry, images: Map<number, Box>) 
     lines.push([{ text: how, style: { fg: "textMute" } }]);
   } else if (state.lending?.broad) {
     lines.push([{ text: "Not shared: open wisp in a project folder.", style: { fg: "warn", bold: true } }]);
-    lines.push(folderLine(state));
+    const folder = folderLine(state, g.pane.width);
+    lines.push(folder.line);
+    typedAt = folder.cursor;
   } else {
     lines.push([{ text: "No session open.", style: { fg: "text", bold: true } }]);
     lines.push([{ text: `${keys.send[0] ?? "enter"} - start one in ${where}`, style: { fg: "textMute" } }]);
@@ -288,9 +292,7 @@ function empty(state: State, grid: Grid, g: Geometry, images: Map<number, Box>) 
     const x = g.pane.x + Math.max(0, Math.floor((g.pane.width - Bun.stringWidth(text)) / 2));
     const cut = line.map((s) => ({ ...s, text: truncate(s.text, g.pane.width, glyphs.ellipsis) }));
     grid.line(x, y0 + i, cut, g.pane.x + g.pane.width);
-    const typing = state.newFolder?.here && i === rows.length - 1 ? state.newFolder.editor : undefined;
-    if (typing)
-      grid.cursor = { x: x + Bun.stringWidth(text) - Bun.stringWidth(typing.text.slice(typing.cursor)), y: y0 + i };
+    if (typedAt !== undefined && i === rows.length - 1) grid.cursor = { x: x + typedAt, y: y0 + i };
   });
 }
 
@@ -327,12 +329,17 @@ function help(state: State, grid: Grid, pane: Geometry["pane"]) {
 }
 
 /** The way out of a refused home folder: the key, or the new folder's name as it is typed. */
-function folderLine(state: State): Line {
+function folderLine(state: State, width: number): { line: Line; cursor?: number } {
   const typing = state.newFolder?.here ? state.newFolder.editor : undefined;
   if (!typing)
-    return [{ text: `${state.settings.keys.newFolder[0] ?? ""} - new folder here`, style: { fg: "textMute" } }];
-  return [
-    { text: `new folder in ${home(state.lending!.root, homedir())}: `, style: { fg: "textMute" } },
-    { text: typing.text, style: { fg: "text", underline: true } },
-  ];
+    return {
+      line: [{ text: `${state.settings.keys.newFolder[0] ?? ""} - new folder here`, style: { fg: "textMute" } }],
+    };
+  const lead = `new folder in ${home(state.lending!.root, homedir())}: `;
+  const room = Math.max(8, width - Bun.stringWidth(lead) - 1);
+  const field = fieldView(typing, room, state.settings.glyphs.ellipsis, { fg: "text", underline: true });
+  return {
+    line: [{ text: lead, style: { fg: "textMute" } }, ...field.spans],
+    cursor: Bun.stringWidth(lead) + field.cursor,
+  };
 }

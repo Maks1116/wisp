@@ -177,19 +177,19 @@ test("[agent] in the config gives the defaults, and the bypass mode needs the fl
   );
   expect(agentDefaults(path, false)).toEqual({
     defaults: { model: "opus", effort: "high" },
-    problems: ["agent.mode bypassPermissions needs --allow-bypass", "unknown key agent.color"],
+    problems: ["agent.mode bypassPermissions needs [core] yolo = true", "unknown key agent.color"],
   });
   expect(agentDefaults(path, true).defaults).toEqual({ model: "opus", effort: "high", mode: "bypassPermissions" });
   writeFileSync(path, "[agent\n");
   expect(agentDefaults(path, false).problems).toHaveLength(1);
 });
 
-test("the Claude driver refuses an unknown effort, and the bypass mode without --allow-bypass, before starting anything", async () => {
+test("the Claude driver refuses an unknown effort, and yolo on a core without it, before starting anything", async () => {
   dir = tempDir();
   const ctx = { session: "s", agent: "a1", cwd: dir.path, blobs: dir.path, chosen: {}, remember() {}, emit() {} };
   const driver = claudeDriver(ctx, { keepApiKey: false });
   await expect(driver.configure({ effort: "extreme" })).rejects.toThrow("effort must be one of");
-  await expect(driver.configure({ mode: "bypassPermissions" })).rejects.toThrow("--allow-bypass");
+  await expect(driver.configure({ mode: "bypassPermissions" })).rejects.toThrow("yolo is off on this core");
   expect(await driver.configure({ mode: "plan", effort: null })).toEqual({ mode: "plan", effort: null });
   const allowed = claudeDriver(ctx, { keepApiKey: false, allowBypass: true });
   expect(await allowed.configure({ mode: "bypassPermissions" })).toEqual({ mode: "bypassPermissions" });

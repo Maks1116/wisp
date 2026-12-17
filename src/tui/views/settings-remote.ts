@@ -34,9 +34,9 @@ export function remoteRows(state: State): SettingRow[] {
     rows.push({
       id: "remote.listen",
       act: { kind: "listen", on: false },
-      cursor: LABEL + input.editor.cursor,
+      field: { editor: input.editor },
       hint: "enter - listen   escape - drop",
-      line: line("listen", input.editor.text),
+      line: line("listen", ""),
     });
   }
   const relay = remote.relay;
@@ -61,9 +61,9 @@ export function remoteRows(state: State): SettingRow[] {
     rows.push({
       id: "remote.relayUrl",
       act: { kind: "relay" },
-      cursor: LABEL + relayInput.editor.cursor,
+      field: { editor: relayInput.editor },
       hint: "enter - keep   escape - drop",
-      line: line("relay", relayInput.editor.text),
+      line: line("relay", ""),
     });
   }
   if (remote.problem) rows.push({ id: "remote.problem", copy: remote.problem, line: line("", remote.problem, "warn") });

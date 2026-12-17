@@ -5,7 +5,7 @@ import { profileLabel } from "./accounts.ts";
 import type { Backend, Choices } from "./backend.ts";
 import { isCurrent } from "./cores.ts";
 import { DEFAULT_EFFORT, shownRows, slashRows } from "./panel.ts";
-import { type Effect, modesOf, notice, openAgent, type PanelRow, pickerAgent, type State } from "./state.ts";
+import { type Effect, modesOf, notice, openAgent, type PanelRow, pickerAgent, type State, withYolo } from "./state.ts";
 
 /** Runs the pickers' effects. `session` creates the session when there is none, since choices are per session. */
 export async function runPicker(
@@ -36,11 +36,12 @@ export async function runPicker(
   } catch (error) {
     const change = effect.kind === "configure" ? effect.change : { mode: "" };
     let what = "effort";
-    if (change.profile !== undefined) what = "profile";
+    if (change.addFolder !== undefined || change.removeFolder !== undefined) what = "folders";
+    else if (change.profile !== undefined) what = "profile";
     else if (change.mode !== undefined) what = "mode";
     else if (change.model !== undefined) what = "model";
     if (error instanceof CoreError && error.code === "turn_running") {
-      return notice(state, `the ${what} changes after this turn`, "warn");
+      return notice(state, `the ${what} ${what === "folders" ? "change" : "changes"} after this turn`, "warn");
     }
     if (effect.kind === "load") {
       return notice(state, "could not list the choices", "warn", 6000, (error as Error).message);
@@ -59,7 +60,7 @@ function fill(state: State, choices: Choices) {
   } else if (panel.kind === "profile") {
     panel.rows = profileRows(state);
   } else if (panel.kind === "mode") {
-    panel.rows = choices.modes.map((m) => ({
+    panel.rows = withYolo(state, choices.modes).map((m) => ({
       id: m.id,
       label: m.name,
       description: m.description,

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
 import { BUILTIN_TOOL_NAMES } from "@anthropic-ai/claude-agent-sdk";
 import { claudeDriver } from "../src/core/claude.ts";
+import { fetchGuard } from "../src/core/claude-files.ts";
 import {
   guard,
   KEEP,
@@ -21,9 +22,10 @@ import { tempDir } from "./support/harness.ts";
 const S = { uuid: "u", session_id: "cs" };
 
 /** A Claude Code that keeps the options it was started with, plays `messages`, then waits to be closed. */
-function recorded(messages: unknown[], seen: { options?: any }) {
-  return ((params: { options: unknown }) => {
+function recorded(messages: unknown[], seen: { options?: any; prompt?: AsyncIterable<any> }) {
+  return ((params: { options: unknown; prompt: AsyncIterable<any> }) => {
     seen.options = params.options;
+    seen.prompt = params.prompt;
     let closed = false;
     const gen = (async function* () {
       for (const m of messages) {
@@ -127,7 +129,7 @@ test("a worker session starts Claude Code with no local file or shell tool, for 
     expect(a.prompt).toContain("Use the wisp tools for everything");
   }
   // A hook refuses any other tool in every mode, subagents included.
-  expect(o.hooks.PreToolUse[0].hooks).toEqual([guard]);
+  expect(o.hooks.PreToolUse[0].hooks).toEqual([guard, fetchGuard]);
   expect(o.planModeInstructions).toBe(PLAN_INSTRUCTIONS);
   expect(o.strictMcpConfig).toBe(true);
   expect(Object.keys(o.mcpServers)).toEqual(["wisp"]);
@@ -348,4 +350,56 @@ test("a write or edit on the worker reaches the transcript with the diff a built
     change: { path: "src/a.ts", added: 1, removed: 1, hunks: change.hunks },
   });
   await driver.stop();
+});
+
+async function waitFor(check: () => boolean) {
+  const end = Date.now() + 2000;
+  while (!check() && Date.now() < end) await Bun.sleep(5);
+  expect(check()).toBe(true);
+}
+
+test("the agent hears of the folders its worker lends at its start and when the person there changes them", async () => {
+  using dir = tempDir();
+  const seen: { options?: any; prompt?: AsyncIterable<any> } = {};
+  let folders = ["/srv/docs"];
+  const ctx = context(dir.path, [], []);
+  ctx.worker!.folders = () => folders;
+  // A choice made on the core's machine never reaches a session on another computer.
+  ctx.chosen = { folders: ["/home/owner/private"] };
+  const driver = claudeDriver(ctx, { keepApiKey: false, query: recorded([], seen) });
+  driver.prompt("one");
+  await waitFor(() => !!seen.options);
+  expect(seen.options.systemPrompt.prompt).toContain(
+    "The worker also lends these folders, where the tools work too: /srv/docs.",
+  );
+  expect(seen.options.additionalDirectories).toBeUndefined();
+  const got: unknown[] = [];
+  void (async () => {
+    for await (const m of seen.prompt!) got.push(m.message.content);
+  })();
+  await waitFor(() => got.length === 1);
+  driver.prompt("two");
+  await waitFor(() => got.length === 2);
+  expect(got).toEqual(["one", "two"]);
+  folders = [];
+  driver.prompt("three");
+  await waitFor(() => got.length === 3);
+  expect(got[2]).toEqual([
+    { type: "text", text: "three" },
+    {
+      type: "text",
+      text: expect.stringContaining("(wisp: the folders lent changed.) The worker lends only that folder."),
+    },
+  ]);
+});
+
+test("a session on the core's machine starts Claude Code with its added folders", async () => {
+  using dir = tempDir();
+  const seen: { options?: any } = {};
+  const { worker: _, ...ctx } = context(dir.path, [], []);
+  ctx.chosen = { folders: ["/srv/docs"] };
+  const driver = claudeDriver(ctx, { keepApiKey: false, query: recorded([], seen) });
+  driver.prompt("hi");
+  await waitFor(() => !!seen.options);
+  expect(seen.options.additionalDirectories).toEqual(["/srv/docs"]);
 });

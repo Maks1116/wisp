@@ -20,6 +20,7 @@ import type {
 } from "../protocol.ts";
 import { ANSWER_CHOICE } from "../protocol.ts";
 import { hideEmails } from "../wire/text.ts";
+import { nextFolders } from "./add-dir.ts";
 import type {
   AgentChoice,
   Baseline,
@@ -68,12 +69,16 @@ export type SessionHooks = {
   defaults?: AgentChoice;
   /** What a device may touch now, for a worker session's strictness. */
   deviceReach?(device: string): "all" | "own";
+  /** Whether this core allows yolo (`bypassPermissions`) at all (kb/yolo.md). */
+  yolo?: boolean;
   /** The owner's ordered profiles for a guest device, undefined for none or a device of full access. */
   guestProfiles?(device: string): string[] | undefined;
   /** A listed profile that is gone or signed out, said once. */
   skippedProfile?(profile: string, why: string): void;
   /** What the session's agent may send to other computers, and how (transfers.ts). */
   files?(from: SendFrom): SessionFiles;
+  /** The folders a device's worker lends beside its root now (kb/add-dir.md). */
+  workerFolders?(device: string): string[];
   /** Runs a tool of a worker session on its worker's device (workers.ts). */
   work?(
     device: string,
@@ -136,6 +141,10 @@ export class Session {
     if (effort) session.record(who("effort"), { type: "agent_effort", agent: "a1", effort });
     if (mode) session.record(who("mode"), { type: "agent_mode", agent: "a1", mode });
     if (profile) session.record(who("profile"), { type: "agent_profile", agent: "a1", profile });
+    if (!worker && like.folders?.length) {
+      session.record(by, { type: "agent_folders", agent: "a1", folders: like.folders });
+    }
+    session.leaveYolo(like.mode && by.kind === "user" ? by.device?.id : undefined);
     const listed = session.listedStart();
     if (listed && listed !== (profile || "default")) {
       session.record(CORE, { type: "agent_profile", agent: "a1", profile: listed });
@@ -182,7 +191,27 @@ export class Session {
   static open(id: SessionId, hooks: SessionHooks): Session {
     const session = new Session(id, openLog(logPath(hooks.data, id)), hooks);
     session.settle("the core stopped before this turn ended");
+    // Only that computer could have set yolo on a session there, so a resumed one keeps it.
+    session.leaveYolo(session.workerDevice);
     return session;
+  }
+
+  /**
+   * Whether `device` (undefined for the core's machine) may put this session in yolo: on another
+   * computer only that computer itself, guest or not, and here only on a core with `[core] yolo`.
+   */
+  mayYolo(device: string | undefined): boolean {
+    const w = this.worker;
+    return w ? device === w.device : this.hooks.yolo === true;
+  }
+
+  /** A session copied, made or resumed in yolo that `device` may not set goes back to the default mode. */
+  private leaveYolo(device: string | undefined): void {
+    if (this.mayYolo(device)) return;
+    for (const agent of this.agents.values()) {
+      if (agent.mode !== "bypassPermissions" && agent.chosen.mode !== "bypassPermissions") continue;
+      this.record(CORE, { type: "agent_mode", agent: agent.id, mode: "default" });
+    }
   }
 
   /** The device whose worker this session's tools run on, undefined for a session on the core's machine. */
@@ -455,6 +484,27 @@ export class Session {
     }
   }
 
+  /**
+   * Adds a folder on the core's machine for the agent, or takes one back (kb/add-dir.md). Claude
+   * Code takes the list at its start, so a running process ends here and the next prompt resumes.
+   */
+  async changeFolders(by: Actor, agentId: AgentId | undefined, change: { add?: string; remove?: string }) {
+    if (this.worker) {
+      throw new WispError(
+        "unsupported",
+        `the folders of ${this.worker.name} are lent there: /add-dir at that computer adds one`,
+      );
+    }
+    const agent = this.agent(agentId);
+    if (agent.turn)
+      throw new WispError("turn_running", `${agent.id} is still working: change its folders after the turn`);
+    const folders = nextFolders(agent.chosen.folders ?? [], this.cwd, change);
+    agent.driver ??= this.startDriver(agent);
+    await agent.driver.configure({ folders });
+    if (this.closed) return;
+    this.record(by, { type: "agent_folders", agent: agent.id, folders });
+  }
+
   /** The next profile in order this prompt has not tried, available and not known to be at its limit. */
   private nextProfile(agent: Agent): string | undefined {
     const profiles = this.hooks.profiles;
@@ -570,6 +620,7 @@ export class Session {
       reach: worker.reach === "own" || this.hooks.deviceReach?.(worker.device) === "own" ? "own" : "all",
       // A path with no user name in it: Claude Code shows the model its own working folder.
       scratch: scratchFolder(this.id),
+      folders: () => this.hooks.workerFolders?.(worker.device) ?? [],
       call: (tool, input) => {
         if (!work) return Promise.resolve({ ok: false, text: "This core runs no workers." });
         return work(worker.device, cwd, tool, input);

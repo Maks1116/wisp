@@ -12,6 +12,7 @@ import { promptAppend } from "./core/prompt-append.ts";
 import { remoteLayer } from "./core/remote.ts";
 import { AlreadyRunning, startCore } from "./core/server.ts";
 import type { AgentId, Event } from "./protocol.ts";
+import { readTrayConfig } from "./tray/config.ts";
 import { selfCommand } from "./tray/terminal.ts";
 
 const USAGE = `usage:
@@ -26,8 +27,8 @@ const USAGE = `usage:
   wisp sessions [--socket PATH]                             list sessions
   wisp limits [--socket PATH] [--json] [--refresh]          each account's usage limits
   wisp ticket [--socket PATH] [--worker] [--approver]       a one-use pairing ticket from this computer
-  wisp join [INVITE] [--dir PATH] [--name NAME] [--core NAME] [--headless] [--accept-files COMPUTER]   paste an invite, then share this folder while wisp is open
-  wisp worker --core NAME --dir PATH [--name LABEL] [--accept-files COMPUTER]   share PATH with a paired computer, with no one at this one
+  wisp join [INVITE] [--dir PATH] [--add-dir PATH] [--name NAME] [--core NAME] [--headless] [--accept-files COMPUTER]   paste an invite, then share this folder while wisp is open
+  wisp worker --core NAME --dir PATH [--add-dir PATH] [--name LABEL] [--accept-files COMPUTER]   share PATH with a paired computer, with no one at this one
   wisp tray --socket PATH --config FILE                     the tray icon (started by wisp itself, [core] tray)
   wisp stop [--socket PATH]                                 stop wisp on this computer
   wisp restart [--socket PATH] [--data DIR] [--force]       stop wisp on this computer and start it again
@@ -78,9 +79,10 @@ function fail(message: string, code = 2): never {
 
 async function core(args: ReturnType<typeof parse>) {
   const keepApiKey = args.flags["--keep-api-key"] === true;
-  const allowBypass = args.flags["--allow-bypass"] === true;
   const note = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);
   const path = configPath();
+  // Read once: a core turned to yolo or back takes effect when it starts again (kb/yolo.md).
+  const allowBypass = args.flags["--allow-bypass"] === true || readTrayConfig(path).yolo;
   const read = readConfig(path, allowBypass);
   if (!read.ok) note(`config: ${read.problem}, so none of it applies until it does`);
   const config: CoreConfig = read.ok

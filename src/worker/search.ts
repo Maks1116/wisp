@@ -2,7 +2,7 @@ import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import { capped, confine, WorkFailure } from "./paths.ts";
 
-type Where = { root: string; cwd: string };
+type Where = { root: string | readonly string[]; cwd: string };
 
 const RESULTS_MAX = 1000;
 const SEARCH_FILE_MAX = 1024 * 1024;
@@ -77,7 +77,7 @@ async function ripgrep(rg: string, base: string, q: Query): Promise<string> {
   );
 }
 
-function walk(root: string, base: string, q: Query): string {
+function walk(root: string | readonly string[], base: string, q: Query): string {
   let re: RegExp;
   try {
     re = new RegExp(q.pattern, q.ignoreCase ? "i" : "");

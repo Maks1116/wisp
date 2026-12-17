@@ -112,9 +112,11 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     limits: limits.reported,
     profiles: settings.hooks.profiles,
     work: (device, cwd, tool, input) => workers.call(device, cwd, tool, input),
+    workerFolders: (device) => workers.foldersOf(device),
     files: (from) => transfers.forSession(from),
     // The reach of a device by id: the pairing looks only at the id.
     deviceReach: (device) => reachOf({ local: false, device: { id: device, name: "" } } as Peer),
+    yolo: options.flags?.allowBypass ?? false,
     guestProfiles: (device) => (hooks.deviceReach!(device) === "own" ? guestAccounts.forDevice(device) : undefined),
     skippedProfile(profile, why) {
       if (skipped.has(profile)) return;

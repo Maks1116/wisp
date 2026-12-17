@@ -10,6 +10,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { FileChange, WorkChange, WorkTool } from "../protocol.ts";
+import { fetchGuard } from "./claude-files.ts";
 import { fileChange } from "./claude-results.ts";
 import type { DriverContext } from "./driver.ts";
 import { GUEST, workerSystemPrompt } from "./worker-prompt.ts";
@@ -68,6 +69,8 @@ export function workerDecision(name: string, mode: string | undefined): "allow" 
   const tool = shownTool(name);
   if (tool === "Read" || tool === "Glob" || tool === "Grep") return "allow";
   if (mode === "plan") return "deny";
+  // yolo, set from that computer itself (kb/yolo.md).
+  if (mode === "bypassPermissions") return "allow";
   if (mode === "acceptEdits" && (tool === "Write" || tool === "Edit")) return "allow";
   return "ask";
 }
@@ -119,8 +122,20 @@ export function workerPrompt(worker: Worker, cwd: string): string {
     "Use the wisp tools for everything: read, write, edit, glob, grep and run all act on the worker.",
     "Read files with read and search with glob and grep, not with commands through run: they need no approval and show the person what you looked at.",
     `run gives the command to ${worker.shell ?? "the worker's shell"}, so write commands for that shell.`,
-    `Give paths on the worker, absolute under ${cwd} or relative to it. A path outside the worker's root folder is refused.`,
+    `Give paths on the worker, absolute under ${cwd} or relative to it.`,
+    lentText(worker.folders?.() ?? []),
   ].join(" ");
+}
+
+/**
+ * What the agent is told of the folders the worker lends beside the session's (kb/add-dir.md).
+ * Only the person at that computer adds one, with /add-dir there.
+ */
+export function lentText(folders: string[]): string {
+  const add =
+    "A path outside them is refused: if you need one, ask the person to lend its folder with /add-dir PATH at that computer.";
+  if (!folders.length) return `The worker lends only that folder. ${add}`;
+  return `The worker also lends these folders, where the tools work too: ${folders.join(", ")}. ${add}`;
 }
 
 /** What plan mode asks for in a worker session, where no plan file can be written. */
@@ -136,7 +151,9 @@ export function workerTools(
   const forward = (name: WorkTool) => async (input: Record<string, unknown>) => {
     const r = await worker.call(name, input);
     if (r.ok && r.change) changed?.(name, input, r.change);
-    return { content: [{ type: "text" as const, text: r.text }], ...(r.ok ? {} : { isError: true }) };
+    // A picture read on the worker is one the model sees, as the built-in Read gives it (kb/worker-pictures.md).
+    const picture = r.ok && r.image ? [{ type: "image" as const, data: r.image.data, mimeType: r.image.mime }] : [];
+    return { content: [...picture, { type: "text" as const, text: r.text }], ...(r.ok ? {} : { isError: true }) };
   };
   const path = z.string().describe("A path on the worker: absolute, or relative to the session's folder");
   const readOnly = { annotations: { readOnlyHint: true } };
@@ -144,7 +161,7 @@ export function workerTools(
   return [
     tool(
       "read",
-      "Read a file on the worker. Gives its lines numbered from 1. Use this whenever you need a file's contents, rather than cat, type or Get-Content through run, and read a file before you edit it. offset is the first line to give (1 based) and limit how many, 2000 by default: use them for long files.",
+      "Read a file on the worker. Gives its lines numbered from 1. A PNG, JPEG, GIF or WebP comes back as a picture you can see. Use this whenever you need a file's contents, rather than cat, type or Get-Content through run, and read a file before you edit it. offset is the first line to give (1 based) and limit how many, 2000 by default: use them for long files.",
       { file_path: path, offset: z.number().int().optional(), limit: z.number().int().optional() },
       forward("read"),
       readOnly,
@@ -252,7 +269,7 @@ export function workerOptions(
     },
     strictMcpConfig: true,
     agents: workerAgents(worker, cwd),
-    hooks: { PreToolUse: [{ hooks: [guard] }] },
+    hooks: { PreToolUse: [{ hooks: [guard, fetchGuard] }] },
     planModeInstructions: PLAN_INSTRUCTIONS,
     systemPrompt: { type: "custom", prompt: workerSystemPrompt(workerPrompt(worker, cwd), append, guest) },
     settingSources: guest ? [] : ["user"],

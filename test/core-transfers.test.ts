@@ -2,116 +2,38 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { channel } from "../src/client/channel.ts";
-import { connectOver } from "../src/client/connection.ts";
 import type { CoreOptions } from "../src/core/core-options.ts";
 import type { SessionFiles } from "../src/core/driver.ts";
-import { remoteLayer } from "../src/core/remote.ts";
 import type { CoreMessage, RequestBody } from "../src/protocol.ts";
-import { fromHex, toHex } from "../src/wire/bytes.ts";
-import { generateKeyPair } from "../src/wire/noise.ts";
-import { realRoot } from "../src/worker/paths.ts";
-import { keepServing } from "../src/worker/serve.ts";
-import type { FileHandlers, Offer } from "../src/worker/transfer.ts";
-import { type FakeCore, startFake, tempDir, type Watched } from "./support/harness.ts";
-import { type Device, device } from "./support/remote.ts";
+import { fromHex } from "../src/wire/bytes.ts";
+import type { Offer } from "../src/worker/transfer.ts";
+import { ask, bytes, Rig, until } from "./support/computers.ts";
+import type { Watched } from "./support/harness.ts";
+import { device } from "./support/remote.ts";
 
-let dir: ReturnType<typeof tempDir>;
-let fake: FakeCore | undefined;
-const ends: (() => void)[] = [];
+let rig: Rig;
+let dir: Rig["dir"];
+let ends: Rig["ends"];
 const machine = hostname();
 
-afterEach(async () => {
-  for (const end of ends.splice(0)) end();
-  await fake?.core.stop();
-  fake = undefined;
-  dir[Symbol.dispose]();
-});
-
-const ask = (c: Watched | Device, body: RequestBody) => c.request(body) as Promise<any>;
-
-async function until(check: () => boolean, ms = 4000) {
-  const end = Date.now() + ms;
-  while (!check() && Date.now() < end) await Bun.sleep(5);
-  expect(check()).toBe(true);
-}
+afterEach(() => rig.stop());
 
 async function setup(extra: Partial<CoreOptions> = {}) {
-  dir = tempDir();
-  fake = await startFake(join(dir.path, "core"), {
-    remote: { listen: "127.0.0.1:0" },
-    remoteLayer: remoteLayer({ handshakeMs: 300 }),
-    fileOfferMs: 2000,
-    ...extra,
-    files: { inbox: join(dir.path, "inbox"), ...extra.files },
-  });
-  return fake.client();
+  rig = new Rig();
+  dir = rig.dir;
+  ends = rig.ends;
+  return rig.start(extra);
 }
 
-/** A computer sharing a folder: the real worker code on a real encrypted link. */
-async function computer(owner: Watched, name: string, reach: "all" | "own", files: FileHandlers = {}) {
-  const info = await ask(owner, { type: "core_info" });
-  const keys = generateKeyPair();
-  await ask(owner, { type: "approve_device", key: toHex(keys.publicKey), name, approver: false });
-  const id = (await ask(owner, { type: "list_devices" })).devices.find((d: { name: string }) => d.name === name).id;
-  await ask(owner, { type: "set_device", device: id, worker: true, ...(reach === "own" ? { reach } : {}) });
-  mkdirSync(join(dir.path, name));
-  const root = realRoot(join(dir.path, name));
-  const core = { name: "main", key: info.remote.key, addresses: [`ws://${info.remote.address}/`], added: 0 };
-  const stop = new AbortController();
-  ends.push(() => stop.abort());
-  const notes: string[] = [];
-  const progress: CoreMessage[] = [];
-  void keepServing(() => connectOver(channel(core, keys, "test worker"), "test worker"), {
-    core: "main",
-    name,
-    root,
-    note: (l) => notes.push(l),
-    stop: stop.signal,
-    sleep: () => Bun.sleep(20),
-    files: { ...files, progress: (p) => progress.push({ type: "file_progress", ...p }) },
-  });
-  await until(() => notes.some((l) => l.startsWith("connected to main")));
-  return { root, id, keys, stop, progress, url: core.addresses[0]! };
-}
-
-/** The send tools of a new session's agent. */
-async function filesOf(owner: Watched, cwd: string, worker?: string): Promise<SessionFiles> {
-  const { session } = await ask(owner, { type: "create_session", cwd, ...(worker ? { worker } : {}) });
-  await ask(owner, { type: "agent_options", session: session.id });
-  return fake!.factory.drivers.at(-1)!.ctx.files!;
-}
+const computer = (...a: Parameters<Rig["computer"]>) => rig.computer(...a);
+const filesOf = (...a: Parameters<Rig["filesOf"]>) => rig.filesOf(...a);
+const watching = (owner: Watched, accept: boolean) => rig.watching(owner, accept);
 
 async function send(files: SessionFiles, input: { path: string; to: string }) {
   const p = await files.prepare(input);
   if ("refused" in p) return { refused: p.refused };
   return { title: p.title, asks: p.asks, ...(await p.run("call-1")) };
 }
-
-/** The owner at the core's machine, answering each file offered there. */
-async function watching(owner: Watched, accept: boolean) {
-  await ask(owner, { type: "watch_files" });
-  let i = 0;
-  let live = true;
-  ends.push(() => {
-    live = false;
-  });
-  void (async () => {
-    while (live) {
-      for (; i < owner.statuses.length; i++) {
-        const m = owner.statuses[i] as unknown as CoreMessage;
-        if (m.type === "file_offer") void ask(owner, { type: "file_answer", transfer: m.transfer, accept });
-      }
-      await Bun.sleep(5);
-    }
-  })();
-}
-
-const bytes = (n: number) => {
-  const b = new Uint8Array(n);
-  for (let i = 0; i < n; i++) b[i] = (i * 7 + (i >> 11)) & 255;
-  return b;
-};
 
 test("between the owner's own computers a file goes both ways without asking, and arrives identical", async () => {
   const owner = await setup();

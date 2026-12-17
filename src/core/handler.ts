@@ -229,6 +229,16 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         });
     case "configure_agent": {
       need(optionalString(r.agent), "agent must be a string");
+      if (r.addFolder !== undefined || r.removeFolder !== undefined) {
+        need(optionalString(r.addFolder) && optionalString(r.removeFolder), "a folder is a path");
+        need((r.addFolder === undefined) !== (r.removeFolder === undefined), "add or remove one folder at a time");
+        // Only the person at a computer widens what it lends (kb/add-dir.md).
+        if (!peer.local) throw new WispError("local_only", "folders are added at the computer that runs Claude");
+        const change = r.addFolder !== undefined ? { add: r.addFolder } : { remove: r.removeFolder! };
+        return find(ctx, r.session)
+          .changeFolders(by, r.agent, change)
+          .then(() => done);
+      }
       need(r.model === undefined || (typeof r.model === "string" && r.model !== ""), "model must be a name");
       need(
         r.effort === undefined || r.effort === null || (typeof r.effort === "string" && r.effort !== ""),
@@ -245,9 +255,13 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       if (r.effort !== undefined) change.effort = r.effort;
       if (r.mode !== undefined) change.mode = r.mode;
       if (r.profile !== undefined) change.profile = r.profile;
-      return find(ctx, r.session)
-        .configure(by, r.agent, change)
-        .then(() => done);
+      const session = find(ctx, r.session);
+      // yolo runs commands unasked on the session's computer: the person there decides (kb/yolo.md).
+      if (r.mode === "bypassPermissions" && !session.mayYolo(peer.local ? undefined : peer.device?.id)) {
+        const why = session.workerDevice ? "only that computer can turn on yolo there" : "yolo is off on this core";
+        throw new WispError("forbidden", why);
+      }
+      return session.configure(by, r.agent, change).then(() => done);
     }
     case "refresh_limits":
       need(r.profile === undefined || typeof r.profile === "string", "profile must be a name");

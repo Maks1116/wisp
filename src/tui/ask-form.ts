@@ -3,6 +3,7 @@
 import type { Item } from "../client/transcript.ts";
 import { ANSWER_CHOICE, DISMISS_CHOICE, type QuestionAnswer } from "../protocol.ts";
 import * as ed from "./editor.ts";
+import { fieldView } from "./field.ts";
 import type { Line } from "./grid.ts";
 import { chord, type Key } from "./keys.ts";
 import { editLine } from "./rename.ts";
@@ -202,11 +203,13 @@ export function formLines(state: State, width: number): { lines: Line[]; cursor?
   const typed = form.other[form.at]!;
   const otherHere = form.row === question.options.length;
   const lead = `${otherHere ? glyphs.prompt : " "} `;
+  // Scrolled, not wrapped: a taller row would push the options out of a short panel.
+  const field = fieldView(typed, Math.max(4, width - textWidth(lead)), glyphs.ellipsis);
   rows.push([
     { text: lead, style: { fg: "accent" } },
-    typed.text || form.typing
-      ? { text: fit(typed.text, width - textWidth(lead)), style: { fg: "text" } }
-      : { text: "another answer", style: { fg: otherHere ? "accent" : "textMute" } },
+    ...(typed.text || form.typing
+      ? field.spans
+      : [{ text: "another answer", style: { fg: otherHere ? "accent" : "textMute" } }]),
   ]);
   // A short terminal shows as many rows as leave the conversation its least, around the cursor.
   const room = Math.max(2, state.size.height - 14);
@@ -221,7 +224,7 @@ export function formLines(state: State, width: number): { lines: Line[]; cursor?
   const cursor =
     form.typing && otherHere
       ? {
-          x: Math.min(width - 1, textWidth(lead) + textWidth(typed.text.slice(0, typed.cursor))),
+          x: textWidth(lead) + field.cursor,
           y: top + form.row - first,
         }
       : undefined;

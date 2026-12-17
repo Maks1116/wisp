@@ -7,6 +7,12 @@
 - /changelog and `wisp changelog` show this list
 - `wisp install` puts a built wisp in ~/.local/bin
 - An installed wisp updates itself from the folder it was built in
+- Long text in a one-line field scrolls instead of being cut off
+- Yolo mode: `[core] yolo = true` allows it here, and a guest can turn it on for their own computer
+- The "Don't ask" mode is now called Strict
+- Reading a picture on another computer gives the agent the picture, not its bytes
+- /add-dir adds a folder to a session, and on another computer only the person there can add one
+- fetch_file brings a file from another computer once the person there allows it
 
 ## 2026-12-14
 

@@ -7,9 +7,10 @@ import { chord, type Key } from "./keys.ts";
 import { type Effect, notice, type PanelRow, type State } from "./state.ts";
 import { clean, width as textWidth, truncate } from "./text.ts";
 
-type Offer = Extract<CoreMessage, { type: "file_offer" }>;
+/** A file sent here, or a fetch of one of this computer's (kb/file-fetch.md). */
+type Offer = Extract<CoreMessage, { type: "file_offer" | "file_request" }>;
 
-/** An offer shown in the prompt box until it is answered, ends, or runs out of time. */
+/** An offer or request shown in the prompt box until it is answered, ends, or runs out of time. */
 export type FileOffer = Offer & { answer(accept: boolean): void };
 
 /** What arrived on this computer since this screen opened, newest first. */
@@ -53,18 +54,21 @@ export function fileOfferKey(state: State, key: Key): boolean {
   return true;
 }
 
-/** `nook sends build.zip   4.2 MB   y - accept   n - refuse`, in place of the prompt. */
+/**
+ * `nook sends build.zip   4.2 MB   y - accept   n - refuse`, or `nook asks for ~/a.zip   y - allow
+ * n - refuse`, in place of the prompt.
+ */
 export function offerLine(state: State, width: number): Line {
   const offer = state.fileOffers![0]!;
   const { keys, glyphs } = state.settings;
+  const fetch = offer.type === "file_request";
   const hints: Line = [
     { text: keys.answerAllow[0] ?? "", style: { fg: "warn", bold: true } },
-    { text: " - accept   ", style: { fg: "text" } },
+    { text: fetch ? " - allow   " : " - accept   ", style: { fg: "text" } },
     { text: keys.answerReject[0] ?? "", style: { fg: "warn", bold: true } },
     { text: " - refuse", style: { fg: "text" } },
   ];
-  const what = offer.files > 1 ? `${offer.files} files` : sizeText(offer.bytes);
-  const said = `${clean(offer.from)} sends ${clean(offer.name)}   ${offer.files > 1 ? `${what}   ${sizeText(offer.bytes)}` : what}`;
+  const said = fetch ? `${clean(offer.from)} asks for ${clean(offer.path)}` : sentText(offer);
   const note = offer.note ? `   ${clean(offer.note)}` : "";
   const room = width - 2 - textWidth(hints.map((s) => s.text).join("")) - 3;
   return [
@@ -72,6 +76,11 @@ export function offerLine(state: State, width: number): Line {
     { text: `${truncate(said + note, Math.max(1, room), glyphs.ellipsis)}   `, style: { fg: "warn" } },
     ...hints,
   ];
+}
+
+function sentText(offer: Extract<Offer, { type: "file_offer" }>): string {
+  const what = offer.files > 1 ? `${offer.files} files` : sizeText(offer.bytes);
+  return `${clean(offer.from)} sends ${clean(offer.name)}   ${offer.files > 1 ? `${what}   ${sizeText(offer.bytes)}` : what}`;
 }
 
 /**

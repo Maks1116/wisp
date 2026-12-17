@@ -37,6 +37,12 @@ export function handle(state: State, input: Input): Effect[] {
   }
   if (input.type === "key") return onKey(state, input.key);
   if (input.type === "paste") {
+    // A field on a screen takes a paste as one line, so a long address or name can be pasted.
+    const field = state.settingsView?.input ?? state.devicesView?.input;
+    if (field && !state.menu) {
+      field.editor = ed.insert(field.editor, input.text.replace(/[\x00-\x1f\x7f]+/g, " "));
+      return [];
+    }
     if (state.menu || onScreen(state)) return [];
     const effects: Effect[] = [];
     if (state.newFolder) {

@@ -96,6 +96,8 @@ export type AgentView = {
   effort?: string;
   mode?: string;
   profile?: string;
+  /** Folders on the core's machine it may use beside the session's (kb/add-dir.md). */
+  folders?: string[];
   /** Tokens in the context after the last turn, the model's window, and where the backend compacts. */
   context?: { usedTokens: number; windowTokens: number; compactAt?: number };
   compacted?: { seq: number; auto: boolean; tokensBefore: number; tokensAfter?: number };

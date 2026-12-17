@@ -94,7 +94,7 @@ test("About holds the facts: dim, marked rather than highlighted when selected, 
   expect(s.text).toContain("› socket            /run/user/1000/wisp.sock\n");
   expect(s.text.split("\n").at(-1)).toStartWith(" enter - copy   escape - back");
   expect(s.grid.roleOf("socket")).toBe("textMute");
-  expect(s.text).toContain("allow bypass      off\n");
+  expect(s.text).toContain("yolo              off\n");
   expect(await key("enter")).toEqual([{ kind: "copy", text: "/run/user/1000/wisp.sock" }]);
 });
 

@@ -49,6 +49,8 @@ export type EventBody =
   | { type: "agent_mode"; agent: AgentId; mode: string }
   /** `reason` when the core moved it on its own, as when a profile reached its limit. */
   | { type: "agent_profile"; agent: AgentId; profile: string; reason?: string }
+  /** Folders the agent may use beside the session's, real paths on the core's machine (kb/add-dir.md). */
+  | { type: "agent_folders"; agent: AgentId; folders: string[] }
   /** The backend could not carry the conversation over: the next turn starts without its context. */
   | { type: "agent_fresh"; agent: AgentId; reason: string }
   /**
@@ -298,6 +300,12 @@ export type RequestBody =
       effort?: string | null;
       mode?: string;
       profile?: string;
+      /**
+       * A folder on the core's machine the agent may use too, or one to take back (kb/add-dir.md).
+       * Not for a session on another computer: its folders are added there.
+       */
+      addFolder?: string;
+      removeFolder?: string;
     }
   | { type: "shutdown" }
   // Notes for guests: the core's own machine only.
@@ -352,17 +360,34 @@ export type RequestBody =
    * This connection runs tools for worker sessions under `root` until it closes. One per device.
    * `shell`: what `run` runs commands in, told to the model, such as "Windows PowerShell".
    */
-  | { type: "offer_worker"; name: string; os: string; root: string; shell?: string }
+  | { type: "offer_worker"; name: string; os: string; root: string; shell?: string; folders?: string[] }
+  /** From a worker: the folders it lends beside `root` now, as the person there set them (kb/add-dir.md). */
+  | { type: "worker_folders"; folders: string[] }
   /**
    * Answers `work`. `text` is all the agent sees. `change.file` is absolute on the worker. `data`:
    * what a file operation brings back, as base64 bytes or JSON.
    */
-  | { type: "work_done"; call: string; ok: boolean; text: string; change?: WorkChange; data?: string }
+  | {
+      type: "work_done";
+      call: string;
+      ok: boolean;
+      text: string;
+      change?: WorkChange;
+      data?: string;
+      /** A picture `read` found, for the model to see (kb/worker-pictures.md). */
+      image?: WorkImage;
+    }
   // Files between computers (kb/file-transfers.md).
   /** Answers `file_offer`: from the worker it was offered to, or a local connection for the core's machine. */
   | { type: "file_answer"; transfer: string; accept: boolean }
   /** Local only: this connection shows a person the files offered to the core's machine. */
   | { type: "watch_files" };
+
+/** Most folders a computer lends beside the one it was started in (kb/add-dir.md). */
+export const FOLDERS_MAX = 20;
+
+/** A PNG, JPEG, GIF or WebP of at most `MAX_IMAGE_BYTES`, as base64. */
+export type WorkImage = { mime: string; data: string };
 
 /** Hunks in Claude Code's own shape. */
 export type WorkChange = { file: string; created: boolean; hunks: Hunk[] };
@@ -402,7 +427,8 @@ export type FileProgress = {
 };
 
 /** In `core_info` for local connections and approvers. `device` is its device id. */
-export type WorkerInfo = { name: string; os: string; root: string; device: string; shell?: string };
+/** `folders`: what it lends beside `root`, added by the person at that computer. */
+export type WorkerInfo = { name: string; os: string; root: string; device: string; shell?: string; folders?: string[] };
 
 /** A browser's `PushSubscription.toJSON()` without `expirationTime`. Keys are base64url. */
 export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };
@@ -502,10 +528,17 @@ export type CoreMessage =
       files: number;
       expiresAt: number;
       auto?: boolean;
+      /** A session on this computer fetched it, so its tools' computer takes it (kb/file-fetch.md). */
+      fetched?: boolean;
       /** The sending agent's word on what it is, at most 200 characters. */
       note?: string;
     }
-  /** The offer was answered, by another screen or by nobody in time. */
+  /**
+   * A session on `from` asks for a file of this computer (kb/file-fetch.md). Answered with
+   * `file_answer` within `expiresAt`. Nothing leaves without a person's yes.
+   */
+  | { type: "file_request"; transfer: string; from: string; path: string; expiresAt: number; note?: string }
+  /** The offer or request was answered, by another screen or by nobody in time. */
   | { type: "file_offer_ended"; transfer: string }
   | ({ type: "file_progress" } & FileProgress)
   /** To local connections and approver devices whenever they change. */

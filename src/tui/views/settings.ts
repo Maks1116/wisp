@@ -1,6 +1,8 @@
 import type { Value } from "../../config-edit.ts";
 import { profileLabel } from "../accounts.ts";
 import { whose } from "../cores.ts";
+import type { Editor } from "../editor.ts";
+import { fieldView } from "../field.ts";
 import type { Grid, Line } from "../grid.ts";
 import { isOwn } from "../reach.ts";
 import type { State } from "../state.ts";
@@ -34,6 +36,11 @@ export type SettingRow = {
   about?: boolean;
   hint?: string;
   cursor?: number;
+  /**
+   * A one-line field after `line`, scrolled to fit what is left of the row, then `after`. `column`:
+   * the field takes at least that many cells and one space more than its text, as a name column does.
+   */
+  field?: { editor: Editor; after?: Line; column?: number };
 };
 
 /** The numeric `[layout]` values the screen changes with left and right or by typing. */
@@ -87,14 +94,13 @@ export function settingsRows(state: State): SettingRow[] {
   rows.push(row("layout.account", "account pill", shown(layout.status.includes("account")), { kind: "segment" }));
   for (const key of NUMBERS) {
     const input = view.input?.id === `layout.${key}` ? view.input : undefined;
-    const text = input ? input.editor.text : String(layout[key]);
+    const text = input ? "" : String(layout[key]);
     const r = row(`layout.${key}`, key, text, { kind: "number", key, now: layout[key] }, "left/right - change");
     if (!input) {
       rows.push(r);
       continue;
     }
-    const cursor = LABEL + width(input.editor.text.slice(0, input.editor.cursor));
-    rows.push({ ...r, cursor, hint: "enter - keep   escape - drop" });
+    rows.push({ ...r, field: { editor: input.editor }, hint: "enter - keep   escape - drop" });
   }
   if (view.hint) {
     const line = [
@@ -112,7 +118,7 @@ export function settingsRows(state: State): SettingRow[] {
     fact("about.data", "data folder", home(info.data, state.home), info.data),
     fact("about.socket", "socket", home(info.socket, state.home), info.socket),
   );
-  rows.push(fact("about.bypass", "allow bypass", shown(info.allowBypass)));
+  rows.push(fact("about.bypass", "yolo", shown(info.allowBypass)));
   rows.push(fact("about.apiKey", "keep API key", shown(info.keepApiKey)));
   return rows;
 }
@@ -186,9 +192,23 @@ export function drawSettings(state: State, grid: Grid, pane: Pane) {
 
 type Pane = { x: number; y: number; width: number; height: number };
 
+/** A row's field drawn into its line, in the cells its other spans leave, at least a few. */
+function withField(state: State, row: SettingRow, cells: number): SettingRow {
+  if (!row.field) return row;
+  const at = width(row.line.map((s) => s.text).join(""));
+  const after = row.field.after ?? [];
+  const column = row.field.column;
+  const room = Math.max(8, cells - at - width(after.map((s) => s.text).join("")) - (column ? 1 : 0));
+  const view = fieldView(row.field.editor, room, state.settings.glyphs.ellipsis);
+  const shown = width(view.spans.map((s) => s.text).join(""));
+  const gap = column ? [{ text: " ".repeat(Math.max(1, column - shown)) }] : [];
+  return { ...row, line: [...row.line, ...view.spans, ...gap, ...after], cursor: at + view.cursor };
+}
+
 /** Rows of a settings-like screen from `top`, the selected one highlighted. Its keys are in the footer. */
 export function drawRows(state: State, grid: Grid, pane: Pane, rows: SettingRow[], top: number, chosen?: string) {
-  rows.slice(top, top + pane.height).forEach((row, i) => {
+  rows.slice(top, top + pane.height).forEach((shown, i) => {
+    const row = withField(state, shown, pane.width);
     const y = pane.y + i;
     const selected = row.id !== undefined && row.id === chosen;
     if (!selected) {

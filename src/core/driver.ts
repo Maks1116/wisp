@@ -12,6 +12,7 @@ import type {
   SessionId,
   SubagentId,
   WorkChange,
+  WorkImage,
   WorkTool,
 } from "../protocol.ts";
 import type { ProfileSpec } from "./profiles.ts";
@@ -57,7 +58,14 @@ export type DriverOutput =
 export type Baseline = { models: { id: string; name: string; resolved?: string }[]; model: string; mode?: string };
 
 /** What a person or the config chose. A key left out is not chosen. `effort: null` is the backend's default. */
-export type AgentChoice = { model?: string; effort?: string | null; mode?: string; profile?: string };
+/** `folders`: on the core's machine, beside the session's (kb/add-dir.md). */
+export type AgentChoice = {
+  model?: string;
+  effort?: string | null;
+  mode?: string;
+  profile?: string;
+  folders?: string[];
+};
 
 export type DriverContext = {
   session: SessionId;
@@ -84,7 +92,12 @@ export type DriverContext = {
     scratch: string;
     /** `own` for a guest's machine, whose session loads nothing of the owner's. */
     reach: "all" | "own";
-    call(tool: WorkTool, input: Record<string, unknown>): Promise<{ ok: boolean; text: string; change?: WorkChange }>;
+    /** What that computer lends beside the session's folder, now. */
+    folders?(): string[];
+    call(
+      tool: WorkTool,
+      input: Record<string, unknown>,
+    ): Promise<{ ok: boolean; text: string; change?: WorkChange; image?: WorkImage }>;
   };
 };
 
@@ -98,10 +111,24 @@ export type PreparedSend = {
   run(call: CallId | undefined, signal?: AbortSignal): Promise<{ ok: boolean; text: string }>;
 };
 
+/** A fetch checked, run once the tool is called: the holding computer is asked inside `run`. */
+export type PreparedFetch = {
+  /** `fetch ~/build.zip from nook`. */
+  title: string;
+  /** Always resolves: a failure is text the agent reads. */
+  run(call: CallId | undefined, signal?: AbortSignal): Promise<{ ok: boolean; text: string }>;
+};
+
 export type SessionFiles = {
   /** Where files can go, as the `computers` tool says it. */
   computers(): string;
   prepare(input: { path?: unknown; to?: unknown; note?: unknown }): Promise<PreparedSend | { refused: string }>;
+  /** A file of another computer for this session's (kb/file-fetch.md). */
+  prepareFetch?(input: {
+    from?: unknown;
+    path?: unknown;
+    note?: unknown;
+  }): Promise<PreparedFetch | { refused: string }>;
 };
 
 /** The session's view of one agent's backend. The driver starts its process on the first prompt. */

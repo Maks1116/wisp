@@ -82,7 +82,10 @@ test("a worker makes a folder inside its shared folder only, links resolved", as
     text: join(shared, "app", "a", "b"),
   });
   const out = await runTool(shared, shared, "folder", { name: "link/x" });
-  expect(out).toEqual({ ok: false, text: `link/x is outside the shared folder ${shared}: refused` });
+  expect(out).toEqual({
+    ok: false,
+    text: `link/x is outside the shared folder ${shared}: refused. The person at this computer can lend its folder with /add-dir PATH there.`,
+  });
   expect(await runTool(shared, shared, "folder", { name: "../x" })).toEqual({
     ok: false,
     text: "a name cannot go up with ..",

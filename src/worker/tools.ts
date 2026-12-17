@@ -1,4 +1,4 @@
-import type { WorkChange, WorkOp } from "../protocol.ts";
+import type { WorkChange, WorkImage, WorkOp } from "../protocol.ts";
 import { edit, makeFolder, read, write } from "./files.ts";
 import { capped, confine, OUTPUT_MAX, WorkFailure } from "./paths.ts";
 import { glob, grep } from "./search.ts";
@@ -6,7 +6,7 @@ import { glob, grep } from "./search.ts";
 const RUN_MS = 120_000;
 const RUN_MAX_MS = 600_000;
 
-export type ToolResult = { ok: boolean; text: string; change?: WorkChange };
+export type ToolResult = { ok: boolean; text: string; change?: WorkChange; image?: WorkImage };
 
 /** The shell a command runs in, named for the model. */
 export function shellName(platform = process.platform, which: (cmd: string) => string | null = Bun.which): string {
@@ -73,7 +73,10 @@ export async function kept(
   return { text, dropped };
 }
 
-export async function run(at: { root: string; cwd: string }, input: Record<string, unknown>): Promise<ToolResult> {
+export async function run(
+  at: { root: string | readonly string[]; cwd: string },
+  input: Record<string, unknown>,
+): Promise<ToolResult> {
   if (typeof input.command !== "string" || input.command.trim() === "") throw new WorkFailure("a command is needed");
   const t = input.timeout;
   if (t !== undefined && (typeof t !== "number" || !Number.isFinite(t) || t <= 0)) {
@@ -115,14 +118,16 @@ export async function run(at: { root: string; cwd: string }, input: Record<strin
 }
 
 /** Any failure becomes text: nothing a call asks for can stop the worker. */
+/** `root`: the folder lent, or every folder lent with the session's first. */
 export async function runTool(
-  root: string,
+  root: string | readonly string[],
   cwd: string,
   tool: WorkOp,
   input: Record<string, unknown>,
 ): Promise<ToolResult> {
   try {
-    const at = { root, cwd: confine(root, root, typeof cwd === "string" ? cwd : "") };
+    const main = typeof root === "string" ? root : root[0]!;
+    const at = { root, cwd: confine(root, main, typeof cwd === "string" ? cwd : "") };
     const given = input && typeof input === "object" ? input : {};
     switch (tool) {
       case "read":

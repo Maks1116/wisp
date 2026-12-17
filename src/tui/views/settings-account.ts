@@ -19,12 +19,11 @@ export function accountRows(state: State): SettingRow[] {
     rows.push({
       id: "account.add",
       act: { kind: "add" },
-      cursor: width(prompt) + width(name.slice(0, input.editor.cursor)),
-      line: [
-        { text: prompt, style: { fg: "textDim" } },
-        { text: name, style: { fg: "text" } },
-        { text: `   folder ~/.claude-${name || "<name>"}`, style: { fg: "textMute" } },
-      ],
+      field: {
+        editor: input.editor,
+        after: [{ text: `   folder ~/.claude-${name || "<name>"}`, style: { fg: "textMute" } }],
+      },
+      line: [{ text: prompt, style: { fg: "textDim" } }],
     });
   } else if (state.local) {
     rows.push({
@@ -74,15 +73,14 @@ function profileRows(state: State, p: Profile): SettingRow[] {
   const name = input ? input.editor.text : truncate(profileLabel(state.profiles, p.id), LABEL - 3, glyphs.ellipsis);
   const gap = " ".repeat(Math.max(1, LABEL - 2 - width(name)));
   const after = input ? [{ text: "enter - keep   empty - default label", style: { fg: "textMute" } }] : parts;
-  const head: Line = [
-    { text: current ? glyphs.current : " ", style: { fg: "success" } },
-    { text: ` ${name}${gap}`, style: { fg: input || p.available ? "text" : "textMute" } },
-    ...after,
-  ];
+  const mark = { text: current ? glyphs.current : " ", style: { fg: "success" } };
+  const head: Line = input
+    ? [mark, { text: " " }]
+    : [mark, { text: ` ${name}${gap}`, style: { fg: p.available ? "text" : "textMute" } }, ...after];
   const hints = ["enter - switch", `${keys.relabel[0] ?? ""} - rename`];
   if (state.local && p.id !== "default") hints.push(`${keys.removeProfile[0] ?? ""} - remove`);
   if (state.local && !a) hints.push(`${keys.signIn[0] ?? ""} - sign in`);
-  const editing = input ? { cursor: 2 + width(input.editor.text.slice(0, input.editor.cursor)) } : undefined;
+  const editing = input ? { field: { editor: input.editor, after, column: LABEL - 2 } } : undefined;
   const rows: SettingRow[] = [
     {
       line: head,

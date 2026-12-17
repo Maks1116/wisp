@@ -128,13 +128,16 @@ test("Open wisp picks [core] terminal, then $TERMINAL, then kitty first of the k
 test("[core] tray and terminal are checked, and the tray starts only on a desktop, never on a headless machine", () => {
   const dir = temp();
   const file = join(dir, "config.toml");
-  expect(readTrayConfig(file)).toEqual({ tray: true, problems: [] });
-  writeFileSync(file, `[core]\ntray = "yes"\nterminal = "kitty"\nother = 1\n`);
+  expect(readTrayConfig(file)).toEqual({ tray: true, yolo: false, problems: [] });
+  writeFileSync(file, `[core]\ntray = "yes"\nterminal = "kitty"\nother = 1\nyolo = 1\n`);
   expect(readTrayConfig(file)).toEqual({
     tray: true,
     terminal: "kitty",
-    problems: ["core.tray should be true or false", "unknown key core.other"],
+    yolo: false,
+    problems: ["core.tray should be true or false", "unknown key core.other", "core.yolo should be true or false"],
   });
+  writeFileSync(file, `[core]\nyolo = true\n`);
+  expect(readTrayConfig(file).yolo).toBe(true);
   expect(hasDesktop({ DBUS_SESSION_BUS_ADDRESS: "unix:path=/x", WAYLAND_DISPLAY: "wayland-0" }, "linux")).toBe(true);
   expect(hasDesktop({ DISPLAY: ":0" }, "linux")).toBe(false);
   expect(hasDesktop({ DBUS_SESSION_BUS_ADDRESS: "unix:path=/x" }, "linux")).toBe(false);

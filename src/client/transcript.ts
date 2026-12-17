@@ -82,6 +82,9 @@ export class Transcript {
       case "agent_profile":
         this.agents[e.agent] = { ...this.agents[e.agent]!, profile: e.profile };
         return;
+      case "agent_folders":
+        this.agents[e.agent] = { ...this.agents[e.agent]!, folders: e.folders };
+        return;
       case "compacted":
         this.agents[e.agent] = {
           ...this.agents[e.agent]!,

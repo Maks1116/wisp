@@ -12,6 +12,7 @@ import type {
   SessionInfo,
   WorkerInfo,
 } from "../protocol.ts";
+import type { Lent } from "../worker/lent.ts";
 import { profileLabel } from "./accounts.ts";
 import type { AskForm } from "./ask-form.ts";
 import type { Attachment } from "./attach.ts";
@@ -117,6 +118,8 @@ export type State = {
     broad?: boolean;
     stop?(): void;
     move?(root: string): void;
+    /** The folders lent while it runs, which /add-dir widens (kb/add-dir.md). */
+    lent?: Lent;
   };
   /** The sidebar's computer row is picked rather than a folder: a new folder goes in its base folder. */
   onComputer?: boolean;
@@ -233,7 +236,21 @@ export function openView(state: State): SessionView | undefined {
 /** The permission modes of the open session's backend, or of the only backend when none is open. */
 export function modesOf(state: State): Option[] {
   const backend = openAgent(state)?.backend ?? Object.keys(state.modes)[0];
-  return backend ? (state.modes[backend] ?? []) : [];
+  return withYolo(state, backend ? (state.modes[backend] ?? []) : []);
+}
+
+const YOLO: Option = { id: "bypassPermissions", name: "Yolo", description: "Never asks, allows everything" };
+
+/**
+ * Yolo where this device may set it: on a session on another computer only from that computer, on the
+ * core's machine as the core offers it (kb/yolo.md).
+ */
+export function withYolo(state: State, modes: Option[]): Option[] {
+  const worker = state.sessions.find((s) => s.id === state.open)?.worker;
+  if (!worker) return modes;
+  const rest = modes.filter((m) => m.id !== YOLO.id);
+  const mine = (state.workers ?? []).some((w) => w.name === worker && w.device === state.device?.id);
+  return mine ? [...rest, modes.find((m) => m.id === YOLO.id) ?? YOLO] : rest;
 }
 
 /** What a picker marks as current: the `[agent]` defaults for a defaults picker, else the open agent. */

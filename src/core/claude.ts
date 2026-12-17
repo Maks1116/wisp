@@ -30,10 +30,18 @@ import {
   type Usage,
 } from "../protocol.ts";
 import { type CatalogMarks, claudeConfigDir, readCatalog } from "./catalog.ts";
-import { FILE_TOOLS, type FileToolsAround, filesServer, fileTools, SEND_FILE } from "./claude-files.ts";
+import {
+  FETCH_FILE,
+  FILE_TOOLS,
+  type FileToolsAround,
+  fetchGuard,
+  filesServer,
+  fileTools,
+  SEND_FILE,
+} from "./claude-files.ts";
 import { fileChange, limitWindows, resultContent, toolTitle } from "./claude-results.ts";
 import { ClaudeSubagents } from "./claude-subagents.ts";
-import { shownTool, WorkerChanges, workerDecision, workerOptions } from "./claude-worker.ts";
+import { lentText, shownTool, WorkerChanges, workerDecision, workerOptions } from "./claude-worker.ts";
 import type { AgentChoice, Baseline, Driver, DriverContext } from "./driver.ts";
 import { carryConversation, DEFAULT_PROFILE, type ProfileSpec, signInCommand } from "./profiles.ts";
 import { ASK_TOOL, QUESTION_CHOICES, questionsFrom, toolAnswers } from "./questions.ts";
@@ -42,7 +50,7 @@ export { fileChange, toolTitle } from "./claude-results.ts";
 
 export type ClaudeOptions = {
   keepApiKey: boolean;
-  /** Offer the mode that skips every permission check. Off unless the core was started with --allow-bypass. */
+  /** Offer yolo, the mode that skips every permission check: `[core] yolo` or --allow-bypass (kb/yolo.md). */
   allowBypass?: boolean;
   /** A profile not listed runs as `default`. */
   profiles?: ProfileSpec[];
@@ -74,8 +82,9 @@ export const MODES: (Option & { id: PermissionMode })[] = [
   },
   { id: "plan", name: "Plan", description: "Reads and plans, changes nothing until the plan is approved" },
   { id: "auto", name: "Auto", description: "A classifier approves or refuses each request" },
-  { id: "dontAsk", name: "Don't ask", description: "Refuses whatever is not allowed already, never asks" },
-  { id: BYPASS, name: "Bypass", description: "Skips every permission check" },
+  // Strict and Yolo last and side by side: they read as opposites.
+  { id: "dontAsk", name: "Strict", description: "Never asks, refuses what is not allowed" },
+  { id: BYPASS, name: "Yolo", description: "Never asks, allows everything" },
 ];
 
 function loginMessage(profile: ProfileSpec): string {
@@ -258,6 +267,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const sends = new Map<string, CallId[]>();
   /** The mode Claude Code last reported, else the one chosen. */
   let modeNow: string | undefined;
+  /** The folders the agent was last told its worker lends (kb/add-dir.md). */
+  let toldLent = "";
   /** Aborted at each cancel, so a send stops between parts. */
   let sendStop = new AbortController();
   let claudeSession: string | undefined;
@@ -269,7 +280,12 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   const finished: string[] = [];
   const subagents = new ClaudeSubagents((out) => ctx.emit(out));
   const chosen: AgentChoice = { ...ctx.chosen };
-  const modes = claudeModes(options.allowBypass ?? false);
+  // On another computer yolo is wisp's own: that computer's tools run unasked (workerDecision), while
+  // Claude Code here keeps its default mode. Who may set it there is the handler's (kb/yolo.md).
+  const away = ctx.worker !== undefined;
+  const modes = claudeModes(away || (options.allowBypass ?? false));
+  const forClaude = (mode: string | undefined) => (away && mode === BYPASS ? "default" : mode);
+  const reported = (mode: string) => (away && chosen.mode === BYPASS && mode === "default" ? BYPASS : mode);
   /** The conversation to resume at the next start. Cleared when it could not follow a profile change. */
   let resumeId = ctx.resume || undefined;
   const specOf = (id: string): ProfileSpec =>
@@ -362,6 +378,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     costBase = resume ? undefined : 0;
     starting = true;
     ctx.emit({ type: "agent_state", state: "starting" });
+    toldLent = JSON.stringify(ctx.worker?.folders?.() ?? []);
     const files = ctx.files && filesAround(ctx.files);
     const { append, ...hands } = ctx.worker
       ? workerOptions(
@@ -371,7 +388,12 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           (tool, input, change) => workerChanges.add(tool, input, change),
           files ? fileTools(files) : [],
         )
-      : { append: options.append?.(), ...(files ? { mcpServers: { wisp: filesServer(files) } } : {}) };
+      : {
+          append: options.append?.(),
+          ...(files
+            ? { mcpServers: { wisp: filesServer(files) }, hooks: { PreToolUse: [{ hooks: [fetchGuard] }] } }
+            : {}),
+        };
     const q = (options.query ?? query)({
       prompt: inbox,
       options: {
@@ -385,10 +407,14 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
         ...(append ? { extraArgs: { "append-system-prompt": append } } : {}),
         pathToClaudeCodeExecutable: Bun.which("claude") ?? undefined,
         resume,
+        // Folders beside the session's, on this machine only (kb/add-dir.md).
+        ...(!ctx.worker && chosen.folders?.length ? { additionalDirectories: chosen.folders } : {}),
         model: chosen.model,
         effort: chosen.effort ? (chosen.effort as EffortLevel) : undefined,
-        permissionMode: modes.some((m) => m.id === chosen.mode) ? (chosen.mode as PermissionMode) : undefined,
-        allowDangerouslySkipPermissions: options.allowBypass || undefined,
+        permissionMode: modes.some((m) => m.id === chosen.mode)
+          ? (forClaude(chosen.mode) as PermissionMode)
+          : undefined,
+        allowDangerouslySkipPermissions: (!away && options.allowBypass) || undefined,
         stderr: (data) => {
           stderr = (stderr + data).slice(-2000);
         },
@@ -480,8 +506,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           claudeSession = m.session_id;
           ctx.remember(m.session_id);
           ctx.emit({ type: "agent_model", model: m.model });
-          ctx.emit({ type: "agent_mode", mode: m.permissionMode });
-          modeNow = m.permissionMode;
+          modeNow = reported(m.permissionMode);
+          ctx.emit({ type: "agent_mode", mode: modeNow });
           if (starting) {
             ctx.emit({ type: "agent_state", state: turn ? "working" : "ready" });
           } else if (!turn && !stopping) {
@@ -489,8 +515,8 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
           }
           starting = false;
         } else if (m.subtype === "status" && m.permissionMode) {
-          ctx.emit({ type: "agent_mode", mode: m.permissionMode });
-          modeNow = m.permissionMode;
+          modeNow = reported(m.permissionMode);
+          ctx.emit({ type: "agent_mode", mode: modeNow });
         } else if (m.subtype === "compact_boundary") {
           const { trigger, pre_tokens, post_tokens } = m.compact_metadata;
           context = undefined;
@@ -580,7 +606,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
             ctx.emit({ type: "thinking", id, text: block.thinking, ...from });
           } else if (block.type === "tool_use") {
             names.set(block.id, block.name);
-            if (block.name === SEND_FILE) {
+            if (block.name === SEND_FILE || block.name === FETCH_FILE) {
               const key = JSON.stringify(block.input);
               sends.set(key, [...(sends.get(key) ?? []), block.id]);
             }
@@ -738,7 +764,7 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       throw new Error(`effort must be one of ${EFFORTS.join(" ")}`);
     }
     if (mode !== undefined && !modes.some((m) => m.id === mode)) {
-      if (mode === BYPASS) throw new Error("the core was not started with --allow-bypass");
+      if (mode === BYPASS) throw new Error("yolo is off on this core");
       throw new Error(`mode must be one of ${modes.map((m) => m.id).join(" ")}`);
     }
     if (model !== undefined && !run) {
@@ -761,9 +787,16 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     }
     if (mode !== undefined) {
       let now = mode;
-      if (q) now = (await q.setPermissionMode(mode as PermissionMode))?.mode ?? mode;
+      if (q) now = (await q.setPermissionMode(forClaude(mode) as PermissionMode))?.mode ?? mode;
+      if (away && mode === BYPASS) now = BYPASS;
       chosen.mode = now;
       applied.mode = now;
+    }
+    if (change.folders !== undefined) {
+      chosen.folders = change.folders;
+      applied.folders = change.folders;
+      // Claude Code reads them at its start: the next prompt starts it again, resuming.
+      close();
     }
     if (change.profile !== undefined) {
       if (change.profile !== (chosen.profile ?? DEFAULT_PROFILE)) moveTo(change.profile);
@@ -789,6 +822,15 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
     ctx.emit({ type: "fresh", reason: `the conversation could not be carried to the profile ${id}: ${failed}` });
   }
 
+  /** What the agent is told when the person at the worker lent or took back a folder since it last heard. */
+  function lentChange(): string | undefined {
+    if (!ctx.worker?.folders) return undefined;
+    const now = ctx.worker.folders();
+    if (JSON.stringify(now) === toldLent) return undefined;
+    toldLent = JSON.stringify(now);
+    return `(wisp: the folders lent changed.) ${lentText(now)}`;
+  }
+
   function close() {
     if (!run) return;
     const { q, inbox } = run;
@@ -807,11 +849,12 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
       cancelled = false;
       refused = false;
       loggedOut = false;
+      const running = !!run;
       if (run) ctx.emit({ type: "agent_state", state: "working" });
       else if (!start()) return;
       run!.inbox.push({
         type: "user",
-        message: { role: "user", content: promptContent(text, images) },
+        message: { role: "user", content: promptContent(text, images, running ? lentChange() : undefined) },
         parent_tool_use_id: null,
       });
     },
@@ -845,7 +888,18 @@ export function claudeDriver(ctx: DriverContext, options: ClaudeOptions): Driver
   };
 }
 
-function promptContent(text: string, images: Image[] | undefined): SDKUserMessage["message"]["content"] {
+function promptContent(
+  text: string,
+  images: Image[] | undefined,
+  before?: string,
+): SDKUserMessage["message"]["content"] {
+  const content = promptBlocks(text, images);
+  if (!before) return content;
+  const blocks = typeof content === "string" ? [{ type: "text" as const, text: content }] : content;
+  return [...blocks, { type: "text" as const, text: before }];
+}
+
+function promptBlocks(text: string, images: Image[] | undefined): SDKUserMessage["message"]["content"] {
   if (!images?.length) return text;
   const blocks = images.map((image) => ({
     type: "image" as const,

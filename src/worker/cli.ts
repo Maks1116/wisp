@@ -5,17 +5,24 @@ import { connectOver } from "../client/connection.ts";
 import { knownCores } from "../client/cores.ts";
 import { clientFolder, deviceKey } from "../client/identity.ts";
 import type { KeyPair } from "../wire/noise.ts";
+import { lentWith } from "./join.ts";
 import { realRoot } from "./paths.ts";
 import { keepServing } from "./serve.ts";
 
-export const WORKER_USAGE = "usage: wisp worker --core NAME --dir PATH [--name LABEL] [--accept-files COMPUTER]...";
+export const WORKER_USAGE =
+  "usage: wisp worker --core NAME --dir PATH [--add-dir PATH]... [--name LABEL] [--accept-files COMPUTER]...";
 
 /** `wisp worker`: offers a folder of this machine to a paired core, whose sessions then run their tools here. */
 export async function workerCommand(argv: string[]): Promise<number> {
   const flags: Record<string, string> = {};
   const acceptFrom: string[] = [];
+  const addDirs: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
+    if (arg === "--add-dir" && i + 1 < argv.length) {
+      addDirs.push(argv[++i]!);
+      continue;
+    }
     if (arg === "--accept-files" && i + 1 < argv.length) {
       i++;
       acceptFrom.push(
@@ -39,6 +46,12 @@ export async function workerCommand(argv: string[]): Promise<number> {
   } catch {
     return usage(`wisp worker: ${flags["--dir"]} is not a folder`);
   }
+  let lent: ReturnType<typeof lentWith>;
+  try {
+    lent = lentWith(root, addDirs, process.cwd());
+  } catch (error) {
+    return usage(`wisp worker: ${(error as Error).message}`);
+  }
   const folder = clientFolder();
   const core = knownCores(folder).find((c) => c.name === flags["--core"]);
   if (!core) return usage(`wisp worker: no paired computer named ${flags["--core"]}: wisp cores lists them`);
@@ -59,6 +72,7 @@ export async function workerCommand(argv: string[]): Promise<number> {
     core: core.name,
     name: flags["--name"] ?? hostname(),
     root,
+    ...(lent ? { lent } : {}),
     note,
     stop: stop.signal,
     files: {

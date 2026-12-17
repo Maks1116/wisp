@@ -1,3 +1,4 @@
+import { addDirCommand } from "./add-dir.ts";
 import { attachedOf, takeAttached } from "./attach.ts";
 import type { Action } from "./defaults.ts";
 import * as ed from "./editor.ts";
@@ -20,6 +21,12 @@ export function sendPrompt(
   if (folder) {
     state.editor = ed.emptyEditor();
     folderCommand(state, folder[1]?.trim() ?? "");
+    return true;
+  }
+  const dir = text.trim().match(/^\/(add|remove)-dir(?:\s+([\s\S]*))?$/);
+  if (dir) {
+    state.editor = ed.emptyEditor();
+    addDirCommand(state, dir[2]?.trim() ?? "", effects, dir[1] === "remove");
     return true;
   }
   const own = WISP_COMMANDS.find((c) => c.name === text.trim());

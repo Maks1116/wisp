@@ -3,12 +3,13 @@ import { type Computer, computers, type Place, samePlace, shortPath, withinRoot 
 import type { SessionId, SessionInfo } from "../../protocol.ts";
 import { coreKeys, isCurrent, nameOf, scoped } from "../cores.ts";
 import type { Editor } from "../editor.ts";
+import { fieldView } from "../field.ts";
 import type { Line, Span } from "../grid.ts";
 import { wrap } from "../inline.ts";
 import { shut } from "../pairings.ts";
 import { isOwn } from "../reach.ts";
 import { markOf, ordered, type State, titleOf } from "../state.ts";
-import { graphemes, width as textWidth, truncate } from "../text.ts";
+import { width as textWidth, truncate } from "../text.ts";
 import { spinner } from "./parts.ts";
 
 /**
@@ -128,7 +129,8 @@ function coreRows(state: State, width: number, here: boolean): SidebarRow[] {
       const line: Line = [{ text: name, style: { fg: picked ? "accent" : c.away ? "textMute" : "text", bold: true } }];
       if (tags) line.push({ text: `  (${tags})`, style: { fg: c.away ? "warn" : "textMute" } });
       rows.push({ line, ...(base ? { place: base, computer: true } : {}) });
-      if (typing?.computer && samePlace(typing.place, base)) rows.push(typingRow(typing.editor, width));
+      if (typing?.computer && samePlace(typing.place, base))
+        rows.push(typingRow(typing.editor, width, state.settings.glyphs.ellipsis));
     }
     for (const f of c.folders) {
       const place: Place = { ...(c.worker ? { worker: c.worker } : {}), cwd: f.cwd };
@@ -143,7 +145,7 @@ function coreRows(state: State, width: number, here: boolean): SidebarRow[] {
       if (tag) line.push({ text: tag, style: { fg: "warn" } });
       rows.push({ line, place });
       if (typing && !typing.computer && samePlace(typing.place, place)) {
-        rows.push(typingRow(typing.editor, width));
+        rows.push(typingRow(typing.editor, width, state.settings.glyphs.ellipsis));
       }
       for (const info of f.sessions) rows.push(sessionRow(state, info, width - 4, here, "    "));
     }
@@ -159,8 +161,8 @@ function baseOf(c: Computer, root: string | undefined): Place | undefined {
 }
 
 /** The name of a new folder being typed, under the row it goes in. */
-function typingRow(editor: Editor, width: number): SidebarRow {
-  const r = renameRow(editor, { text: "+", style: { fg: "accent" } }, width - 2);
+function typingRow(editor: Editor, width: number, ellipsis: string): SidebarRow {
+  const r = renameRow(editor, { text: "+", style: { fg: "accent" } }, width - 2, ellipsis);
   return { line: [{ text: "  " }, ...r.line], cursor: 2 + (r.cursor ?? 0) };
 }
 
@@ -181,7 +183,7 @@ function sessionRow(state: State, info: SessionInfo, width: number, here: boolea
   else if (mark === "failed") fg = "error";
   const lead = { text: pad };
   if (here && state.renaming?.session === info.id) {
-    const r = renameRow(state.renaming.editor, marker, width);
+    const r = renameRow(state.renaming.editor, marker, width, state.settings.glyphs.ellipsis);
     return { line: [lead, ...r.line], cursor: pad.length + (r.cursor ?? 0), session: info.id };
   }
   if (here && state.deleting === info.id) {
@@ -207,20 +209,11 @@ function sessionRow(state: State, info: SessionInfo, width: number, here: boolea
 }
 
 /** The title being edited: the part around the cursor that fits, underlined, with the cursor in it. */
-function renameRow(editor: Editor, marker: Span, width: number): Omit<SidebarRow, "session"> {
-  const room = Math.max(1, width - 3);
-  const gs = graphemes(editor.text);
-  let at = 0;
-  let index = 0;
-  while (at < editor.cursor && index < gs.length) at += gs[index++]!.length;
-  let start = 0;
-  while (textWidth(gs.slice(start, index).join("")) > room - 1) start++;
-  let end = index;
-  while (end < gs.length && textWidth(gs.slice(start, end + 1).join("")) <= room) end++;
-  const shown = gs.slice(start, end).join("");
+function renameRow(editor: Editor, marker: Span, width: number, ellipsis: string): Omit<SidebarRow, "session"> {
+  const field = fieldView(editor, Math.max(1, width - 3), ellipsis, { fg: "text", underline: true });
   return {
-    line: [marker, { text: " " }, { text: shown, style: { fg: "text", underline: true } }],
-    cursor: textWidth(marker.text) + 1 + textWidth(gs.slice(start, index).join("")),
+    line: [marker, { text: " " }, ...field.spans],
+    cursor: textWidth(marker.text) + 1 + field.cursor,
   };
 }
 

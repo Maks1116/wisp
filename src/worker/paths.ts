@@ -21,8 +21,15 @@ export function inside(root: string, path: string, platform: string = process.pl
 /** On Windows the native call, which also resolves junctions and gives the real case. */
 const real = (path: string) => (process.platform === "win32" ? realpathSync.native(path) : realpathSync(path));
 
-/** The real path `path` names from `cwd`, refused unless inside `root`, which is real already. */
-export function confine(root: string, cwd: string, path: unknown): string {
+/** Where the person at a computer lends another folder, as an out-of-folder refusal names it. */
+export const ADD_DIR = "/add-dir";
+
+/**
+ * The real path `path` names from `cwd`, refused unless inside `root`, which is real already. Given
+ * every folder lent, the first is the session's and the path may be inside any (kb/add-dir.md).
+ */
+export function confine(root: string | readonly string[], cwd: string, path: unknown): string {
+  const roots = typeof root === "string" ? [root] : root;
   if (typeof path !== "string" || path === "") throw new WorkFailure("a path is needed");
   if (path.includes("\0")) throw new WorkFailure("a path cannot hold a NUL character");
   const wanted = resolve(cwd, path);
@@ -41,8 +48,35 @@ export function confine(root: string, cwd: string, path: unknown): string {
   } catch {
     throw new WorkFailure(`${path} cannot be resolved`);
   }
-  if (!inside(root, found)) throw new WorkFailure(`${path} is outside the shared folder ${root}: refused`);
-  return found;
+  if (roots.some((r) => inside(r, found))) return found;
+  if (roots.length === 1) {
+    throw new WorkFailure(
+      `${path} is outside the shared folder ${roots[0]}: refused. The person at this computer can lend its folder with ${ADD_DIR} PATH there.`,
+    );
+  }
+  throw new WorkFailure(
+    `${path} is outside the folders this computer lends (${roots.join(", ")}): refused. The person at this computer can lend another with ${ADD_DIR} PATH there.`,
+  );
+}
+
+/**
+ * Why `path`, real already, may not be lent: a drive or the root, the home folder or a folder that
+ * holds it. Undefined when it may.
+ */
+export function lendProblem(path: string, home: string, platform: string = process.platform): string | undefined {
+  const p = platform === "win32" ? win32 : posix;
+  if (p.dirname(path) === path) return "it is a whole drive";
+  if (!home) return undefined;
+  let realHome = home;
+  try {
+    realHome = real(home);
+  } catch {}
+  if (inside(path, realHome, platform)) {
+    return path === realHome || p.relative(path, realHome) === ""
+      ? "it is the whole home folder"
+      : "it holds the home folder";
+  }
+  return undefined;
 }
 
 function present(path: string): boolean {

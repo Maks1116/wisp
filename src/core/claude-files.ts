@@ -1,11 +1,25 @@
-import { createSdkMcpServer, type SdkMcpToolDefinition, tool } from "@anthropic-ai/claude-agent-sdk";
+import { createSdkMcpServer, type HookCallback, type SdkMcpToolDefinition, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { CallId } from "../protocol.ts";
 import type { SessionFiles } from "./driver.ts";
 
 export const SEND_FILE = "mcp__wisp__send_file";
 export const COMPUTERS = "mcp__wisp__computers";
-export const FILE_TOOLS = [SEND_FILE, COMPUTERS];
+export const FETCH_FILE = "mcp__wisp__fetch_file";
+export const FILE_TOOLS = [SEND_FILE, COMPUTERS, FETCH_FILE];
+
+/** A fetch is the main agent's alone: a subagent's call is refused (kb/file-fetch.md). */
+export const fetchGuard: HookCallback = async (input) => {
+  if (input.hook_event_name !== "PreToolUse" || input.tool_name !== FETCH_FILE || !input.agent_id) return {};
+  return {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+      permissionDecisionReason:
+        "A subagent cannot fetch files: say which file is needed, and the main agent fetches it.",
+    },
+  };
+};
 
 /** What a send does in a permission mode when it stays with one person: as a file edit does. */
 export function sendDecision(mode: string | undefined): "allow" | "deny" | "ask" {
@@ -43,9 +57,7 @@ export function fileTools(around: FileToolsAround): SdkMcpToolDefinition<any>[] 
       "Send a file or folder from this session's computer to another computer, such as a build result. It lands in that computer's inbox folder, never at a path you choose, and the person there may have to accept it. path: the file or folder here. to: a computer's name, as computers lists them. note: a short word on what it is, shown to the person receiving it. The result says where it landed.",
       { path: z.string(), to: z.string(), note: z.string().optional() },
       async (input, extra) => {
-        // The MCP request's own signal, when the SDK passes one: it fires when the call is cancelled.
-        const given = (extra as { signal?: unknown } | undefined)?.signal;
-        const signal = given instanceof AbortSignal ? AbortSignal.any([given, around.stopped()]) : around.stopped();
+        const signal = signalOf(extra, around);
         const prepared = await around.files.prepare(input);
         if ("refused" in prepared) return said(prepared.refused, true);
         const call = around.callOf(input);
@@ -59,8 +71,22 @@ export function fileTools(around: FileToolsAround): SdkMcpToolDefinition<any>[] 
       },
     ),
     tool(
+      "fetch_file",
+      "Fetch a file or folder from another computer to this session's computer. The person at that computer sees the path and allows it or not, each time: with nobody there it is refused. It lands in this computer's inbox folder, and the result says where. from: a computer's name, as computers lists them. path: the file or folder there, a whole path from / or ~ on the computer that runs Claude. note: a short word on why, shown to that person.",
+      { from: z.string(), path: z.string(), note: z.string().optional() },
+      async (input, extra) => {
+        const fetch = around.files.prepareFetch;
+        if (!fetch) return said("This session cannot fetch files.", true);
+        if (around.mode() === "plan") return said("Nothing is fetched in plan mode.", true);
+        const prepared = await fetch(input);
+        if ("refused" in prepared) return said(prepared.refused, true);
+        const r = await prepared.run(around.callOf(input), signalOf(extra, around));
+        return said(r.text, !r.ok);
+      },
+    ),
+    tool(
       "computers",
-      "List the computers this session can send files to with send_file, with their system and whether they are online.",
+      "List the computers this session can send files to with send_file or fetch them from with fetch_file, with their system and whether they are online.",
       {},
       async () => said(around.files.computers()),
       { annotations: { readOnlyHint: true } },
@@ -68,7 +94,13 @@ export function fileTools(around: FileToolsAround): SdkMcpToolDefinition<any>[] 
   ];
 }
 
-/** For a session on the core's machine: these two tools beside Claude Code's own. */
+/** The MCP request's own signal, when the SDK passes one, with the person's cancel of the turn. */
+function signalOf(extra: unknown, around: FileToolsAround): AbortSignal {
+  const given = (extra as { signal?: unknown } | undefined)?.signal;
+  return given instanceof AbortSignal ? AbortSignal.any([given, around.stopped()]) : around.stopped();
+}
+
+/** For a session on the core's machine: these tools beside Claude Code's own. */
 export function filesServer(around: FileToolsAround) {
   return createSdkMcpServer({ name: "wisp", version: "1", tools: fileTools(around), alwaysLoad: true });
 }

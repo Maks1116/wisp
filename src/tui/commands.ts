@@ -1,3 +1,4 @@
+import { addDirCommand } from "./add-dir.ts";
 import type { Action } from "./defaults.ts";
 import { invite } from "./invite.ts";
 import { openJoin } from "./join-effects.ts";
@@ -57,6 +58,9 @@ export function actMore(state: State, action: Action, target: Target, effects: E
       return true;
     case "arrivals":
       openPanel(state, "arrivals", effects);
+      return true;
+    case "addDir":
+      addDirCommand(state, "", effects);
       return true;
   }
   return false;

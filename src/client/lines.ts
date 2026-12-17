@@ -30,6 +30,7 @@ export type Status = Extract<
       | "worker_replaced"
       | "note"
       | "file_offer"
+      | "file_request"
       | "file_offer_ended"
       | "file_progress";
   }

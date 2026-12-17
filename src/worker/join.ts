@@ -7,12 +7,13 @@ import { clientFolder, deviceKey } from "../client/identity.ts";
 import type { FileProgress } from "../protocol.ts";
 import type { KeyPair } from "../wire/noise.ts";
 import { cleanName, printable } from "../wire/text.ts";
+import { Lent } from "./lent.ts";
 import { realRoot } from "./paths.ts";
 import { keepServing } from "./serve.ts";
 import type { FileHandlers } from "./transfer.ts";
 
 export const JOIN_USAGE =
-  "usage: wisp join [TICKET] [--dir PATH] [--name NAME] [--core CORE] [--headless] [--accept-files COMPUTER]...";
+  "usage: wisp join [TICKET] [--dir PATH] [--add-dir PATH]... [--name NAME] [--core CORE] [--headless] [--accept-files COMPUTER]...";
 
 export type JoinIO = {
   out(line: string): void;
@@ -36,6 +37,8 @@ export function startWorker(opts: {
   client?: string;
   first?: Connection;
   files?: FileHandlers;
+  /** The folders lent, `root` first: whoever holds it can lend more while this runs. */
+  lent?: Lent;
 }): Promise<string> {
   const client = opts.client ?? "wisp join";
   let first = opts.first;
@@ -48,6 +51,7 @@ export function startWorker(opts: {
     core: opts.core.name,
     root: opts.root,
     note: opts.note,
+    ...(opts.lent ? { lent: opts.lent } : {}),
     ...(opts.name ? { name: opts.name } : {}),
     ...(opts.signal ? { stop: opts.signal } : {}),
     ...(opts.files ? { files: opts.files } : {}),
@@ -62,13 +66,20 @@ export function uniqueName(wanted: string, taken: string[]): string {
 
 function parse(
   argv: string[],
-): { ticket?: string; dir?: string; name?: string; core?: string; acceptFrom?: string[] } | undefined {
+):
+  | { ticket?: string; dir?: string; name?: string; core?: string; acceptFrom?: string[]; addDirs?: string[] }
+  | undefined {
   const found: Record<string, string> = {};
   const acceptFrom: string[] = [];
+  const addDirs: string[] = [];
   let ticket: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--headless") continue;
+    if (arg === "--add-dir" && i + 1 < argv.length) {
+      addDirs.push(argv[++i]!);
+      continue;
+    }
     if (arg === "--accept-files" && i + 1 < argv.length) {
       i++;
       acceptFrom.push(
@@ -87,7 +98,12 @@ function parse(
       return undefined;
     }
   }
-  return { ...found, ...(ticket ? { ticket } : {}), ...(acceptFrom.length ? { acceptFrom } : {}) };
+  return {
+    ...found,
+    ...(ticket ? { ticket } : {}),
+    ...(acceptFrom.length ? { acceptFrom } : {}),
+    ...(addDirs.length ? { addDirs } : {}),
+  };
 }
 
 /** `acceptFrom`: computers whose files this one takes without asking (`--accept-files`). */
@@ -98,6 +114,8 @@ export type JoinTarget = {
   name?: string;
   first?: Connection;
   acceptFrom?: string[];
+  /** Folders lent beside `root` from the start (`--add-dir`). */
+  lent?: Lent;
 };
 
 /** A number is the exit code when it cannot, the reason already said on `io.err`. */
@@ -115,6 +133,13 @@ export async function joinTarget(argv: string[], io: JoinIO): Promise<JoinTarget
     io.err(`wisp join: ${args.dir ?? "this folder"} is not a folder`);
     return 2;
   }
+  let lent: Lent | undefined;
+  try {
+    lent = lentWith(root, args.addDirs, io.cwd ?? process.cwd());
+  } catch (error) {
+    io.err(`wisp join: ${(error as Error).message}`);
+    return 2;
+  }
   const folder = io.folder ?? clientFolder();
   try {
     const keyPair = deviceKey(folder);
@@ -129,6 +154,7 @@ export async function joinTarget(argv: string[], io: JoinIO): Promise<JoinTarget
       ...(args.name ? { name: args.name } : {}),
       ...(found.first ? { first: found.first } : {}),
       ...(args.acceptFrom ? { acceptFrom: args.acceptFrom } : {}),
+      ...(lent ? { lent } : {}),
     };
   } catch (error) {
     io.err(`wisp join: ${error instanceof Error ? error.message : String(error)}`);
@@ -148,6 +174,14 @@ export async function joinCommand(argv: string[], io: JoinIO): Promise<number> {
   if (io.signal?.aborted) return 0;
   io.err(`wisp join stops: ${why}`);
   return 1;
+}
+
+/** The folders of `--add-dir`, each checked as /add-dir checks one. Undefined for none. */
+export function lentWith(root: string, dirs: string[] | undefined, cwd: string): Lent | undefined {
+  if (!dirs?.length) return undefined;
+  const lent = new Lent(root);
+  for (const dir of dirs) lent.add(dir, cwd);
+  return lent;
 }
 
 function fileNote(note: (line: string) => void, p: FileProgress) {

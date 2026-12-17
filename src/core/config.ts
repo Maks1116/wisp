@@ -47,7 +47,7 @@ export function agentDefaults(path: string, allowBypass: boolean): { defaults: A
     } else if (typeof value !== "string" || !value) {
       problems.push(`agent.${key} should be a name`);
     } else if (key === "mode" && value === "bypassPermissions" && !allowBypass) {
-      problems.push("agent.mode bypassPermissions needs --allow-bypass");
+      problems.push("agent.mode bypassPermissions needs [core] yolo = true");
     } else {
       defaults[key] = value;
     }

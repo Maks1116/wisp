@@ -1,10 +1,45 @@
-import type { CoreMessage, Request, Result, WorkChange, WorkerInfo, WorkOp, WorkTool } from "../protocol.ts";
+import {
+  type CoreMessage,
+  FOLDERS_MAX,
+  MAX_IMAGE_BYTES,
+  type Request,
+  type Result,
+  type WorkChange,
+  type WorkerInfo,
+  type WorkImage,
+  type WorkOp,
+  type WorkTool,
+} from "../protocol.ts";
 import { cleanName, printable } from "../wire/text.ts";
 import type { Peer } from "./peer.ts";
 import { WispError } from "./session.ts";
 
-/** `data`: what a file operation brings back (transfers.ts). */
-export type WorkResult = { ok: boolean; text: string; change?: WorkChange; data?: string };
+/** `data`: what a file operation brings back (transfers.ts). `image`: a picture `read` found. */
+export type WorkResult = { ok: boolean; text: string; change?: WorkChange; data?: string; image?: WorkImage };
+
+const PICTURE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+/** A picture as a worker may send one: a known type, base64, within the size a prompt's may be. */
+export function workImage(image: unknown): WorkImage | undefined {
+  const i = image as Partial<WorkImage> | undefined;
+  if (typeof i !== "object" || i === null) return undefined;
+  if (typeof i.mime !== "string" || !PICTURE_TYPES.includes(i.mime)) return undefined;
+  if (typeof i.data !== "string" || i.data.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4) return undefined;
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(i.data)) return undefined;
+  return { mime: i.mime, data: i.data };
+}
+
+/** The folders a worker says it lends: absolute paths, each printable, a few at most. */
+export function workFolders(folders: unknown): string[] | undefined {
+  if (!Array.isArray(folders) || folders.length > FOLDERS_MAX) return undefined;
+  const ok = (f: unknown) =>
+    typeof f === "string" &&
+    f !== "" &&
+    f.length <= 4096 &&
+    printable(f, 4096) === f &&
+    (/^[A-Za-z]:[\\/]/.test(f) || f.startsWith("/"));
+  return folders.every(ok) ? [...folders] : undefined;
+}
 
 /** The most diff lines a change may carry: a larger one is dropped, its call still answered. */
 export const CHANGE_LINES_MAX = 4000;
@@ -96,6 +131,7 @@ export class Workers {
   request(peer: Peer, r: Request): Result | undefined {
     if (r.type === "offer_worker") return this.offer(peer, r);
     if (r.type === "work_done") return this.done(peer, r);
+    if (r.type === "worker_folders") return this.folders(peer, r);
     return undefined;
   }
 
@@ -132,12 +168,15 @@ export class Workers {
       before.peer.send({ type: "worker_replaced", message: REPLACED });
       this.gone(before.peer, true);
     }
+    const folders = r.folders === undefined ? [] : workFolders(r.folders);
+    if (!folders) throw new WispError("bad_request", `folders is a list of at most ${FOLDERS_MAX} absolute paths`);
     const info: WorkerInfo = {
       name,
       os: r.os,
       root: r.root,
       device: device.id,
       ...(r.shell ? { shell: r.shell } : {}),
+      ...(folders.length ? { folders } : {}),
     };
     const back = this.away.get(device.id);
     if (back) clearTimeout(back.timer);
@@ -165,8 +204,33 @@ export class Workers {
     let text = r.text;
     if (text.length > WORK_TEXT_MAX) text = `${text.slice(0, WORK_TEXT_MAX)}\n[cut: the answer was longer]`;
     const data = typeof r.data === "string" ? r.data : undefined;
-    settle({ ok: r.ok, text, ...(change ? { change } : {}), ...(data !== undefined ? { data } : {}) });
+    const image = r.ok ? workImage(r.image) : undefined;
+    settle({
+      ok: r.ok,
+      text,
+      ...(change ? { change } : {}),
+      ...(data !== undefined ? { data } : {}),
+      ...(image ? { image } : {}),
+    });
     return { type: "done" };
+  }
+
+  /** The person at the worker lent another folder or took one back. Only its own worker's list. */
+  private folders(peer: Peer, r: Extract<Request, { type: "worker_folders" }>): Result {
+    const w = peer.device && this.live.get(peer.device.id);
+    if (!w || w.peer !== peer) throw new WispError("bad_request", "this connection offers no worker");
+    const folders = workFolders(r.folders);
+    if (!folders) throw new WispError("bad_request", `folders is a list of at most ${FOLDERS_MAX} absolute paths`);
+    const { folders: _, ...rest } = w.info;
+    w.info = { ...rest, ...(folders.length ? { folders } : {}) };
+    this.around.note(`worker ${w.info.name} lends ${folders.length + 1} folders`);
+    this.around.changed();
+    return { type: "done" };
+  }
+
+  /** The folders a device's worker lends beside its root, now. */
+  foldersOf(device: string): string[] {
+    return [...(this.live.get(device)?.info.folders ?? [])];
   }
 
   /** A connection closed: its worker goes and its calls fail. `worker_left` waits out the grace. */

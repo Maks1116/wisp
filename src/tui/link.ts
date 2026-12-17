@@ -143,7 +143,7 @@ export function startLink(state: State, opts: LinkOptions) {
         workerPushed(state, push);
       } else if (push.type === "note") {
         noteArrived(state, push.note);
-      } else if (push.type === "file_offer") {
+      } else if (push.type === "file_offer" || push.type === "file_request") {
         offerArrived(
           state,
           push,

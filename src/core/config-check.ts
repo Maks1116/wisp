@@ -40,7 +40,7 @@ export function editProblem(
     if (AGENT_NAMES.has(edit.key)) {
       if (typeof value !== "string" || !value) return bad(`agent.${edit.key} should be a name`);
       if (edit.key === "mode" && value === "bypassPermissions" && !rights.allowBypass) {
-        return bad("agent.mode bypassPermissions needs --allow-bypass");
+        return bad("agent.mode bypassPermissions needs [core] yolo = true");
       }
       if (edit.key === "profile" && !rights.profiles.includes(value)) return bad(`no profile ${value}`);
       return undefined;

@@ -4,7 +4,14 @@ import type { Command, ModelOption, Option, Profile, SessionId } from "../protoc
 export type Choices = { models: ModelOption[]; modes: Option[]; commands: Command[]; profiles?: Profile[] };
 
 /** `effort: null` is the backend's default. */
-export type Change = { model?: string; effort?: string | null; mode?: string; profile?: string };
+export type Change = {
+  model?: string;
+  effort?: string | null;
+  mode?: string;
+  profile?: string;
+  addFolder?: string;
+  removeFolder?: string;
+};
 
 /** What the pickers ask of the core. A refused change rejects with the core's error. */
 export type Backend = {

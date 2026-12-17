@@ -58,6 +58,7 @@ const CHOICES = [
 export const MODES: Option[] = [
   { id: "default", name: "Ask", description: "Asks" },
   { id: "plan", name: "Plan", description: "Plans" },
+  { id: "bypassPermissions", name: "Yolo", description: "Never asks, allows everything" },
 ];
 
 export const COMMANDS: Command[] = [

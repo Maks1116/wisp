@@ -3,12 +3,14 @@ import { KeyMismatch } from "../client/channel.ts";
 import { type Connection, CoreError, Unpaired } from "../client/connection.ts";
 import { dialFailure, knownFailure, retryAfter } from "../client/failures.ts";
 import type { CoreMessage, WorkOp } from "../protocol.ts";
+import { Lent } from "./lent.ts";
 import { runTool, shellName } from "./tools.ts";
 import { FILE_OPS, type FileHandlers, WorkerFiles } from "./transfer.ts";
 
 type Work = Extract<CoreMessage, { type: "work" }>;
 /** `name`: the worker's name, this device's name at the core when left out. */
-type Opts = { name?: string; root: string; note?(line: string): void; files?: FileHandlers };
+/** `lent`: the folders lent, `root` first, kept by whoever lets the person here add one. */
+type Opts = { name?: string; root: string; lent?: Lent; note?(line: string): void; files?: FileHandlers };
 
 export const OS = process.platform;
 
@@ -22,8 +24,17 @@ export async function serveWorker(
   offered?: (name: string) => void,
 ): Promise<string | undefined> {
   const name = opts.name ?? conn.welcome.device?.name ?? hostname();
+  const lent = opts.lent ?? new Lent(opts.root);
+  const folders = lent.added;
   try {
-    await conn.request({ type: "offer_worker", name, os: OS, root: opts.root, shell: shellName() });
+    await conn.request({
+      type: "offer_worker",
+      name,
+      os: OS,
+      root: opts.root,
+      shell: shellName(),
+      ...(folders.length ? { folders } : {}),
+    });
   } catch (error) {
     conn.close();
     if (error instanceof CoreError) throw new Refused(`this folder was not taken: ${error.message}`);
@@ -31,13 +42,17 @@ export async function serveWorker(
   }
   offered?.(name);
   let replaced: string | undefined;
-  const files = new WorkerFiles(opts.root, opts.files ?? {}, conn.welcome.reach === "all");
+  const files = new WorkerFiles(lent, opts.files ?? {}, conn.welcome.reach === "all");
+  const unwatch = lent.onChange((now) => {
+    conn.request({ type: "worker_folders", folders: now }).catch(() => {});
+  });
   void (async () => {
     // `work` is not one of the client's status types: it arrives there as any other push does.
     for await (const pushed of conn.status) {
       const m = pushed as unknown as CoreMessage;
-      if (m.type === "work") void answer(conn, opts, m, files);
+      if (m.type === "work") void answer(conn, opts, lent, m, files);
       if (m.type === "file_offer") void takes(conn, files, m);
+      if (m.type === "file_request") void gives(conn, files, m);
       if (m.type === "file_progress" && (m.to === name || m.from === name)) opts.files?.progress?.(m);
       if (m.type === "worker_replaced") {
         replaced = m.message;
@@ -46,6 +61,7 @@ export async function serveWorker(
     }
   })();
   const why = await conn.closed;
+  unwatch();
   files.close();
   if (replaced) throw new Refused(replaced);
   return why;
@@ -56,13 +72,18 @@ async function takes(conn: Connection, files: WorkerFiles, offer: Parameters<Wor
   await conn.request({ type: "file_answer", transfer: offer.transfer, accept }).catch(() => {});
 }
 
-async function answer(conn: Connection, opts: Opts, m: Work, files: WorkerFiles) {
+async function gives(conn: Connection, files: WorkerFiles, r: Parameters<WorkerFiles["request"]>[0]) {
+  const accept = await files.request(r);
+  await conn.request({ type: "file_answer", transfer: r.transfer, accept }).catch(() => {});
+}
+
+async function answer(conn: Connection, opts: Opts, lent: Lent, m: Work, files: WorkerFiles) {
   const input = m.input && typeof m.input === "object" ? m.input : {};
   const file = (FILE_OPS as readonly string[]).includes(m.tool);
   if (!file) opts.note?.(`${m.tool} ${describe(m.tool, input)}`);
   const result = file
     ? await files.run(m.tool as (typeof FILE_OPS)[number], m.cwd, input)
-    : await runTool(opts.root, m.cwd, m.tool, input);
+    : await runTool(lent.all, m.cwd, m.tool, input);
   try {
     await conn.request({ type: "work_done", call: m.call, ...result });
   } catch (error) {

@@ -2,6 +2,7 @@ import { groupCode } from "../../client/channel.ts";
 import type { Device, PendingDevice } from "../../protocol.ts";
 import { decodeTicket, encodeTicket } from "../../wire/pairing.ts";
 import { whose } from "../cores.ts";
+import type { Editor } from "../editor.ts";
 import type { Grid, Line } from "../grid.ts";
 import { accountsLine, accountsRows } from "../guest-accounts.ts";
 import { introduceRows } from "../introduce.ts";
@@ -101,13 +102,12 @@ function reachRows(state: State, withJoin: boolean): SettingRow[] {
   return rows;
 }
 
-function named(state: State, id: string, name: string, fg: string): { spans: Line; cursor?: number } {
+/** A device's name, or the field it is renamed in: the row then draws the field (settings.ts). */
+function named(state: State, id: string, name: string, fg: string): { spans: Line; editor?: Editor } {
   const input = state.devicesView!.input?.id === id ? state.devicesView!.input : undefined;
-  const text = input ? input.editor.text : name;
-  const gap = " ".repeat(Math.max(1, LABEL - 2 - width(text)));
-  const spans: Line = [{ text: `  ${text}${gap}`, style: { fg: input ? "text" : fg } }];
-  if (!input) return { spans };
-  return { spans, cursor: 2 + width(input.editor.text.slice(0, input.editor.cursor)) };
+  if (input) return { spans: [{ text: "  " }], editor: input.editor };
+  const gap = " ".repeat(Math.max(1, LABEL - 2 - width(name)));
+  return { spans: [{ text: `  ${name}${gap}`, style: { fg } }] };
 }
 
 function deviceRow(state: State, d: Device): SettingRow {
@@ -122,9 +122,9 @@ function deviceRow(state: State, d: Device): SettingRow {
       line: [...head.spans, { text: `revoke ${d.name}?   y/n`, style: { fg: "warn" } }],
     };
   }
-  if (head.cursor !== undefined) {
-    const line = [...head.spans, { text: "enter - keep   escape - drop", style: { fg: "textMute" } }];
-    return { id, act: { kind: "keys" }, cursor: head.cursor, line };
+  if (head.editor) {
+    const after = [{ text: "enter - keep   escape - drop", style: { fg: "textMute" } }];
+    return { id, act: { kind: "keys" }, field: { editor: head.editor, after, column: LABEL - 2 }, line: head.spans };
   }
   let seen = "never seen";
   if (d.connected) seen = "connected";
@@ -153,9 +153,10 @@ function pendingRow(state: State, p: PendingDevice): SettingRow {
   const { keys } = state.settings;
   const id = `pending.${p.pending}`;
   const head = named(state, id, p.name ?? "unnamed", "text");
-  if (head.cursor !== undefined) {
+  if (head.editor) {
     const ask = { text: `code ${groupCode(p.code)}   enter - approve   escape - drop`, style: { fg: "textMute" } };
-    return { id, act: { kind: "keys" }, cursor: head.cursor, line: [...head.spans, ask] };
+    const field = { editor: head.editor, after: [ask], column: LABEL - 2 };
+    return { id, act: { kind: "keys" }, field, line: head.spans };
   }
   return {
     id,

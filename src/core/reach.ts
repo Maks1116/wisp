@@ -50,6 +50,8 @@ export const OWN_RULES: Record<RequestBody["type"], "open" | "session" | "closed
   push_test: "open",
   offer_worker: "open",
   work_done: "open",
+  // Only the list of this device's own worker (workers.ts): what the person there lent.
+  worker_folders: "open",
   // Answered only for a file offered to this device's own worker (transfers.ts).
   file_answer: "open",
   watch_files: "closed",
@@ -90,9 +92,6 @@ export function checkOwn(around: Around, device: string, r: RequestBody): void {
     if (body.profile !== undefined) {
       const refusal = "this device may not choose which of the owner's accounts a session runs on";
       throw new WispError("forbidden", refusal);
-    }
-    if (body.mode === "bypassPermissions") {
-      throw new WispError("forbidden", "this device may not turn approvals off");
     }
   }
 }

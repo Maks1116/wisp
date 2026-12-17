@@ -1,7 +1,8 @@
 import { homedir } from "node:os";
 import { tooBroad } from "../client/places.ts";
 import type { JoinTarget } from "../worker/join.ts";
-import type { Offer } from "../worker/transfer.ts";
+import { Lent } from "../worker/lent.ts";
+import type { FileRequest, Offer } from "../worker/transfer.ts";
 import { scoped } from "./cores.ts";
 import { offerDecided } from "./file-offers.ts";
 import { shut } from "./pairings.ts";
@@ -70,11 +71,16 @@ async function share(
   if (state.notice?.text.startsWith("not shared:")) state.notice = undefined;
   const stop = new AbortController();
   signal?.addEventListener("abort", () => stop.abort(), { once: true });
-  at.lending = { root: to.root, stop: () => stop.abort(), move };
+  const lent = to.lent?.root === to.root ? to.lent : new Lent(to.root);
+  at.lending = { root: to.root, stop: () => stop.abort(), move, lent };
   changed();
   const { startWorker } = await import("../worker/join.ts");
-  const files = { decide: (o: Offer) => offerDecided(state, o, changed), acceptFrom: to.acceptFrom ?? [] };
-  const why = await startWorker({ ...to, client: "wisp", note: () => {}, signal: stop.signal, files });
+  const files = {
+    decide: (o: Offer) => offerDecided(state, o, changed),
+    ask: (r: FileRequest) => offerDecided(state, r, changed),
+    acceptFrom: to.acceptFrom ?? [],
+  };
+  const why = await startWorker({ ...to, client: "wisp", note: () => {}, signal: stop.signal, files, lent });
   if (stop.signal.aborted) return;
   const shared = at.lending?.placed;
   at.lending = { root: to.root, refused: true, move };

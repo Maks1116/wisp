@@ -90,6 +90,9 @@ export function trackAgent(agent: Agent, event: Event): void {
       agent.chosen.profile = event.profile;
       break;
     }
+    case "agent_folders":
+      agent.chosen.folders = event.folders;
+      break;
     case "agent_mode": {
       // Once someone chose a mode, the backend's own switches (leaving plan mode) are kept too.
       agent.mode = event.mode;
