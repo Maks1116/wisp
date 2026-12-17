@@ -66,9 +66,11 @@ type ResultFor<T extends RequestBody["type"]> = T extends "list_sessions"
                           ? Extract<Result, { type: "mcp_servers" }>
                           : T extends "send_file"
                             ? Extract<Result, { type: "sending" }>
-                            : T extends "stats"
-                              ? Extract<Result, { type: "stats" }>
-                              : Extract<Result, { type: "done" }>;
+                            : T extends "list_guest_limits"
+                              ? Extract<Result, { type: "guest_limits" }>
+                              : T extends "stats"
+                                ? Extract<Result, { type: "stats" }>
+                                : Extract<Result, { type: "done" }>;
 
 export class CoreError extends Error {
   constructor(

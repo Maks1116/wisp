@@ -324,6 +324,13 @@ export type RequestBody =
    * limit. For one device, or every guest without a list of its own without `device`. Empty removes it.
    */
   | { type: "set_guest_accounts"; device?: string; profiles: string[] }
+  /** Replies `guest_limits` (kb/guest-limits.md). */
+  | { type: "list_guest_limits" }
+  /**
+   * `reserve` replaces the owner's reserve. `rule` replaces the rule of `device`, or of every guest
+   * without one of its own without `device`. An empty one removes it.
+   */
+  | { type: "set_guest_limits"; reserve?: LimitValues; device?: string; rule?: GuestRule }
   // Devices: local connections and approver devices only.
   /** Replies `devices`. */
   | { type: "list_devices" }
@@ -658,6 +665,7 @@ export type Result =
   | { type: "refreshing" }
   | { type: "notes"; general?: string; devices: Record<string, string> }
   | { type: "guest_accounts"; general?: string[]; devices: Record<string, string[]> }
+  | ({ type: "guest_limits" } & GuestLimitsList)
   | { type: "folder"; cwd: string }
   /** `send_file` began: its `file_progress` carries `transfer`. */
   | { type: "sending"; transfer: string; name: string }
@@ -697,10 +705,24 @@ export type StatsWindow = {
     costUsd: number;
     /** An estimate: their dollars over all dollars in the window, times `usedPercent`. */
     share?: number;
+    /** A guest's budget in this window, in dollars: for the guest itself and the owner. */
+    budget?: number;
   }[];
 };
 
 export type StatsAccount = { profile: string; windows: StatsWindow[] };
+
+/** A value per plan window: a percent for the reserve, dollars for a budget. */
+export type LimitValues = { five_hour?: number; seven_day?: number };
+
+/**
+ * What a guest may spend and pick. `budget`: dollars per account per window. `models`: the ids it
+ * may pick, all when absent. `effort`: the highest level. `sessions`: turns running at once.
+ */
+export type GuestRule = { budget?: LimitValues; models?: string[]; effort?: string; sessions?: number };
+
+/** `reserve`: the used percent of an account window above which no guest starts a turn. */
+export type GuestLimitsList = { reserve?: LimitValues; general?: GuestRule; devices: Record<string, GuestRule> };
 
 /** The owner's note a guest reads, never given to the agent. `version` changes with the text. */
 export type GuestNote = { text: string; version: string };
@@ -863,6 +885,8 @@ export type ErrorCode =
   /** A message over `MAX_LINE`, or a picture over `MAX_IMAGE_BYTES`. */
   | "too_large"
   | "local_only"
+  /** A guest over the owner's reserve, its budget or a cap (kb/guest-limits.md). */
+  | "over_limit"
   /** An `attach` whose replay a later attach, a detach or the session's end cut short. */
   | "cancelled"
   /** A device not yet approved, or one that is not an approver. */

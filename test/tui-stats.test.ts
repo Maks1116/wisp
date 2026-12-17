@@ -40,7 +40,7 @@ const STATS: Stats = {
           usedPercent: 62,
           people: [
             { who: "you", you: true, tokens: 340_000, costUsd: 1.2, share: 41.3 },
-            { who: "guest 1", tokens: 870, costUsd: 0.6, share: 20.7 },
+            { who: "guest 1", tokens: 870, costUsd: 0.6, share: 20.7, budget: 5 },
           ],
         },
         { name: "seven_day", since: 0, people: [] },
@@ -91,7 +91,7 @@ test("wisp stats prints the same words", () => {
       "",
       "work   5 hours   62% used",
       "  you       $1.20   340k tokens   ~41%",
-      "  guest 1   $0.60   870 tokens   ~21%",
+      "  guest 1   $0.60 of $5   870 tokens   ~21%",
       "",
     ].join("\n"),
   );

@@ -13,6 +13,7 @@ export async function deviceRequest(state: State, c: Connection, request: Device
     if (request.type === "list_devices" && state.local) {
       state.notes = await c.request({ type: "list_notes" }).catch(() => state.notes);
       state.guestAccounts = await c.request({ type: "list_guest_accounts" }).catch(() => state.guestAccounts);
+      state.guestLimits = await c.request({ type: "list_guest_limits" }).catch(() => state.guestLimits);
     }
     const result = (await c.request(request)) as {
       type: string;

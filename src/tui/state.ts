@@ -205,6 +205,7 @@ export type State = {
   /** At the computer that runs Claude: the notes for guests, as `list_notes` gave them. */
   notes?: Extract<Result, { type: "notes" }>;
   guestAccounts?: Extract<Result, { type: "guest_accounts" }>;
+  guestLimits?: Extract<Result, { type: "guest_limits" }>;
   /** The owner writes a note in the prompt box: `device` for one guest's, `saved` the prompt to give back. */
   noteEdit?: { device?: string; name?: string; saved: Editor };
 };

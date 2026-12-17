@@ -10,6 +10,7 @@ import { feed } from "./feed.ts";
 import { listFiles } from "./files.ts";
 import { makeFolder } from "./folders.ts";
 import type { GuestAccounts } from "./guest-accounts.ts";
+import { cappedChoice, capRefusal, effortWithin, type GuestLimits } from "./guest-limits.ts";
 import type { Notes } from "./notes.ts";
 import { type Peer, stopFeed } from "./peer.ts";
 import { checkOwn, ownCoreInfo, ownProfiles } from "./reach.ts";
@@ -40,6 +41,7 @@ export type HandlerContext = {
   transfers?: Transfers;
   notes: Notes;
   guestAccounts: GuestAccounts;
+  guestLimits?: GuestLimits;
   /** Tells each guest whose note changed. */
   notesChanged(): void;
   /** What a peer may touch (reach.ts). `all` when left out. */
@@ -116,7 +118,10 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       need(r.title === undefined || typeof r.title === "string", "title must be a string");
       need(optionalString(r.like), "like must be a session id");
       const id = newId(ctx);
-      const like = r.like === undefined ? undefined : sessions.get(r.like)?.choices();
+      let like = r.like === undefined ? undefined : sessions.get(r.like)?.choices();
+      // A guest's session starts inside its caps, whatever it was made like (kb/guest-limits.md).
+      if (own && ctx.guestLimits)
+        like = cappedChoice(ctx.guestLimits.ruleFor(own), like ?? {}, ctx.hooks.defaults ?? {});
       const session = Session.create(id, r.cwd, titleFrom(r.title ?? ""), by, ctx.hooks, like, worker);
       sessions.set(id, session);
       const baseline = settings.baselineOf(session.profileOf());
@@ -223,9 +228,19 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         .options(r.agent)
         .then(async (o): Promise<Result> => {
           const profiles = await settings.profilesNow();
+          const rule = own && ctx.guestLimits?.ruleFor(own);
+          // A guest is offered only what its caps allow.
+          const models = !rule
+            ? o.models
+            : o.models
+                .filter((m) => !rule.models || rule.models.includes(m.id))
+                .map((m) =>
+                  rule.effort ? { ...m, efforts: m.efforts.filter((e) => effortWithin(e, rule.effort!)) } : m,
+                );
           return {
             type: "agent_options",
             ...o,
+            models,
             profiles: own ? ownProfiles(profiles) : profilesFor(peer, profiles, showEmail),
           };
         });
@@ -264,6 +279,8 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
       if (r.profile !== undefined) change.profile = r.profile;
       if (r.ultracode !== undefined) change.ultracode = r.ultracode;
       const session = find(ctx, r.session);
+      const refused = own && ctx.guestLimits ? capRefusal(ctx.guestLimits.ruleFor(own), change) : undefined;
+      if (refused) throw new WispError("over_limit", refused);
       // yolo runs commands unasked on the session's computer: the person there decides (kb/yolo.md).
       if (r.mode === "bypassPermissions" && !session.mayYolo(peer.local ? undefined : peer.device?.id)) {
         const why = session.workerDevice ? "only that computer can turn on yolo there" : "yolo is off on this core";
@@ -335,6 +352,14 @@ export function handle(ctx: HandlerContext, peer: Peer, r: Request): Result | Pr
         r.profiles,
         (ctx.hooks.profiles?.list() ?? []).map((p) => p.id),
       );
+      return done;
+    case "list_guest_limits":
+      localOnly("guests' limits are read");
+      return { type: "guest_limits", ...(ctx.guestLimits?.list() ?? { devices: {} }) };
+    case "set_guest_limits":
+      localOnly("guests' limits are set");
+      if (!ctx.guestLimits) throw new WispError("unsupported", "this core keeps no guest limits");
+      ctx.guestLimits.set(r);
       return done;
     default:
       throw new WispError("bad_request", `unknown request ${(r as { type?: unknown }).type}`);

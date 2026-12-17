@@ -35,6 +35,8 @@ export const OWN_RULES: Record<RequestBody["type"], "open" | "session" | "closed
   set_note: "closed",
   list_guest_accounts: "closed",
   set_guest_accounts: "closed",
+  list_guest_limits: "closed",
+  set_guest_limits: "closed",
   list_devices: "closed",
   approve_device: "closed",
   reject_device: "closed",

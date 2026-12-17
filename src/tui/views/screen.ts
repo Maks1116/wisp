@@ -32,6 +32,10 @@ function hints(state: State, scrolls: boolean): string {
   }
   const accounts = state.devicesView?.accounts;
   if (accounts) return deviceRows(state).find((r) => r.id === `account.${accounts.selected}`)?.hint ?? "escape - back";
+  const limits = state.devicesView?.limits;
+  if (limits && !limits.editor) {
+    return deviceRows(state).find((r) => r.id === `limit.${limits.selected}`)?.hint ?? "escape - back";
+  }
   const leave = "escape - back";
   if (state.devicesView?.ticket) {
     const copy = state.devicesView.ticket.expiresAt > state.now && "enter - copy";

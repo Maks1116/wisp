@@ -177,4 +177,12 @@ export class UsageLedger {
     }
     return out;
   }
+
+  /** The same pair's entries from `since` on, oldest first. */
+  since(device: string | undefined, profile: string, since: number): LedgerEntry[] {
+    const list = this.index.get(keyOf(device, profile)) ?? [];
+    let i = list.length;
+    while (i > 0 && list[i - 1]!.at >= since) i--;
+    return list.slice(i);
+  }
 }

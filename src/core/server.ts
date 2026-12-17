@@ -7,6 +7,7 @@ import { type CoreMessage, type GuestNote, type Hello, PROTOCOL, type Request, t
 import { printable } from "../wire/text.ts";
 import type { Baseline } from "./driver.ts";
 import { GuestAccounts } from "./guest-accounts.ts";
+import { GuestLimits, guestBlock, turnRefusal } from "./guest-limits.ts";
 import { coreInfoFor, type HandlerContext, handle, profilesFor } from "./handler.ts";
 import { coreLimits } from "./limits.ts";
 import { lockFile } from "./lock.ts";
@@ -46,6 +47,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const sessions = new Map<SessionId, Session>();
   const notes = new Notes(data);
   const guestAccounts = new GuestAccounts(data);
+  const guestLimits = new GuestLimits(data);
   const skipped = new Set<string>();
   /** The note version each guest connection was given last. */
   const noteShown = new WeakMap<Peer, string>();
@@ -123,6 +125,21 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     // The reach of a device by id: the pairing looks only at the id.
     deviceReach: (device) => reachOf({ local: false, device: { id: device, name: "" } } as Peer),
     yolo: options.flags?.allowBypass ?? false,
+    guests: {
+      blocked: (device, profile) =>
+        guestBlock({
+          rule: guestLimits.ruleFor(device),
+          reserve: guestLimits.reserve,
+          kept: limits.all().find((l) => l.backend === "claude" && l.profile === profile),
+          spent: (since) => ledger?.since(device, profile, since) ?? [],
+          now: Date.now(),
+        }),
+      refused(device, now, session) {
+        let running = 0;
+        for (const s of sessions.values()) if (s.id !== session && s.workerDevice === device && s.busy) running++;
+        return turnRefusal(guestLimits.ruleFor(device), now, running);
+      },
+    },
     guestProfiles: (device) => (hooks.deviceReach!(device) === "own" ? guestAccounts.forDevice(device) : undefined),
     skippedProfile(profile, why) {
       if (skipped.has(profile)) return;
@@ -154,6 +171,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
           isGuest: (device) => hooks.deviceReach!(device) === "own",
           limits: limits.all(),
           now: Date.now(),
+          budget: (device, window) => guestLimits.ruleFor(device).budget?.[window as "five_hour" | "seven_day"],
         }),
       };
     },
@@ -164,6 +182,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     notes,
     notesChanged,
     guestAccounts,
+    guestLimits,
   };
 
   claimSocket(path);

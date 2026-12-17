@@ -48,6 +48,9 @@ export class WispError extends Error {
 
 export type Subscriber = (message: CoreMessage) => void;
 
+/** What a guest's turn would run with, for its caps. `effort` null: the backend's own level. */
+export type TurnChoice = { model?: string; effort: string | null; ultracode: boolean };
+
 export type SessionHooks = {
   data: string;
   makeDriver: DriverFactory;
@@ -74,6 +77,13 @@ export type SessionHooks = {
   yolo?: boolean;
   /** The owner's ordered profiles for a guest device, undefined for none or a device of full access. */
   guestProfiles?(device: string): string[] | undefined;
+  /** Limits on a guest's turns (kb/guest-limits.md). Absent: none. */
+  guests?: {
+    /** Why `device` may not start a turn on `profile` now: the owner's reserve or its budget. */
+    blocked(device: string, profile: string): string | undefined;
+    /** Why `device` may not run a turn with this choice, or one more beside its others running. */
+    refused(device: string, now: TurnChoice, session: SessionId): string | undefined;
+  };
   /** A listed profile that is gone or signed out, said once. */
   skippedProfile?(profile: string, why: string): void;
   /** What the session's agent may send to other computers, and how (transfers.ts). */
@@ -333,10 +343,19 @@ export class Session {
 
   private start(agent: Agent, by: Actor, text: string, images?: Image[], queued?: QueuedId, retry = false): number {
     const list = retry ? undefined : this.guestList();
-    const wanted = list && !list.includes(agent.profile ?? "default") ? this.listedStart() : undefined;
+    let wanted = list && !list.includes(agent.profile ?? "default") ? this.listedStart() : undefined;
+    let reason = MOVED;
+    const guest = this.limitedBy(by);
+    if (guest) {
+      const away = this.guestCheck(agent, guest, wanted ?? agent.profile ?? "default", !retry);
+      if (away) {
+        wanted = away.profile;
+        reason = away.reason;
+      }
+    }
     const moving = wanted !== undefined && !!agent.driver;
     if (wanted !== undefined && !agent.driver) {
-      this.record(CORE, { type: "agent_profile", agent: agent.id, profile: wanted, reason: MOVED });
+      this.record(CORE, { type: "agent_profile", agent: agent.id, profile: wanted, reason });
     }
     if (!retry) agent.tried = new Set([agent.profile ?? "default"]);
     agent.last = { by, text, queued, images };
@@ -351,7 +370,7 @@ export class Session {
     const title = titleFrom(text);
     if (this.titledBy === "none" && title) this.record(CORE, { type: "session_titled", title });
     agent.driver ??= this.startDriver(agent);
-    if (moving) void this.moveThenPrompt(agent, wanted, text, images);
+    if (moving) void this.moveThenPrompt(agent, wanted!, text, images, reason);
     else agent.driver.prompt(text, images);
     return event.seq;
   }
@@ -386,7 +405,7 @@ export class Session {
   }
 
   /** A guest's session on a profile its list no longer names moves before the prompt runs. */
-  private async moveThenPrompt(agent: Agent, profile: string, text: string, images?: Image[]) {
+  private async moveThenPrompt(agent: Agent, profile: string, text: string, images?: Image[], reason = MOVED) {
     try {
       await agent.driver!.configure({ profile });
     } catch (error) {
@@ -398,7 +417,7 @@ export class Session {
       return;
     }
     if (this.closed) return;
-    this.record(CORE, { type: "agent_profile", agent: agent.id, profile, reason: MOVED });
+    this.record(CORE, { type: "agent_profile", agent: agent.id, profile, reason });
     agent.tried = new Set([profile]);
     agent.driver!.prompt(text, images);
   }
@@ -407,8 +426,55 @@ export class Session {
   private release(agent: Agent): void {
     queueMicrotask(() => {
       const next = agent.queue[0];
-      if (!this.closed && !agent.turn && next) this.start(agent, next.by, next.text, next.images, next.queued);
+      if (this.closed || agent.turn || !next) return;
+      try {
+        this.start(agent, next.by, next.text, next.images, next.queued);
+      } catch (error) {
+        // A guest over a limit: the prompt stays queued until it is run again or taken back.
+        this.hooks.note(`${this.id} ${agent.id} queue held: ${(error as Error).message}`);
+      }
     });
+  }
+
+  /** A turn the agent started in a guest's session over a limit is stopped at once, saying why. */
+  private holdWoken(agent: Agent, by: Actor) {
+    const guest = this.limitedBy(by);
+    if (!guest) return;
+    try {
+      this.guestCheck(agent, guest, agent.profile ?? "default", false);
+    } catch (error) {
+      agent.stopWhy = (error as Error).message;
+      agent.driver?.cancel();
+    }
+  }
+
+  /** The guest a turn started by `by` is held to: none for the owner or a device of full access. */
+  private limitedBy(by: Actor): string | undefined {
+    const device = this.worker?.device;
+    if (!device || !this.hooks.guests || this.hooks.deviceReach?.(device) !== "own") return undefined;
+    if (by.kind === "user" && by.device?.id !== device) return undefined;
+    return device;
+  }
+
+  /**
+   * Refuses a guest's turn over a cap or limit, or names a fallback account of its list that is
+   * not over, when `move` allows one. The prompt is not recorded when this throws.
+   */
+  private guestCheck(agent: Agent, device: string, profile: string, move: boolean) {
+    const guests = this.hooks.guests!;
+    const now = {
+      ...((agent.chosen.model ?? agent.model) ? { model: agent.chosen.model ?? agent.model } : {}),
+      effort: agent.chosen.effort !== undefined ? agent.chosen.effort : (agent.effort ?? null),
+      ultracode: agent.chosen.ultracode ?? false,
+    };
+    const refused = guests.refused(device, now, this.id);
+    if (refused) throw new WispError("over_limit", refused);
+    const why = guests.blocked(device, profile);
+    if (!why) return undefined;
+    const others = move ? this.usable(this.guestList() ?? []) : [];
+    const away = others.find((id) => id !== profile && !this.atLimit(id) && !guests.blocked(device, id));
+    if (!away) throw new WispError("over_limit", why);
+    return { profile: away, reason: `${profile}: ${why}` };
   }
 
   setTitle(by: Actor, text: string): void {
@@ -525,8 +591,12 @@ export class Session {
     const list = this.guestList();
     if (!profiles || (!list && !profiles.switchOnLimit)) return undefined;
     const usable = new Set(this.usable(list ?? profiles.order, !!list));
+    const guest = agent.last ? this.limitedBy(agent.last.by) : undefined;
+    const over = (id: string) => guest !== undefined && !!this.hooks.guests!.blocked(guest, id);
     // A guest's list is the whole order: the core's own never reaches its sessions.
-    return (list ?? profiles.order).find((id) => !agent.tried.has(id) && usable.has(id) && !this.atLimit(id));
+    return (list ?? profiles.order).find(
+      (id) => !agent.tried.has(id) && usable.has(id) && !this.atLimit(id) && !over(id),
+    );
   }
 
   /** Whether a turn at its limit moves on: a guest's list of more than one, else the core's setting. */
@@ -688,6 +758,10 @@ export class Session {
     }
     if (out.type === "turn_ended") {
       if (!agent.turn) return;
+      if (agent.stopWhy) {
+        out = { ...out, message: agent.stopWhy };
+        agent.stopWhy = undefined;
+      }
       if (agent.limitHit && out.reason === "failed" && this.switches()) {
         const from = agent.profile ?? "default";
         const next = this.nextProfile(agent);
@@ -715,7 +789,9 @@ export class Session {
     if (out.type === "subagent_ended" && !agent.subagents.has(out.subagent)) return;
     if (out.type === "woke") {
       if (!agent.turn) {
-        this.record({ kind: "agent", agent: agent.id }, { type: "prompt", agent: agent.id, text: out.text });
+        const by: Actor = { kind: "agent", agent: agent.id };
+        this.record(by, { type: "prompt", agent: agent.id, text: out.text });
+        this.holdWoken(agent, by);
       }
       return;
     }

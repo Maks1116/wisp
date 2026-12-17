@@ -31,6 +31,8 @@ export type Agent = {
   last?: { by: Actor; text: string; queued?: QueuedId; images?: Image[] };
   /** Profiles this prompt has tried. */
   tried: Set<string>;
+  /** Why the core stopped the running turn: a guest over a limit. Said when it ends. */
+  stopWhy?: string;
   /** Whether the running turn hit its profile's limit. */
   limitHit: boolean;
   /** The last context recorded, to skip a repeat. */

@@ -142,7 +142,8 @@ export type Effect =
   /** Sets a note when `text` is given, then lists them all. */
   | { kind: "note"; device?: string; text?: string }
   /** Sets a guest's accounts, or every guest's without `device`, then lists them all. */
-  | { kind: "guestAccounts"; device?: string; profiles: string[] };
+  | { kind: "guestAccounts"; device?: string; profiles: string[] }
+  | { kind: "guestLimits"; request: Extract<RequestBody, { type: "set_guest_limits" }> };
 
 /** A core in the introduce list: `ready`, `checking`, or why it is not available. `outcome` once sent. */
 export type IntroduceRow = {
@@ -178,6 +179,9 @@ export type AccountsView = {
   selected: number;
 };
 
+/** The limits of every guest, or of `device`: the field selected, and its value while typed. */
+export type LimitsView = { device?: string; name?: string; selected: number; editor?: Editor };
+
 export type DevicesView = {
   /** The core's list, absent until it answers. */
   devices?: Device[];
@@ -196,6 +200,7 @@ export type DevicesView = {
   ticket?: { text: string; expiresAt: number; worker?: boolean; reach?: "all" | "own" };
   introduce?: IntroduceView;
   accounts?: AccountsView;
+  limits?: LimitsView;
   /** This device's own pairings, as `wisp cores` lists them, read when the screen opens. */
   pairings?: { name: string; addresses: string[] }[];
   /** The pairing whose forgetting waits for y. */

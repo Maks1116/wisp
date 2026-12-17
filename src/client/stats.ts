@@ -42,8 +42,10 @@ export function windowHead(w: StatsWindow): string {
   return w.usedPercent === undefined ? windowName(w.name) : `${windowName(w.name)}   ${w.usedPercent}% used`;
 }
 
+/** "$3.20 of $5   340k tokens" when the row has a budget. */
 export function spendNumbers(p: StatsWindow["people"][number]): string {
-  return `${dollars(p.costUsd)}   ${count(p.tokens)} tokens`;
+  const budget = p.budget === undefined ? "" : ` of ${Number.isInteger(p.budget) ? `$${p.budget}` : dollars(p.budget)}`;
+  return `${dollars(p.costUsd)}${budget}   ${count(p.tokens)} tokens`;
 }
 
 /** The `~` marks the share as an estimate. */

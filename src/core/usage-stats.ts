@@ -14,17 +14,31 @@ export type StatsInput = {
   isGuest(device: string): boolean;
   limits: { backend: string; profile: string; windows: LimitWindow[] }[];
   now: number;
+  /** A guest's budget in dollars for a window, shown on its row to itself and to a full viewer. */
+  budget?(device: string, window: string): number | undefined;
 };
 
 const DAY_MS = 86_400_000;
-const WINDOWS: Record<string, number> = { five_hour: 5 * 3_600_000, seven_day: 7 * DAY_MS };
+/** The plan windows stats and guest budgets count over, by length. */
+export const WINDOWS: Record<string, number> = { five_hour: 5 * 3_600_000, seven_day: 7 * DAY_MS };
+
+/**
+ * Where a window began: its kept reset time less its length, else its length back from now. A
+ * window past its reset says nothing of the one running now. `kept` is that window, if known.
+ */
+export function windowSince(name: string, known: LimitWindow | undefined, now: number): number {
+  const length = WINDOWS[name] ?? 0;
+  const kept = known && known.resetsAt !== undefined && known.resetsAt > now ? known : undefined;
+  return kept ? kept.resetsAt! - length : now - length;
+}
 
 /** The core's local day of a moment, as a count of days. */
 export function localDay(at: number): number {
   return Math.floor((at - new Date(at).getTimezoneOffset() * 60_000) / DAY_MS);
 }
 
-type Person = { key: string; who: string; you: boolean };
+/** `device`: the one device a row stands for, when the viewer may know it. */
+type Person = { key: string; who: string; you: boolean; device?: string };
 
 /**
  * Names each entry's person for this viewer. A guest's numbers follow the order the guests first
@@ -38,7 +52,7 @@ function people(input: StatsInput): (e: LedgerEntry) => Person {
     return (e) => {
       const key = e.device ?? "";
       const name = names.get(key) || (e.device ? "a device" : "this computer");
-      return { key, who: name, you: key === (viewer.device ?? "") };
+      return { key, who: name, you: key === (viewer.device ?? ""), ...(e.device ? { device: e.device } : {}) };
     };
   }
   const numbers = new Map<string, number>();
@@ -48,7 +62,7 @@ function people(input: StatsInput): (e: LedgerEntry) => Person {
     numbers.set(d, numbers.size + 1);
   }
   return (e) => {
-    if (e.device === viewer.device) return { key: "you", who: "you", you: true };
+    if (e.device === viewer.device) return { key: "you", who: "you", you: true, device: viewer.device };
     const n = e.device === undefined ? undefined : numbers.get(e.device);
     if (n === undefined) return { key: "owner", who: "owner", you: false };
     return { key: `guest ${n}`, who: `guest ${n}`, you: false };
@@ -100,7 +114,6 @@ function personStats(who: Person, entries: LedgerEntry[], today: number): StatsP
 
 function windowOf(
   name: string,
-  length: number,
   known: LimitWindow | undefined,
   entries: LedgerEntry[],
   input: StatsInput,
@@ -108,7 +121,7 @@ function windowOf(
 ): StatsWindow {
   // A window past its reset says nothing of the one running now.
   const kept = known && (known.resetsAt === undefined || known.resetsAt > input.now) ? known : undefined;
-  const since = kept?.resetsAt !== undefined ? kept.resetsAt - length : input.now - length;
+  const since = windowSince(name, known, input.now);
   const spent = new Map<string, { who: Person; tokens: number; costUsd: number }>();
   for (const e of entries) {
     if (e.at < since) continue;
@@ -133,8 +146,15 @@ function windowOf(
         tokens: s.tokens,
         costUsd: s.costUsd,
         ...(used !== undefined && total > 0 ? { share: Math.round((s.costUsd / total) * used * 10) / 10 } : {}),
+        ...budgetOf(s.who, name, input),
       })),
   };
+}
+
+function budgetOf(who: Person, window: string, input: StatsInput): { budget?: number } {
+  if (!who.device || !input.isGuest(who.device)) return {};
+  const budget = input.budget?.(who.device, window);
+  return budget === undefined ? {} : { budget };
 }
 
 /**
@@ -164,10 +184,9 @@ export function usageStats(input: StatsInput): { people: StatsPerson[]; accounts
   for (const [profile, list] of byProfile) {
     if (!mine(list)) continue;
     const kept = input.limits.find((l) => l.backend === "claude" && l.profile === profile)?.windows ?? [];
-    const windows = Object.entries(WINDOWS).map(([name, length]) =>
+    const windows = Object.keys(WINDOWS).map((name) =>
       windowOf(
         name,
-        length,
         kept.find((w) => w.name === name),
         list,
         input,

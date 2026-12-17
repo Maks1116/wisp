@@ -11,6 +11,7 @@ import { devicePaired, devicesArrived, listGuests, remoteKnown } from "./devices
 import { offerArrived, offerEnded, progressArrived } from "./file-offers.ts";
 import { newFolderRequest } from "./folders.ts";
 import { accountsRequest } from "./guest-accounts.ts";
+import { limitsRequest } from "./guest-limits.ts";
 import { mcpRequest } from "./mcp-panel.ts";
 import { filesListed } from "./mentions.ts";
 import { noteArrived, noteRequest } from "./note.ts";
@@ -309,6 +310,9 @@ export function startLink(state: State, opts: LinkOptions) {
           return opts.changed();
         case "guestAccounts":
           await accountsRequest(state, c, effect);
+          return opts.changed();
+        case "guestLimits":
+          await limitsRequest(state, c, effect);
           return opts.changed();
         case "newFolder":
           return await newFolderRequest(state, c, effect);
