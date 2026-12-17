@@ -1,6 +1,7 @@
 import type { ImageInput } from "../protocol.ts";
 import { keepCore } from "./identity.ts";
 import type { Deps } from "./pairing.ts";
+import { rememberChange } from "./remember.ts";
 import { agentOf, changesSheet, sheetFor, subagentSheet } from "./sheets.ts";
 import { notice, type Sheet } from "./state.ts";
 
@@ -73,7 +74,9 @@ export async function picked(d: Deps, id: string) {
   if (sheet.kind === "model" && options?.models.find((m) => m.id === id)?.efforts.length)
     return openSheet(d, "effort", id);
   const change = configureChange(sheet, id, !!agentOf(state)?.ultracode);
-  await d.link.request({ type: "configure_agent", session: open, ...change }, core);
+  const took = await d.link.request({ type: "configure_agent", session: open, ...change }, core);
+  const worker = state.views.get(open)?.transcript.worker?.name;
+  if (took) rememberChange(core, worker, change);
   if (state.open === open && state.core === core) state.options = undefined;
   d.changed();
 }

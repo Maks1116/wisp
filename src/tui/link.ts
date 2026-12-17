@@ -18,6 +18,7 @@ import { runPicker } from "./pickers.ts";
 import { pictureFetcher, picturesOf } from "./pictures.ts";
 import { forbiddenText, homePlace } from "./reach.ts";
 import { elsewhere, napper, refusedNow } from "./refusal.ts";
+import { startChoice } from "./remember.ts";
 import { sendFileRequest } from "./send-file.ts";
 import { removeSession } from "./sessions.ts";
 import { configTaken } from "./settings-edit.ts";
@@ -222,7 +223,12 @@ export function startLink(state: State, opts: LinkOptions) {
   async function make(c: Connection, cwd: string, like?: SessionId): Promise<SessionId> {
     const worker = like ? state.views.get(like)?.transcript.worker?.name : state.newWorker;
     const body = { type: "create_session" as const, cwd, ...(like ? { like } : {}), ...(worker ? { worker } : {}) };
+    const kept = like ? {} : startChoice(state, worker);
     const created = (await c.request(body)).session;
+    // Each remembered choice goes on its own: one the core refuses now leaves the default, quietly.
+    for (const [key, value] of Object.entries(kept)) {
+      await c.request({ type: "configure_agent", session: created.id, [key]: value }).catch(() => {});
+    }
     if (worker && !like) [state.newWorker, state.newCwd] = homePlace(state);
     applySession(state, created);
     if (state.open === undefined) state.open = created.id;

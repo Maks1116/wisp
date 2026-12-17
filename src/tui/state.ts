@@ -23,6 +23,7 @@ import { type Editor, emptyEditor } from "./editor.ts";
 import type { Arrival, FileOffer } from "./file-offers.ts";
 import type { JoinView } from "./join-view.ts";
 import type { ImageFile } from "./kitty.ts";
+import { noteChoice, type Remembered, startChoice } from "./remember.ts";
 import type { Settings } from "./settings.ts";
 import type { DevicesView, Menu, Offer, Panel, SettingsView } from "./types.ts";
 import type { Launch } from "./update.ts";
@@ -155,6 +156,12 @@ export type State = {
   sidebarTop?: number;
   /** The row `sidebarTop` was pinned to and how far below the top it was, so a list that changes does not jump. */
   sidebarAnchor?: { key: string; offset: number };
+  /** The model, effort and mode last chosen, by core and computer, for the next new session there. */
+  remembered: Remembered;
+  /** When this client started: an event from before is history, not a choice made now. */
+  startedAt: number;
+  /** Saves `remembered`, where the client keeps its own state. */
+  onRemember?: () => void;
   /** Sizes set by dragging a divider or by its keys, kept across restarts. They override `[layout]` until reset. */
   sizes: Sizes;
   /** The divider being dragged, from the press until the release. */
@@ -231,6 +238,8 @@ export function initialState(settings: Settings, size: State["size"], cwd: strin
     configProblems: [],
     helpTop: 0,
     sizes: {},
+    remembered: {},
+    startedAt: Date.now(),
   } as unknown as State;
   return holdCores(state, local);
 }
@@ -291,8 +300,14 @@ export function openAgent(state: State): AgentView | undefined {
   const d = state.agentDefaults.claude ?? Object.values(state.agentDefaults)[0];
   if (!d) return undefined;
   const { type: _, ...known } = d;
+  const kept = startChoice(state, state.newWorker);
+  const model =
+    kept.model && kept.model !== known.model ? { model: kept.model, resolved: undefined, modelName: undefined } : {};
   return {
     ...known,
+    ...model,
+    ...(kept.effort ? { effort: kept.effort } : {}),
+    ...(kept.mode ? { mode: kept.mode } : {}),
     state: "idle",
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, durationMs: 0 },
     queue: [],
@@ -308,6 +323,7 @@ export function applyUpdate(state: State, session: SessionId, update: Update) {
   view.transcript.apply(update);
   if (update.type !== "event") return;
   const e = update.event;
+  noteChoice(state, view, e);
   if (e.type === "file_received") {
     const turn = view.transcript.turns.at(-1);
     const at = { turn: turn?.seq ?? -1, at: turn?.items.length ?? 0 };

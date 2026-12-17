@@ -14,6 +14,7 @@ import { lendHere } from "./lend.ts";
 import { type Extra, type OtherCore, startLinks } from "./links.ts";
 import { paint } from "./paint.ts";
 import { canSuspend } from "./platform.ts";
+import { loadRemembered, saveRemembered } from "./remember.ts";
 import { loadSizes, saveSizes } from "./resize.ts";
 import { load, watchConfig } from "./settings.ts";
 import { runWrite } from "./settings-edit.ts";
@@ -58,6 +59,8 @@ export async function runApp(opts: AppOptions): Promise<"firstRun" | undefined> 
   const state = initialState(loaded.settings, size(), process.cwd(), homedir());
   state.pairings = () => pairingsHere();
   state.sizes = loadSizes();
+  state.remembered = loadRemembered();
+  state.onRemember = () => saveRemembered(state.remembered);
   configProblems(state, loaded.problems);
   if (opts.notices?.length) {
     const more = opts.notices.length > 1 ? `and ${opts.notices.length - 1} more` : undefined;

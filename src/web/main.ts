@@ -19,6 +19,7 @@ import { startPrompt } from "./prompting.ts";
 import { startPush } from "./push.ts";
 import { browserPlatform } from "./push-browser.ts";
 import { openTarget, shortKey } from "./push-shapes.ts";
+import { applyRemembered } from "./remember.ts";
 import { subagentPath } from "./sheets.ts";
 import { startSideDrag } from "./side-drag.ts";
 import { initialState, notice, type Sheet } from "./state.ts";
@@ -401,6 +402,7 @@ async function boot(fromLink: string | undefined, target: ReturnType<typeof take
       return;
     }
     const made = await link.request({ type: "create_session", cwd, ...where }, on);
+    if (made) await applyRemembered(link.ask, on, "worker" in where ? where.worker : undefined, made.session.id);
     if (made) await link.open(made.session.id, on);
   }
   document.addEventListener(
